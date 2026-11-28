@@ -151,15 +151,15 @@ class CapabilityService:
         with self._db() as conn:
             rows = repository.list_capabilities(conn)
         enabled = [row for row in rows if row["enabled"]]
+        counts: dict[str, int] = {}
+        for row in enabled:
+            counts[str(row["placement"])] = counts.get(str(row["placement"]), 0) + 1
         return {
             "total": len(rows),
             "enabled": len(enabled),
             "ready": sum(1 for row in enabled if row["health"] == "ready"),
             "unhealthy": sum(1 for row in enabled if row["health"] != "ready"),
-            "by_placement": {
-                placement: sum(1 for row in enabled if row["placement"] == placement)
-                for placement in sorted({str(row["placement"]) for row in enabled})
-            },
+            "by_placement": counts,
         }
 
     def audit(self, capability_id: str, limit: int = 20) -> list[dict[str, Any]]:
@@ -175,20 +175,13 @@ class CapabilityService:
         capability_id = _new_id()
         now = _now()
         name = str(payload.get("name") or "").strip()
-        if not _NAME_RE.fullmatch(name):
-            raise CapabilityError("capability_invalid", "名称只允许小写字母、数字与 -")
-        transport = str(payload.get("transport") or "stdio")
-        if transport not in _TRANSPORTS:
-            raise CapabilityError("capability_invalid", "未知传输类型")
-        placement = str(payload.get("placement") or "local")
-        if placement not in _PLACEMENTS:
-            raise CapabilityError("capability_invalid", "未知执行位置")
-        if transport in {"http", "sse"}:
-            placement = "remote"
+        transport, placement = _transport_placement(
+            str(payload.get("transport") or "stdio"),
+            str(payload.get("placement") or "local"),
+        )
         spec = _mcp_spec_payload(payload, transport)
         with self._db() as conn:
-            if repository.find_capability_by_name(conn, name) is not None:
-                raise CapabilityError("capability_name_conflict", "名称已存在")
+            name = _validated_name(conn, name)
             count = len(repository.list_capabilities(conn, kind="mcp"))
             if count >= self.policy.max_servers:
                 raise CapabilityError("capability_limit_exceeded", "MCP 数量超过上限")
@@ -219,16 +212,15 @@ class CapabilityService:
         self._require_enabled()
         with self._db() as conn:
             current = self._get(conn, capability_id)
-            name = str(payload.get("name") or current.name).strip()
-            if not _NAME_RE.fullmatch(name):
-                raise CapabilityError("capability_invalid", "名称只允许小写字母、数字与 -")
-            other = repository.find_capability_by_name(conn, name)
-            if other is not None and other["id"] != capability_id:
-                raise CapabilityError("capability_name_conflict", "名称已存在")
-            transport = str(payload.get("transport") or current.transport or "stdio")
-            placement = str(payload.get("placement") or current.placement)
-            if transport in {"http", "sse"}:
-                placement = "remote"
+            name = _validated_name(
+                conn,
+                str(payload.get("name") or current.name).strip(),
+                capability_id,
+            )
+            transport, placement = _transport_placement(
+                str(payload.get("transport") or current.transport or "stdio"),
+                str(payload.get("placement") or current.placement),
+            )
             self._check_local_exec(transport, placement)
             spec = _mcp_spec_payload(payload, transport, base=current.spec)
             repository.update_capability(
@@ -441,18 +433,11 @@ class CapabilityService:
             raise CapabilityError("capability_invalid", "未知执行位置")
         if placement == "opensandbox" and self.sandbox_runner is None:
             raise CapabilityError("capability_placement_unavailable", "没有可用的沙箱执行面")
-        with self._db() as conn:
-            if repository.find_capability_by_name(conn, payload.name) is not None:
-                raise CapabilityError("capability_name_conflict", "名称已存在")
-            count = len(repository.list_capabilities(conn, kind="skill"))
-            if count >= self.policy.max_skills:
-                raise CapabilityError("capability_limit_exceeded", "技能数量超过上限")
+        self._check_skill_registration(payload.name)
         capability_id = _new_id()
         target = skill_io.write_skill(payload, skill_io.skill_root(self._db_path()))
         spec = payload.to_spec(str(target))
-        missing = [name for name in payload.required_tools if name not in _BUILTIN_TOOLS]
-        health = "unhealthy" if missing else "ready"
-        last_error = f"缺少依赖工具: {', '.join(missing)}" if missing else ""
+        health, last_error = _skill_health(payload.required_tools)
         now = _now()
         with self._db() as conn:
             repository.insert_capability(
@@ -480,6 +465,14 @@ class CapabilityService:
         if placement == "opensandbox" and self.sandbox_runner is not None:
             await self._materialize(capability_id, payload)
         return self.get(capability_id)
+
+    def _check_skill_registration(self, name: str) -> None:
+        """名称唯一与技能数量上限。"""
+        with self._db() as conn:
+            if repository.find_capability_by_name(conn, name) is not None:
+                raise CapabilityError("capability_name_conflict", "名称已存在")
+            if len(repository.list_capabilities(conn, kind="skill")) >= self.policy.max_skills:
+                raise CapabilityError("capability_limit_exceeded", "技能数量超过上限")
 
     async def _materialize(self, capability_id: str, payload: skill_io.SkillPayload) -> None:
         """把技能文件写进沙箱；失败置 failed，不回落宿主。"""
@@ -519,26 +512,31 @@ class CapabilityService:
         selected: list[Capability] = []
         hidden: list[dict[str, Any]] = []
         for capability in capabilities:
-            binding = self._binding_on(capability, session_id)
-            if not binding:
-                hidden.append({"id": capability.id, "reason": "disabled"})
-                continue
-            if capability.health != "ready":
-                hidden.append({"id": capability.id, "reason": "unhealthy"})
-                continue
-            if capability.kind == "mcp":
-                capability.tools = [
-                    tool for tool in capability.tools if _tool_allowed(tool, profile)
-                ]
-                if not capability.tools:
-                    hidden.append({"id": capability.id, "reason": "permission"})
-                    continue
-            selected.append(capability)
+            exposed, reason = self._expose(capability, session_id, profile)
+            if exposed is None:
+                hidden.append({"id": capability.id, "reason": reason})
+            else:
+                selected.append(exposed)
         return EffectiveCapabilities(
             mcp_servers=tuple(item for item in selected if item.kind == "mcp"),
             skills=tuple(item for item in selected if item.kind == "skill"),
             hidden=tuple(hidden),
         )
+
+    def _expose(
+        self, capability: Capability, session_id: str, profile: str
+    ) -> tuple[Capability | None, str]:
+        """三重闸门：绑定 → 健康 → 权限；返回 (能力, 隐藏原因)。"""
+        if not self._binding_on(capability, session_id):
+            return None, "disabled"
+        if capability.health != "ready":
+            return None, "unhealthy"
+        if capability.kind != "mcp":
+            return capability, ""
+        capability.tools = [tool for tool in capability.tools if _tool_allowed(tool, profile)]
+        if not capability.tools:
+            return None, "permission"
+        return capability, ""
 
     def _binding_on(self, capability: Capability, session_id: str) -> bool:
         """解析生效绑定：session 覆盖优先，其次 global（能力自身 enabled）。"""
@@ -636,6 +634,61 @@ def _public_refs(values: dict[str, Any]) -> dict[str, str]:
     return refs
 
 
+def _skill_health(required_tools: list[str]) -> tuple[str, str]:
+    """技能就绪与否只看依赖工具是否都在内置集合里。"""
+    missing = [name for name in required_tools if name not in _BUILTIN_TOOLS]
+    if not missing:
+        return "ready", ""
+    return "unhealthy", f"缺少依赖工具: {', '.join(missing)}"
+
+
+def _validated_name(conn: Any, name: str, capability_id: str = "") -> str:
+    """名称格式与唯一性；编辑时允许保留自己。"""
+    if not _NAME_RE.fullmatch(name):
+        raise CapabilityError("capability_invalid", "名称只允许小写字母、数字与 -")
+    other = repository.find_capability_by_name(conn, name)
+    if other is not None and other["id"] != capability_id:
+        raise CapabilityError("capability_name_conflict", "名称已存在")
+    return name
+
+
+def _transport_placement(transport: str, placement: str) -> tuple[str, str]:
+    """传输与位置的合法组合：http/sse 没有「跑在哪」，固定 remote。"""
+    if transport not in _TRANSPORTS:
+        raise CapabilityError("capability_invalid", "未知传输类型")
+    if transport in {"http", "sse"}:
+        return transport, "remote"
+    if placement not in _PLACEMENTS or placement == "remote":
+        raise CapabilityError("capability_invalid", "stdio 的执行位置只能是 local/opensandbox/auto")
+    return transport, placement
+
+
+def _pairs(value: Any, label: str) -> dict[str, str]:
+    """键值对字段校验；只接受对象。"""
+    if not isinstance(value, dict):
+        raise CapabilityError("capability_invalid", f"{label} 必须是对象")
+    return {str(key): str(item) for key, item in value.items()}
+
+
+def _stdio_fields(payload: dict[str, Any], previous: dict[str, Any]) -> dict[str, Any]:
+    """stdio 必填 command；args 省略时沿用旧值。"""
+    command = str(payload.get("command") or previous.get("command") or "").strip()
+    if not command:
+        raise CapabilityError("capability_invalid", "stdio 传输必须提供 command")
+    args = payload.get("args", previous.get("args") or [])
+    if not isinstance(args, list):
+        raise CapabilityError("capability_invalid", "args 必须是数组")
+    return {"command": command, "args": [str(item) for item in args]}
+
+
+def _remote_url(payload: dict[str, Any], previous: dict[str, Any]) -> str:
+    """远程 MCP 只允许 http/https，避免把 file:// 或命令注入当 URL。"""
+    url = str(payload.get("url") or previous.get("url") or "").strip()
+    if not url.startswith(("http://", "https://")):
+        raise CapabilityError("capability_invalid", "远程 MCP 只允许 http/https")
+    return url
+
+
 def _mcp_spec_payload(
     payload: dict[str, Any],
     transport: str,
@@ -644,30 +697,18 @@ def _mcp_spec_payload(
 ) -> dict[str, Any]:
     """把请求体收敛成非敏感 spec；env/headers 保留值用于 spawn。"""
     previous = base or {}
-    env = payload.get("env", previous.get("env") or {})
-    headers = payload.get("headers", previous.get("headers") or {})
-    if not isinstance(env, dict) or not isinstance(headers, dict):
-        raise CapabilityError("capability_invalid", "env / headers 必须是对象")
+    env = _pairs(payload.get("env", previous.get("env") or {}), "env")
+    headers = _pairs(payload.get("headers", previous.get("headers") or {}), "headers")
     spec: dict[str, Any] = {
-        "env": {str(key): str(value) for key, value in env.items()},
-        "headers": {str(key): str(value) for key, value in headers.items()},
+        "env": env,
+        "headers": headers,
         "env_refs": _public_refs(env),
         "header_refs": _public_refs(headers),
     }
     if transport == "stdio":
-        command = str(payload.get("command") or previous.get("command") or "").strip()
-        if not command:
-            raise CapabilityError("capability_invalid", "stdio 传输必须提供 command")
-        args = payload.get("args", previous.get("args") or [])
-        if not isinstance(args, list):
-            raise CapabilityError("capability_invalid", "args 必须是数组")
-        spec["command"] = command
-        spec["args"] = [str(item) for item in args]
+        spec.update(_stdio_fields(payload, previous))
     else:
-        url = str(payload.get("url") or previous.get("url") or "").strip()
-        if not url.startswith(("http://", "https://")):
-            raise CapabilityError("capability_invalid", "远程 MCP 只允许 http/https")
-        spec["url"] = url
+        spec["url"] = _remote_url(payload, previous)
     return spec
 
 

@@ -44,30 +44,44 @@ class SkillPayload:
         }
 
 
-def parse_skill_md(text: str) -> tuple[str, str, list[str]]:
-    """解析 SKILL.md frontmatter 的 name / description / required_tools。"""
+def _frontmatter(text: str) -> str:
+    """取出 `---` 包围的 frontmatter 正文。"""
     body = text.lstrip("\ufeff")
-    if not body.startswith("---"):
-        raise CapabilityError("capability_skill_invalid", "SKILL.md 缺少 frontmatter")
     parts = body.split("---", 2)
-    if len(parts) < 3:
-        raise CapabilityError("capability_skill_invalid", "SKILL.md frontmatter 未闭合")
+    if not body.startswith("---") or len(parts) < 3:
+        raise CapabilityError("capability_skill_invalid", "SKILL.md 缺少完整 frontmatter")
+    return parts[1]
+
+
+def _meta(text: str) -> dict[str, object]:
+    """frontmatter 必须是 YAML 映射。"""
     try:
-        meta = yaml.safe_load(parts[1]) or {}
+        meta = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
         raise CapabilityError(
             "capability_skill_invalid", f"frontmatter 不是合法 YAML: {exc}"
         ) from exc
     if not isinstance(meta, dict):
         raise CapabilityError("capability_skill_invalid", "frontmatter 必须是映射")
+    return meta
+
+
+def _required_tools(meta: dict[str, object]) -> list[str]:
+    """required_tools 可选，但出现时必须是字符串数组。"""
+    required = meta.get("required_tools") or []
+    if not isinstance(required, list) or any(not isinstance(item, str) for item in required):
+        raise CapabilityError("capability_skill_invalid", "required_tools 必须是字符串数组")
+    return [str(item) for item in required]
+
+
+def parse_skill_md(text: str) -> tuple[str, str, list[str]]:
+    """解析 SKILL.md frontmatter 的 name / description / required_tools。"""
+    meta = _meta(_frontmatter(text))
     name = str(meta.get("name") or "").strip()
     description = str(meta.get("description") or "").strip()
     if not name or not description:
         raise CapabilityError("capability_skill_invalid", "SKILL.md 缺少 name 或 description")
-    required = meta.get("required_tools") or []
-    if not isinstance(required, list) or any(not isinstance(item, str) for item in required):
-        raise CapabilityError("capability_skill_invalid", "required_tools 必须是字符串数组")
-    return name, description, [str(item) for item in required]
+    return name, description, _required_tools(meta)
 
 
 def _safe_relative(name: str) -> str:

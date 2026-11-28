@@ -82,33 +82,35 @@ export function Runs() {
           {items.length === 0 ? <p className="muted">无匹配记录</p> : null}
         </div>
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>ID</th><th>会话</th><th>域</th><th>状态</th><th>模型</th>
-              <th>健康分</th><th>耗时</th><th>Token</th><th>开始时间</th><th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((run) => (
-              <tr key={run.id}>
-                <td>#{run.id}</td>
-                <td>{run.session_id}</td>
-                <td>{run.domain}</td>
-                <td><StatusBadge status={run.status} /></td>
-                <td className="muted">{run.model}</td>
-                <td>{run.health_score ?? '—'}</td>
-                <td>{formatMs(run.duration_ms)}</td>
-                <td>{run.total_tokens}</td>
-                <td className="muted">{formatDateTime(run.started_at)}</td>
-                <td><Link to={`/runs/${run.id}`}>Trace →</Link></td>
+        <div className="table-card">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>ID</th><th>会话</th><th>域</th><th>状态</th><th>模型</th>
+                <th>健康分</th><th>耗时</th><th>Token</th><th>开始时间</th><th></th>
               </tr>
-            ))}
-            {items.length === 0 && (
-              <tr><td colSpan={10} className="muted">无匹配记录</td></tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((run) => (
+                <tr key={run.id}>
+                  <td>#{run.id}</td>
+                  <td>{run.session_id}</td>
+                  <td>{run.domain}</td>
+                  <td><StatusBadge status={run.status} /></td>
+                  <td className="muted">{run.model}</td>
+                  <td>{run.health_score ?? '—'}</td>
+                  <td>{formatMs(run.duration_ms)}</td>
+                  <td>{run.total_tokens}</td>
+                  <td className="muted">{formatDateTime(run.started_at)}</td>
+                  <td><Link to={`/runs/${run.id}`}>Trace →</Link></td>
+                </tr>
+              ))}
+              {items.length === 0 && (
+                <tr><td colSpan={10} className="muted">无匹配记录</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <div className="pagination">

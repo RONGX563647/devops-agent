@@ -10,6 +10,7 @@
 @import "tailwindcss";
 @import "./styles.css";
 @import "./mobile.css";
+@import "./layout/layout.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -37,72 +38,6 @@
 @layer base {
   /* 深色主题只覆盖 token：旧页面只要引用变量就会自动跟随，
      直接写死的色值在 P0 的色值审计里逐个收敛。 */
-  .dark {
-    color-scheme: dark;
-
-    --ink: #e7e9ec;
-    --ink-soft: #a8aeb8;
-    --ink-muted: #8b929c;
-    --ink-faint: #6b727c;
-    --ink-inverse: #14171c;
-
-    --bg: #0e1013;
-    --surface: #16191f;
-    --surface-raised: #1b1f26;
-    --surface-muted: #1d2128;
-    --surface-hover: rgb(255 255 255 / 6%);
-    --surface-active: rgb(255 255 255 / 9%);
-    --sidebar-bg: #12151a;
-    --code-bg: #101318;
-
-    --line-soft: rgb(255 255 255 / 7%);
-    --line: rgb(255 255 255 / 11%);
-    --line-strong: rgb(255 255 255 / 18%);
-
-    --brand-mark-bg: #2a2f37;
-
-    --accent: #6f9bff;
-    --accent-hover: #8bb0ff;
-    --accent-ink: #9db9ff;
-    --accent-soft: rgb(111 155 255 / 16%);
-    --accent-soft-strong: rgb(111 155 255 / 24%);
-    --accent-faint: rgb(111 155 255 / 8%);
-    --accent-ring: rgb(111 155 255 / 50%);
-
-    --ok: #3fbf83;
-    --ok-ink: #7ad6aa;
-    --ok-soft: rgb(63 191 131 / 16%);
-    --warn: #d6a243;
-    --warn-ink: #e7c078;
-    --warn-soft: rgb(214 162 67 / 16%);
-    --danger: #f06a6a;
-    --danger-ink: #f39a9a;
-    --danger-soft: rgb(240 106 106 / 16%);
-
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
-    --shadow-2: 0 12px 32px rgb(0 0 0 / 55%);
-    --shadow-3: 0 24px 60px rgb(0 0 0 / 65%);
-    --shadow-composer: 0 8px 24px rgb(0 0 0 / 45%);
-
-    /* 事件与泳道色：深色下提亮前景、soft 背景降到半透明 */
-    --ev-log: #9aa1ab;
-    --ev-text: #c3c9d2;
-    --ev-think: #a99cf0;
-    --ev-think-strong: #bdb2f7;
-    --ev-think-line: rgb(169 156 240 / 36%);
-    --ev-tool: #8bb0ff;
-    --ev-tool-line: rgb(139 176 255 / 38%);
-    --ev-control: #e7c078;
-    --ev-control-line: rgb(231 192 120 / 40%);
-    --ev-error: #f39a9a;
-    --ev-error-line: rgb(243 154 154 / 40%);
-    --ev-parse: #6fd0ae;
-    --ev-parse-line: rgb(111 208 174 / 36%);
-    --lane-model-soft: rgb(127 119 221 / 24%);
-    --lane-tool-soft: rgb(239 159 39 / 22%);
-    --lane-memory-soft: rgb(47 158 110 / 22%);
-  }
-
   html,
   body,
   #root {

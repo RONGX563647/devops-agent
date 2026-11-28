@@ -30,6 +30,7 @@ config/.model.local.lock
 # tooling caches
 # 截图矩阵是验收产物，不进版本库
 /screenshots/
+/screenshots-v2/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

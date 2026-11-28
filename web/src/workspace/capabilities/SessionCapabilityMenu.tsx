@@ -5,6 +5,7 @@
  */
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import './capabilities.css';
 import { Link } from 'react-router-dom';
 import {
   fetchCapabilities,

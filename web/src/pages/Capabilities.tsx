@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import '../workspace/capabilities/capabilities.css';
 import type { ToolSchema } from '../api/client';
 import { fetchCapabilities } from '../api/capabilities';
 import { getJson } from '../api/http';

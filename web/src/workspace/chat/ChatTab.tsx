@@ -44,6 +44,8 @@ interface Props {
   workspace?: string | null;
   /** 还没有选工作区的草稿：会话必须挂在某个工作区下，先让用户去左栏选一个。 */
   needsWorkspace?: boolean;
+  /** 命令面板带过来的首条消息：挂载后自动发一轮。 */
+  initialMessage?: string;
   /** 首次发送时通知外层把「新会话」落到 URL 上。 */
   onFirstSend?: () => void;
   onOpenTrace?: () => void;
@@ -66,6 +68,7 @@ export function ChatTab({
   session,
   workspace = null,
   needsWorkspace = false,
+  initialMessage,
   onFirstSend,
   onOpenTrace,
 }: Props) {
@@ -168,6 +171,16 @@ export function ChatTab({
     onFirstSend?.();
     send(session, value, attachments, view.permission, webSearch, workspace);
   }
+
+  // 命令面板交接：挂载后自动发首条消息。ref 挡住 StrictMode 重放与重渲染。
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (!initialMessage || needsWorkspace || seededRef.current) return;
+    seededRef.current = true;
+    run(initialMessage);
+    // run 依赖 view 的实时状态，这里只允许在首帧触发一次。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialMessage, needsWorkspace]);
 
   /** 确认卡片的三选一：全部待确认调用一起答复。 */
   function decide(scope: ConfirmScope | 'reject') {

@@ -1,6 +1,6 @@
 # SPEC-0023：前端体验重构 —— 新建会话命令面板、中性极简视觉、独立移动端
 
-- 状态：待评审（决策已确认，等待评审后进入 P0）
+- 状态：已实施（P0/P1/P2；P3 部分，见 §16）
 - 日期：2026-11-29
 - 基线：`main a295c83`
 - 关系：沿用 SPEC-0021 的工作区模型与 `workspace_id` 解析链路、SPEC-0022 的一级导航分组；不改后端会话落库语义，不新增会话创建接口
@@ -380,3 +380,37 @@ Tailwind v4 用 CSS-first 配置，不生成 `tailwind.config.js`。新增 `web/
 3. 强调色是否保持 `#4d82f7`（本方案默认保持），还是借这次重构换主色。
 4. 移动端是否需要「添加到主屏幕」的 PWA 清单（本方案默认不做）。
 5. 工作区详情「查看全部会话」是跳到独立页，还是打开右侧抽屉（本方案默认独立页）。
+
+## 16. 实施记录（2026-11-29）
+
+状态：P0、P1、P2 已实施；P3 只完成深色 token 审计与移动端适配，逐页 Tailwind 重写未做（见偏差 1）。
+
+### 16.1 已交付
+
+| 项 | 落地 |
+|---|---|
+| Tailwind v4 | `@tailwindcss/vite`，`src/app.css` 固定层顺序 `theme < base < legacy < components < utilities`，旧 `styles.css` 的全局元素规则包进 `legacy` 层 |
+| 设计 token | 保留原变量名，新增 `.dark` 全量覆盖；事件色、泳道色补深色值；健康分/失败计数等 8 处直接色值改为语义 token |
+| shadcn 风格组件 | `ui/{button,input,dialog,sheet,badge,skeleton,dropdown-menu,theme-toggle}.tsx` + `lib/utils.ts`，Radix 原语内联 |
+| 双主题 | 首屏内联脚本防白闪；侧栏底部与工作区页顶栏提供三态切换（浅色/深色/跟随系统），`localStorage` 持久化 |
+| 命令面板 | 任意页面 `Cmd/Ctrl+K`；工作区两步流程；工作区列表搜索与 `↑/↓/Enter`；Enter 发送、Shift+Enter 换行；有输入时关闭二次确认；成功后一次 `/run/stream`；`sessionStorage` 草稿 5 分钟恢复 |
+| 新建会话入口 | 聊天页顶栏、侧栏顶部、工作区页顶栏、工作区详情主按钮、移动端 FAB 共用同一面板 |
+| 移动端 | 独立 `AppShell` + 底部 4 Tab（会话/工作区/运行/设置）；聊天页隐藏 Tab、会话列表进右侧 Sheet；工作区页上下堆叠；运行列表改卡片；设置页左树横排；安全区与 44px 命中区 |
+| 工程门禁 | `scripts/check-css-budget.mjs` + CI step；`styles.css` 阈值 8620；新增 7 条单测 |
+
+### 16.2 与方案的偏差
+
+1. **P3 未逐页重写**。仪表盘/质量/成本/运行/设置仍使用旧组件与 `legacy` 层，只做了响应式与深色 token 适配；`styles.css` 仍是 8590 行，未达到 2500 行目标。按 spec 的分阶段出口，P3 未完成。
+2. **工作区卡片悬浮操作改为显式按钮**。列表行本身是 `<button>`，再嵌操作按钮会产生非法嵌套；改为详情页主按钮 + 顶栏/侧栏入口，移动端操作不需要 hover。
+3. **命令面板自研列表，未用 cmdk**。`cmdk` 引入后仅用于列表键盘导航，自研 40 行即可覆盖并少一个依赖，已卸载。
+4. **Playwright 只用于截图矩阵**。四档视口截图与溢出检查由本地脚本完成，未把 E2E 接入 CI；`@playwright/test` 仍是 devDependency。
+5. **首屏体积 +60KB gzip**（337→397KB）。面板已改为打开时懒加载，仍超出 A-23 的 +50KB 预算 10KB；主要来自 Radix Dialog/Sheet 与 lucide 图标。
+6. **主题切换入口**放在侧栏底部与工作区页顶栏，未单独做设置页「外观」分组。
+
+### 16.3 实测
+
+- 前端 46 个测试文件 / 519 条全绿；语句覆盖 80.78%（门禁 60）。
+- `npm run lint`、`npm run typecheck`、`npm run build`、`npm run check:css-budget` 均通过。
+- 390×844 视口 8 个页面 `scrollWidth - innerWidth = 0`；控制台无报错。
+- 命令面板端到端：发送后 URL 出现 `?session=`，`/run/stream` 只发 1 次。
+

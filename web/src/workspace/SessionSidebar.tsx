@@ -1,12 +1,15 @@
 /** 左侧工作区面板：工作区 → 会话两级，会话只能挂在工作区下。
  *
  * 三条产品约束（都落在这一层，别处不再重复判断）：
- * - 没有任何「新会话」入口：新会话必须先在某个工作区里点 +，避免出现无归属会话；
+ * - 新会话统一走全局命令面板：顶栏 + 号打开面板，再选工作区；
  * - 工作区与会话都可重命名 / 归档，归档只是从默认视图收起，数据不动；
  * - 工作区接口不可用（未开启 / 老后端）时整体回落到「按时间分组」的只读列表。
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { useNewSession } from '../session/NewSessionProvider';
+import { ThemeToggle } from '../ui/theme-toggle';
 import {
   archiveWorkspace,
   fetchSessionBoard,
@@ -51,6 +54,7 @@ export function SessionSidebar({ selected, draft, onSelect, onNewInWorkspace }: 
   const runs = useSessionRuns();
   const sessions = useSessionList();
   const queryClient = useQueryClient();
+  const { openNewSession } = useNewSession();
 
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -160,6 +164,14 @@ export function SessionSidebar({ selected, draft, onSelect, onNewInWorkspace }: 
       <div className="session-head">
         <h2 className="session-head-title">工作区</h2>
         <div className="session-head-actions">
+          <button
+            className="session-icon-btn"
+            onClick={() => openNewSession()}
+            aria-label="新建会话"
+            title="新建会话（⌘/Ctrl+K）"
+          >
+            <Plus size={16} />
+          </button>
           <button
             className={`session-icon-btn${searchOpen ? ' is-on' : ''}`}
             onClick={() => setSearchOpen((open) => !open)}
@@ -298,7 +310,7 @@ export function SessionSidebar({ selected, draft, onSelect, onNewInWorkspace }: 
         )}
 
         {!draft && selected === null && groups.length > 0 && !query && (
-          <p className="session-hint">点工作区右侧的 + 开始新会话。</p>
+          <p className="session-hint">点右上角 + 或按 ⌘/Ctrl+K 开始新会话。</p>
         )}
         {runs.isError && <p className="session-hint">会话加载失败。</p>}
         {workspacesOff && <p className="session-hint">工作区接口不可用，当前为只读会话列表。</p>}
@@ -324,6 +336,11 @@ export function SessionSidebar({ selected, draft, onSelect, onNewInWorkspace }: 
           }}
         />
       ) : null}
+
+      <div className="mt-auto flex items-center justify-between border-t border-[var(--line)] px-1 pt-2 text-[11px] text-[var(--ink-muted)]">
+        <span className="truncate">⌘/Ctrl+K 新建会话</span>
+        <ThemeToggle className="h-8 w-8" />
+      </div>
     </aside>
   );
 }

@@ -32,6 +32,9 @@ def test_default_db_path_falls_back() -> None:
     path = repo.default_db_path()
     assert path.name == "observability.db"
     assert path.parent.name == "workspace"
+    # 必须是仓库根下的 workspace/，不能因为适配器目录层级变化落进 src/
+    assert (path.parents[1] / "pyproject.toml").is_file()
+    assert "src" not in path.parts
 
 
 def test_init_db_is_idempotent(tmp_path: Path) -> None:

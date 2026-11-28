@@ -26,6 +26,9 @@ from devops_agent.execution.manager import (
 from devops_agent.execution.manager import (
     SandboxUnavailable as SandboxUnavailable,
 )
+from devops_agent.execution.manager import (
+    describe_failure as describe_failure,
+)
 from devops_agent.execution.subprocess_compat import (
     install as install,
 )
@@ -38,6 +41,9 @@ from devops_agent.execution.target import (
 from devops_agent.execution.target import (
     build_target as build_target,
 )
+from devops_agent.execution.target import (
+    isolation_of as isolation_of,
+)
 
 __all__ = [
     "ExecutionTarget",
@@ -47,6 +53,8 @@ __all__ = [
     "build_local_workspace",
     "build_opensandbox_workspace",
     "build_target",
+    "describe_failure",
     "install",
+    "isolation_of",
     "report",
 ]

@@ -17,9 +17,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
@@ -50,6 +52,7 @@ from devops_agent.conversation.adapters.http import (
 from devops_agent.evaluation.adapters.http.edit import router as openjudge_edit_router
 from devops_agent.evaluation.adapters.http.memory import router as memory_eval_router
 from devops_agent.evaluation.adapters.http.read import router as openjudge_router
+from devops_agent.execution.adapters.http import router as sandbox_router
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
 from devops_agent.input.adapters.http import router as attachments_router
@@ -93,6 +96,36 @@ def _machine_samples() -> list[tuple[float, float]]:
     ]
 
 
+async def _initialize_execution(
+    application: FastAPI,
+    manager: SandboxManager,
+    primary: str | Path,
+    *,
+    pending: bool = False,
+) -> None:
+    """初始化主工作区执行面并装配运行时；失败只记录，由对话端点 503。
+
+    `pending=true` 表示这是后台任务：成功 / 失败都要清掉 `sandbox_pending`，
+    否则对话端点会永远停在「初始化中」。
+    """
+    try:
+        target = await manager.ensure(primary)
+    except SandboxUnavailable as exc:
+        application.state.sandbox_error = exc
+        logger.error("沙箱初始化失败，对话端点将返回 503：%s", exc)
+    else:
+        application.state.execution = target
+        application.state.runtime = pick_runtime(execution=target)
+        if target.degraded_reason:
+            logger.warning("沙箱降级为 %s：%s", target.mode, target.degraded_reason)
+        else:
+            logger.info("执行面就绪：mode=%s tool_workdir=%s", target.mode, target.tool_workdir)
+        warn_runtime(application.state.runtime)
+    finally:
+        if pending:
+            application.state.sandbox_pending = False
+
+
 def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
     """装配一个应用实例。
 
@@ -124,33 +157,39 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
         if reaped:
             logger.warning("回收 %d 条悬挂运行记录（上次进程未收尾）", reaped)
         manager: SandboxManager | None = None
+        bootstrap: asyncio.Task[None] | None = None
         # 子进程兼容：Windows 上被 uvicorn 换成 SelectorEventLoop 时（--reload /
         # --workers），asyncio 起不了子进程，shell / glob / grep 会全废。只替换本地
         # 执行面的那一个入口，不动全局策略（那会弄坏 uvicorn 自己的重载）。
         if not install_subprocess_compat():
             logger.debug("子进程兼容层未安装（缺 agentscope 本地执行面）")
         if injected is None:
-            manager = SandboxManager(load_sandbox())
+            policy = load_sandbox()
+            manager = SandboxManager(policy)
             application.state.sandbox_manager = manager
-            try:
-                target = await manager.ensure(resolve_workdir())
-            except SandboxUnavailable as exc:
-                application.state.sandbox_error = exc
-                logger.error("沙箱初始化失败，对话端点将返回 503：%s", exc)
+            primary = resolve_workdir()
+            manager.set_primary(primary)
+            manager.start_reaper()
+            # 本机模式初始化是毫秒级，保持同步（测试与既有部署行为不变）；
+            # 远程模式首次拉镜像 / 连沙箱可能几十秒，改为后台初始化，先让端口可用。
+            if policy.mode == "local":
+                await _initialize_execution(application, manager, primary)
             else:
-                application.state.execution = target
-                application.state.runtime = pick_runtime(execution=target)
-                if target.degraded_reason:
-                    logger.warning("沙箱降级为 %s：%s", target.mode, target.degraded_reason)
-                else:
-                    logger.info(
-                        "执行面就绪：mode=%s tool_workdir=%s", target.mode, target.tool_workdir
-                    )
-                warn_runtime(application.state.runtime)
+                application.state.sandbox_pending = True
+                bootstrap = asyncio.create_task(
+                    _initialize_execution(application, manager, primary, pending=True)
+                )
         try:
             yield
         finally:
+            if bootstrap is not None:
+                bootstrap.cancel()
+                try:
+                    await bootstrap
+                except (asyncio.CancelledError, Exception):  # noqa: BLE001 - 关闭阶段不抛出
+                    pass
             if manager is not None:
+                manager.stop_reaper()
                 await manager.close_all()
 
     # 2) 运行时：显式注入优先；否则先放 Echo 占位，lifespan 内初始化执行面后再装配
@@ -159,6 +198,8 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
     application.state.execution = None
     application.state.sandbox_manager = None
     application.state.sandbox_error = None
+    # 远程模式后台初始化期间为 True：对话端点据此 503，而不是用 Echo 占位跑
+    application.state.sandbox_pending = False
     # 3) 策略与会话注册表：注册表懒建 —— 替换 runtime 后下一次请求自然用新工厂
     application.state.settings = load_settings()
     application.state.sessions = None
@@ -172,6 +213,8 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
     # 4) 路由：外部能力模块在前，网关自己的 HTTP 面在后（/health 先于流式端点）
     for business_router in (
         observability_router,
+        # 执行面状态 / 诊断 / 重试（SPEC-0023）
+        sandbox_router,
         openjudge_router,
         openjudge_edit_router,
         memory_eval_router,

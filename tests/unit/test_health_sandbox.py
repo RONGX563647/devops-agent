@@ -79,7 +79,26 @@ def test_required_failure_returns_503() -> None:
     finally:
         app.state.sandbox_error = original
     assert response.status_code == 503
-    assert response.json()["detail"] == "sandbox_unavailable"
+    detail = response.json()["detail"]
+    assert detail["code"] == "sandbox_unavailable"
+    assert detail["retryable"] is True
+    assert detail["hint"]
+
+
+def test_ready_false_while_pending() -> None:
+    original = app.state.sandbox_pending
+    try:
+        app.state.sandbox_pending = True
+        body = client.get("/ready").json()
+        assert body["ready"] is False
+        assert body["state"] == "checking"
+    finally:
+        app.state.sandbox_pending = original
+
+
+def test_ready_unknown_without_manager() -> None:
+    body = client.get("/ready").json()
+    assert body["ready"] is False
 
 
 def test_no_sandbox_error_does_not_block() -> None:

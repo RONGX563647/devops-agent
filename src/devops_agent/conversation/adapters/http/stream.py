@@ -25,8 +25,25 @@ from devops_agent.conversation.application.ending import RunLimits
 from devops_agent.conversation.application.lease import open_lease
 from devops_agent.conversation.application.orchestrate import run_turn
 from devops_agent.conversation.application.ports import RuntimePort
+from devops_agent.execution import isolation_of
 
 router = APIRouter()
+
+
+def _execution_meta(execution: object | None) -> dict[str, object] | None:
+    """本轮执行面元信息；未装配执行面时不下发（前端回落到 /api/sandbox/status）。"""
+    if execution is None:
+        return None
+    mode = str(getattr(execution, "mode", "local"))
+    reason = str(getattr(execution, "degraded_reason", ""))
+    code = reason.split(":", 1)[0].strip() if reason else ""
+    return {
+        "mode": mode,
+        "effective": mode,
+        "isolation": isolation_of(mode),
+        "degraded": bool(reason),
+        "code": code,
+    }
 
 
 @router.post("/run/stream")
@@ -49,6 +66,7 @@ async def run_stream(
     # 1.5) 工作区解析：绑定/显式 id 决定执行目录与记忆作用域；未启用时为 None
     workspace = resolve_workspace(request, req.session_id, req.workspace_id)
     execution = await execution_for(request, workspace)
+    meta = _execution_meta(execution or getattr(request.app.state, "execution", None))
     # 2) 会话租约：返回之后才开始吐流，所以并发错误还能用 4xx 表达
     lease = await open_lease(
         registry_of(request),
@@ -71,6 +89,7 @@ async def run_stream(
             session_id=req.session_id,
             user_input=req.user_input,
             attachments=req.attachments,
+            meta=meta,
         ),
         media_type=SSE_MEDIA_TYPE,
         headers=dict(SSE_HEADERS),

@@ -8377,3 +8377,209 @@ a:hover {
   background: var(--warn-soft);
   border-color: transparent;
 }
+
+/* ---------- 执行环境条：badge / 降级横幅 / 阻断卡片 / 诊断 ---------- */
+.exec-wrap {
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
+}
+.exec-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+.exec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.exec-badge.is-ok {
+  color: var(--ok-ink);
+  background: var(--ok-soft);
+  border-color: var(--ok);
+}
+.exec-badge.is-warn {
+  color: var(--warn-ink);
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+.exec-badge.is-bad {
+  color: var(--danger-ink);
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+.exec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentcolor;
+}
+.exec-code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.exec-banner,
+.exec-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.exec-banner.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.exec-banner.is-info {
+  background: var(--accent-faint);
+  color: var(--ink-soft);
+}
+.exec-blocked {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+.exec-banner-title {
+  font-weight: 600;
+}
+.exec-banner-body {
+  min-width: 0;
+}
+.exec-hint {
+  flex-basis: 100%;
+  color: var(--ink-muted);
+}
+.exec-actions {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exec-btn {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: none;
+}
+.exec-btn:hover {
+  background: var(--surface-hover);
+}
+.exec-btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink-inverse);
+}
+.exec-btn.is-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+.exec-doctor {
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-muted);
+  font-size: 12.5px;
+}
+.exec-doctor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.exec-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.exec-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.exec-check-icon {
+  width: 14px;
+  text-align: center;
+  color: var(--ink-muted);
+}
+.exec-check-status {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 11px;
+}
+.exec-check.is-pass .exec-check-icon,
+.exec-check-status.is-pass {
+  color: var(--ok-ink);
+}
+.exec-check.is-fail .exec-check-icon,
+.exec-check-status.is-fail {
+  color: var(--danger-ink);
+}
+.exec-check.is-skip .exec-check-icon,
+.exec-check-status.is-skip {
+  color: var(--ink-muted);
+}
+.exec-check-detail {
+  color: var(--ink-muted);
+}
+.exec-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.exec-copy-code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+.exec-copy-btn {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.exec-copy-btn:hover {
+  background: var(--surface-hover);
+}
+.exec-copy-tip {
+  font-size: 11px;
+  color: var(--ink-muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.exec-copy-tip:not(:empty) {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .exec-copy-tip {
+    transition: none;
+  }
+}

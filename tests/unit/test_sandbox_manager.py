@@ -19,6 +19,7 @@ from devops_agent.execution.boundary import (
 from devops_agent.execution.manager import (
     SandboxManager,
     SandboxUnavailable,
+    describe_failure,
     docker_available,
     opensandbox_available,
 )
@@ -476,6 +477,139 @@ def test_default_factory_builds_opensandbox(
     assert workspace.env == {"K": "V"}
     assert workspace.resource == {"cpu": "1"}
     assert workspace.network_policy is None
+
+
+def test_status_reports_state_and_isolation(tmp_path: Path) -> None:
+    sandbox = SandboxManager(SandboxPolicy(mode="local"), workspace_factory=_Factory())
+    _run(sandbox.ensure(tmp_path))
+    status = sandbox.status(tmp_path)
+    assert status["state"] == "ready"
+    assert status["isolation"] == "none"
+    assert status["degraded"] is False
+
+
+def test_status_per_directory_does_not_leak_others(tmp_path: Path) -> None:
+    """两个工作区时，逐目录状态各自正确，整体不再拿第一个缓存项冒充。"""
+    sandbox = SandboxManager(SandboxPolicy(mode="local"), workspace_factory=_Factory())
+
+    async def scenario() -> None:
+        await sandbox.ensure(tmp_path / "a")
+        await sandbox.ensure(tmp_path / "b")
+
+    _run(scenario())
+    assert sandbox.status(tmp_path / "a")["host_workdir"] == str((tmp_path / "a").resolve())
+    assert len(sandbox.status()["workspaces"]) == 2
+    assert sandbox.status(tmp_path / "missing")["state"] == "unknown"
+
+
+def test_status_reports_degraded_reason_and_hint(tmp_path: Path) -> None:
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="docker"),
+        workspace_factory=_Factory(),
+        probe=_probe(False, "docker_unavailable: no daemon"),
+    )
+    _run(sandbox.ensure(tmp_path))
+    status = sandbox.status(tmp_path)
+    assert status["state"] == "degraded"
+    assert status["code"] == "docker_unavailable"
+    assert "Docker" in str(status["hint"])
+
+
+def test_required_failure_is_recorded_in_status(tmp_path: Path) -> None:
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="docker", required=True),
+        workspace_factory=_Factory(),
+        probe=_probe(False),
+    )
+    with pytest.raises(SandboxUnavailable):
+        _run(sandbox.ensure(tmp_path))
+    status = sandbox.status(tmp_path)
+    assert status["state"] == "failed"
+    assert status["code"] == "sandbox_unavailable"
+
+
+def test_negative_cache_avoids_repeated_probe(tmp_path: Path) -> None:
+    """同一 Docker 失败下连开两个工作区，只完整探测一次。"""
+    calls = {"n": 0}
+
+    def probe() -> tuple[bool, str]:
+        calls["n"] += 1
+        return False, "docker_unavailable: no daemon"
+
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="docker"), workspace_factory=_Factory(), probe=probe
+    )
+
+    async def scenario() -> None:
+        await sandbox.ensure(tmp_path / "a")
+        await sandbox.ensure(tmp_path / "b")
+
+    _run(scenario())
+    assert calls["n"] == 1
+
+
+def test_retry_clears_negative_cache_and_upgrades(tmp_path: Path) -> None:
+    state = {"ok": False, "n": 0}
+
+    def probe() -> tuple[bool, str]:
+        state["n"] += 1
+        return state["ok"], "" if state["ok"] else "docker_unavailable: no daemon"
+
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="docker"), workspace_factory=_Factory(), probe=probe
+    )
+
+    async def scenario() -> dict[str, object]:
+        await sandbox.ensure(tmp_path / "a")
+        await sandbox.ensure(tmp_path / "b")  # 负缓存命中，不再探测
+        state["ok"] = True
+        return await sandbox.retry()
+
+    status = _run(scenario())
+    assert state["n"] == 2  # 首次 + 重试各一次
+    assert any(item["effective"] == "docker" for item in status["workspaces"])  # type: ignore[union-attr]
+
+
+def test_start_reaper_reaps_idle_workspaces(tmp_path: Path) -> None:
+    now = [1000.0]
+    factory = _Factory()
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="local", ttl_seconds=1),
+        workspace_factory=factory,
+        clock=lambda: now[0],
+    )
+
+    async def scenario() -> None:
+        await sandbox.ensure(tmp_path, reapable=True)
+        now[0] += 5
+        sandbox.start_reaper(interval=0.01)
+        await asyncio.sleep(0.05)
+        sandbox.stop_reaper()
+        await asyncio.sleep(0)
+
+    _run(scenario())
+    assert factory.made[0].close_count == 1  # type: ignore[attr-defined]
+
+
+def test_describe_failure_carries_hint_and_retry() -> None:
+    retryable = describe_failure("sandbox_image_build_failed", "boom")
+    assert retryable["code"] == "sandbox_image_build_failed"
+    assert retryable["retryable"] is True
+    assert retryable["hint"]
+    not_retryable = describe_failure("sandbox_package_missing")
+    assert not_retryable["retryable"] is False
+
+
+def test_set_primary_status_uses_chat_workspace(tmp_path: Path) -> None:
+    sandbox = SandboxManager(SandboxPolicy(mode="local"), workspace_factory=_Factory())
+
+    async def scenario() -> None:
+        await sandbox.ensure(tmp_path / "chat")
+        await sandbox.ensure(tmp_path / "case")
+        sandbox.set_primary(tmp_path / "chat")
+
+    _run(scenario())
+    assert sandbox.status()["host_workdir"] == str((tmp_path / "chat").resolve())
 
 
 def test_network_policy_dict_is_converted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

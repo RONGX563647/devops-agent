@@ -149,23 +149,28 @@ export function Workspaces() {
   return (
     <div className="wsp-page">
       <header className="wsp-top">
-        <Link to="/" className="wsp-brand">
-          <span className="rail-mark">
-            <WorkspaceMark />
+        <div className="wsp-top-title">
+          <h1>工作区</h1>
+          <span className="wsp-top-count">
+            {counts.active} 个活跃 · {counts.archived} 个归档
           </span>
-          <span className="wsp-brand-name">DevOps Agent</span>
-          <span className="wsp-brand-sub">工作区</span>
-        </Link>
+        </div>
         <div className="wsp-top-right">
           <span className="wsp-top-hint">一个工作区对应一个代码库</span>
           <ThemeToggle />
+          <Button
+            size="sm"
+            variant="secondary"
+            className="wsp-top-new-ws"
+            onClick={() => openCreate(localBlocked ? 'git' : 'local')}
+          >
+            <Plus size={14} />
+            新建工作区
+          </Button>
           <Button size="sm" onClick={() => openNewSession(activeId ?? undefined)}>
             <Plus size={14} />
             新建会话
           </Button>
-          <Link to="/" className="wsp-btn is-quiet">
-            返回对话
-          </Link>
         </div>
       </header>
 

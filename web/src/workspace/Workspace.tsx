@@ -33,17 +33,15 @@ import { newId } from './id';
  * 旧深链（`?tab=secrets`）零改动。
  */
 const TABS = [
-  { key: 'chat', label: '对话', group: '会话' },
-  { key: 'trace', label: '轨迹', group: '会话' },
-  { key: 'metrics', label: '指标', group: '观测' },
-  { key: 'quality', label: '质量', group: '观测' },
-  { key: 'cost', label: '成本', group: '观测' },
-  { key: 'secrets', label: '密钥', group: '观测' },
-  { key: 'settings', label: '设置', group: '配置' },
-  { key: 'capabilities', label: '能力', group: '配置' },
+  { key: 'chat', label: '对话' },
+  { key: 'trace', label: '轨迹' },
+  { key: 'metrics', label: '指标' },
+  { key: 'quality', label: '质量' },
+  { key: 'cost', label: '成本' },
+  { key: 'secrets', label: '密钥' },
+  { key: 'settings', label: '设置' },
+  { key: 'capabilities', label: '能力' },
 ] as const;
-
-const TAB_GROUPS = [...new Set(TABS.map((t) => t.group))];
 
 export type TabKey = (typeof TABS)[number]['key'];
 
@@ -95,7 +93,10 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
     staleTime: 30_000,
   });
   const current = session ? sessions.find((item) => item.id === session) : undefined;
-  const title = session ? (detail.data?.title || current?.title || session) : '新会话';
+  const sessionTitle = session ? (detail.data?.title || current?.title || session) : '新会话';
+  // 全局视图用页面名做标题：停在「设置」却顶着某个会话名，会让人以为切换失败。
+  const tabLabel = TABS.find((item) => item.key === tab)?.label;
+  const title = tab === 'chat' || tab === 'trace' ? sessionTitle : (tabLabel ?? sessionTitle);
   const totalRuns = sessions.reduce((sum, item) => sum + item.runCount, 0);
   const failedRuns = sessions.reduce((sum, item) => sum + item.failedCount, 0);
 
@@ -187,70 +188,73 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
       />
       <div className="workspace-main">
         <header className="workspace-header">
-          <button
-            type="button"
-            className="mobile-session-btn session-icon-btn"
-            aria-label="打开会话列表"
-            onClick={() => setMobileSessions(true)}
-          >
-            <Menu size={18} />
-          </button>
-          <h1 className="workspace-title">{title}</h1>
-          <span className="workspace-chip">
-            {sessions.length} 个会话 · {totalRuns} 次运行
-            {failedRuns ? ` · ${failedRuns} 次失败` : ''}
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => openNewSession(workspace ?? undefined)}
-            className="h-7"
-          >
-            <Plus size={13} />
-            新建会话
-          </Button>
-          <Link className="workspace-chip" to="/workspaces">
-            工作区
-          </Link>
-          {session ? (
-            <span
-              className={`workspace-cwd${detail.data?.workspace_id ? '' : ' is-unbound'}`}
-              title={
-                detail.data?.root_path
-                  ? `执行目录：${detail.data.root_path}`
-                  : '未归属工作区：在部署默认目录里执行'
-              }
+          <div className="workspace-headline">
+            <button
+              type="button"
+              className="mobile-session-btn session-icon-btn"
+              aria-label="打开会话列表"
+              onClick={() => setMobileSessions(true)}
             >
-              {detail.data?.workspace_id ? (
-                <>
-                  <span className="workspace-cwd-name">{detail.data.workspace_name}</span>
-                  <span className="workspace-cwd-path">{shortCwd(detail.data.root_path ?? '')}</span>
-                </>
-              ) : (
-                '未归属工作区 · 跑在默认目录'
-              )}
-            </span>
-          ) : null}
-          <nav className="workspace-tabs" role="tablist" aria-label="会话视图">
-            {TAB_GROUPS.map((group) => (
-              <div className="workspace-tabgroup" key={group} role="group" aria-label={group}>
-                <span className="workspace-tabgroup-label" aria-hidden="true">
-                  {group}
-                </span>
-                {TABS.filter((t) => t.group === group).map((t) => (
-                  <button
-                    key={t.key}
-                    role="tab"
-                    aria-selected={tab === t.key}
-                    className={`workspace-tab ${tab === t.key ? 'active' : ''}`}
-                    onClick={() => switchTab(t.key)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+              <Menu size={18} />
+            </button>
+            <div className="workspace-heading">
+              <div className="workspace-crumb">
+                <Link to="/workspaces">工作区</Link>
+                <span aria-hidden="true">/</span>
+                <span>{detail.data?.workspace_name ?? (workspace ? '工作区' : '未归属工作区')}</span>
               </div>
-            ))}
-          </nav>
+              <h1 className="workspace-title">{title}</h1>
+            </div>
+            <div className="workspace-head-actions">
+              <span className="workspace-stats">
+                {sessions.length} 个会话 · {totalRuns} 次运行
+                {failedRuns ? ` · ${failedRuns} 次失败` : ''}
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => openNewSession(workspace ?? undefined)}
+              >
+                <Plus size={14} />
+                新建会话
+              </Button>            </div>
+          </div>
+          <div className="workspace-toolbar">
+            <nav className="workspace-tabs" role="tablist" aria-label="会话视图">
+              {TABS.map((t) => (
+                <button
+                  key={t.key}
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  className={`workspace-tab ${tab === t.key ? 'active' : ''}`}
+                  onClick={() => switchTab(t.key)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+            {session ? (
+              <span
+                className={`workspace-cwd${detail.data?.workspace_id ? '' : ' is-unbound'}`}
+                title={
+                  detail.data?.root_path
+                    ? `执行目录：${detail.data.root_path}`
+                    : '未归属工作区：在部署默认目录里执行'
+                }
+              >
+                {detail.data?.workspace_id ? (
+                  <>
+                    <span className="workspace-cwd-name">{detail.data.workspace_name}</span>
+                    <span className="workspace-cwd-path">{shortCwd(detail.data.root_path ?? '')}</span>
+                  </>
+                ) : (
+                  '未归属工作区 · 跑在默认目录'
+                )}
+              </span>
+            ) : (
+              <span className="workspace-toolbar-hint">首轮发送后绑定工作区</span>
+            )}
+          </div>
         </header>
         <main className={`workspace-body${tab === 'chat' ? ' is-chat' : ''}`} role="tabpanel">
           {tab === 'chat' && (

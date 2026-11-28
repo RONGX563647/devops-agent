@@ -45,7 +45,7 @@ class FakeRunner:
 def _service(
     tmp_path: Path, runner: FakeRunner | None = None, **policy: object
 ) -> CapabilityService:
-    defaults: dict[str, object] = {"allow_local_exec": True}
+    defaults: dict[str, object] = {"allow_local_exec": True, "seed_builtins": False}
     defaults.update(policy)
     return CapabilityService(
         CapabilityPolicy(**defaults),
@@ -245,7 +245,9 @@ def test_tools_schema_merges_enabled_mcp(tmp_path: Path, monkeypatch: pytest.Mon
     from devops_agent.tooling.adapters.http import router as tools_router
 
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "obs.db"))
-    service = CapabilityService(CapabilityPolicy(allow_local_exec=True), FakeRunner())
+    service = CapabilityService(
+        CapabilityPolicy(allow_local_exec=True, seed_builtins=False), FakeRunner()
+    )
 
     async def enable() -> None:
         created = await _create(service)

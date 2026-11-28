@@ -13,9 +13,13 @@
 
 from __future__ import annotations
 
+from devops_agent.capability import open_service as open_service
 from devops_agent.capability import resolve_effective as resolve_effective
 from devops_agent.contract import READONLY_TOOL_NAMES as READONLY_TOOL_NAMES
 from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_TOOL_NAMES
+from devops_agent.tooling.capability_manager import (
+    build_capability_manager_tools as build_capability_manager_tools,
+)
 from devops_agent.tooling.catalog import BackendFactory as BackendFactory
 from devops_agent.tooling.catalog import build_toolkit_for as build_toolkit_for
 from devops_agent.tooling.mcp_tools import build_mcp_tools as build_mcp_tools
@@ -39,11 +43,13 @@ __all__ = [
     "WRITE_TOOL_NAMES",
     "WebSearchTool",
     "build_backend",
+    "build_capability_manager_tools",
     "build_mcp_tools",
     "build_toolkit_for",
     "forced_on",
     "health_payload",
     "missing_tools",
+    "open_service",
     "readiness_payload",
     "resolve_effective",
     "search_status",

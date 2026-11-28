@@ -52,6 +52,8 @@ export interface CapabilityItem {
   updated_at: string;
   tool_count: number;
   write_tool_count: number;
+  /** 随仓库发布、默认开启的内置能力；只能停用不能删除。 */
+  builtin?: boolean;
   tools: CapabilityTool[];
   bindings: CapabilityBinding[];
   spec: CapabilitySpec;
@@ -117,6 +119,32 @@ export interface EffectiveSkill {
 export interface HiddenCapability {
   id: string;
   reason: string;
+}
+
+/** 链接导入的单项结果；`error` 非空表示该项未生效。 */
+export interface LinkInstallItem {
+  kind?: CapabilityKind;
+  name: string;
+  id?: string;
+  health?: CapabilityHealth;
+  enabled?: boolean;
+  active?: boolean;
+  error?: string;
+  error_code?: string;
+}
+
+export interface LinkInstallResult {
+  kind: CapabilityKind;
+  host?: string;
+  /** 技能结果在顶层，MCP 结果在 items 里。 */
+  items?: LinkInstallItem[];
+  name?: string;
+  id?: string;
+  health?: CapabilityHealth;
+  enabled?: boolean;
+  active?: boolean;
+  error?: string;
+  error_code?: string;
 }
 
 export interface EffectiveCapabilities {

@@ -59,8 +59,10 @@ from devops_agent.tooling import (
     ToolInventory,
     WebSearchTool,
     build_backend,
+    build_capability_manager_tools,
     build_mcp_tools,
     build_toolkit_for,
+    open_service,
     resolve_effective,
     resolve_inventory,
     search_mode,
@@ -292,10 +294,17 @@ def _build_capabilities(parts: RuntimeParts, session_id: str) -> RuntimeParts:
     不该让对话起不来。沙箱放置的 stdio MCP 由 runner 显式报不支持。
     """
     runner = LocalCapabilityRunner()
-    effective = resolve_effective(session_id, parts.profile.key, runner=runner)
+    service = open_service(runner=runner)
+    try:
+        effective = service.effective(session_id, parts.profile.key)
+    except Exception:  # noqa: BLE001 - 能力库损坏只应失去能力，不应失去对话
+        effective = resolve_effective(session_id, parts.profile.key, runner=runner)
+    tools = build_mcp_tools(effective.mcp_servers, runner)
+    if any(skill.name == "capability-manager" for skill in effective.skills):
+        tools.extend(build_capability_manager_tools(service, session_id, parts.profile.key))
     return replace(
         parts,
-        capability_tools=build_mcp_tools(effective.mcp_servers, runner),
+        capability_tools=tools,
         skill_paths=list(effective.skill_paths),
     )
 

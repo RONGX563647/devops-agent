@@ -50,6 +50,16 @@ class BindingBody(BaseModel):
     enabled: bool
 
 
+class LinkBody(BaseModel):
+    """从 HTTPS 链接一键安装技能或 MCP 配置。"""
+
+    link: str = Field(min_length=1, max_length=4096)
+    placement: Literal["auto", "local", "opensandbox"] = "auto"
+    enable: bool = True
+    scope: Literal["global", "session"] = "global"
+    session_id: str = ""
+
+
 def _service(request: Request) -> CapabilityService:
     factory = getattr(request.app.state, "capability_service_factory", None)
     if factory is None:
@@ -139,6 +149,21 @@ def _path_payload(service: CapabilityService, raw: str) -> Any:
     if not roots or not any(target.is_relative_to(root) for root in roots):
         raise CapabilityError("capability_skill_invalid", "路径不在 skill_roots 白名单内")
     return load_skill_dir(target, max_bytes=service.policy.max_skill_bytes)
+
+
+@router.post(_BASE + "/links/import", status_code=201)
+async def import_link(request: Request, body: LinkBody) -> dict[str, Any]:
+    """一键安装：`skill+https://…zip` 或 `mcp+https://…json`。"""
+    try:
+        return await _service(request).install_link(
+            body.link,
+            placement=body.placement,
+            enable=body.enable,
+            scope=body.scope,
+            session_id=body.session_id,
+        )
+    except CapabilityError as exc:
+        raise _fail(exc) from None
 
 
 @router.get(_BASE + "/{capability_id}")

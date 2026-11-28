@@ -46,8 +46,14 @@ jobs:
         # 已删除的兼容门面（main / runtime.agent / 前端 barrel）不得复活。
         run: python scripts/check_legacy_imports.py
       - name: file size ratchet
-        # 存量超标文件只能变短；新文件不得超过 config/gates.yaml 的 max_lines。
+        # 后端软 800 / 硬 1200，前端 500；存量基线只能下降（ADR-0007）。
         run: python scripts/check_file_size.py
+      - name: architecture ratchet
+        # 模块图 / 跨模块深导入 / HTTP 归属 / 公共面覆盖率；基线只能向目标收敛（ADR-0006）。
+        run: python scripts/check_architecture.py
+      - name: cohesion ratchet
+        # 单文件公开符号 / 导入边 / 碎片文件 / 泛化命名；只允许指标下降（ADR-0007）。
+        run: python scripts/check_cohesion.py
       - name: type check
         run: mypy src
       - name: quality gates (config/gates.yaml)

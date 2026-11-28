@@ -1,0 +1,59 @@
+# 目标模块地图 —— 模块化单体 + 模块内六边形 + 共享内核（ADR-0006）
+#
+# 本文件是模块边界、允许依赖、表归属与质量阈值的唯一事实源：
+# - check_architecture.py 读取 modules / tables / limits；
+# - check_cohesion.py 读取 limits 的软硬行数；
+# - 迁移期间真实指标以 config/arch-baseline.json 为准（只允许向目标收敛）。
+#
+# `ring` 是依赖方向：ring 小的不能依赖 ring 大的；同一模块的 deps 必须已声明。
+# 迁移完成后把 migration.enforce_module_rules 置为 true，CI 即开始强校验。
+
+migration:
+  phase: 0                 # 当前迁移阶段；Phase 7 完成后应为 7
+  enforce_module_rules: false   # 旧包尚未迁移，Phase 7 前置 true
+  enforce_public_api: false     # 跨模块 import 必须命中目标 __all__，Phase 7 前置 true
+
+modules:
+  contract:      {ring: 0, deps: []}
+  records:       {ring: 0, deps: [contract]}
+  ports:         {ring: 1, deps: [contract, records]}
+  config:        {ring: 1, deps: [contract]}
+  permission:    {ring: 2, deps: [contract, config]}
+  tooling:       {ring: 2, deps: [contract, config]}
+  execution:     {ring: 2, deps: [contract, config]}
+  input:         {ring: 2, deps: [contract, config, ports]}
+  security:      {ring: 2, deps: [contract, config, ports]}
+  workspace:     {ring: 2, deps: [contract, config, ports]}
+  memory:        {ring: 2, deps: [contract, config, ports]}
+  model:         {ring: 2, deps: [contract, config, ports]}
+  settings:      {ring: 2, deps: [contract, config, ports]}
+  conversation:  {ring: 3, deps: [contract, config, ports, permission, tooling, execution, input, security, memory, model]}
+  telemetry:     {ring: 3, deps: [contract, records, ports, config]}
+  evaluation:    {ring: 3, deps: [contract, records, ports, conversation, memory, tooling, model]}
+  devtools:      {ring: 4, deps: [contract, permission, tooling, model]}
+  app:           {ring: 5, deps: ["*"]}
+
+# 一个表只有一个可写模块；跨模块只能通过拥有者的查询 API 读。
+tables:
+  conversation: [session_states]
+  telemetry: [runs, spans, input_stages, eval_scores]
+  memory: [memory_short, memory_mid, memory_long, memory_observations]
+  workspace: [workspaces]
+  security: [secrets]
+  evaluation: [oj_batches, oj_cases, oj_rubrics]
+  settings: [settings]
+
+# 最终目标值。迁移期由 arch-baseline.json 做棘轮，二者同时输出便于对照。
+limits:
+  module_cycles: 0
+  root_modules: 0
+  deep_imports: 0
+  apirouters_outside_adapters: 0
+  max_module_deps: 8
+  soft_lines: 800
+  hard_lines: 1200
+  max_public_symbols_per_file: 8
+  max_import_edges_per_file: 12
+  max_module_public_api: 15
+  max_fragment_files: 25
+  generic_names: 0

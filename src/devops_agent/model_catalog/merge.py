@@ -44,7 +44,8 @@ def _parse_int(raw: Any, where: str) -> int | None:
         return None
     if isinstance(raw, bool) or not isinstance(raw, int):
         raise ProviderError(where, "应为整数")
-    return raw
+    # 显式 int() 收窄 Any：mypy strict 的 no-any-return 不认 isinstance 对 Any 的复合条件。
+    return int(raw)
 
 
 def _parse_entry(raw: Any, index: int, path: str) -> Calibration:

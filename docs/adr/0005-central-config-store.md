@@ -112,7 +112,7 @@ yaml 仍然参与合流（而不是「首次导入后就丢掉」）：它可评
 
 「yaml 作为可评审基线」的能力没有取消：`config_store` 仍读同段名的 yaml，
 无数据库环境（CI / 测试）依旧只靠代码默认 + 可选 yaml 工作。
-除本节外，ADR-0003 / 0004 / 0005-gateway-subpackages 与早期 spec 里对这几份
+除本节外，ADR-0003 / 0004 / 0008-gateway-subpackages 与早期 spec 里对这几份
 yaml 的引用属历史记录，按 ADR 惯例不回改。
 
 ## 后续修订（2026-11-27）：写事务与失败语义（SPEC-0017）

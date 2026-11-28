@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from devops_agent.gateway.app import app
-from devops_agent.tools.context_api import estimate_tokens
+from devops_agent.app import app
+from devops_agent.memory.tokens import estimate_tokens
 
 client = TestClient(app)
 
@@ -73,7 +73,7 @@ def test_fingerprint_survives_profile_switch() -> None:
 
 def test_fingerprint_tracks_workdir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """工作目录变了（换了部署/实验环境），前缀也就变了，指纹必须跟着变。"""
-    from devops_agent.tools.schema import WORKDIR_ENV
+    from devops_agent.tooling.schema import WORKDIR_ENV
 
     before = client.get("/api/context").json()["prefix_fingerprint"]
     monkeypatch.setenv(WORKDIR_ENV, str(tmp_path))

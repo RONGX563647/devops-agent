@@ -14,7 +14,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from devops_agent.executor import subprocess_compat as compat
+from devops_agent.execution import subprocess_compat as compat
 
 
 @pytest.fixture

@@ -9,28 +9,31 @@
 # 迁移完成后把 migration.enforce_module_rules 置为 true，CI 即开始强校验。
 
 migration:
-  phase: 2                 # 当前迁移阶段；Phase 7 完成后应为 7
-  enforce_module_rules: false   # 旧包尚未迁移，Phase 7 前置 true
-  enforce_public_api: false     # 跨模块 import 必须命中目标 __all__，Phase 7 前置 true
+  phase: 7                 # 目标形态已落地
+  enforce_module_rules: true    # D1/D2：依赖方向、环、组合根唯一
+  enforce_public_api: true      # D3：跨模块 import 必须命中目标 __all__（组合根豁免）
 
 modules:
   contract:      {ring: 0, deps: []}
   records:       {ring: 0, deps: [contract]}
   ports:         {ring: 1, deps: [contract, records]}
   config:        {ring: 1, deps: [contract]}
+  # 共享持久化：进程内唯一 SQLite 连接/建表/按域读写门面。
+  # 能力模块与 telemetry 都依赖它，但它不反向依赖任何业务模块。
+  storage:       {ring: 1, deps: [contract, records, config]}
   permission:    {ring: 2, deps: [contract, config]}
-  tooling:       {ring: 2, deps: [contract, config]}
+  # tooling 的 HTTP 适配器按档位返回工具 schema，因此依赖 permission 的公共 API。
+  tooling:       {ring: 2, deps: [contract, config, permission, input]}
   execution:     {ring: 2, deps: [contract, config]}
-  input:         {ring: 2, deps: [contract, config, ports]}
-  security:      {ring: 2, deps: [contract, config, ports]}
-  workspace:     {ring: 2, deps: [contract, config, ports]}
-  memory:        {ring: 2, deps: [contract, config, ports]}
-  model:         {ring: 2, deps: [contract, config, ports]}
-  settings:      {ring: 2, deps: [contract, config, ports]}
-  conversation:  {ring: 3, deps: [contract, config, ports, permission, tooling, execution, input, security, memory, model]}
-  telemetry:     {ring: 3, deps: [contract, records, ports, config]}
-  evaluation:    {ring: 3, deps: [contract, records, ports, conversation, memory, tooling, model]}
-  devtools:      {ring: 4, deps: [contract, permission, tooling, model]}
+  security:      {ring: 2, deps: [contract, config, ports, storage]}
+  input:         {ring: 2, deps: [contract, config, ports, security]}
+  workspace:     {ring: 2, deps: [contract, config, ports, storage, security]}
+  memory:        {ring: 2, deps: [contract, config, ports, storage, input]}
+  model:         {ring: 2, deps: [contract, config, ports, storage]}
+  conversation:  {ring: 3, deps: [contract, config, ports, storage, permission, tooling, execution, input, security, memory, model, workspace, telemetry]}
+  telemetry:     {ring: 3, deps: [contract, records, ports, config, storage]}
+  evaluation:    {ring: 3, deps: [contract, records, ports, storage, conversation, memory, tooling, model, config, input, permission]}
+  devtools:      {ring: 4, deps: [contract, permission, tooling, model, conversation, evaluation]}
   app:           {ring: 5, deps: ["*"]}
 
 # 一个表只有一个可写模块；跨模块只能通过拥有者的查询 API 读。

@@ -5,11 +5,11 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 
+from devops_agent.config.memory_policy import EpisodicPolicy, LongTermPolicy
 from devops_agent.memory.episodic import EpisodicMemory
 from devops_agent.memory.long_term import build_long_term
-from devops_agent.memory_policy import EpisodicPolicy, LongTermPolicy
 from devops_agent.records import SpanRecord
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 
 def test_episodic_versions_switch_active_and_prune(tmp_path) -> None:  # type: ignore[no-untyped-def]

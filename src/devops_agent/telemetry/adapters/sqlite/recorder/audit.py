@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.storage import repository as repo
 
 #: 只允许这几个键：写脏字段会让前端与报表各按自己的猜测解释
 _ALLOWED = ("net", "prefetch", "fallback")

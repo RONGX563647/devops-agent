@@ -4,9 +4,9 @@ from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
 
-from devops_agent.gateway.app import app
-from devops_agent.runtime.assembly import build_agent
-from devops_agent.runtime.supervisor import as_member, build_team_pipeline
+from devops_agent.app import app
+from devops_agent.conversation.adapters.agentscope.assembly import build_agent
+from devops_agent.conversation.adapters.agentscope.supervisor import as_member, build_team_pipeline
 
 
 def test_team_assembles_with_three_domains() -> None:

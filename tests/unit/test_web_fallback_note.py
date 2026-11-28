@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from devops_agent.gateway.turn.orchestrate import _fallback_note
+from devops_agent.conversation.application.orchestrate import _fallback_note
 
 
 class _Port:

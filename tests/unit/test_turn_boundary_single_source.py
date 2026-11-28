@@ -10,6 +10,7 @@ from pathlib import Path
 
 from agentscope.message import Msg, TextBlock, UserMsg
 
+from devops_agent.config.memory_policy import ShortTermPolicy
 from devops_agent.memory.short_term import trim_messages
 from devops_agent.memory.turns import (
     INJECTED_METADATA_KEY,
@@ -17,7 +18,6 @@ from devops_agent.memory.turns import (
     is_injected,
     is_user_turn,
 )
-from devops_agent.memory_policy import ShortTermPolicy
 
 ROOT = Path(__file__).resolve().parents[2]
 

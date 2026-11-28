@@ -21,7 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from devops_agent.memory_policy import MemoryPolicy as MemoryPolicy  # 记忆策略同属类型层
+from devops_agent.config.memory_policy import MemoryPolicy as MemoryPolicy  # 记忆策略同属类型层
 
 # --- 确认协议（policy.yaml 的 confirm 段）--------------------------------
 

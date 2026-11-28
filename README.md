@@ -31,7 +31,7 @@
 
 框架使用已放开（见 AGENTS.md §3.1）：允许直接使用 AgentScope / OpenJudge 的类型与 API，不再维护
 `import agentscope` 白名单。第三方 pip 依赖 `openjudge`（`py-openjudge`）仍只在
-`src/devops_agent/openjudge/` 内 import，保持可选依赖隔离 —— 没装 `[openjudge]` extra 时其余功能不受影响。
+`src/devops_agent/evaluation/` 内 import，保持可选依赖隔离 —— 没装 `[openjudge]` extra 时其余功能不受影响。
 分层依赖仍由 `.importlinter` + `lint-imports` 强制：`prompt_lint/`、`input/`、`observability/`
 不直接 import `agentscope`，网关不反向依赖 runtime/observability。`runtime/events.py` 仍靠 duck typing
 转译事件，因此可以用假事件测试。
@@ -138,13 +138,13 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
 # 未配模型凭据时自动走 EchoRuntime，便于自检
-uvicorn devops_agent.gateway.app:app --port 8000
+uvicorn devops_agent.app:app --port 8000
 # GET  http://127.0.0.1:8000/health → {"status":"ok","runtime":{"kind":"echo",...},"tools":[...]}
 # POST http://127.0.0.1:8000/run/stream  {"session_id":"s1","user_input":"hello"}
 #   → SSE 事件流，Echo 模式回显 "[s1] hello"
 ```
 
-未安装包时可临时用 `PYTHONPATH=src uvicorn devops_agent.gateway.app:app`。
+未安装包时可临时用 `PYTHONPATH=src uvicorn devops_agent.app:app`。
 
 ### 接入真实模型（OpenAI 兼容接口）
 
@@ -234,7 +234,7 @@ trace.tool_calls[] = {
 ## 权限：5 个档位
 
 档位不是直接暴露 `PermissionMode` —— 只切 mode 而工具集不动，会出现「切了档什么都没变」。
-所以一个档位 = **mode + 工具集 + 越界兜底动作**，三者一起换（[profiles.py](file:///e:/code/devops-agent/src/devops_agent/governance/model.py#L62-L112)）：
+所以一个档位 = **mode + 工具集 + 越界兜底动作**，三者一起换（[profiles.py](file:///e:/code/devops-agent/src/devops_agent/permission/model.py#L62-L112)）：
 
 | 档位 | 标签 | mode | 工具集 | 越界兜底 | 说明 |
 |---|---|---|---|---|---|
@@ -245,7 +245,7 @@ trace.tool_calls[] = {
 | `unrestricted` | 全放开 | `bypass` | 只读 + write/edit | `hard_deny` | 不逐次询问，只剩 deny_rules；**默认不在可用集** |
 
 - `DEFAULT_AVAILABLE = ("readonly", "workspace", "execute", "auto")`；默认档为 `workspace`（`config/policy.yaml`）。
-- 工具名的唯一事实源是 [catalog.py](file:///e:/code/devops-agent/src/devops_agent/tools/names.py)：`READONLY_TOOL_NAMES = ("bash","read","glob","grep")`、`WRITE_TOOL_NAMES = ("write","edit")`。
+- 工具名的唯一事实源是 [catalog.py](file:///e:/code/devops-agent/src/devops_agent/contract/__init__.py)：`READONLY_TOOL_NAMES = ("bash","read","glob","grep")`、`WRITE_TOOL_NAMES = ("write","edit")`。
   `build_toolkit_for(names, workdir, middlewares)` 是档位切换唯一入口，未知工具名抛 `ValueError`（静默跳过会把「放开档少了写工具」表现成「权限切了但模型还是不写文件」）。
 - 每个工具**独占一个 `LocalBackend(workdir=cwd)`**：不给 backend 时框架自建 `workdir=None` 的实例，相对路径会回落到**服务进程 cwd**，表现为「Grep/Glob 不传 path 就搜错地方」。
 - builtin deny 对所有档位无条件生效（`Bash`/`Write`/`Edit` 匹配 `.git/`，`Bash` 匹配 `.env`）——否则 `auto` 档能直接读密钥。
@@ -255,7 +255,7 @@ trace.tool_calls[] = {
 
 ### 档位说明为什么追加在消息末尾
 
-[profile_note.py](file:///e:/code/devops-agent/src/devops_agent/runtime/profile_note.py#L1-L10) 把「本会话权限：…」作为最后一条 user 消息下发，而不是写进系统提示：前缀缓存按字节比对，系统提示改一个字会让后面的工具 schema 与整段历史全部作废。同一段 10 轮历史实测，跨档缓存命中从约 21% 提升到约 96%。这条说明不写入历史快照，因此不会逐轮累积。
+[profile_note.py](file:///e:/code/devops-agent/src/devops_agent/conversation/adapters/agentscope/profile_note.py#L1-L10) 把「本会话权限：…」作为最后一条 user 消息下发，而不是写进系统提示：前缀缓存按字节比对，系统提示改一个字会让后面的工具 schema 与整段历史全部作废。同一段 10 轮历史实测，跨档缓存命中从约 21% 提升到约 96%。这条说明不写入历史快照，因此不会逐轮累积。
 
 ### 确认挂起与续跑
 
@@ -264,7 +264,7 @@ trace.tool_calls[] = {
 3. 前端回 `POST /run/{run_id}/confirm`，只传 `tool_call_id + confirmed + scope`；
 4. 服务端用权威副本重建事件并 `resume()`，同一个 run 继续。
 
-三条硬约束（[confirm.py](file:///e:/code/devops-agent/src/devops_agent/runtime/confirm.py#L1-L10)）：
+三条硬约束（[confirm.py](file:///e:/code/devops-agent/src/devops_agent/permission/confirm.py#L1-L10)）：
 
 - **客户端永远不回传命令原文**，否则等于允许客户端改写将要执行的命令；
 - 一个 run 最多打扰 **3 次**（`ASK_LIMIT`），超限自动全部拒绝，让模型换思路；
@@ -274,7 +274,7 @@ trace.tool_calls[] = {
 
 ### 会话隔离
 
-[runtime/sessions.py](file:///e:/code/devops-agent/src/devops_agent/runtime/sessions.py) 的 `SessionRegistry`：每 session 一份 Agent，`max_entries=16`。
+[runtime/sessions.py](file:///e:/code/devops-agent/src/devops_agent/conversation/adapters/agentscope/sessions.py) 的 `SessionRegistry`：每 session 一份 Agent，`max_entries=16`。
 三条独立理由足以说明为什么必须隔离：规则串味（A 会话点「本会话允许」会放行 B）、挂起互斥（两个会话同时 ASKING 无法分辨该答哪个）、历史串味。
 
 - 命中复用；**档位或联网开关变了就重建**；未命中从 `session_states` 快照重建 → 「回收不等于丢失」，不需要粘性会话。
@@ -478,7 +478,7 @@ npm run lint / typecheck / test:coverage / build
 
 ## 评测体系
 
-**唯一实现是 `devops_agent.openjudge`**（旧 `devops_agent.eval` 已整体删除）：五赛道 90 例，
+**唯一实现是 `devops_agent.evaluation`**（旧 `devops_agent.eval` 已整体删除）：五赛道 90 例，
 题库在 `eval/openjudge/cases/`（在线改动落在 `workspace/openjudge/cases/` 覆盖层，不碰仓库文件），
 用 `py-openjudge` 的语义 Grader 判分，写入独立 SQLite（默认 `workspace/evals/openjudge.db`），
 与生产库完全分离。
@@ -523,14 +523,14 @@ npm run lint / typecheck / test:coverage / build
 
 ```bash
 pip install -e ".[dev,openjudge]"          # 第三方 openjudge 为可选依赖
-python -m devops_agent.openjudge validate  --strict           # 结构 + 覆盖率基线
-python -m devops_agent.openjudge run       --concurrency 4 --timeout 180 \
+python -m devops_agent.evaluation validate  --strict           # 结构 + 覆盖率基线
+python -m devops_agent.evaluation run       --concurrency 4 --timeout 180 \
     --db workspace/evals/openjudge.db --out-dir workspace/evals/nightly
-python -m devops_agent.openjudge run       --target-model deepseek-v4.1-flash \
+python -m devops_agent.evaluation run       --target-model deepseek-v4.1-flash \
     --judge-model qwen3-235b-a22b          # 覆盖页面里配的模型（只这一次）
-python -m devops_agent.openjudge grade     --traces ... --out-dir ...   # 换 plan/rubric 重判
-python -m devops_agent.openjudge compare   --base 1 --head 2
-python -m devops_agent.openjudge rubric    generate --name repo_qa_quality --version v1
+python -m devops_agent.evaluation grade     --traces ... --out-dir ...   # 换 plan/rubric 重判
+python -m devops_agent.evaluation compare   --base 1 --head 2
+python -m devops_agent.evaluation rubric    generate --name repo_qa_quality --version v1
 ```
 
 - `validate` 的第二半是**覆盖率棘轮**：`eval/openjudge/coverage.json` 记录各赛道、工具、subject、
@@ -591,7 +591,7 @@ python -m devops_agent.openjudge rubric    generate --name repo_qa_quality --ver
 ### 静态契约 lint（P1–P4，不跑模型）
 
 ```bash
-python -m devops_agent.prompt_lint [--json] [--known-issues eval/lint-baseline.json]
+python -m devops_agent.devtools.prompt_lint [--json] [--known-issues eval/lint-baseline.json]
 ```
 
 | 编号 | 检查 |
@@ -647,9 +647,9 @@ PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=dev
 | 项目排期 | schedule | 需求拆解、依赖排期、资源/人力、风险预警、进度同步 |
 | Bug 测试定位 | debug | 测试生成、失败定位（证据 `file:line`）、修复建议 |
 
-共用装配入口 [build_agent(name, system_prompt, model, toolkit, middlewares, max_iters, max_retries, context_config, state)](file:///e:/code/devops-agent/src/devops_agent/runtime/assembly.py)。
+共用装配入口 [build_agent(name, system_prompt, model, toolkit, middlewares, max_iters, max_retries, context_config, state)](file:///e:/code/devops-agent/src/devops_agent/conversation/adapters/agentscope/assembly.py)。
 但**各域的 system_prompt 与真实业务工具函数尚未实现**：目前每次对话用的都是一个通用 Agent，
-`TeamPipeline` / `GoalPipeline` 只被单测调用，没有接到 `gateway/app.py` 的请求链路上。
+`TeamPipeline` / `GoalPipeline` 只被单测调用，没有接到 `app/main.py` 的请求链路上。
 
 ## Roadmap（尚未实现）
 

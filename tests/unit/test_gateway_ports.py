@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from devops_agent.contract import PendingPayload
-from devops_agent.gateway.turn.ports import (
+from devops_agent.conversation.application.ports import (
     RuntimeCapabilityError,
     RuntimePort,
 )

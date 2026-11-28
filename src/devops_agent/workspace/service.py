@@ -35,7 +35,7 @@ def _default_secret(name: str) -> str | None:
     if not name:
         return None
     try:
-        from devops_agent.secrets import get_vault  # noqa: PLC0415 - 可选依赖，懒加载
+        from devops_agent.security import get_vault  # noqa: PLC0415 - 可选依赖，懒加载
     except Exception:  # noqa: BLE001 - 缺依赖时按「无凭据」处理
         return None
     return get_vault().get(name)

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from agentscope.message import Msg, SystemMsg, ToolCallBlock, ToolResultBlock, UserMsg
 
+from devops_agent.config.memory_policy import MemoryContextPolicy, MemoryPolicy, ShortTermPolicy
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.short_term import (
     trim_context_for_snapshot,
@@ -15,7 +16,6 @@ from devops_agent.memory.short_term import (
     truncate_output,
 )
 from devops_agent.memory.tokens import estimate_messages
-from devops_agent.memory_policy import MemoryContextPolicy, MemoryPolicy, ShortTermPolicy
 
 # 用例里显式给豁免数：默认值将来调整不该让断言静默变成「另一个场景」
 POLICY = ShortTermPolicy(

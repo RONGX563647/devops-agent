@@ -3,6 +3,15 @@
 本包不 import agentscope，也不反向依赖 gateway：领域与存储可以在无框架环境里单测。
 """
 
+from devops_agent.workspace.adapters.bindings import (
+    execution_for as execution_for,
+)
+from devops_agent.workspace.adapters.bindings import (
+    resolve_workspace as resolve_workspace,
+)
+from devops_agent.workspace.adapters.bindings import (
+    workspace_service_of as workspace_service_of,
+)
 from devops_agent.workspace.errors import WorkspaceError
 from devops_agent.workspace.models import (
     RepoInfo,
@@ -21,4 +30,7 @@ __all__ = [
     "WorkspaceRef",
     "WorkspaceService",
     "WorkspaceSession",
+    "execution_for",
+    "resolve_workspace",
+    "workspace_service_of",
 ]

@@ -1,7 +1,7 @@
 # 确认协议策略（对应 runtime/risk.py、runtime/rules.py）。
 #
 # 权限档位与 builtin 规则**不在这里**：它们是代码契约，声明在
-# src/devops_agent/governance/model.py（可用档位用环境变量
+# src/devops_agent/permission/model.py（可用档位用环境变量
 # DEVOPS_AGENT_PERMISSION_PROFILES / DEVOPS_AGENT_DEFAULT_PROFILE 覆盖）。
 # 同一份可用档位曾在本文件与代码里各写一遍，删掉是为了消灭「两处默认值」。
 #

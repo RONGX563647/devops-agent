@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from devops_agent.secrets.capture import (
+from devops_agent.security.capture import (
     capture_output,
     find_secrets,
     shannon_entropy,

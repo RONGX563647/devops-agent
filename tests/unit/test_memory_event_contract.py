@@ -15,8 +15,8 @@ from agentscope.agent import ContextConfig
 from agentscope.message import Msg, SystemMsg, ToolResultBlock, UserMsg
 from fastapi.testclient import TestClient
 
+from devops_agent.app import app
 from devops_agent.config import load_memory
-from devops_agent.gateway.app import app
 from devops_agent.memory import events
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime

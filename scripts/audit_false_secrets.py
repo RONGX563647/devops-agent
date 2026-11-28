@@ -19,8 +19,8 @@ from __future__ import annotations
 import argparse
 import sys
 
-from devops_agent.redaction import rules
-from devops_agent.secrets.vault import get_vault
+from devops_agent.security import get_vault
+from devops_agent.security import redaction as rules
 
 
 def suspicious(names_and_values: list[tuple[str, str]]) -> list[tuple[str, str]]:

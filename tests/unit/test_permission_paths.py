@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from devops_agent.governance.compile import WORKDIRS_ENV, compile_context
-from devops_agent.governance.model import PROFILES
+from devops_agent.permission.compile import WORKDIRS_ENV, compile_context
+from devops_agent.permission.model import PROFILES
 
 
 def test_docker_workdir_is_registered(monkeypatch: pytest.MonkeyPatch) -> None:

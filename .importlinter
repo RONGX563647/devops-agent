@@ -2,22 +2,22 @@
 root_package = devops_agent
 include_external_packages = True
 
+# ── 框架隔离 ────────────────────────────────────────────────────────────────
+# 无框架层（prompt_lint / 权限数据 / input / telemetry / workspace / 模型参数）
+# 一旦间接拉进 agentscope，单测就必须装框架才能跑，契约必须按 indirect 校验。
 [importlinter:contract:prompt-lint-no-framework]
-name = prompt_lint 层不得直接依赖 AgentScope
+name = devtools.prompt_lint 不得直接或间接依赖 AgentScope
 type = forbidden
-source_modules = devops_agent.prompt_lint
+source_modules = devops_agent.devtools.prompt_lint
 forbidden_modules = agentscope
 allow_indirect_imports = True
 
-# 权限的「数据层」必须零框架：它被 prompt_lint / eval 那类不得依赖框架的层直接
-# import。旧实现里 profiles.py 通过 tools.catalog 间接拉进 agentscope，靠
-# allow_indirect_imports=True 放行 —— 契约看起来成立，实际不成立。
-[importlinter:contract:governance-data-no-framework]
-name = governance 的数据层（model / presets）不得依赖 AgentScope（直接或间接）
+[importlinter:contract:permission-data-no-framework]
+name = permission 的数据层（model / presets）不得依赖 AgentScope
 type = forbidden
 source_modules =
-    devops_agent.governance.model
-    devops_agent.governance.presets
+    devops_agent.permission.model
+    devops_agent.permission.presets
 forbidden_modules = agentscope
 
 [importlinter:contract:input-no-framework]
@@ -34,171 +34,150 @@ source_modules = devops_agent.telemetry
 forbidden_modules = agentscope
 allow_indirect_imports = True
 
-[importlinter:contract:telemetry-no-gateway]
-name = telemetry 不得反向依赖网关
-type = forbidden
-source_modules = devops_agent.telemetry
-forbidden_modules = devops_agent.gateway
-
-[importlinter:contract:ports-is-leaf]
-name = ports 只依赖 contract，不依赖任何业务模块或适配器
-type = forbidden
-source_modules = devops_agent.ports
-forbidden_modules =
-    devops_agent.telemetry
-    devops_agent.gateway
-    devops_agent.runtime
-    devops_agent.memory
-    devops_agent.workspace
-    devops_agent.tools
-    devops_agent.secrets
-    devops_agent.input
-    devops_agent.redaction
-    devops_agent.openjudge
-    devops_agent.governance
-    devops_agent.executor
-    devops_agent.model_settings
-    devops_agent.model_catalog
-    devops_agent.config
-    devops_agent.records
-allow_indirect_imports = True
-
-# 一轮编排只依赖端口：turn 里再出现 recorder / repository 就说明实现漏进了用例层。
-[importlinter:contract:gateway-turn-no-telemetry]
-name = turn 不得直接依赖 telemetry 适配器（只认 ports）
-type = forbidden
-source_modules = devops_agent.gateway.turn
-forbidden_modules = devops_agent.telemetry
-allow_indirect_imports = True
-
-# telemetry 是旁路模块：只依赖共享内核，不被能力模块反向拖入实现细节。
-[importlinter:contract:telemetry-no-capability]
-name = telemetry 只依赖共享内核，不依赖任何业务能力模块
-type = forbidden
-source_modules = devops_agent.telemetry
-forbidden_modules =
-    devops_agent.gateway
-    devops_agent.runtime
-    devops_agent.memory
-    devops_agent.workspace
-    devops_agent.tools
-    devops_agent.secrets
-    devops_agent.input
-    devops_agent.redaction
-    devops_agent.openjudge
-    devops_agent.governance
-    devops_agent.executor
-    devops_agent.model_settings
-    devops_agent.model_catalog
-allow_indirect_imports = True
-
-[importlinter:contract:input-no-runtime]
-name = input 不得依赖 runtime
-type = forbidden
-source_modules = devops_agent.input
-forbidden_modules = devops_agent.runtime
-
-[importlinter:contract:runtime-no-gateway]
-name = runtime 不得反向依赖网关
-type = forbidden
-source_modules = devops_agent.runtime
-forbidden_modules = devops_agent.gateway
-
-[importlinter:contract:gateway-no-framework]
-name = gateway 不得直接依赖 AgentScope
-type = forbidden
-source_modules = devops_agent.gateway
-forbidden_modules = agentscope
-allow_indirect_imports = True
-
-# 网关内部的分层：部署设置是叶子。
-# 契约与错误码已迁到共享内核 `devops_agent.contract`（见下方 contract-is-leaf），
-# 网关自身只剩装配、路由与一轮编排，不再拥有线协议。
-[importlinter:contract:gateway-leaf]
-name = 网关叶子层（设置）不得依赖其他网关模块
-type = forbidden
-source_modules =
-    devops_agent.gateway.settings
-forbidden_modules =
-    devops_agent.gateway.app
-    devops_agent.gateway.bootstrap
-    devops_agent.gateway.routes
-    devops_agent.gateway.turn
-
-# 共享内核是叶子：契约 / 记录模型只被 import，不反向依赖业务模块。
-# 一旦 contract 依赖 gateway，改一个帧字段就会拖上整个 HTTP 面。
-[importlinter:contract:contract-is-leaf]
-name = contract 只依赖自身，不依赖网关 / 运行时 / 记录 / 配置
-type = forbidden
-source_modules =
-    devops_agent.contract
-forbidden_modules =
-    devops_agent.gateway
-    devops_agent.runtime
-    devops_agent.telemetry
-    devops_agent.openjudge
-    devops_agent.config
-    devops_agent.records
-
-[importlinter:contract:records-is-leaf]
-name = records 只依赖 contract，不依赖业务模块
-type = forbidden
-source_modules = devops_agent.records
-forbidden_modules =
-    devops_agent.gateway
-    devops_agent.runtime
-    devops_agent.telemetry
-    devops_agent.openjudge
-    devops_agent.config
-
-# 一轮的机制不该知道 HTTP 面存在：turn 里出现 Request / 状态码就说明逻辑放错了层。
-[importlinter:contract:gateway-turn-no-http]
-name = turn 不得依赖路由层与装配根
-type = forbidden
-source_modules = devops_agent.gateway.turn
-forbidden_modules =
-    devops_agent.gateway.app
-    devops_agent.gateway.routes
-
-# 路由只组装：它可以用 turn 与叶子，但不该 import 装配根（否则一 import 就建 app）。
-[importlinter:contract:gateway-routes-no-app]
-name = 路由层不得依赖装配根
-type = forbidden
-source_modules = devops_agent.gateway.routes
-forbidden_modules = devops_agent.gateway.app
-
-# 工作区领域（SPEC-0021）保持叶子：领域与存储必须是纯 stdlib + pydantic，
-# 才能在无框架环境里单测；网关依赖它，它不反向依赖网关。
 [importlinter:contract:workspace-no-framework]
 name = workspace 不得依赖 AgentScope（直接或间接）
 type = forbidden
 source_modules = devops_agent.workspace
 forbidden_modules = agentscope
 
-[importlinter:contract:workspace-no-gateway]
-name = workspace 不得反向依赖网关
-type = forbidden
-source_modules = devops_agent.workspace
-forbidden_modules = devops_agent.gateway
-
-[importlinter:contract:telemetry-no-workspace]
-name = telemetry 不得依赖 workspace
-type = forbidden
-source_modules = devops_agent.telemetry
-forbidden_modules = devops_agent.workspace
-
-# 参数解析层必须能脱离框架单测：它只认 `ports.CapabilityLookup` 这个 Protocol。
-# 一旦这里直接 import model_catalog，依赖方向就反了，`model_settings` 会被拖进
-# 框架的变更半径 —— 而那正是 SPEC-0018 明确要避免的。
-[importlinter:contract:model-settings-no-catalog]
-name = model_settings 不得反向依赖 model_catalog（只能通过 ports 的 Protocol）
-type = forbidden
-source_modules = devops_agent.model_settings
-forbidden_modules = devops_agent.model_catalog
-
 [importlinter:contract:model-settings-no-framework]
-name = model_settings 不得依赖 AgentScope
+name = model.settings 不得依赖 AgentScope
 type = forbidden
-source_modules = devops_agent.model_settings
+source_modules = devops_agent.model.settings
 forbidden_modules = agentscope
 allow_indirect_imports = True
+
+# 会话用例层与框架无关：框架只允许出现在 adapters/agentscope。
+[importlinter:contract:conversation-application-no-framework]
+name = conversation.application 不得依赖 AgentScope
+type = forbidden
+source_modules = devops_agent.conversation.application
+forbidden_modules = agentscope
+allow_indirect_imports = True
+
+[importlinter:contract:conversation-application-no-http]
+name = conversation.application 不得依赖 FastAPI
+type = forbidden
+source_modules = devops_agent.conversation.application
+forbidden_modules = fastapi
+allow_indirect_imports = True
+
+# ── 叶子与反向依赖 ─────────────────────────────────────────────────────────
+[importlinter:contract:ports-is-leaf]
+name = ports 只依赖 contract/records，不依赖任何业务模块
+type = forbidden
+source_modules = devops_agent.ports
+forbidden_modules =
+    devops_agent.telemetry
+    devops_agent.app
+    devops_agent.conversation
+    devops_agent.memory
+    devops_agent.workspace
+    devops_agent.tooling
+    devops_agent.security
+    devops_agent.input
+    devops_agent.evaluation
+    devops_agent.permission
+    devops_agent.execution
+    devops_agent.model
+    devops_agent.config
+    devops_agent.storage
+allow_indirect_imports = True
+
+[importlinter:contract:contract-is-leaf]
+name = contract 只依赖自身，不依赖任何业务模块
+type = forbidden
+source_modules = devops_agent.contract
+forbidden_modules =
+    devops_agent.app
+    devops_agent.conversation
+    devops_agent.telemetry
+    devops_agent.evaluation
+    devops_agent.config
+    devops_agent.records
+    devops_agent.storage
+
+[importlinter:contract:records-is-leaf]
+name = records 只依赖 contract，不依赖业务模块
+type = forbidden
+source_modules = devops_agent.records
+forbidden_modules =
+    devops_agent.app
+    devops_agent.conversation
+    devops_agent.telemetry
+    devops_agent.evaluation
+    devops_agent.config
+    devops_agent.storage
+
+[importlinter:contract:storage-is-leaf]
+name = storage 不得依赖任何业务模块或组合根
+type = forbidden
+source_modules = devops_agent.storage
+forbidden_modules =
+    devops_agent.telemetry
+    devops_agent.app
+    devops_agent.conversation
+    devops_agent.memory
+    devops_agent.workspace
+    devops_agent.tooling
+    devops_agent.permission
+    devops_agent.execution
+    devops_agent.security
+    devops_agent.input
+    devops_agent.evaluation
+    devops_agent.model
+    devops_agent.config
+allow_indirect_imports = True
+
+# ── 旁路与能力模块 ─────────────────────────────────────────────────────────
+[importlinter:contract:telemetry-no-capability]
+name = telemetry 只依赖共享内核，不依赖任何业务能力模块
+type = forbidden
+source_modules = devops_agent.telemetry
+forbidden_modules =
+    devops_agent.app
+    devops_agent.conversation
+    devops_agent.memory
+    devops_agent.workspace
+    devops_agent.tooling
+    devops_agent.security
+    devops_agent.input
+    devops_agent.evaluation
+    devops_agent.permission
+    devops_agent.execution
+    devops_agent.model
+allow_indirect_imports = True
+
+[importlinter:contract:capability-no-telemetry]
+name = 能力模块不得依赖 telemetry（观测是旁路）
+type = forbidden
+source_modules =
+    devops_agent.memory
+    devops_agent.workspace
+    devops_agent.input
+    devops_agent.security
+    devops_agent.tooling
+    devops_agent.permission
+    devops_agent.execution
+    devops_agent.model
+forbidden_modules = devops_agent.telemetry
+allow_indirect_imports = True
+
+[importlinter:contract:conversation-application-no-telemetry]
+name = conversation.application 不得依赖 telemetry（只认 ports）
+type = forbidden
+source_modules = devops_agent.conversation.application
+forbidden_modules = devops_agent.telemetry
+allow_indirect_imports = True
+
+[importlinter:contract:evaluation-no-app]
+name = evaluation 不得依赖组合根
+type = forbidden
+source_modules = devops_agent.evaluation
+forbidden_modules = devops_agent.app
+
+[importlinter:contract:model-settings-no-catalog]
+name = model.settings 不得反向依赖 model.catalog（只能通过 ports 的 Protocol）
+type = forbidden
+source_modules = devops_agent.model.settings
+forbidden_modules = devops_agent.model.catalog

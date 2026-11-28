@@ -17,7 +17,7 @@ from devops_agent.memory import events
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink
 from devops_agent.memory.summarize import kind_of, similar, summarize
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 MAX_CHARS = load_memory().long_term.summary_max_chars
 #: `MemoryRuntime` 的 scope_id 规则：有 user_id 用 user_id，否则 `session:<id>`

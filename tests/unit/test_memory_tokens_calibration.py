@@ -17,14 +17,14 @@ from agentscope.agent import ContextConfig
 from agentscope.message import SystemMsg, UserMsg
 
 from devops_agent.config import load_memory
+from devops_agent.conversation.adapters.agentscope.prompt import build_system_prompt
 from devops_agent.memory import events
 from devops_agent.memory.budget import compute_budget
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime, estimate_prefix_tokens
 from devops_agent.memory.sink import MemorySink
 from devops_agent.memory.tokens import FAMILIES, PER_MESSAGE_OVERHEAD, build
-from devops_agent.runtime.prompt import build_system_prompt
-from devops_agent.tools.schema import tool_schemas
+from devops_agent.tooling.schema import tool_schemas
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "token_calibration.json"
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from agentscope.tool import LocalBackend, Toolkit
 
-from devops_agent.tools.catalog import build_toolkit_for
+from devops_agent.tooling.catalog import build_toolkit_for
 
 _ALL = ["bash", "read", "glob", "grep", "write", "edit"]
 _TOOL_NAMES = ("Bash", "Read", "Glob", "Grep", "Write", "Edit")

@@ -8,7 +8,8 @@ import pytest
 from agentscope.event import RequireUserConfirmEvent
 from agentscope.message import ToolCallBlock
 
-from devops_agent.runtime.confirm import (
+from devops_agent.conversation.adapters.agentscope.events import event_to_dict
+from devops_agent.permission import (
     ConfirmDecision,
     classify,
     command_of,
@@ -16,7 +17,6 @@ from devops_agent.runtime.confirm import (
     parse_decisions,
     rule_content_for,
 )
-from devops_agent.runtime.events import event_to_dict
 
 
 def _bash(command: str) -> str:

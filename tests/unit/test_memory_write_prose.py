@@ -24,7 +24,7 @@ from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink
 from devops_agent.memory.tokens import message_prose, message_text
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 CONCLUSION = "根因是摘要把带路径的 JSON 行当成高优先级句子，因此写入的正文全是工具参数。"
 

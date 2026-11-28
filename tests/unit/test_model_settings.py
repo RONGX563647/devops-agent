@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 
 from devops_agent import config as cfg
-from devops_agent import model_settings as ms
+from devops_agent.model import settings as ms
 
 
 @pytest.fixture(autouse=True)

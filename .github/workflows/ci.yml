@@ -63,14 +63,14 @@ jobs:
         # 停在 insufficient，评测一直跑但从不给结论。
         # 同时比对 eval/openjudge/coverage.json：validate 只管「每条用例是否合法」，
         # 删掉半个题库它依然全绿；基线把覆盖钉成可 diff 的事实，回退必须先改基线。
-        run: python -m devops_agent.openjudge validate --strict
+        run: python -m devops_agent.evaluation validate --strict
       # 静态契约检查：工具名闭包 / 占位符机器无关 / 文案承诺=能力矩阵 / 题库提示词重复。
       # 不跑模型，纯静态，几毫秒。
       # `--known-issues` 列出已接受的存量违规（eval/lint-baseline.json）：
       # 规则对新增用例立刻生效，存量问题显式记账而不是关掉规则。
       # 清单项若已修好却未删除，命令会以 stale 失败，避免豁免长期滞留。
       - name: prompt contract lint
-        run: python -m devops_agent.prompt_lint --known-issues eval/lint-baseline.json
+        run: python -m devops_agent.devtools.prompt_lint --known-issues eval/lint-baseline.json
 
   frontend:
     runs-on: ubuntu-latest

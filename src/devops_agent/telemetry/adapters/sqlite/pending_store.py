@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from devops_agent.contract import PendingPayload
 from devops_agent.ports import PendingRun
-from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.storage import repository as repo
 
 
 def _as_text(value: object) -> str | None:

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from devops_agent.openjudge.memory import suite
-from devops_agent.openjudge.memory.variants import config_sha, variant_policy
+from devops_agent.evaluation.memory import suite
+from devops_agent.evaluation.memory.variants import config_sha, variant_policy
 
 
 def _case(**overrides: object) -> dict[str, object]:

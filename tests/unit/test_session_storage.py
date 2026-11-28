@@ -6,7 +6,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder
 
 _OLD_RUNS = """

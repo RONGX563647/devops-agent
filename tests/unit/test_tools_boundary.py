@@ -6,8 +6,8 @@ from pathlib import Path
 from agentscope.tool import FunctionTool, ToolGroup, Toolkit
 from agentscope.workspace import DockerWorkspace, LocalWorkspace
 
-from devops_agent.executor.boundary import build_docker_workspace, build_local_workspace
-from devops_agent.tools.catalog import (
+from devops_agent.execution.boundary import build_docker_workspace, build_local_workspace
+from devops_agent.tooling.catalog import (
     build_readonly_toolkit,
     build_toolkit,
     build_toolkit_for,

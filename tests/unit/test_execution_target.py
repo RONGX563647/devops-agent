@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from agentscope.tool import LocalBackend
 from agentscope.workspace import OpenSandboxWorkspace
 
-from devops_agent.executor.boundary import build_docker_workspace, build_local_workspace
-from devops_agent.executor.target import CONTAINER_SHELL, CONTAINER_WORKDIR, build_target
+from devops_agent.execution.boundary import build_docker_workspace, build_local_workspace
+from devops_agent.execution.target import CONTAINER_SHELL, CONTAINER_WORKDIR, build_target
 
 
 def _fake_docker(host: Path):

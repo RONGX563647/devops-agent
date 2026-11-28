@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from devops_agent.gateway.app import app
+from devops_agent.app import app
 from devops_agent.input import attachments as att
 from devops_agent.input.attachments import Attachment, AttachmentStore, extract_text, sanitize_name
 
@@ -181,7 +181,7 @@ def test_api_upload_and_delete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_api_upload_rejects_oversized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from devops_agent.input import api as att_api
+    from devops_agent.input.adapters import http as att_api
 
     monkeypatch.setenv(att.ATTACHMENT_DIR_ENV, str(tmp_path))
     monkeypatch.setattr(att, "MAX_UPLOAD_BYTES", 4)

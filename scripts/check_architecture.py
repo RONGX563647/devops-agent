@@ -93,6 +93,9 @@ def _public_api_failures(config: dict) -> list[str]:
         target = parts[1]
         if target == source or source not in modules or target not in modules:
             continue
+        # 组合根需要 import 各模块的内部适配器来装配，D3 只约束业务模块之间。
+        if source in arch_metrics.COMPOSITION_ROOTS:
+            continue
         if target not in cache:
             cache[target] = arch_metrics.public_api(arch_metrics.SRC / target)
         api = cache[target]
@@ -101,9 +104,7 @@ def _public_api_failures(config: dict) -> list[str]:
             continue
         for name in ref.names:
             if name != "*" and name not in api:
-                failures.add(
-                    f"{source} import {target}.{name} 不在 __all__（规则 D3）"
-                )
+                failures.add(f"{source} import {target}.{name} 不在 __all__（规则 D3）")
     return sorted(failures)
 
 

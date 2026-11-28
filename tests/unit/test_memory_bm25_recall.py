@@ -21,11 +21,11 @@ from typing import Any
 import pytest
 
 from devops_agent.config import load_memory
+from devops_agent.config.memory_policy import LongTermPolicy
 from devops_agent.memory.bm25 import BM25Index, Doc
 from devops_agent.memory.long_term import LocalLongTerm
 from devops_agent.memory.long_term import score as overlap_score
-from devops_agent.memory_policy import LongTermPolicy
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "memory_recall.json"
 _DATA = json.loads(FIXTURE.read_text(encoding="utf-8"))

@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from devops_agent.model_catalog.aggregate import AggregateUnavailable, aggregate
-from devops_agent.model_catalog.schema import ProviderSpec
+from devops_agent.model.catalog.aggregate import AggregateUnavailable, aggregate
+from devops_agent.model.catalog.schema import ProviderSpec
 
 
 class FakeRegistry:

@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from devops_agent.gateway.app import app
-from devops_agent.tools import preflight
+from devops_agent.app import app
+from devops_agent.tooling import preflight
 
 
 def test_check_binary_returns_path_when_present(monkeypatch: pytest.MonkeyPatch) -> None:

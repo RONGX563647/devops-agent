@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 import devops_agent.config.store as cs
 from devops_agent import config as cfg
-from devops_agent.config.store.api import router
+from devops_agent.config.adapters.http import router
 
 app = FastAPI()
 app.include_router(router)

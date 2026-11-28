@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.workspace.models import Repository, Workspace, WorkspaceSession
 
 

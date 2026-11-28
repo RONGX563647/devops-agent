@@ -3,7 +3,7 @@
 门面删除后 import 会自然失败，但代码库仍可能被重新加回同名文件。
 本脚本在 CI 中扫描源码与测试，阻止旧路径复活：
 
-- Python：``devops_agent.main``、``devops_agent.runtime.agent``；
+- Python：``devops_agent.main``、``devops_agent.conversation.adapters.agentscope.agent``；
 - 前端：``api/useRunStream``、``workspace/store``、``workspace/trace``、
   ``workspace/ModelConfigPopover``、``workspace/TraceList``、
   ``workspace/ChatTab``、``pages/EvalBatches``。
@@ -22,12 +22,54 @@ ROOT = Path(__file__).resolve().parents[1]
 
 BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
+        re.compile(r"\bdevops_agent\.openjudge\b"),
+        "devops_agent.openjudge 已退役，请改为 devops_agent.evaluation",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.prompt_lint\b"),
+        "devops_agent.prompt_lint 已退役，请改为 devops_agent.devtools.prompt_lint",
+    ),
+    (
+        re.compile(
+            r"\bdevops_agent\.(memory_policy|search_mode|model_catalog_view|model_api|model_settings|model_catalog)\b"
+        ),
+        "根模块/旧模型包已迁入 config、tooling、model",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.secrets\b"),
+        "devops_agent.secrets 已退役，请改为 devops_agent.security",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.redaction\b"),
+        "devops_agent.redaction 已退役，请改为 devops_agent.security.redaction",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.telemetry\.(repository|adapters\.sqlite\.repository)\b"),
+        "repository 已迁入 devops_agent.storage",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.governance\b"),
+        "devops_agent.governance 已退役，请改为 devops_agent.permission",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.tools\b"),
+        "devops_agent.tools 已退役，请改为 devops_agent.tooling",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.executor\b"),
+        "devops_agent.executor 已退役，请改为 devops_agent.execution",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.runtime\.(confirm|risk|rules|shell)\b"),
+        "确认协议已迁入 devops_agent.permission",
+    ),
+    (
         re.compile(r"\bdevops_agent\.main\b"),
-        "devops_agent.main 已删除，请改为 devops_agent.gateway.*",
+        "devops_agent.main 已删除，请改为 devops_agent.app",
     ),
     (
         re.compile(r"\bdevops_agent\.runtime\.agent\b"),
-        "devops_agent.runtime.agent 已删除，请改为 runtime.prompt/assembly 等",
+        "runtime.agent 已删除，请改为 prompt/assembly",
     ),
     (
         re.compile(r"\bfrom\s+devops_agent\.runtime\s+import\s+agent\b"),

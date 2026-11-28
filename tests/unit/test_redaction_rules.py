@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 
-from devops_agent.redaction import rules
-from devops_agent.secrets.capture import capture_output, find_secrets
+from devops_agent.security import redaction as rules
+from devops_agent.security.capture import capture_output, find_secrets
 
 RANDOM = "Tr0ub4dor3xKq9mZpL2nQ"
 PEM = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----"

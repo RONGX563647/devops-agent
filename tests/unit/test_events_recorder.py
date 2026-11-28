@@ -4,10 +4,14 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from devops_agent.observability import repository as repo
-from devops_agent.observability.recorder import RunRecorder
-from devops_agent.observability.recorder.timing import _elapsed_ms, _union_ms, span_duration
 from devops_agent.runtime.events import event_to_dict
+from devops_agent.telemetry import repository as repo
+from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder
+from devops_agent.telemetry.adapters.sqlite.recorder.timing import (
+    _elapsed_ms,
+    _union_ms,
+    span_duration,
+)
 
 
 class FakeEnum:
@@ -516,9 +520,7 @@ def test_recorder_records_ttft_and_tool_failure_reason(tmp_path: Path) -> None:
             delta="Command failed: npm test\n退出码 1",
         )
     )
-    rec.consume(
-        _evt("TOOL_RESULT_END", tool_call_id="t1", state="error", created_at=at(4000))
-    )
+    rec.consume(_evt("TOOL_RESULT_END", tool_call_id="t1", state="error", created_at=at(4000)))
     rec.consume(_evt("REPLY_END", finished_reason="completed"))
     run_id = rec.finish()
 

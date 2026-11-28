@@ -11,13 +11,13 @@ import time
 from collections import deque
 from pathlib import Path
 
-from devops_agent.observability import repository as repo
-from devops_agent.observability.recorder.timing import (
+from devops_agent.records import SpanRecord
+from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.telemetry.adapters.sqlite.recorder.timing import (
     _elapsed_ms,
     _pending_t0,
     span_duration,
 )
-from devops_agent.records import SpanRecord
 
 # 失败原因的保留长度：只留首行（聚类按首行归并），再长就是噪声
 MAX_ERROR_TEXT = 300

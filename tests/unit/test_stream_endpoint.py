@@ -13,8 +13,8 @@ from starlette.requests import Request
 from devops_agent.gateway.app import app
 from devops_agent.gateway.routes.schemas import RunRequest
 from devops_agent.gateway.routes.stream import run_stream
-from devops_agent.observability import repository as repo
 from devops_agent.runtime.runtime import EchoRuntime
+from devops_agent.telemetry import repository as repo
 
 client = TestClient(app)
 

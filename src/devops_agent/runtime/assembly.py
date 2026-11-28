@@ -26,7 +26,13 @@ from devops_agent.governance.presets import default_profile
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.snapshot import record_restore_failure
-from devops_agent.model_settings import ModelParams, effective_params
+from devops_agent.model_settings import (
+    ModelParams,
+    effective_params,
+    resolve,
+    stored_defaults,
+    values_of,
+)
 from devops_agent.runtime.chat_model import build_chat_model, build_context_config
 from devops_agent.runtime.compression import CompressionMiddleware, CompressionSink
 from devops_agent.runtime.profile_note import ProfileNoteMiddleware
@@ -299,6 +305,15 @@ def _wrap_runtime(parts: RuntimeParts) -> AgentScopeRuntime:
         params=parts.params,
         execution=parts.execution,
     )
+
+
+def resolved_model_values(domain: str) -> dict[str, object]:
+    """当前生效的模型参数值 —— 供 `/health` 自述真实模型，而不是只读环境变量。
+
+    放在装配层：模型解析属于运行时知识，网关只负责把结果渲染成自述字段。
+    """
+    values = values_of(resolve(stored=stored_defaults(), domain=domain))
+    return dict(values)
 
 
 def build_agentscope_runtime(

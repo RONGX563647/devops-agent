@@ -5,7 +5,8 @@
 """
 
 from devops_agent.config import HealthPolicy, HealthWeights
-from devops_agent.observability.health import (
+from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
+from devops_agent.telemetry.domain.scoring import (
     SCORING_VERSION,
     aggregate,
     deficits,
@@ -22,7 +23,6 @@ from devops_agent.observability.health import (
     score_run,
     summarize,
 )
-from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
 
 _POLICY = HealthPolicy()
 

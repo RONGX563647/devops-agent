@@ -16,26 +16,29 @@ from fastapi.responses import StreamingResponse
 from devops_agent.contract import PENDING_STATUS, SSE_HEADERS, SSE_MEDIA_TYPE, ErrorCode, http_error
 from devops_agent.gateway.routes.deps import (
     execution_for,
+    pending_store_of,
     profile_or_403,
     registry_of,
     resolve_workspace,
+    run_tracker_factory_of,
     settings_of,
 )
 from devops_agent.gateway.routes.schemas import ConfirmRequest
 from devops_agent.gateway.turn.ending import RunLimits
 from devops_agent.gateway.turn.lease import claim_entry, hold
 from devops_agent.gateway.turn.orchestrate import resume_turn
-from devops_agent.gateway.turn.ports import PendingRun, PendingStore, RuntimePort
+from devops_agent.gateway.turn.ports import RuntimePort
 from devops_agent.governance.model import PermissionProfile
 from devops_agent.governance.presets import UnknownProfile, default_profile, resolve
-from devops_agent.observability.recorder import utc_now
+from devops_agent.ports import PendingRun, PendingRunStore
 from devops_agent.runtime.confirm import parse_decisions
 from devops_agent.runtime.sessions import SessionEntry, SessionRegistry
+from devops_agent.telemetry import utc_now
 
 router = APIRouter()
 
 
-def _pending_or_4xx(store: PendingStore, run_id: int, session_id: str) -> PendingRun:
+def _pending_or_4xx(store: PendingRunStore, run_id: int, session_id: str) -> PendingRun:
     """读挂起记录并做归属 / 状态 / 过期三项校验。
 
     三项都必须查，且顺序固定：不存在(404) → 不是你的(403) → 已结清/已过期(409)。
@@ -62,13 +65,13 @@ def _profile_for_run(row: PendingRun) -> PermissionProfile:
 
 
 @router.get("/run/{run_id}/pending")
-def get_pending(run_id: int, session_id: str) -> dict[str, Any]:
+def get_pending(run_id: int, session_id: str, request: Request) -> dict[str, Any]:
     """刷新后恢复：拿到挂起的命令原文，重建确认卡片。
 
     必须带 session_id 并校验归属 —— 只凭 run_id 就能读到别人待执行的命令原文，
     等于把「即将执行的破坏性操作」当公开信息。
     """
-    row = _pending_or_4xx(PendingStore(), run_id, session_id)
+    row = _pending_or_4xx(pending_store_of(request), run_id, session_id)
     return {
         "run_id": run_id,
         "status": PENDING_STATUS,
@@ -90,7 +93,7 @@ async def confirm_run(run_id: int, req: ConfirmRequest, request: Request) -> Str
     7) 拿锁并接管记录器，把帧流交给 run.resume_turn。
     """
     # 1) 前置校验
-    store = PendingStore()
+    store = pending_store_of(request)
     row = _pending_or_4xx(store, run_id, req.session_id)
     # 2) 档位：确认卡上切过档就以当前请求为准，不再锁死发起轮
     profile = _profile_or_4xx(req, row)
@@ -114,6 +117,7 @@ async def confirm_run(run_id: int, req: ConfirmRequest, request: Request) -> Str
     lease = await hold(
         registry,
         entry,
+        factory=run_tracker_factory_of(request),
         profile_key=profile.key,
         settings=settings,
         attach_run_id=run_id,

@@ -18,7 +18,7 @@ from devops_agent.contract import ErrorCode, RunStatus, http_error
 from devops_agent.gateway.settings import Settings
 from devops_agent.gateway.turn.ports import RuntimePort
 from devops_agent.governance.model import PermissionProfile
-from devops_agent.observability.recorder import RunRecorder
+from devops_agent.ports import RunTracker, RunTrackerFactory
 from devops_agent.runtime.sessions import SessionEntry, SessionRegistry
 
 logger = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ class SessionLease:
     """一轮流式请求持有的会话租约：收尾需要的会话、记录器与注册表。"""
 
     entry: SessionEntry
-    recorder: RunRecorder
+    recorder: RunTracker
     registry: SessionRegistry
     session_id: str
 
@@ -78,6 +78,7 @@ async def hold(
     registry: SessionRegistry,
     entry: SessionEntry,
     *,
+    factory: RunTrackerFactory,
     profile_key: str,
     settings: Settings,
     request_id: str = "",
@@ -85,12 +86,13 @@ async def hold(
 ) -> SessionLease:
     """建本轮记录器并拿锁。
 
-    1) 建 recorder（带 domain / model / 参数快照）—— 放在锁外，避免持锁做 IO；
+    1) 用装配根注入的 factory 建 recorder（带 domain / model / 参数快照）——
+       放在锁外，避免持锁做 IO；
     2) 续跑时接管已有 run（沿用 started_at / seq / token 累计）；
     3) 抢锁并返回租约。
     """
     recorder = _build_recorder(
-        entry, profile_key=profile_key, settings=settings, request_id=request_id
+        entry, factory=factory, profile_key=profile_key, settings=settings, request_id=request_id
     )
     if attach_run_id is not None:
         recorder.attach(attach_run_id, entry.session_id)
@@ -108,6 +110,7 @@ async def open_lease(
     profile: PermissionProfile,
     session_id: str,
     *,
+    factory: RunTrackerFactory,
     web_search: bool | None,
     settings: Settings,
     request_id: str = "",
@@ -119,6 +122,7 @@ async def open_lease(
     return await hold(
         registry,
         entry,
+        factory=factory,
         profile_key=profile.key,
         settings=settings,
         request_id=request_id,
@@ -128,13 +132,14 @@ async def open_lease(
 def _build_recorder(
     entry: SessionEntry,
     *,
+    factory: RunTrackerFactory,
     profile_key: str,
     settings: Settings,
     request_id: str = "",
-) -> RunRecorder:
+) -> RunTracker:
     """建本轮记录器，带上实际下发的参数快照（参数可配后，不进记录就不可归因）。"""
     port = RuntimePort(entry.runtime)
-    recorder = RunRecorder(
+    recorder = factory(
         domain=settings.domain(),
         model=settings.model(),
         request_id=request_id,

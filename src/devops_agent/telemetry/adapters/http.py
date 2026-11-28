@@ -12,14 +12,10 @@ from __future__ import annotations
 from collections import Counter
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, field_validator
 
 from devops_agent.config import HealthPolicy, load_health
-from devops_agent.observability import health as health_mod
-from devops_agent.observability import repository as repo
-from devops_agent.observability.cost import cost_payload
-from devops_agent.observability.failures import failure_clusters
 from devops_agent.records import (
     EvalDimension,
     EvalScoreRecord,
@@ -27,6 +23,10 @@ from devops_agent.records import (
     RunRecord,
     SpanRecord,
 )
+from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.telemetry.application.cost import cost_payload
+from devops_agent.telemetry.domain import scoring as health_mod
+from devops_agent.telemetry.domain.failures import failure_clusters
 
 router = APIRouter(prefix="/api", tags=["observability"])
 
@@ -130,6 +130,15 @@ def _health_policy() -> HealthPolicy:
     return load_health()
 
 
+def _machine_samples(request: Request) -> list[tuple[float, float]]:
+    """取装配根注入的机器侧评测样本；未注入时返回空（只用 eval_scores）。"""
+    provider = getattr(request.app.state, "machine_samples", None)
+    if not callable(provider):
+        return []
+    samples: list[tuple[float, float]] = provider()
+    return samples
+
+
 @router.get("/runs", response_model=RunListOut)
 def list_runs(
     domain: str | None = None,
@@ -194,7 +203,7 @@ def get_input_stages(run_id: int) -> list[InputStageOut]:
 
 
 @router.get("/runs/{run_id}/health")
-def get_run_health(run_id: int) -> dict[str, object]:
+def get_run_health(run_id: int, request: Request) -> dict[str, object]:
     """单次运行的健康分：总分 + 等级 + 置信度 + 四维明细（含扣分项）。"""
     with repo.connect() as conn:
         repo.init_db(conn)
@@ -204,7 +213,9 @@ def get_run_health(run_id: int) -> dict[str, object]:
         spans = repo.list_spans(conn, run_id)
         scores = repo.list_scores(conn, run_id)
     policy = _health_policy()
-    report = health_mod.report_run(run, spans, scores, policy)
+    report = health_mod.report_run(
+        run, spans, scores, policy, machine_samples=_machine_samples(request)
+    )
     model_calls = sum(1 for span in spans if span.type == "model")
     # 预算与实际耗时一起给：前端要画「花了多少 / 本该花多少」，不能只给一个分数
     return {
@@ -217,13 +228,16 @@ def get_run_health(run_id: int) -> dict[str, object]:
 
 
 @router.get("/metrics/health")
-def metrics_health(limit: int = Query(default=200, ge=1, le=1000)) -> dict[str, object]:
+def metrics_health(
+    request: Request, limit: int = Query(default=200, ge=1, le=1000)
+) -> dict[str, object]:
     """健康分分布与四维均值（按最近 N 次运行重算，不是缓存的旧分数）。
 
     为什么要重算：`runs.health_score` 是写入时算的，口径升级后与新算法不可比。
     看板只在有界窗口（默认 200 次）内重算，既能反映当前口径，又不会打爆生产库。
     """
     policy = _health_policy()
+    machine = _machine_samples(request)
     with repo.connect() as conn:
         repo.init_db(conn)
         runs = repo.list_runs(conn, limit=limit)
@@ -233,6 +247,7 @@ def metrics_health(limit: int = Query(default=200, ge=1, le=1000)) -> dict[str, 
                 repo.list_spans(conn, run.id) if run.id is not None else [],
                 repo.list_scores(conn, run.id) if run.id is not None else [],
                 policy,
+                machine_samples=machine,
             )
             for run in runs
         ]

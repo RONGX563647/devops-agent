@@ -12,9 +12,11 @@ from fastapi.responses import StreamingResponse
 from devops_agent.contract import REQUEST_ID_HEADER, SSE_HEADERS, SSE_MEDIA_TYPE
 from devops_agent.gateway.routes.deps import (
     execution_for,
+    pending_store_of,
     profile_or_403,
     registry_of,
     resolve_workspace,
+    run_tracker_factory_of,
     sandbox_ready,
     settings_of,
 )
@@ -22,7 +24,7 @@ from devops_agent.gateway.routes.schemas import RunRequest
 from devops_agent.gateway.turn.ending import RunLimits
 from devops_agent.gateway.turn.lease import open_lease
 from devops_agent.gateway.turn.orchestrate import run_turn
-from devops_agent.gateway.turn.ports import PendingStore, RuntimePort
+from devops_agent.gateway.turn.ports import RuntimePort
 
 router = APIRouter()
 
@@ -52,6 +54,7 @@ async def run_stream(
         registry_of(request),
         profile,
         req.session_id,
+        factory=run_tracker_factory_of(request),
         web_search=req.web_search,
         settings=settings,
         request_id=x_request_id or "",
@@ -63,7 +66,7 @@ async def run_stream(
         run_turn(
             lease=lease,
             port=RuntimePort(lease.entry.runtime),
-            store=PendingStore(),
+            store=pending_store_of(request),
             limits=RunLimits.from_policy(settings.stream),
             session_id=req.session_id,
             user_input=req.user_input,

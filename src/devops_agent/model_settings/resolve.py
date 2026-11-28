@@ -13,7 +13,7 @@ from devops_agent.config import ModelSettings, load_model
 from devops_agent.config import health as config_health
 from devops_agent.model_settings import file_store
 from devops_agent.model_settings.bounds import EDITABLE
-from devops_agent.observability import repository as repo
+from devops_agent.telemetry import repository as repo
 
 if TYPE_CHECKING:
     from devops_agent.model_settings.ports import CapabilityLookup

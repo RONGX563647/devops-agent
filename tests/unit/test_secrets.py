@@ -16,7 +16,6 @@ from fastapi.testclient import TestClient
 
 import devops_agent.secrets.vault as vault_mod
 from devops_agent.gateway.app import app
-from devops_agent.observability.repository import connect
 from devops_agent.secrets.vault import (
     SecretVault,
     get_vault,
@@ -27,6 +26,7 @@ from devops_agent.secrets.vault import (
     reset_vault,
     safe_name,
 )
+from devops_agent.telemetry.adapters.sqlite.repository import connect
 
 client = TestClient(app)
 SECRET = "sk-abcdefghijklmnopqrstuvwxyz012345"

@@ -15,12 +15,12 @@ from devops_agent.memory import events
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink
-from devops_agent.observability import repository as repo
-from devops_agent.observability.recorder import RunRecorder
 from devops_agent.runtime.assembly import build_agentscope_runtime
 from devops_agent.runtime.compression import CompressionMiddleware, CompressionSink
 from devops_agent.runtime.events import event_to_dict
 from devops_agent.runtime.scope_runtime import AgentScopeRuntime
+from devops_agent.telemetry import repository as repo
+from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder
 
 
 class FakeModel:

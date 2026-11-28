@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 
 from devops_agent.config import clear_cache
 from devops_agent.gateway.app import app
-from devops_agent.observability import repository as repo
 from devops_agent.records import RunRecord, SpanRecord
+from devops_agent.telemetry import repository as repo
 
 client = TestClient(app)
 
@@ -287,12 +287,7 @@ def test_metrics_cost_uses_configured_prices(
     cfg = tmp_path / "cfg"
     cfg.mkdir()
     (cfg / "model_prices.yaml").write_text(
-        "currency: CNY\n"
-        "unit_tokens: 1000000\n"
-        "models:\n"
-        "  qwen:\n"
-        "    input: 2.0\n"
-        "    output: 8.0\n",
+        "currency: CNY\nunit_tokens: 1000000\nmodels:\n  qwen:\n    input: 2.0\n    output: 8.0\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("DEVOPS_AGENT_CONFIG_DIR", str(cfg))

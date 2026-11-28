@@ -6,13 +6,13 @@ from collections.abc import Sequence
 from math import ceil
 
 from devops_agent.config import HealthPolicy
-from devops_agent.observability.health.model import (
+from devops_agent.records import RunRecord
+from devops_agent.telemetry.domain.scoring.model import (
     DIMENSION_LABELS,
     DIMENSIONS,
     HealthReport,
     _round,
 )
-from devops_agent.records import RunRecord
 
 
 def aggregate(sub_scores: list[float]) -> float | None:

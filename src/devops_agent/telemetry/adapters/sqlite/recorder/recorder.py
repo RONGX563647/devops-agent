@@ -8,18 +8,18 @@ from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
 
-from devops_agent.observability import repository as repo
-from devops_agent.observability.recorder.audit import WebAccessLog
-from devops_agent.observability.recorder.input_stage import input_stage_record
-from devops_agent.observability.recorder.memory import MEMORY_SPAN_NAMES, memory_span
-from devops_agent.observability.recorder.sink import SpanSink
-from devops_agent.observability.recorder.timing import (
+from devops_agent.records import InputStageRecord, RunRecord
+from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.telemetry.adapters.sqlite.recorder.audit import WebAccessLog
+from devops_agent.telemetry.adapters.sqlite.recorder.input_stage import input_stage_record
+from devops_agent.telemetry.adapters.sqlite.recorder.memory import MEMORY_SPAN_NAMES, memory_span
+from devops_agent.telemetry.adapters.sqlite.recorder.sink import SpanSink
+from devops_agent.telemetry.adapters.sqlite.recorder.timing import (
     _iso_to_epoch_ms,
     _work_ms,
     utc_now,
 )
-from devops_agent.observability.recorder.usage import _token_delta
-from devops_agent.records import InputStageRecord, RunRecord
+from devops_agent.telemetry.adapters.sqlite.recorder.usage import _token_delta
 
 # 单个 span 的入参/返回最长保留字符数。工具返回可能是整份日志，
 # 全量落库会让 sqlite 文件无上限膨胀；8k 足够定位问题，超长部分靠 run 的输出兜底。
@@ -313,11 +313,15 @@ class RunRecorder(SpanSink):
             final_status = (
                 "failed" if self._finished_reason in ("error", "exceed_max_iters") else "success"
             )
-        reason = error or self._run_error or (
-            ""
-            if final_status == "success"
-            # 连事件都没带原文时，至少把结束原因写出来：含糊的「未捕获」等于没记
-            else f"本轮以 {self._finished_reason or 'error'} 结束，事件未携带异常详情"
+        reason = (
+            error
+            or self._run_error
+            or (
+                ""
+                if final_status == "success"
+                # 连事件都没带原文时，至少把结束原因写出来：含糊的「未捕获」等于没记
+                else f"本轮以 {self._finished_reason or 'error'} 结束，事件未携带异常详情"
+            )
         )
         return final_status, reason
 

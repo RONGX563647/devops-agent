@@ -11,7 +11,7 @@ from typing import Any
 from devops_agent.executor.subprocess_compat import report as subprocess_report
 from devops_agent.gateway.settings import Settings
 from devops_agent.model_catalog import DEFAULT_ID, get_catalog
-from devops_agent.runtime.assembly import build_agentscope_runtime
+from devops_agent.runtime.assembly import build_agentscope_runtime, resolved_model_values
 from devops_agent.runtime.runtime import AgentRuntime, EchoRuntime
 from devops_agent.tools.preflight import missing_tools
 
@@ -79,10 +79,7 @@ def load_settings() -> Settings:
 
 def _resolved_values() -> dict[str, object]:
     """当前生效的模型参数值（不抛：自述失败不该让 /health 500）。"""
-    from devops_agent.model_settings import resolve, stored_defaults, values_of
-
-    values = values_of(resolve(stored=stored_defaults(), domain=Settings().domain()))
-    return dict(values)
+    return resolved_model_values(Settings().domain())
 
 
 def _effective_model() -> str:

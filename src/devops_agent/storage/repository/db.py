@@ -265,6 +265,64 @@ CREATE INDEX IF NOT EXISTS idx_workspace_sessions_ws ON workspace_sessions(works
 _WORKSPACE_SQL = _WORKSPACE_DDL.replace("{_WORKSPACE_REPO_SQL}", _WORKSPACE_REPO_SQL)
 _SCHEMA = _SCHEMA + _WORKSPACE_SQL
 
+# 能力中心（SPEC-0024）：四张表。软删除由 deleted_at 承担，审计不随删除消失。
+# 绑定行只存差异（scope + scope_id + enabled），不复制能力正文。
+_CAPABILITY_SQL = """
+CREATE TABLE IF NOT EXISTS capabilities (
+    id            TEXT PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('mcp','skill')),
+    name          TEXT NOT NULL,
+    description   TEXT NOT NULL DEFAULT '',
+    transport     TEXT,
+    placement     TEXT NOT NULL DEFAULT 'local',
+    spec_json     TEXT NOT NULL DEFAULT '{}',
+    enabled       INTEGER NOT NULL DEFAULT 0,
+    health        TEXT NOT NULL DEFAULT 'unknown'
+                  CHECK (health IN ('unknown','ready','unhealthy','failed')),
+    last_error    TEXT NOT NULL DEFAULT '',
+    last_probe_at TEXT,
+    deleted_at    TEXT,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_capabilities_name
+    ON capabilities(name) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_capabilities_kind ON capabilities(kind);
+
+CREATE TABLE IF NOT EXISTS capability_bindings (
+    scope         TEXT NOT NULL CHECK (scope IN ('global','workspace','session')),
+    scope_id      TEXT NOT NULL DEFAULT '',
+    capability_id TEXT NOT NULL REFERENCES capabilities(id) ON DELETE CASCADE,
+    enabled       INTEGER NOT NULL,
+    updated_at    TEXT NOT NULL,
+    PRIMARY KEY (scope, scope_id, capability_id)
+);
+CREATE INDEX IF NOT EXISTS idx_capability_bindings_cap
+    ON capability_bindings(capability_id);
+
+CREATE TABLE IF NOT EXISTS mcp_tools (
+    capability_id TEXT NOT NULL REFERENCES capabilities(id) ON DELETE CASCADE,
+    tool_name     TEXT NOT NULL,
+    description   TEXT NOT NULL DEFAULT '',
+    input_schema  TEXT NOT NULL DEFAULT '{}',
+    read_only     INTEGER NOT NULL DEFAULT 0,
+    discovered_at TEXT NOT NULL,
+    PRIMARY KEY (capability_id, tool_name)
+);
+
+CREATE TABLE IF NOT EXISTS capability_audit (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    capability_id TEXT NOT NULL,
+    action        TEXT NOT NULL,
+    actor         TEXT NOT NULL DEFAULT 'local',
+    detail_json   TEXT NOT NULL DEFAULT '{}',
+    at            TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_capability_audit_cap
+    ON capability_audit(capability_id, at);
+"""
+_SCHEMA = _SCHEMA + _CAPABILITY_SQL
+
 # 后加的列（CREATE TABLE IF NOT EXISTS 不会给老库补列，必须 ALTER）。
 # parked：该 run 正在等用户确认；用独立列而不是塞进 status，
 # 因为 status 的 CHECK 约束在 SQLite 里改不了，加列比重建表安全。

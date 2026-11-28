@@ -8,6 +8,7 @@ import { useSessionList } from './sidebar-sessions';
 import { Dashboard } from '../pages/Dashboard';
 import { Quality } from '../pages/Quality';
 import { Cost } from '../pages/Cost';
+import { Capabilities } from '../pages/Capabilities';
 import { ChatTab } from './chat/ChatTab';
 import { SecretsTab } from './SecretsTab';
 import { SettingsTab } from './settings/SettingsTab';
@@ -30,6 +31,7 @@ const TABS = [
   { key: 'cost', label: '成本', group: '观测' },
   { key: 'secrets', label: '密钥', group: '观测' },
   { key: 'settings', label: '设置', group: '配置' },
+  { key: 'capabilities', label: '能力', group: '配置' },
 ] as const;
 
 const TAB_GROUPS = [...new Set(TABS.map((t) => t.group))];
@@ -208,6 +210,7 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
           {tab === 'quality' && <Quality />}
           {tab === 'cost' && <Cost />}
           {tab === 'secrets' && <SecretsTab />}
+          {tab === 'capabilities' && <Capabilities />}
           {tab === 'settings' && (
             <SettingsTab
               key={`${params.get('section') ?? ''}:${params.get('domain') ?? ''}:${params.get('field') ?? ''}`}

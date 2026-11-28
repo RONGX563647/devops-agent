@@ -16,7 +16,7 @@ from agentscope.agent import Agent, ContextConfig, ModelConfig, ReActConfig
 from agentscope.middleware import MiddlewareBase
 from agentscope.model import ChatModelBase
 from agentscope.state import AgentState
-from agentscope.tool import Toolkit, ToolMiddlewareBase
+from agentscope.tool import ToolBase, Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import load_memory, load_model
 from devops_agent.contract import SEARCH_TOOL_NAME
@@ -41,7 +41,7 @@ from devops_agent.conversation.adapters.agentscope.workspace_note import (
     WorkspaceNoteMiddleware,
     workspace_brief,
 )
-from devops_agent.execution import ExecutionTarget
+from devops_agent.execution import ExecutionTarget, LocalCapabilityRunner
 from devops_agent.execution import report as subprocess_report
 from devops_agent.memory import MemoryMiddleware, MemoryRuntime, record_restore_failure
 from devops_agent.model import (
@@ -59,7 +59,9 @@ from devops_agent.tooling import (
     ToolInventory,
     WebSearchTool,
     build_backend,
+    build_mcp_tools,
     build_toolkit_for,
+    resolve_effective,
     resolve_inventory,
     search_mode,
 )
@@ -165,6 +167,9 @@ class RuntimeParts:
     # 联网检索工具实例：预算要跨轮 reset，所以必须由运行时与 toolkit 共用同一个对象。
     search_tool: WebSearchTool | None = None
     toolkit_mws: list[ToolMiddlewareBase] = field(default_factory=list)
+    # 能力域解析后的 MCP 工具与技能目录：未开启的能力不会出现在这里
+    capability_tools: list[ToolBase] = field(default_factory=list)
+    skill_paths: list[str] = field(default_factory=list)
     compression_sink: CompressionSink | None = None
     # 三层记忆：只给真实运行时装配；Echo / 测试替身保持无记忆
     memory: MemoryRuntime | None = None
@@ -280,6 +285,21 @@ def _build_middlewares(
     )
 
 
+def _build_capabilities(parts: RuntimeParts, session_id: str) -> RuntimeParts:
+    """解析本轮暴露的 MCP 工具与技能目录（关闭的能力下一轮自然消失）。
+
+    解析失败退化为「无额外能力」：能力库损坏只该失去 MCP/Skill，
+    不该让对话起不来。沙箱放置的 stdio MCP 由 runner 显式报不支持。
+    """
+    runner = LocalCapabilityRunner()
+    effective = resolve_effective(session_id, parts.profile.key, runner=runner)
+    return replace(
+        parts,
+        capability_tools=build_mcp_tools(effective.mcp_servers, runner),
+        skill_paths=list(effective.skill_paths),
+    )
+
+
 def _build_agent(parts: RuntimeParts) -> RuntimeParts:
     """按档位建 Agent：工具、密钥中间件、档位说明与压缩钩子一并挂上。"""
     note_mw = parts.note_mw
@@ -293,11 +313,11 @@ def _build_agent(parts: RuntimeParts) -> RuntimeParts:
     # 两者都只在这里体现一次，不另拼一份 names。
     assert parts.inventory is not None
     names = parts.inventory.registered
-    extra = (
-        {SEARCH_TOOL_NAME: parts.search_tool.as_function()}
-        if parts.search_tool is not None
-        else None
-    )
+    extra: dict[str, ToolBase] = {}
+    if parts.search_tool is not None:
+        extra[SEARCH_TOOL_NAME] = parts.search_tool.as_function()
+    for tool in parts.capability_tools:
+        extra[tool.name] = tool
     agent = build_agent(
         name="devops",
         system_prompt=parts.system_prompt,
@@ -307,9 +327,10 @@ def _build_agent(parts: RuntimeParts) -> RuntimeParts:
             parts.workdir,
             middlewares=parts.toolkit_mws,
             scope=parts.profile.scope,
-            extra=extra,
+            extra=extra or None,
             backend_factory=parts.backend_factory,
             tool_cwd=parts.tool_workdir or None,
+            skills=parts.skill_paths or None,
         ),
         middlewares=[
             note_mw,
@@ -389,6 +410,8 @@ def build_agentscope_runtime(
     parts = _build_search_tool(parts)
     # 3) 建中间件、压缩 sink 与记忆运行时（无 session_id 时不装配记忆）
     parts = _build_middlewares(parts, session_id, memory_policy, workspace_id)
+    # 3.5) 能力中心：只装配已开启且就绪的 MCP 工具与技能
+    parts = _build_capabilities(parts, session_id)
     # 4) 建 Agent：工具按档位装配，模型参数与上下文窗口同源
     parts = _build_agent(parts)
     # 5) 包成运行时：中间件、sink 与当前参数交给运行时持有

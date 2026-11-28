@@ -11,6 +11,12 @@
 
 from __future__ import annotations
 
+from devops_agent.execution.adapters.capability_runner import (
+    LocalCapabilityRunner as LocalCapabilityRunner,
+)
+from devops_agent.execution.adapters.capability_runner import (
+    SandboxCapabilityRunner as SandboxCapabilityRunner,
+)
 from devops_agent.execution.boundary import (
     build_docker_workspace as build_docker_workspace,
 )
@@ -47,6 +53,8 @@ from devops_agent.execution.target import (
 
 __all__ = [
     "ExecutionTarget",
+    "LocalCapabilityRunner",
+    "SandboxCapabilityRunner",
     "SandboxManager",
     "SandboxUnavailable",
     "build_docker_workspace",

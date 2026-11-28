@@ -29,6 +29,7 @@ from devops_agent.config.memory_policy import MemoryContextPolicy as MemoryConte
 from devops_agent.config.memory_policy import MemoryPolicy as MemoryPolicy
 from devops_agent.config.memory_policy import MemoryTracePolicy as MemoryTracePolicy
 from devops_agent.config.memory_policy import ShortTermPolicy as ShortTermPolicy
+from devops_agent.config.schema import CapabilityPolicy as CapabilityPolicy
 from devops_agent.config.schema import ConfirmPolicy as ConfirmPolicy
 from devops_agent.config.schema import GatewayPolicy as GatewayPolicy
 from devops_agent.config.schema import GatewaySessionsPolicy as GatewaySessionsPolicy
@@ -52,6 +53,7 @@ from devops_agent.config.store import store as _store
 
 __all__ = [
     "CONFIG_DIR_ENV",
+    "CapabilityPolicy",
     "ConfirmPolicy",
     "GatewayPolicy",
     "GatewaySessionsPolicy",
@@ -79,6 +81,7 @@ __all__ = [
     "clear_cache",
     "config_dir",
     "health",
+    "load_capability",
     "load_env",
     "load_gates",
     "load_gateway",
@@ -153,6 +156,16 @@ def load_input() -> InputPolicy:
 
 
 @cache
+def load_capability() -> CapabilityPolicy:
+    """能力中心配置：代码默认 ← config.db 覆盖 ← 环境变量。
+
+    与 sandbox 一样属于「装配期固定」的事实：允许宿主执行 stdio 这种开关
+    不能在进程内半开半关，否则同一台机器上的能力行为无法解释。
+    """
+    return CapabilityPolicy.model_validate(_store.effective("capability"))
+
+
+@cache
 def load_sandbox() -> SandboxPolicy:
     """沙箱执行面配置：代码默认 ← config.db 覆盖 ← 环境变量。
 
@@ -187,6 +200,7 @@ def clear_cache() -> None:
     load_gates.cache_clear()
     load_model.cache_clear()
     load_gateway.cache_clear()
+    load_capability.cache_clear()
     load_sandbox.cache_clear()
     load_workspace.cache_clear()
     _store.invalidate()

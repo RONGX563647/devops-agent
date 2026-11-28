@@ -24,6 +24,12 @@ from pathlib import Path
 from typing import Protocol
 
 from devops_agent.contract import PendingPayload
+from devops_agent.ports.capability_runner import CapabilityRunner as CapabilityRunner
+from devops_agent.ports.capability_runner import DiscoveredTool as DiscoveredTool
+from devops_agent.ports.capability_runner import MaterializeResult as MaterializeResult
+from devops_agent.ports.capability_runner import McpServerSpec as McpServerSpec
+from devops_agent.ports.capability_runner import ProbeResult as ProbeResult
+from devops_agent.ports.capability_runner import SkillFiles as SkillFiles
 
 
 class RunTracker(Protocol):
@@ -150,8 +156,14 @@ class IdGenerator(Protocol):
 
 
 __all__ = [
+    "CapabilityRunner",
     "Clock",
+    "DiscoveredTool",
     "EventBus",
+    "MaterializeResult",
+    "McpServerSpec",
+    "ProbeResult",
+    "SkillFiles",
     "IdGenerator",
     "PendingRun",
     "PendingRunStore",

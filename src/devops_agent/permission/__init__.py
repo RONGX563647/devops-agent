@@ -26,10 +26,16 @@ from devops_agent.permission.confirm import (
     classify as classify,
 )
 from devops_agent.permission.confirm import (
+    effective_scope as effective_scope,
+)
+from devops_agent.permission.confirm import (
     parse_decisions as parse_decisions,
 )
 from devops_agent.permission.confirm import (
     pending_call as pending_call,
+)
+from devops_agent.permission.confirm import (
+    rule_content_for as rule_content_for,
 )
 from devops_agent.permission.model import (
     PROFILES as PROFILES,
@@ -61,8 +67,10 @@ __all__ = [
     "compile",
     "decide",
     "default_profile",
+    "effective_scope",
     "parse_decisions",
     "paths",
     "pending_call",
     "resolve",
+    "rule_content_for",
 ]

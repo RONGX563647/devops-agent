@@ -12,7 +12,7 @@ from collections import deque
 from pathlib import Path
 
 from devops_agent.records import SpanRecord
-from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry.adapters.sqlite.recorder.timing import (
     _elapsed_ms,
     _pending_t0,

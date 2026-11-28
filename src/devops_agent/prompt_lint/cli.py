@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from devops_agent.openjudge.benchmark import Case, load_cases
-from devops_agent.permission.model import PROFILES
+from devops_agent.permission import PROFILES
 from devops_agent.prompt_lint.known_issues import (
     apply_known_issues,
     load_known_issues,

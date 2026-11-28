@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from devops_agent.config import WorkspacePolicy
 from devops_agent.gateway.routes.workspaces import router
 from devops_agent.records import RunRecord
-from devops_agent.telemetry.adapters.sqlite.repository import runs as runs_repo
+from devops_agent.storage.repository import runs as runs_repo
 from devops_agent.workspace import store
 from devops_agent.workspace.service import WorkspaceService
 

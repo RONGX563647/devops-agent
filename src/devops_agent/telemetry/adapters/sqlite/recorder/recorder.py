@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from devops_agent.records import InputStageRecord, RunRecord
-from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry.adapters.sqlite.recorder.audit import WebAccessLog
 from devops_agent.telemetry.adapters.sqlite.recorder.input_stage import input_stage_record
 from devops_agent.telemetry.adapters.sqlite.recorder.memory import MEMORY_SPAN_NAMES, memory_span

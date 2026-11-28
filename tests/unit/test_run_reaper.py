@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from devops_agent.records import RunRecord
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry.application.recovery import ORPHAN_REASON, reap_orphan_runs
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)

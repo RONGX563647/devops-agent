@@ -48,7 +48,7 @@ from devops_agent.gateway.routes import (
 )
 from devops_agent.gateway.routes.memory import router as memory_router
 from devops_agent.gateway.routes.workspaces import router as workspace_router
-from devops_agent.input.api import router as attachments_router
+from devops_agent.input.adapters.http import router as attachments_router
 from devops_agent.model_api import router as model_config_router
 from devops_agent.model_catalog.api import router as providers_router
 from devops_agent.openjudge.api import router as openjudge_router
@@ -56,7 +56,7 @@ from devops_agent.openjudge.api_edit import router as openjudge_edit_router
 from devops_agent.openjudge.memory.api import router as memory_eval_router
 from devops_agent.runtime.prompt import resolve_workdir
 from devops_agent.runtime.runtime import AgentRuntime, EchoRuntime
-from devops_agent.secrets.api import router as secrets_router
+from devops_agent.security.adapters.http import router as secrets_router
 from devops_agent.telemetry import PendingStore, RunRecorder, reap_orphan_runs
 from devops_agent.telemetry.adapters.http import router as observability_router
 from devops_agent.tooling.adapters.http import router as tools_router

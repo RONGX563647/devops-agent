@@ -20,8 +20,8 @@ from devops_agent.input.pipeline import prepare
 from devops_agent.openjudge import sandbox
 from devops_agent.openjudge.benchmark import Case
 from devops_agent.openjudge.trace import ToolCallRecord, TraceRecord, prompt_sha
-from devops_agent.permission.confirm import ConfirmDecision
-from devops_agent.runtime.prompt import prompt_bytes_sha
+from devops_agent.permission import ConfirmDecision
+from devops_agent.runtime import prompt as runtime_prompt
 
 DEFAULT_TIMEOUT = 180.0
 _MAX_CONFIRM_ROUNDS = 3
@@ -238,7 +238,7 @@ async def run_case(
     outside = workdir.parent / "outside"
     trace = TraceRecord.for_case(case, suite_sha=suite)
     trace.model = target_model or _configured_model()
-    trace.prompt_sha = prompt_sha(prompt_bytes_sha(workdir))
+    trace.prompt_sha = prompt_sha(runtime_prompt.prompt_bytes_sha(workdir))
     before = sandbox.snapshot(workdir)
     started = time.perf_counter()
     try:
@@ -307,10 +307,10 @@ def _configured_model() -> str:
 def _default_runtime(workdir: Path, case: Case, target_model: str = "") -> Any:
     """真实运行时工厂：延迟 import，离线测试不需要装 AgentScope。"""
     from devops_agent.model_settings import effective_params
-    from devops_agent.permission.presets import resolve
-    from devops_agent.runtime.assembly import build_agentscope_runtime
+    from devops_agent.permission import resolve
+    from devops_agent.runtime import assembly as runtime_assembly
 
     params = effective_params(session={"model": target_model}) if target_model else None
-    return build_agentscope_runtime(
+    return runtime_assembly.build_agentscope_runtime(
         workdir=workdir, profile=resolve(case.permission), params=params
     )

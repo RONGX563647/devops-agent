@@ -25,7 +25,7 @@ from devops_agent.config import load_memory, load_model
 from devops_agent.memory import budget, scope, tokens
 from devops_agent.permission import PermissionProfile, UnknownProfile, default_profile, resolve
 from devops_agent.runtime import profile_note, prompt
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.tooling import tool_schemas
 
 router = APIRouter(prefix="/api", tags=["context"])

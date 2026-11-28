@@ -23,9 +23,9 @@ from typing import Any
 from agentscope.message import TextBlock
 from agentscope.tool import ToolChunk, ToolMiddlewareBase
 
-from devops_agent.redaction import rules
-from devops_agent.secrets.capture import Captured, capture_output
-from devops_agent.secrets.vault import inject, mask, resolver
+from devops_agent.security import redaction as rules
+from devops_agent.security.capture import Captured, capture_output
+from devops_agent.security.vault import inject, mask, resolver
 
 # 「名字 → 明文」的解析函数；解不出返回 None
 Resolver = Callable[[str], str | None]
@@ -104,7 +104,7 @@ def _make_capture(capture: Capture | None) -> Capture:
 
     def _register(item: Captured) -> str:
         try:
-            from devops_agent.secrets.vault import get_vault
+            from devops_agent.security.vault import get_vault
 
             vault = get_vault()
             existing = vault.name_for_value(item.value)

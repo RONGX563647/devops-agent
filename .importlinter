@@ -51,9 +51,9 @@ forbidden_modules =
     devops_agent.memory
     devops_agent.workspace
     devops_agent.tooling
-    devops_agent.secrets
+    devops_agent.security
     devops_agent.input
-    devops_agent.redaction
+    devops_agent.security
     devops_agent.openjudge
     devops_agent.permission
     devops_agent.execution
@@ -82,9 +82,9 @@ forbidden_modules =
     devops_agent.memory
     devops_agent.workspace
     devops_agent.tooling
-    devops_agent.secrets
+    devops_agent.security
     devops_agent.input
-    devops_agent.redaction
+    devops_agent.security
     devops_agent.openjudge
     devops_agent.permission
     devops_agent.execution
@@ -202,3 +202,48 @@ type = forbidden
 source_modules = devops_agent.model_settings
 forbidden_modules = agentscope
 allow_indirect_imports = True
+
+# 共享持久化层是叶子：只依赖 contract/records/config，不被业务模块反向拖入。
+[importlinter:contract:storage-is-leaf]
+name = storage 不得依赖任何业务模块或组合根
+type = forbidden
+source_modules = devops_agent.storage
+forbidden_modules =
+    devops_agent.telemetry
+    devops_agent.gateway
+    devops_agent.runtime
+    devops_agent.memory
+    devops_agent.workspace
+    devops_agent.tooling
+    devops_agent.permission
+    devops_agent.execution
+    devops_agent.security
+    devops_agent.input
+    devops_agent.openjudge
+    devops_agent.model_settings
+    devops_agent.model_catalog
+    devops_agent.config
+allow_indirect_imports = True
+
+# 能力模块不再 import telemetry：运行记录是旁路，能力模块只经 storage/ports 读写自己的数据。
+[importlinter:contract:capability-no-telemetry]
+name = 能力模块不得依赖 telemetry（观测是旁路）
+type = forbidden
+source_modules =
+    devops_agent.memory
+    devops_agent.workspace
+    devops_agent.input
+    devops_agent.security
+    devops_agent.tooling
+    devops_agent.permission
+    devops_agent.execution
+    devops_agent.model_settings
+    devops_agent.model_catalog
+forbidden_modules = devops_agent.telemetry
+allow_indirect_imports = True
+
+[importlinter:contract:security-no-gateway]
+name = security 不得反向依赖网关
+type = forbidden
+source_modules = devops_agent.security
+forbidden_modules = devops_agent.gateway

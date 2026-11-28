@@ -1,6 +1,6 @@
 """密钥脱敏：识别凭据、生成占位符、把明文换成 {{secret:name}}。
 
-规则本身在 `devops_agent.redaction.rules`：输入侧、输出侧与读源码三个档案共用
+规则本身在 `devops_agent.security.redaction`：输入侧、输出侧与读源码三个档案共用
 同一份判定与同一套闸门，本模块只做输入侧特有的事——按值编号命名、指纹打码、
 阶段事件。改判据只改规则模块，不要在这里加第二条正则。
 """
@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from typing import Final
 
-from devops_agent.redaction import rules
+from devops_agent.security import redaction as rules
 
 from .model import Reference, Stage, _elapsed_ms, _stage
 

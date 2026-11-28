@@ -14,9 +14,9 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-import devops_agent.secrets.vault as vault_mod
+import devops_agent.security.vault as vault_mod
 from devops_agent.gateway.app import app
-from devops_agent.secrets.vault import (
+from devops_agent.security.vault import (
     SecretVault,
     get_vault,
     hint,
@@ -26,7 +26,7 @@ from devops_agent.secrets.vault import (
     reset_vault,
     safe_name,
 )
-from devops_agent.telemetry.adapters.sqlite.repository import connect
+from devops_agent.storage import connect
 
 client = TestClient(app)
 SECRET = "sk-abcdefghijklmnopqrstuvwxyz012345"

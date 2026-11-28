@@ -23,7 +23,7 @@ from devops_agent.records import (
     RunRecord,
     SpanRecord,
 )
-from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry.application.cost import cost_payload
 from devops_agent.telemetry.domain import scoring as health_mod
 from devops_agent.telemetry.domain.failures import failure_clusters

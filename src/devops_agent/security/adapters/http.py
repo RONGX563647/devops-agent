@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from devops_agent.secrets.vault import SecretMeta, get_vault
+from devops_agent.security.vault import SecretMeta, get_vault
 
 router = APIRouter(prefix="/api", tags=["secrets"])
 

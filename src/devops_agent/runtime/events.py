@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from devops_agent.permission.confirm import pending_call
+from devops_agent.permission import pending_call
 
 # 需要落库为 span 的关键事件类型（其余 delta 类事件只用于前端流式渲染）
 SPAN_EVENT_TYPES = frozenset(

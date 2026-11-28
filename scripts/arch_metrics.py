@@ -7,6 +7,7 @@
 
 - 顶级模块 = `src/devops_agent/<name>`（包或单文件模块），根模块不含 `__init__.py`；
 - 深导入 = 跨顶级模块且路径深度 ≥3 的绝对 import（`from devops_agent.pkg.sub import x`）；
+  组合根（`gateway` / `app`）需要挂载各模块适配器，不计入本身；
 - 公共符号 = 文件顶层不以 `_` 开头的 def / class / 赋值目标；
 - 碎片文件 = 物理行数 <60 的非 `__init__` `.py`（`__init__.py` 是包结构，另行看公共面）；
 - 模块直接依赖数统计排除组合根（`gateway` / `app`），它们本就依赖全部模块。
@@ -262,7 +263,7 @@ def measure_architecture(
             if target == source:
                 continue
             edges[source].add(target)
-            if len(parts) >= 3:
+            if len(parts) >= 3 and source not in COMPOSITION_ROOTS:
                 deep_imports += 1
                 deep_pairs.add((source, target))
         if path.name == "__init__.py" and path.parent.parent == SRC and has_all(tree):

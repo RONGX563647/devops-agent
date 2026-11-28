@@ -25,8 +25,8 @@ from devops_agent import model_settings
 from devops_agent.model_catalog import ProviderError, get_catalog
 from devops_agent.model_catalog_view import capability_of, catalog_block, soft_warnings
 from devops_agent.model_settings import InvalidConfig
-from devops_agent.runtime.sessions import registry_for
-from devops_agent.telemetry import repository as repo
+from devops_agent.runtime import sessions as session_registry
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry import utc_now
 
 logger = logging.getLogger(__name__)
@@ -333,7 +333,7 @@ def patch_model_config(req: PatchRequest, request: Request) -> dict[str, Any]:
     if "provider" in req.patch and "model" not in req.patch:
         _ensure_model_in_provider(values)
     new_version = _save_stored(merged, expected=version, previous=stored)
-    affected = registry_for(request).broadcast_model_defaults()
+    affected = session_registry.registry_for(request).broadcast_model_defaults()
     return {**_body_payload(merged, new_version), "affected": affected}
 
 
@@ -365,7 +365,7 @@ def reset_model_config(req: ResetRequest, request: Request) -> dict[str, Any]:
     # 删掉别的键后原样返回给前端就等于绕过校验。服务端是唯一裁判，非法照样 400。
     _checked_values(merged, remedy='可用 {"all": true} 清空全部覆盖项以恢复默认')
     new_version = _save_stored(merged, expected=version, previous=stored)
-    affected = registry_for(request).broadcast_model_defaults()
+    affected = session_registry.registry_for(request).broadcast_model_defaults()
     return {**_body_payload(merged, new_version), "affected": affected}
 
 
@@ -414,7 +414,7 @@ def patch_session_model_config(
     if "provider" in req.overrides and "model" not in req.overrides:
         _ensure_model_in_provider(values)
     _save_overrides(session_id, merged)
-    applied = registry_for(request).apply_model_params(session_id, merged)
+    applied = session_registry.registry_for(request).apply_model_params(session_id, merged)
     return {
         **_body_payload(stored, version, merged),
         "overrides": merged,
@@ -428,7 +428,7 @@ def clear_session_model_config(session_id: str, request: Request) -> dict[str, A
     """清空该会话的全部覆盖，回到部署默认。"""
     stored, version = _stored_now()
     _save_overrides(session_id, {})
-    applied = registry_for(request).apply_model_params(session_id, {})
+    applied = session_registry.registry_for(request).apply_model_params(session_id, {})
     return {
         **_body_payload(stored, version),
         "overrides": {},

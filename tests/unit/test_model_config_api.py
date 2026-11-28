@@ -20,7 +20,7 @@ from devops_agent.gateway.app import app
 from devops_agent.permission.model import PROFILES
 from devops_agent.runtime.assembly import session_runtime_factory
 from devops_agent.runtime.sessions import SessionRegistry
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder
 
 client = TestClient(app)

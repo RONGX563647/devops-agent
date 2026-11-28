@@ -19,7 +19,7 @@ from agentscope.state import AgentState
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import load_memory, load_model
-from devops_agent.contract.tool_names import SEARCH_TOOL_NAME
+from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.execution.target import ExecutionTarget
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime
@@ -31,9 +31,8 @@ from devops_agent.model_settings import (
     stored_defaults,
     values_of,
 )
-from devops_agent.permission.compile import compile_context
-from devops_agent.permission.model import PermissionProfile
-from devops_agent.permission.presets import default_profile
+from devops_agent.permission import PermissionProfile, default_profile
+from devops_agent.permission import compile as permission_compile
 from devops_agent.runtime.chat_model import build_chat_model, build_context_config
 from devops_agent.runtime.compression import CompressionMiddleware, CompressionSink
 from devops_agent.runtime.profile_note import ProfileNoteMiddleware
@@ -41,7 +40,7 @@ from devops_agent.runtime.prompt import build_system_prompt, resolve_workdir
 from devops_agent.runtime.scope_runtime import PROFILE_KEY, AgentScopeRuntime
 from devops_agent.runtime.workspace_note import WorkspaceNoteMiddleware, workspace_brief
 from devops_agent.search_mode import search_mode
-from devops_agent.secrets.middleware import build_secret_middleware
+from devops_agent.security import middleware as security_middleware
 from devops_agent.tooling.catalog import BackendFactory, build_toolkit_for
 from devops_agent.tooling.web_search import WebSearchTool, build_backend
 
@@ -103,11 +102,15 @@ def _state_for(
     （丢掉前导斜杠、还带上「当前盘符」的语义），权限层就再也认不出它是容器路径。
     """
     if state is None:
-        fresh = AgentState(permission_context=compile_context(profile=profile, workdir=workdir))
+        fresh = AgentState(
+            permission_context=permission_compile.compile_context(profile=profile, workdir=workdir)
+        )
         fresh.middle_context[PROFILE_KEY] = profile.key
         return fresh
     if state.middle_context.get(PROFILE_KEY) != profile.key:
-        state.permission_context = compile_context(profile=profile, workdir=workdir)
+        state.permission_context = permission_compile.compile_context(
+            profile=profile, workdir=workdir
+        )
         state.middle_context[PROFILE_KEY] = profile.key
     return state
 
@@ -239,7 +242,7 @@ def _build_middlewares(
         parts,
         note_mw=ProfileNoteMiddleware(parts.profile, web_search=parts.web_search),
         workspace_mw=WorkspaceNoteMiddleware(parts.workspace_brief),
-        toolkit_mws=[build_secret_middleware()],
+        toolkit_mws=[security_middleware.build_secret_middleware()],
         compression_sink=CompressionSink(),
         memory=memory,
     )

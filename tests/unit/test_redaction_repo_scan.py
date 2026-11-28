@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.input.pipeline.redact import redact_preview
-from devops_agent.redaction import rules
-from devops_agent.secrets.capture import capture_output
+from devops_agent.security import redaction as rules
+from devops_agent.security.capture import capture_output
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"

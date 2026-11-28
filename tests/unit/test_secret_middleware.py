@@ -16,7 +16,7 @@ from agentscope.message import TextBlock
 from agentscope.tool import ToolChunk
 from agentscope.tool._response import ToolResultState
 
-from devops_agent.secrets.middleware import SecretInjectionMiddleware, build_secret_middleware
+from devops_agent.security.middleware import SecretInjectionMiddleware, build_secret_middleware
 
 SECRET = "sk-live-0123456789abcdef"
 KEY_FROM_DISK = "AKIA" + "Z" * 16  # 模拟工具从 config.yaml 读到的明文，非注入
@@ -135,7 +135,7 @@ def test_passthrough_when_nothing_to_inject() -> None:
 
 def test_middleware_default_resolver_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """默认解析函数在保箱不可用时返回 None，构造中间件本身不该失败。"""
-    from devops_agent.secrets import vault as vault_mod
+    from devops_agent.security import vault as vault_mod
 
     def boom() -> object:
         raise RuntimeError("no vault")
@@ -150,7 +150,7 @@ def test_captures_tool_read_secret_even_without_injection() -> None:
     这是原来 `yield chunk if resolved else chunk` 的漏洞：resolved 为空时
     连 mask 都不走，cat/printenv 读到的 key 原样进上下文与 spans。
     """
-    from devops_agent.secrets.capture import Captured
+    from devops_agent.security.capture import Captured
 
     registered: list[Captured] = []
 
@@ -183,7 +183,7 @@ def test_captures_tool_read_secret_even_without_injection() -> None:
 
 def test_capture_does_not_rebuild_chunk_when_clean() -> None:
     """输出没有任何敏感串时不重建块，保持原样返回。"""
-    from devops_agent.secrets.capture import Captured
+    from devops_agent.security.capture import Captured
 
     def capture(item: Captured) -> str:
         return item.name
@@ -211,7 +211,7 @@ def test_read_tool_source_code_is_byte_identical() -> None:
     旧实现把它当高熵凭据，模型拿到的 `runtime.py` 不可编译——这不是可读性问题，
     而是「改代码的模型拿到了坏输入」（SPEC-0015 §3）。
     """
-    from devops_agent.secrets.capture import Captured
+    from devops_agent.security.capture import Captured
 
     source = (
         "def estimate_prefix_tokens(system_text: str) -> int:\n"
@@ -247,7 +247,7 @@ def test_readonly_shell_command_uses_code_profile() -> None:
     这条钉的是档案选择，不是脱敏结果：两个档案的差异只在熵兜底，
     构造一个「只在 output 命中」的样本等于造一个真实中不存在的形状。
     """
-    from devops_agent.secrets.middleware import _profile_for
+    from devops_agent.security.middleware import _profile_for
 
     bash = type("Bash", (), {"name": "Bash"})()
     read = type("Read", (), {"name": "Read"})()

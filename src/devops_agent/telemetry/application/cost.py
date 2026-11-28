@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.storage import repository as repo
 from devops_agent.telemetry.domain import scoring as health_mod
 from devops_agent.telemetry.domain.pricing import load_prices
 

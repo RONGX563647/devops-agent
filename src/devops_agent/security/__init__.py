@@ -4,7 +4,12 @@
 加密细节与密钥来源都收在 `vault` 里，调用方不需要知道。
 """
 
-from devops_agent.secrets.vault import (
+from devops_agent.security.capture import (
+    Captured,
+    capture_output,
+    find_secrets,
+)
+from devops_agent.security.vault import (
     PLACEHOLDER_RE,
     SecretMeta,
     SecretVault,
@@ -16,14 +21,23 @@ from devops_agent.secrets.vault import (
     resolver,
 )
 
+# `middleware` 依赖 agentscope，故意不在包初始化时 import：
+# `input` 等无框架层会 import 本包取 redaction/vault，提前 import 会把框架拖进来。
+# 需要时显式 `from devops_agent.security import middleware`。
+
 __all__ = [
     "PLACEHOLDER_RE",
+    "Captured",
     "SecretMeta",
     "SecretVault",
+    "capture_output",
+    "find_secrets",
+    "get_vault",
     "inject",
     "mask",
+    "middleware",
     "placeholder",
+    "redaction",
     "reset_vault",
     "resolver",
-    "get_vault",
 ]

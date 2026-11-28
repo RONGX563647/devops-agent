@@ -10,7 +10,7 @@ from __future__ import annotations
 from devops_agent.input.attachments import Attachment, AttachmentStore
 from devops_agent.input.pipeline import PreparedInput, prepare
 from devops_agent.input.pipeline import redact_preview as _redact_preview
-from devops_agent.secrets.vault import get_vault
+from devops_agent.security.vault import get_vault
 
 
 def load_attachments(ids: list[str]) -> list[Attachment]:

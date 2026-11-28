@@ -33,6 +33,7 @@
 
 from __future__ import annotations
 
+from devops_agent.storage import repository as repository
 from devops_agent.telemetry.adapters.sqlite import PendingStore as PendingStore
 from devops_agent.telemetry.adapters.sqlite import RunRecorder as RunRecorder
 from devops_agent.telemetry.adapters.sqlite import (
@@ -44,7 +45,6 @@ from devops_agent.telemetry.adapters.sqlite import (
 from devops_agent.telemetry.adapters.sqlite import (
     init_db as init_db,
 )
-from devops_agent.telemetry.adapters.sqlite import repository as repository
 from devops_agent.telemetry.adapters.sqlite import (
     utc_now as utc_now,
 )

@@ -32,7 +32,7 @@ from typing import Final
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from devops_agent.telemetry import connect, default_db_path
+from devops_agent.storage import connect, default_db_path
 
 KEY_ENV: Final = "DEVOPS_AGENT_SECRET_KEY"
 KEY_FILE_ENV: Final = "DEVOPS_AGENT_SECRET_KEY_FILE"
@@ -263,7 +263,7 @@ def get_vault() -> SecretVault:
     """进程级单例：密钥文件的读写与建表只做一次。
 
     刻意不叫 `vault`：那会和子模块 `secrets.vault` 同名，
-    `from devops_agent.secrets import vault` 拿到的东西取决于导入顺序。
+    `from devops_agent.security import vault` 拿到的东西取决于导入顺序。
     """
     global _VAULT
     if _VAULT is None:

@@ -11,7 +11,7 @@
 - 保险箱里多一条 `source=output` 的记录，人可以在密钥页查看/复用/删除；
 - 同值复用同一名字，不重复入库。
 
-判定与输入侧**同一份**（`devops_agent.redaction.rules`）。早期这里自己维护
+判定与输入侧**同一份**（`devops_agent.security.redaction`）。早期这里自己维护
 一份正则表，和输入侧已经漂移出三处差异；更严重的是那段高熵兜底把 Python
 标识符当凭据、又用 `str.replace` 全量替换，读源码的工具输出会被改成不可编译
 的文本。现在按档案区分：读源码（`profile="code"`）只保留已知前缀与赋值式。
@@ -23,7 +23,7 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from devops_agent.redaction import rules
+from devops_agent.security import redaction as rules
 
 # 指纹长度：占位符名的短指纹，避免同值多次捕获时撞名
 _FP_LEN = 8

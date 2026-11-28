@@ -13,7 +13,7 @@ from devops_agent.config import load_memory
 from devops_agent.memory.context import clip
 from devops_agent.memory.scope import resolve_scope_id
 from devops_agent.memory.status import memory_status
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 

@@ -10,7 +10,9 @@ from devops_agent.input.pipeline import (
     Stage,
     estimate_tokens,
     prepare,
+    redact_preview,
 )
+from devops_agent.input.pipeline.sanitize import capabilities
 
 __all__ = [
     "BLOCK_ID",
@@ -21,9 +23,12 @@ __all__ = [
     "PreparedInput",
     "Reference",
     "Stage",
+    "capabilities",
     "end_event",
     "estimate_tokens",
+    "events",
     "prepare",
+    "redact_preview",
     "stage_event",
     "start_event",
 ]

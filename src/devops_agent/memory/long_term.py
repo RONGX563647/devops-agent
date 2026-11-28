@@ -21,7 +21,7 @@ from typing import Any
 from devops_agent.memory.bm25 import BM25Index, Doc, Scored
 from devops_agent.memory.summarize import normalize, similar
 from devops_agent.memory_policy import LongTermPolicy
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 _WORDS = re.compile(r"[a-zA-Z0-9_]{2,}")
 

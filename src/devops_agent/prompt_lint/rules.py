@@ -21,11 +21,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from string import Formatter
 
+from devops_agent.contract import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
 from devops_agent.openjudge.benchmark import Case
-from devops_agent.permission.model import PROFILES, PermissionProfile
-from devops_agent.runtime.profile_note import policy_note
-from devops_agent.runtime.prompt import _TOOL_PROMPT, DEFAULT_SYSTEM_PROMPT
-from devops_agent.tooling.catalog import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
+from devops_agent.permission import PROFILES, PermissionProfile
+from devops_agent.runtime import profile_note as runtime_profile_note
+from devops_agent.runtime import prompt as runtime_prompt
+
+# 本模块对外的两个提示词常量与策略文案都来自 runtime；保留模块级别名，
+# 让规则实现与测试都能在同一处替换（monkeypatch）。
+policy_note = runtime_profile_note.policy_note
+_TOOL_PROMPT = runtime_prompt._TOOL_PROMPT
+DEFAULT_SYSTEM_PROMPT = runtime_prompt.DEFAULT_SYSTEM_PROMPT
 
 ALL_TOOL_NAMES: tuple[str, ...] = (*READONLY_TOOL_NAMES, *WRITE_TOOL_NAMES)
 

@@ -14,7 +14,7 @@ from devops_agent.gateway.app import app
 from devops_agent.gateway.routes.schemas import RunRequest
 from devops_agent.gateway.routes.stream import run_stream
 from devops_agent.runtime.runtime import EchoRuntime
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 client = TestClient(app)
 
@@ -180,7 +180,7 @@ def test_run_stream_keeps_secret_out_of_model_input(
     """端到端：密钥既不能进模型输入，又必须被加密留在一个能取到的地方。"""
     from cryptography.fernet import Fernet
 
-    from devops_agent.secrets import vault as vault_mod
+    from devops_agent.security import vault as vault_mod
 
     secret = "sk-abcdefghijklmnopqrstuvwxyz012345"
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "sec.db"))  # type: ignore[attr-defined]

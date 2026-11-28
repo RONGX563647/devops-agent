@@ -181,7 +181,7 @@ def test_api_upload_and_delete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_api_upload_rejects_oversized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from devops_agent.input import api as att_api
+    from devops_agent.input.adapters import http as att_api
 
     monkeypatch.setenv(att.ATTACHMENT_DIR_ENV, str(tmp_path))
     monkeypatch.setattr(att, "MAX_UPLOAD_BYTES", 4)

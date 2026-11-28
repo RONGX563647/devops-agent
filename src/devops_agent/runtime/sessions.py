@@ -25,7 +25,7 @@ from typing import Any
 
 from devops_agent import model_settings
 from devops_agent.runtime.runtime import AgentRuntime
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 logger = logging.getLogger(__name__)
 

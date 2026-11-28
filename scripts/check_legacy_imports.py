@@ -22,6 +22,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
+        re.compile(r"\bdevops_agent\.secrets\b"),
+        "devops_agent.secrets 已退役，请改为 devops_agent.security",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.redaction\b"),
+        "devops_agent.redaction 已退役，请改为 devops_agent.security.redaction",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.telemetry\.(repository|adapters\.sqlite\.repository)\b"),
+        "repository 已迁入 devops_agent.storage",
+    ),
+    (
         re.compile(r"\bdevops_agent\.governance\b"),
         "devops_agent.governance 已退役，请改为 devops_agent.permission",
     ),

@@ -17,7 +17,7 @@ from agentscope.agent import Agent
 from devops_agent.config import (
     load_model,
 )
-from devops_agent.input.pipeline.redact import redact_preview
+from devops_agent.input import redact_preview
 from devops_agent.memory import events, health
 from devops_agent.memory.budget import Budget, compute_budget
 from devops_agent.memory.calibration import drift
@@ -32,7 +32,7 @@ from devops_agent.memory.snapshot import stamp_snapshot
 from devops_agent.memory.summarize import kind_of, summarize
 from devops_agent.memory.tokens import count_prefix
 from devops_agent.memory.tokens import default as tokenizer
-from devops_agent.telemetry import repository as repo
+from devops_agent.storage import repository as repo
 
 # 长期写入的兜底上限：`summarize: off` 时按原文截断，摘要模式有自己的上限
 _MAX_WRITE_CHARS = 1000

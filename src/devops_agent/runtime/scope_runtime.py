@@ -24,15 +24,14 @@ from devops_agent.execution.target import ExecutionTarget
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.snapshot import stamp_snapshot
 from devops_agent.model_settings import ModelParams
-from devops_agent.permission.compile import compile_context
+from devops_agent.permission import PermissionProfile, default_profile
+from devops_agent.permission import compile as permission_compile
 from devops_agent.permission.confirm import (
     ConfirmDecision,
     effective_scope,
     pending_call,
     rule_content_for,
 )
-from devops_agent.permission.model import PermissionProfile
-from devops_agent.permission.presets import default_profile
 from devops_agent.runtime.chat_model import MODEL_WIRE_KEYS, build_chat_model
 from devops_agent.runtime.compression import CompressionSink, context_budget
 from devops_agent.runtime.events import event_to_dict
@@ -145,7 +144,7 @@ class AgentScopeRuntime:
         模型只在联网开关真的变化时重建，避免无谓丢掉前缀缓存。
         """
         # 1) 权限上下文逐字段写回：引擎持有的是旧对象的引用
-        fresh = compile_context(profile=profile, workdir=self._tool_workdir)
+        fresh = permission_compile.compile_context(profile=profile, workdir=self._tool_workdir)
         _copy_permission_context(self._agent.state.permission_context, fresh)
         # 2) 工具按新档位重装，密钥注入中间件与档位说明同步更新
         target_search = self._web_search if web_search is None else web_search

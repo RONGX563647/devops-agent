@@ -21,6 +21,9 @@ from devops_agent.tooling.preflight import health_payload as health_payload
 from devops_agent.tooling.preflight import missing_tools as missing_tools
 from devops_agent.tooling.preflight import readiness_payload as readiness_payload
 from devops_agent.tooling.schema import tool_schemas as tool_schemas
+from devops_agent.tooling.search_mode import SEARCH_MODE_ENV as SEARCH_MODE_ENV
+from devops_agent.tooling.search_mode import forced_on as forced_on
+from devops_agent.tooling.search_mode import search_mode as search_mode
 from devops_agent.tooling.web_search import WebSearchTool as WebSearchTool
 from devops_agent.tooling.web_search import build_backend as build_backend
 from devops_agent.tooling.web_search import search_status as search_status
@@ -28,13 +31,16 @@ from devops_agent.tooling.web_search import search_status as search_status
 __all__ = [
     "BackendFactory",
     "READONLY_TOOL_NAMES",
+    "SEARCH_MODE_ENV",
     "WRITE_TOOL_NAMES",
     "WebSearchTool",
     "build_backend",
     "build_toolkit_for",
+    "forced_on",
     "health_payload",
     "missing_tools",
     "readiness_payload",
     "search_status",
+    "search_mode",
     "tool_schemas",
 ]

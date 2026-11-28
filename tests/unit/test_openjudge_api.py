@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from devops_agent.evaluation import benchmark, grade, report, store
-from devops_agent.evaluation.api import router
+from devops_agent.evaluation.adapters.http.read import router
 
 
 @pytest.fixture()
@@ -225,7 +225,7 @@ def test_run_rejects_unreviewed_case(client: TestClient, monkeypatch: pytest.Mon
     async def fake_start(**_: object) -> dict[str, object]:
         raise benchmark.ReviewError("未审核用例：c1")
 
-    monkeypatch.setattr("devops_agent.evaluation.api.service.start", fake_start)
+    monkeypatch.setattr("devops_agent.evaluation.adapters.http.read.service.start", fake_start)
     response = client.post("/api/openjudge/runs", json={"case_ids": ["c1"]})
     assert response.status_code == 422
     assert "未审核用例" in response.json()["detail"]

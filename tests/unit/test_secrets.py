@@ -15,7 +15,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 import devops_agent.security.vault as vault_mod
-from devops_agent.gateway.app import app
+from devops_agent.app import app
 from devops_agent.security.vault import (
     SecretVault,
     get_vault,

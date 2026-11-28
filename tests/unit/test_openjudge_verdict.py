@@ -14,8 +14,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from devops_agent.evaluation import benchmark, casestore, grade, metrics, report, stats, store
-from devops_agent.evaluation.api import router as api_router
-from devops_agent.evaluation.api_edit import router as edit_router
+from devops_agent.evaluation.adapters.http.edit import router as edit_router
+from devops_agent.evaluation.adapters.http.read import router as api_router
 from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord
 
 TRACK_COUNTS = {"A": 10, "B": 10, "C": 10, "D": 10, "E": 10}

@@ -44,6 +44,7 @@ __all__ = [
     "clip",
     "context",
     "estimate_tokens",
+    "events",
     "injected_note",
     "memory_status",
     "observer",

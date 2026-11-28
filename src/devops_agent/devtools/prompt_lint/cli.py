@@ -24,7 +24,7 @@ from devops_agent.devtools.prompt_lint.known_issues import (
     stale_findings,
 )
 from devops_agent.devtools.prompt_lint.rules import Finding, run_lint, split_findings
-from devops_agent.evaluation.benchmark import Case, load_cases
+from devops_agent.evaluation import Case, load_cases
 from devops_agent.permission import PROFILES
 
 # `prompt_lint/cli.py` -> prompt_lint -> devops_agent -> src -> 仓库根

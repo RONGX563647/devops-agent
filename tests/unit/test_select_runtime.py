@@ -1,8 +1,8 @@
 """运行时选择逻辑：env 决定真实模型还是 Echo。"""
 
-from devops_agent.gateway.app import select_runtime
-from devops_agent.runtime.runtime import EchoRuntime
-from devops_agent.runtime.scope_runtime import AgentScopeRuntime
+from devops_agent.app import select_runtime
+from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
+from devops_agent.conversation.adapters.agentscope.scope_runtime import AgentScopeRuntime
 
 
 def test_select_runtime_echo_without_env(monkeypatch) -> None:  # type: ignore[no-untyped-def]

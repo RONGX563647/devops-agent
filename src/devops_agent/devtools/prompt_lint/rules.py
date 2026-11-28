@@ -22,10 +22,10 @@ from dataclasses import dataclass
 from string import Formatter
 
 from devops_agent.contract import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
+from devops_agent.conversation import profile_note as runtime_profile_note
+from devops_agent.conversation import prompt as runtime_prompt
 from devops_agent.evaluation import Case
 from devops_agent.permission import PROFILES, PermissionProfile
-from devops_agent.runtime import profile_note as runtime_profile_note
-from devops_agent.runtime import prompt as runtime_prompt
 
 # 本模块对外的两个提示词常量与策略文案都来自 runtime；保留模块级别名，
 # 让规则实现与测试都能在同一处替换（monkeypatch）。

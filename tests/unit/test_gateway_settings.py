@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from devops_agent.app import app, create_app
 from devops_agent.config import (
     ConfirmPolicy,
     GatewayPolicy,
@@ -16,10 +17,9 @@ from devops_agent.config import (
     load_gateway,
     load_policy,
 )
-from devops_agent.gateway.app import app, create_app
-from devops_agent.gateway.settings import DEFAULT_DOMAIN, ENV_DOMAIN, ENV_MODEL, Settings
-from devops_agent.gateway.turn.ending import RunLimits
-from devops_agent.runtime.runtime import EchoRuntime
+from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
+from devops_agent.conversation.application.ending import RunLimits
+from devops_agent.conversation.settings import DEFAULT_DOMAIN, ENV_DOMAIN, ENV_MODEL, Settings
 
 
 def test_gateway_loads_after_deployment_yaml_removed() -> None:

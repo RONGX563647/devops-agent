@@ -3,7 +3,7 @@
 门面删除后 import 会自然失败，但代码库仍可能被重新加回同名文件。
 本脚本在 CI 中扫描源码与测试，阻止旧路径复活：
 
-- Python：``devops_agent.main``、``devops_agent.runtime.agent``；
+- Python：``devops_agent.main``、``devops_agent.conversation.adapters.agentscope.agent``；
 - 前端：``api/useRunStream``、``workspace/store``、``workspace/trace``、
   ``workspace/ModelConfigPopover``、``workspace/TraceList``、
   ``workspace/ChatTab``、``pages/EvalBatches``。
@@ -65,11 +65,11 @@ BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(r"\bdevops_agent\.main\b"),
-        "devops_agent.main 已删除，请改为 devops_agent.gateway.*",
+        "devops_agent.main 已删除，请改为 devops_agent.app",
     ),
     (
         re.compile(r"\bdevops_agent\.runtime\.agent\b"),
-        "devops_agent.runtime.agent 已删除，请改为 runtime.prompt/assembly 等",
+        "runtime.agent 已删除，请改为 prompt/assembly",
     ),
     (
         re.compile(r"\bfrom\s+devops_agent\.runtime\s+import\s+agent\b"),

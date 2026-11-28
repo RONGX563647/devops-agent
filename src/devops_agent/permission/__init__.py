@@ -55,6 +55,9 @@ from devops_agent.permission.presets import (
 from devops_agent.permission.presets import (
     resolve as resolve,
 )
+from devops_agent.permission.risk import command_of as command_of
+from devops_agent.permission.risk import display_input as display_input
+from devops_agent.permission.risk import display_limit as display_limit
 
 __all__ = [
     "ConfirmDecision",
@@ -64,6 +67,9 @@ __all__ = [
     "UnknownProfile",
     "available",
     "classify",
+    "command_of",
+    "display_input",
+    "display_limit",
     "compile",
     "decide",
     "default_profile",

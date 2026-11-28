@@ -11,7 +11,7 @@ import asyncio
 
 import pytest
 
-from devops_agent.contract.tool_names import SEARCH_TOOL_NAME
+from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.evaluation.metrics import SEARCH_TOOL, search_stats
 from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord
 from devops_agent.tooling.catalog import build_toolkit_for

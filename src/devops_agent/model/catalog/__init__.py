@@ -16,6 +16,7 @@ from __future__ import annotations
 from devops_agent.model.catalog.catalog import Catalog, get_catalog, reset
 from devops_agent.model.catalog.discover import discover, discover_many
 from devops_agent.model.catalog.kinds import (
+    EXTRA_BODY_KINDS,
     KINDS,
     build_client_kwargs,
     build_credential,
@@ -75,6 +76,7 @@ __all__ = [
     "API_KEY_ENV",
     "BASE_URL_ENV",
     "DEFAULT_ID",
+    "EXTRA_BODY_KINDS",
     "KINDS",
     "Calibration",
     "Capability",

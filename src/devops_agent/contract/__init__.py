@@ -83,15 +83,12 @@ from devops_agent.contract.frames import (
 from devops_agent.contract.frames import (
     sse_frame as sse_frame,
 )
-from devops_agent.contract.tool_names import (
-    READONLY_TOOL_NAMES as READONLY_TOOL_NAMES,
-)
-from devops_agent.contract.tool_names import (
-    SEARCH_TOOL_NAME as SEARCH_TOOL_NAME,
-)
-from devops_agent.contract.tool_names import (
-    WRITE_TOOL_NAMES as WRITE_TOOL_NAMES,
-)
+
+# 工具名的唯一事实来源：权限按名字选工具，装配按名字建工具，必须同一份列表。
+READONLY_TOOL_NAMES: tuple[str, ...] = ("bash", "read", "glob", "grep")
+WRITE_TOOL_NAMES: tuple[str, ...] = ("write", "edit")
+# 联网检索由独立 net 维度授予，不放进只读集（否则只读档自动获得出站能力）。
+SEARCH_TOOL_NAME = "web_search"
 
 
 def shell_name() -> str:

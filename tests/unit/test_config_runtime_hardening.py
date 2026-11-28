@@ -24,9 +24,9 @@ from fastapi.testclient import TestClient
 
 import devops_agent.config.store as cs
 from devops_agent import config as cfg
+from devops_agent.app import create_app
 from devops_agent.config.store import health, schema, store
-from devops_agent.gateway.app import create_app
-from devops_agent.runtime.runtime import EchoRuntime
+from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
 
 _GARBAGE = b"not a sqlite database"
 
@@ -98,7 +98,7 @@ def test_corrupt_db_rejects_writes_and_audit(conf: Path) -> None:
 def test_corrupt_db_api_returns_503(conf: Path) -> None:
     from fastapi import FastAPI
 
-    from devops_agent.config.store.api import router
+    from devops_agent.config.adapters.http import router
 
     _corrupt_db()
     app = FastAPI()
@@ -242,7 +242,7 @@ def test_health_reports_effective_model_not_just_env(
     conf: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`/health` 的模型名以真正生效的解析结果为准（文件层压过环境变量）。"""
-    from devops_agent.gateway.bootstrap import describe_runtime
+    from devops_agent.conversation.adapters.agentscope.bootstrap import describe_runtime
     from devops_agent.model.settings import file_store
 
     monkeypatch.setenv("DEVOPS_AGENT_MODEL", "env-model")

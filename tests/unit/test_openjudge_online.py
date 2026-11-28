@@ -20,7 +20,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from devops_agent.evaluation import benchmark, casestore, run, run_store, service, store
-from devops_agent.evaluation.api import router
+from devops_agent.evaluation.adapters.http.read import router
 
 
 @pytest.fixture()

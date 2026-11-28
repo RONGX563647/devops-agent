@@ -15,7 +15,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from devops_agent import config as cfg
-from devops_agent.gateway.app import app
+from devops_agent.app import app
 from devops_agent.model import settings as ms
 from devops_agent.model.catalog import reset_catalog
 

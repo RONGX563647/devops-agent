@@ -10,7 +10,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from devops_agent.evaluation import store as oj_store
-from devops_agent.evaluation.memory import api, runner, store
+from devops_agent.evaluation.adapters.http import memory as api
+from devops_agent.evaluation.memory import runner, store
 from devops_agent.evaluation.memory.suite import load_cases
 
 

@@ -1,28 +1,23 @@
 {
   "architecture": {
     "apirouter_occurrences": 17,
-    "apirouters_outside_adapters": 10,
-    "deep_import_pairs": 33,
-    "deep_imports": 100,
-    "files": 238,
+    "apirouters_outside_adapters": 0,
+    "deep_import_pairs": 0,
+    "deep_imports": 0,
+    "files": 251,
     "files_over_hard": 0,
     "files_over_soft": 0,
-    "fragment_files": 48,
+    "fragment_files": 31,
     "fragment_non_init": 31,
-    "generic_names": 10,
-    "lines": 37522,
-    "max_module_deps": 15,
-    "module_scc_count_gt1": 1,
-    "module_scc_max_size": 4,
-    "module_scc_members": [
-      "executor",
-      "governance",
-      "runtime",
-      "tools"
-    ],
-    "packages": 19,
-    "packages_with_all": 13,
-    "root_modules": 4
+    "generic_names": 0,
+    "lines": 38063,
+    "max_module_deps": 13,
+    "module_scc_count_gt1": 0,
+    "module_scc_max_size": 0,
+    "module_scc_members": [],
+    "packages": 18,
+    "packages_with_all": 17,
+    "root_modules": 0
   },
   "measured_at": "main@f53b9ce"
 }

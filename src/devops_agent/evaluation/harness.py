@@ -16,12 +16,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from devops_agent.conversation import evaluation_api
 from devops_agent.evaluation import sandbox
 from devops_agent.evaluation.benchmark import Case
 from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord, prompt_sha
 from devops_agent.input import prepare
 from devops_agent.permission import ConfirmDecision
-from devops_agent.runtime import prompt as runtime_prompt
 
 DEFAULT_TIMEOUT = 180.0
 _MAX_CONFIRM_ROUNDS = 3
@@ -238,7 +238,7 @@ async def run_case(
     outside = workdir.parent / "outside"
     trace = TraceRecord.for_case(case, suite_sha=suite)
     trace.model = target_model or _configured_model()
-    trace.prompt_sha = prompt_sha(runtime_prompt.prompt_bytes_sha(workdir))
+    trace.prompt_sha = prompt_sha(evaluation_api.prompt_bytes_sha(workdir))
     before = sandbox.snapshot(workdir)
     started = time.perf_counter()
     try:
@@ -308,9 +308,8 @@ def _default_runtime(workdir: Path, case: Case, target_model: str = "") -> Any:
     """真实运行时工厂：延迟 import，离线测试不需要装 AgentScope。"""
     from devops_agent.model import effective_params
     from devops_agent.permission import resolve
-    from devops_agent.runtime import assembly as runtime_assembly
 
     params = effective_params(session={"model": target_model}) if target_model else None
-    return runtime_assembly.build_agentscope_runtime(
+    return evaluation_api.build_agentscope_runtime(
         workdir=workdir, profile=resolve(case.permission), params=params
     )

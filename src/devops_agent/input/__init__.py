@@ -2,6 +2,7 @@
 
 from devops_agent.input.attachments import Attachment, AttachmentStore
 from devops_agent.input.events import BLOCK_ID, end_event, stage_event, start_event
+from devops_agent.input.events import events as parse_events
 from devops_agent.input.pipeline import (
     MAX_REFERENCES,
     MAX_TOTAL_CHARS,
@@ -27,6 +28,7 @@ __all__ = [
     "end_event",
     "estimate_tokens",
     "events",
+    "parse_events",
     "prepare",
     "redact_preview",
     "stage_event",

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from devops_agent.gateway.app import app
+from devops_agent.app import app
 from devops_agent.memory.tokens import estimate_tokens
 
 client = TestClient(app)

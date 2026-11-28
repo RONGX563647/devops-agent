@@ -15,11 +15,11 @@ from agentscope.agent import ContextConfig
 from agentscope.message import SystemMsg, UserMsg
 
 from devops_agent.config import load_memory
+from devops_agent.conversation.adapters.agentscope.scope_runtime import AgentScopeRuntime
 from devops_agent.memory import events, health
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink
-from devops_agent.runtime.scope_runtime import AgentScopeRuntime
 
 
 class FakeModel:

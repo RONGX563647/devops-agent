@@ -10,17 +10,18 @@ FastAPI 的依赖注入就是这一层的全部机制，不额外包一层容器
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 from fastapi import HTTPException, Request
 
-from devops_agent.contract import STATUS_OF, ErrorCode, http_error
+from devops_agent.contract import ErrorCode, http_error
 from devops_agent.conversation.adapters.agentscope.sessions import SessionRegistry, registry_for
 from devops_agent.conversation.settings import Settings
+from devops_agent.execution import describe_failure
 from devops_agent.permission import PermissionProfile, UnknownProfile, resolve
 from devops_agent.ports import PendingRunStore, RunTrackerFactory
 from devops_agent.workspace import (
-    execution_for as execution_for,
+    execution_for as _execution_for,
 )
 from devops_agent.workspace import (
     resolve_workspace as resolve_workspace,
@@ -69,16 +70,38 @@ def pending_store_of(request: Request) -> PendingRunStore:
     return cast(PendingRunStore, store)
 
 
-def sandbox_ready(request: Request) -> None:
-    """`required=true` 且执行面初始化失败时拒绝对话（503），不回落宿主。
+def sandbox_http_error(code: str, message: str = "") -> HTTPException:
+    """把执行面错误码翻成 503 + 结构化 detail（前端直接展示 code/message/hint）。"""
+    return HTTPException(status_code=503, detail=describe_failure(code, message))
 
-    原因码沿用 `SandboxUnavailable.code`（如 `sandbox_image_build_failed`），
-    前端据此区分「daemon 没起」与「镜像构建失败」；没有错误时是空操作。
+
+async def execution_for(request: Request, workspace: Any | None) -> Any | None:
+    """把工作区根换成该目录的执行面；失败统一映射成 503，不让 500 泄露原始异常。
+
+    工作区模块抛的是领域异常（带 `code` 属性），这里只做一次翻译：分层不变，
+    HTTP 语义集中在本层。`workspace_root_missing` 等已是 HTTPException 的照常透传。
     """
-    error = getattr(request.app.state, "sandbox_error", None)
-    if error is None:
-        return
-    raise HTTPException(
-        status_code=STATUS_OF[ErrorCode.SANDBOX_UNAVAILABLE],
-        detail=getattr(error, "code", ErrorCode.SANDBOX_UNAVAILABLE.value),
-    )
+    try:
+        return await _execution_for(request, workspace)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        code = getattr(exc, "code", None)
+        if not isinstance(code, str) or not code:
+            raise
+        raise sandbox_http_error(code, getattr(exc, "message", "")) from exc
+
+
+def sandbox_ready(request: Request) -> None:
+    """执行面未就绪时拒绝对话（503），不回落宿主。
+
+    两种情况都拒绝：`required=true` 初始化失败（带原因码），以及远程模式仍在
+    后台初始化（`sandbox_initializing`）。前端据此区分「坏了」与「再等等」。
+    """
+    state = request.app.state
+    error = getattr(state, "sandbox_error", None)
+    if error is not None:
+        code = getattr(error, "code", "sandbox_unavailable")
+        raise sandbox_http_error(code, getattr(error, "message", ""))
+    if getattr(state, "sandbox_pending", False):
+        raise sandbox_http_error("sandbox_initializing", "执行环境正在初始化，请稍后重试")

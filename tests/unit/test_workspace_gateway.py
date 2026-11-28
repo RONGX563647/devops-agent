@@ -62,6 +62,25 @@ def test_invalid_path_is_400(tmp_path: Path) -> None:
     assert resp.json()["detail"] == "workspace_path_invalid"
 
 
+def test_local_source_with_opensandbox_is_422(tmp_path: Path) -> None:
+    """本地目录 + OpenSandbox 在创建前就拒绝：远端看不到本地文件。"""
+    repo = tmp_path / "code"
+    repo.mkdir()
+    client, _ = _client(tmp_path)
+    resp = client.post(
+        "/api/workspaces",
+        json={
+            "name": "demo",
+            "execution": "opensandbox",
+            "source": {"kind": "local", "path": str(repo)},
+        },
+    )
+    assert resp.status_code == 422
+    detail = resp.json()["detail"]
+    assert detail["code"] == "sandbox_incompatible"
+    assert detail["hint"]
+
+
 def test_bind_conflict_409(tmp_path: Path) -> None:
     """A5：已绑定到 A 的会话再绑 B → 409。"""
     a = tmp_path / "a"

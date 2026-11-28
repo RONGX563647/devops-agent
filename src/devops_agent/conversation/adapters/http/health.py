@@ -45,6 +45,27 @@ def config_status() -> dict[str, Any]:
     }
 
 
+@router.get("/ready")
+def ready(request: Request) -> dict[str, Any]:
+    """就绪探针：执行面初始化是否完成。
+
+    与 `/health` 分开：`/health` 只证明进程活着，`/ready` 才说明「能不能接对话」。
+    远程模式在后台初始化，这里在完成前返回 `ready=false`，调用方据此延后放量。
+    """
+    manager = getattr(request.app.state, "sandbox_manager", None)
+    status = manager.status() if manager is not None else {}
+    state = str(status.get("state", "unknown"))
+    if getattr(request.app.state, "sandbox_error", None) is not None:
+        state = "failed"
+    elif getattr(request.app.state, "sandbox_pending", False):
+        state = "checking"
+    return {
+        "ready": state in ("ready", "degraded"),
+        "state": state,
+        "sandbox": status,
+    }
+
+
 @router.get("/health")
 def health(request: Request) -> dict[str, Any]:
     """存活 + 运行时模式 + 外部依赖。

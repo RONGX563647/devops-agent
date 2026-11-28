@@ -21,6 +21,7 @@ import type {
 } from '../../types';
 import { attachMeta } from './attachments';
 import { ChatEmptyState } from './EmptyState';
+import { ExecutionStatus } from '../ExecutionStatus';
 import { GearIcon, GitHubIcon, GlobeIcon, PaperclipIcon, SendIcon } from './icons';
 import { AssistantMessage } from './Message';
 import { ModelPicker } from './ModelPicker';
@@ -274,6 +275,7 @@ export function ChatTab({
 
   return (
     <div className="chat-wrap">
+      <ExecutionStatus />
       {degraded && (
         <div className="runtime-banner" role="status">
           <span className="runtime-banner-tag mono">Echo</span>

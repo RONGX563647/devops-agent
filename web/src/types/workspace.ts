@@ -94,6 +94,8 @@ export interface WorkspaceMemoryPage {
 export interface CreateWorkspaceRequest {
   name: string;
   default_profile?: string;
+  /** 环境选择意图；为空时由后端按部署配置的沙箱模式判断兼容性。 */
+  execution?: 'local' | 'docker' | 'opensandbox' | 'auto';
   source: LocalWorkspaceSource | GitWorkspaceSource;
 }
 

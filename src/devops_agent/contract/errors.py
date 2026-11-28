@@ -58,6 +58,8 @@ class ErrorCode(StrEnum):
     # --- 执行面 ---------------------------------------------------------
     # required=true 时 Docker 执行面不可用：拒绝服务，不悄悄在宿主执行
     SANDBOX_UNAVAILABLE = "sandbox_unavailable"
+    # 来源与执行环境不兼容：本地目录配远端沙箱时文件语义不成立
+    SANDBOX_INCOMPATIBLE = "sandbox_incompatible"
 
 
 # 一条码恰好一个状态码；口径见模块 docstring
@@ -72,6 +74,7 @@ STATUS_OF: Final[dict[ErrorCode, int]] = {
     ErrorCode.EMPTY_RESULTS: 400,
     ErrorCode.RUNTIME_NOT_RESUMABLE: 400,
     ErrorCode.SANDBOX_UNAVAILABLE: 503,
+    ErrorCode.SANDBOX_INCOMPATIBLE: 422,
     ErrorCode.WORKSPACE_DISABLED: 404,
     ErrorCode.WORKSPACE_NOT_FOUND: 404,
     ErrorCode.WORKSPACE_NAME_TAKEN: 409,

@@ -12,6 +12,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from devops_agent.config import load_sandbox
 from devops_agent.workspace import WorkspaceError, WorkspaceService
 from devops_agent.workspace.adapters.bindings import workspace_service_of
 
@@ -46,10 +47,15 @@ class GitSource(BaseModel):
 
 
 class CreateWorkspaceRequest(BaseModel):
-    """创建请求：`source.kind` 判别联合，缺字段直接 422。"""
+    """创建请求：`source.kind` 判别联合，缺字段直接 422。
+
+    `execution` 是前端环境选择器的意图；为空时按部署配置的沙箱模式判断兼容性。
+    它不改变进程级执行面，只用于在创建前拦下「本地目录 + 远端沙箱」这种不成立的组合。
+    """
 
     name: str
     default_profile: str | None = None
+    execution: Literal["local", "docker", "opensandbox", "auto"] | None = None
     source: LocalSource | GitSource = Field(discriminator="kind")
 
 
@@ -105,10 +111,28 @@ def list_workspaces(request: Request, status: str | None = None) -> dict[str, An
         raise _fail(exc) from None
 
 
+def _reject_incompatible(source: LocalSource | GitSource, execution: str | None) -> None:
+    """本地目录 + OpenSandbox 在创建前就拒绝：远端看不到本地文件，改动也不回传。
+
+    必须在落盘前拦下 —— 创建成功后再报错，用户会先得到一个空工作区。
+    """
+    effective = execution or load_sandbox().mode
+    if isinstance(source, LocalSource) and effective == "opensandbox":
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "sandbox_incompatible",
+                "message": "本地目录与 OpenSandbox 不兼容",
+                "hint": "改用 Docker / 本机，或使用 Git 来源",
+            },
+        )
+
+
 @router.post(_BASE)
 def create_workspace(req: CreateWorkspaceRequest, request: Request) -> dict[str, Any]:
     """创建工作区：本地目录引用或 Git 导入。"""
     service = _service(request)
+    _reject_incompatible(req.source, req.execution)
     try:
         if isinstance(req.source, LocalSource):
             workspace = service.create_local(

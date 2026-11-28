@@ -24,6 +24,18 @@ from devops_agent.contract import shell_name
 CONTAINER_WORKDIR = "/workspace"
 CONTAINER_SHELL = "/bin/sh"
 
+# 隔离级别：前端必须同时展示它与 mode，否则会把 local 当成沙箱。
+_ISOLATION: dict[str, str] = {
+    "local": "none",
+    "docker": "container",
+    "opensandbox": "remote",
+}
+
+
+def isolation_of(mode: str) -> str:
+    """把生效模式映射成隔离级别；未知模式按无隔离处理。"""
+    return _ISOLATION.get(mode, "none")
+
 
 @dataclass(frozen=True, slots=True)
 class ExecutionTarget:
@@ -39,6 +51,7 @@ class ExecutionTarget:
         degraded_reason: 回落本机时的原因；正常为空串。
         sandbox_id: 远程沙箱实例标识（opensandbox 才有；未知时为空串）。
         init_ms: `ensure()` 创建 / 初始化耗时，用于验证预配置镜像的收益。
+        isolation: 隔离级别（none / container / remote），由本模块唯一给出。
     """
 
     mode: Literal["local", "docker", "opensandbox"]
@@ -50,6 +63,7 @@ class ExecutionTarget:
     degraded_reason: str = ""
     sandbox_id: str = ""
     init_ms: int = 0
+    isolation: str = "none"
 
     @property
     def uses_shared_backend(self) -> bool:
@@ -93,6 +107,7 @@ def build_target(
             degraded_reason=degraded_reason,
             sandbox_id=workspace.sandbox_id or "",
             init_ms=init_ms,
+            isolation=isolation_of("opensandbox"),
         )
     if isinstance(workspace, DockerWorkspace):
         return ExecutionTarget(
@@ -104,6 +119,7 @@ def build_target(
             workspace=workspace,
             degraded_reason=degraded_reason,
             init_ms=init_ms,
+            isolation=isolation_of("docker"),
         )
     return ExecutionTarget(
         mode="local",
@@ -114,6 +130,7 @@ def build_target(
         workspace=workspace,
         degraded_reason=degraded_reason,
         init_ms=init_ms,
+        isolation=isolation_of("local"),
     )
 
 
@@ -122,4 +139,5 @@ __all__ = [
     "CONTAINER_WORKDIR",
     "ExecutionTarget",
     "build_target",
+    "isolation_of",
 ]

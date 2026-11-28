@@ -14,6 +14,7 @@ from devops_agent.conversation.adapters.agentscope.assembly import (
 )
 from devops_agent.conversation.adapters.agentscope.runtime import AgentRuntime, EchoRuntime
 from devops_agent.conversation.settings import Settings
+from devops_agent.execution import describe_failure
 from devops_agent.execution import report as subprocess_report
 from devops_agent.model import DEFAULT_ID, get_catalog
 from devops_agent.tooling import missing_tools
@@ -233,6 +234,8 @@ def describe_sandbox(state: Any) -> dict[str, Any]:
     if error is not None:
         message = getattr(error, "message", "") or ""
         code = getattr(error, "code", "sandbox_unavailable")
+        payload.update(describe_failure(code, message))
+        payload["state"] = "failed"
         payload["degraded"] = True
         payload["reason"] = f"{code}: {message}".strip(": ")
     # 子进程能力：Windows 上被换成 SelectorEventLoop 时 shell/glob/grep 会全废，

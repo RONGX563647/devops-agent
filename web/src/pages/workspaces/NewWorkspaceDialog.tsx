@@ -5,9 +5,11 @@
  * 表单挂载即新实例（父级按打开次数重挂），所以不需要「重置」逻辑。
  */
 
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { createWorkspace } from '../../api/client';
+import { fetchSandboxStatus } from '../../api/sandbox';
 import type {
   CreateWorkspaceRequest,
   LocalLanding,
@@ -19,6 +21,7 @@ import { FolderIcon, GitIcon } from './icons';
 import { basename, errorText, repoName } from './meta';
 
 const SETTINGS_LINK = '/?tab=settings&domain=workspace';
+const SANDBOX_SETTINGS_LINK = '/?tab=settings&domain=sandbox';
 
 export type SourceKind = 'local' | 'git';
 
@@ -34,7 +37,7 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
   const nameRef = useRef<HTMLInputElement | null>(null);
   const dismissRef = useRef(onDismiss);
 
-  const [kind, setKind] = useState<SourceKind>(initialKind);
+  const [selectedKind, setKind] = useState<SourceKind>(initialKind);
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [path, setPath] = useState('');
@@ -48,9 +51,26 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // 执行环境只读状态：远端沙箱下本地目录语义不成立，必须在选来源时就拦下
+  const sandbox = useQuery({
+    queryKey: ['sandbox-status'],
+    queryFn: async () => {
+      try {
+        return await fetchSandboxStatus();
+      } catch {
+        return null;
+      }
+    },
+    retry: 0,
+    staleTime: 15000,
+  });
+  const remoteOnly = sandbox.data?.effective === 'opensandbox';
+  // 远端沙箱下本地来源不成立：派生来源而不是用 effect 改 state，避免级联渲染
+  const kind: SourceKind = remoteOnly && selectedKind === 'local' ? 'git' : selectedKind;
+
   const localBlocked = Boolean(
     control && (!control.allow_local_import || control.allowed_local_roots.length === 0),
-  );
+  ) || remoteOnly;
   const gitBlocked = Boolean(control && (!control.allow_git_import || control.git_available === false));
 
   useEffect(() => {
@@ -94,6 +114,7 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
       kind === 'local'
         ? {
             name: clean,
+            execution: remoteOnly ? 'opensandbox' : undefined,
             source: {
               kind: 'local',
               path: path.trim(),
@@ -103,6 +124,7 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
           }
         : {
             name: clean,
+            execution: remoteOnly ? 'opensandbox' : undefined,
             source: {
               kind: 'git',
               url: url.trim(),
@@ -260,7 +282,13 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
                   </p>
                 </div>
               ) : null}
-              {localBlocked && control ? (
+              {remoteOnly ? (
+                <p className="wsp-notice" role="status">
+                  当前部署使用 OpenSandbox（远端沙箱），本地目录与它不兼容：沙箱看不到本地文件，
+                  改动也不会回传。请改用 Git 来源，或切换到 Docker / 本机执行。
+                  <Link to={SANDBOX_SETTINGS_LINK}>去「设置 · 执行环境」</Link>
+                </p>
+              ) : localBlocked && control ? (
                 <p className="wsp-notice">
                   {control.allow_local_import
                     ? '还没有配置本地目录白名单，本地导入暂不可用。'

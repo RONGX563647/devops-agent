@@ -22,6 +22,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
+        re.compile(r"\bdevops_agent\.governance\b"),
+        "devops_agent.governance 已退役，请改为 devops_agent.permission",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.tools\b"),
+        "devops_agent.tools 已退役，请改为 devops_agent.tooling",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.executor\b"),
+        "devops_agent.executor 已退役，请改为 devops_agent.execution",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.runtime\.(confirm|risk|rules|shell)\b"),
+        "确认协议已迁入 devops_agent.permission",
+    ),
+    (
         re.compile(r"\bdevops_agent\.main\b"),
         "devops_agent.main 已删除，请改为 devops_agent.gateway.*",
     ),

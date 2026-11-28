@@ -35,8 +35,8 @@ from devops_agent.gateway.turn.lease import SessionLease
 from devops_agent.gateway.turn.ports import RuntimePort
 from devops_agent.gateway.turn.sse import frames
 from devops_agent.input.events import events as parse_events
+from devops_agent.permission.confirm import ConfirmDecision
 from devops_agent.ports import PendingRunStore, RunTracker
-from devops_agent.runtime.confirm import ConfirmDecision
 
 logger = logging.getLogger(__name__)
 

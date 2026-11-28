@@ -22,15 +22,11 @@ from typing import Any
 from fastapi import APIRouter
 
 from devops_agent.config import load_memory, load_model
-from devops_agent.governance.model import PermissionProfile
-from devops_agent.governance.presets import UnknownProfile, default_profile, resolve
-from devops_agent.memory.budget import compute_budget
-from devops_agent.memory.scope import resolve_scope_id
-from devops_agent.memory.tokens import estimate_tokens
-from devops_agent.runtime.profile_note import policy_note
-from devops_agent.runtime.prompt import build_system_prompt, resolve_workdir
+from devops_agent.memory import budget, scope, tokens
+from devops_agent.permission import PermissionProfile, UnknownProfile, default_profile, resolve
+from devops_agent.runtime import profile_note, prompt
 from devops_agent.telemetry import repository as repo
-from devops_agent.tools.schema import tool_schemas
+from devops_agent.tooling import tool_schemas
 
 router = APIRouter(prefix="/api", tags=["context"])
 logger = logging.getLogger(__name__)
@@ -83,7 +79,7 @@ def _tool_rows(schemas: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "name": fn.get("name", ""),
                 "description": fn.get("description", ""),
                 "schema_chars": len(raw),
-                "tokens": estimate_tokens(raw),
+                "tokens": tokens.estimate_tokens(raw),
                 "parameters": fn.get("parameters", {}),
             }
         )
@@ -112,7 +108,7 @@ def _session_facts(session: str | None) -> dict[str, Any]:
             repo.init_db(conn)
             saved = repo.load_session_state(conn, session)
             active = repo.active_memory(conn, session)
-            scope_id = resolve_scope_id(policy, session)
+            scope_id = scope.resolve_scope_id(policy, session)
             memory["long_term_entries"] = repo.count_long_term(
                 conn, policy.long_term.scope, scope_id
             )
@@ -153,14 +149,14 @@ async def get_context(
     resolved = _profile_for(session, profile)
     schemas = await tool_schemas(resolved.tools)
     tools = _tool_rows(schemas)
-    prompt = build_system_prompt(resolve_workdir())
-    note = policy_note(resolved)
+    system_prompt = prompt.build_system_prompt(prompt.resolve_workdir())
+    note = profile_note.policy_note(resolved)
     tools_chars = sum(tool["schema_chars"] for tool in tools)
-    prompt_tokens = estimate_tokens(prompt)
+    prompt_tokens = tokens.estimate_tokens(system_prompt)
     tools_tokens = sum(tool["tokens"] for tool in tools)
     policy = load_memory()
     settings = load_model()
-    budget = compute_budget(
+    budget_plan = budget.compute_budget(
         context_size=settings.context_size,
         trigger_ratio=settings.trigger_ratio,
         reserve_ratio=settings.reserve_ratio,
@@ -178,8 +174,8 @@ async def get_context(
     return {
         "profile": resolved.key,
         "profile_label": resolved.label,
-        "system_prompt": prompt,
-        "system_prompt_chars": len(prompt),
+        "system_prompt": system_prompt,
+        "system_prompt_chars": len(system_prompt),
         "system_prompt_tokens": prompt_tokens,
         "tools": tools,
         "tools_chars": tools_chars,
@@ -188,15 +184,15 @@ async def get_context(
         "prefix_tokens": prompt_tokens + tools_tokens,
         # 档位约束不占前缀：它跟着每次请求追加在消息末尾，切档不会让历史失效
         "policy_note": note,
-        "policy_note_tokens": estimate_tokens(note),
-        "prefix_fingerprint": _fingerprint(prompt, schemas),
-        "workdir": str(resolve_workdir()),
+        "policy_note_tokens": tokens.estimate_tokens(note),
+        "prefix_fingerprint": _fingerprint(system_prompt, schemas),
+        "workdir": str(prompt.resolve_workdir()),
         # 第 0 步：分区、预算与记忆事实（SPEC-0013 §5.9）
         "zones": {
             "prefix": {
                 "system_tokens": prompt_tokens,
                 "tools_tokens": tools_tokens,
-                "system_fingerprint": _short_hash(prompt),
+                "system_fingerprint": _short_hash(system_prompt),
                 "tools_fingerprint": _short_hash(
                     json.dumps(schemas, ensure_ascii=False, sort_keys=True)
                 ),
@@ -205,10 +201,10 @@ async def get_context(
                 "messages": facts["snapshot"]["messages"],
                 "summary_chars": facts["snapshot"]["summary_chars"],
             },
-            "tail": {"policy_note_tokens": estimate_tokens(note)},
-            "output_reserve": budget.output_reserve,
+            "tail": {"policy_note_tokens": tokens.estimate_tokens(note)},
+            "output_reserve": budget_plan.output_reserve,
         },
-        "budget": budget.as_dict(),
+        "budget": budget_plan.as_dict(),
         "memory": facts["memory"],
         "snapshot": facts["snapshot"],
     }

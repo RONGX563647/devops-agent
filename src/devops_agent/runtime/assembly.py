@@ -19,10 +19,8 @@ from agentscope.state import AgentState
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import load_memory, load_model
-from devops_agent.executor.target import ExecutionTarget
-from devops_agent.governance.compile import compile_context
-from devops_agent.governance.model import PermissionProfile
-from devops_agent.governance.presets import default_profile
+from devops_agent.contract.tool_names import SEARCH_TOOL_NAME
+from devops_agent.execution.target import ExecutionTarget
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.snapshot import record_restore_failure
@@ -33,6 +31,9 @@ from devops_agent.model_settings import (
     stored_defaults,
     values_of,
 )
+from devops_agent.permission.compile import compile_context
+from devops_agent.permission.model import PermissionProfile
+from devops_agent.permission.presets import default_profile
 from devops_agent.runtime.chat_model import build_chat_model, build_context_config
 from devops_agent.runtime.compression import CompressionMiddleware, CompressionSink
 from devops_agent.runtime.profile_note import ProfileNoteMiddleware
@@ -41,9 +42,8 @@ from devops_agent.runtime.scope_runtime import PROFILE_KEY, AgentScopeRuntime
 from devops_agent.runtime.workspace_note import WorkspaceNoteMiddleware, workspace_brief
 from devops_agent.search_mode import search_mode
 from devops_agent.secrets.middleware import build_secret_middleware
-from devops_agent.tools.catalog import BackendFactory, build_toolkit_for
-from devops_agent.tools.names import SEARCH_TOOL_NAME
-from devops_agent.tools.web_search import WebSearchTool, build_backend
+from devops_agent.tooling.catalog import BackendFactory, build_toolkit_for
+from devops_agent.tooling.web_search import WebSearchTool, build_backend
 
 
 def build_agent(

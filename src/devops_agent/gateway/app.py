@@ -26,8 +26,9 @@ from fastapi import FastAPI
 
 from devops_agent.config import load_env, load_health, load_sandbox, mode
 from devops_agent.config.store.api import router as config_router
-from devops_agent.executor.manager import SandboxManager, SandboxUnavailable
-from devops_agent.executor.subprocess_compat import install as install_subprocess_compat
+from devops_agent.conversation.adapters.http import router as context_router
+from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
+from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
 from devops_agent.gateway.bootstrap import (
     describe_runtime,
     load_settings,
@@ -58,8 +59,7 @@ from devops_agent.runtime.runtime import AgentRuntime, EchoRuntime
 from devops_agent.secrets.api import router as secrets_router
 from devops_agent.telemetry import PendingStore, RunRecorder, reap_orphan_runs
 from devops_agent.telemetry.adapters.http import router as observability_router
-from devops_agent.tools.api import router as tools_router
-from devops_agent.tools.context_api import router as context_router
+from devops_agent.tooling.adapters.http import router as tools_router
 
 APP_TITLE = "devops-agent"
 

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from devops_agent.contract import ErrorCode, RunStatus, http_error
 from devops_agent.gateway.settings import Settings
 from devops_agent.gateway.turn.ports import RuntimePort
-from devops_agent.governance.model import PermissionProfile
+from devops_agent.permission.model import PermissionProfile
 from devops_agent.ports import RunTracker, RunTrackerFactory
 from devops_agent.runtime.sessions import SessionEntry, SessionRegistry
 

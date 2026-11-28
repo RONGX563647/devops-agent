@@ -18,7 +18,7 @@ from typing import Literal
 from agentscope.tool import BackendBase
 from agentscope.workspace import DockerWorkspace, OpenSandboxWorkspace, WorkspaceBase
 
-from devops_agent.tools.catalog import shell_name
+from devops_agent.contract import shell_name
 
 # 容器 / 沙箱内的工作目录固定为 /workspace；shell 固定 /bin/sh。
 CONTAINER_WORKDIR = "/workspace"

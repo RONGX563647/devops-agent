@@ -101,9 +101,7 @@ def _public_api_failures(config: dict) -> list[str]:
             continue
         for name in ref.names:
             if name != "*" and name not in api:
-                failures.add(
-                    f"{source} import {target}.{name} 不在 __all__（规则 D3）"
-                )
+                failures.add(f"{source} import {target}.{name} 不在 __all__（规则 D3）")
     return sorted(failures)
 
 

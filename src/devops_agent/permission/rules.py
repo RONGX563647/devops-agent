@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from devops_agent.config import RulePolicy, load_policy
-from devops_agent.runtime import shell
-from devops_agent.runtime.risk import classify, command_of
+from devops_agent.permission import shell
+from devops_agent.permission.risk import classify, command_of
 
 # 默认作用域：配置缺失时的回落值（正常路径由 rule_scopes() 读配置）
 _FALLBACK_SCOPES: Final = ("once", "exact", "prefix")

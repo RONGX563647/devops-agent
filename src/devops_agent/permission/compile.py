@@ -22,7 +22,7 @@ from agentscope.permission import (
     PermissionRule,
 )
 
-from devops_agent.governance.model import (
+from devops_agent.permission.model import (
     ALLOW_PREFIXES,
     BUILTIN_DENY,
     SCOPE_ORDER,

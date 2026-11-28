@@ -24,7 +24,7 @@ from devops_agent.memory import calibration
 from devops_agent.memory.runtime import estimate_prefix_tokens
 from devops_agent.memory.tokens import FAMILIES, Tokenizer, build, count_messages
 from devops_agent.runtime.prompt import build_system_prompt
-from devops_agent.tools.schema import tool_schemas
+from devops_agent.tooling.schema import tool_schemas
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "token_calibration.json"
 

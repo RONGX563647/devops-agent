@@ -11,12 +11,12 @@ from agentscope.tool import LocalBackend
 from agentscope.workspace import DockerWorkspace, LocalWorkspace, OpenSandboxWorkspace
 
 from devops_agent.config import SandboxPolicy
-from devops_agent.executor import manager as manager_mod
-from devops_agent.executor.boundary import (
+from devops_agent.execution import manager as manager_mod
+from devops_agent.execution.boundary import (
     build_opensandbox_workspace,
     opensandbox_workspace_id,
 )
-from devops_agent.executor.manager import (
+from devops_agent.execution.manager import (
     SandboxManager,
     SandboxUnavailable,
     docker_available,

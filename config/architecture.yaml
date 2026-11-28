@@ -9,7 +9,7 @@
 # 迁移完成后把 migration.enforce_module_rules 置为 true，CI 即开始强校验。
 
 migration:
-  phase: 2                 # 当前迁移阶段；Phase 7 完成后应为 7
+  phase: 3                 # 当前迁移阶段；Phase 7 完成后应为 7
   enforce_module_rules: false   # 旧包尚未迁移，Phase 7 前置 true
   enforce_public_api: false     # 跨模块 import 必须命中目标 __all__，Phase 7 前置 true
 
@@ -19,7 +19,8 @@ modules:
   ports:         {ring: 1, deps: [contract, records]}
   config:        {ring: 1, deps: [contract]}
   permission:    {ring: 2, deps: [contract, config]}
-  tooling:       {ring: 2, deps: [contract, config]}
+  # tooling 的 HTTP 适配器按档位返回工具 schema，因此依赖 permission 的公共 API。
+  tooling:       {ring: 2, deps: [contract, config, permission]}
   execution:     {ring: 2, deps: [contract, config]}
   input:         {ring: 2, deps: [contract, config, ports]}
   security:      {ring: 2, deps: [contract, config, ports]}

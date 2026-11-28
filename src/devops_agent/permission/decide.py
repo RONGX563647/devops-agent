@@ -14,8 +14,8 @@ from pathlib import Path
 from agentscope.permission import PermissionEngine
 from agentscope.tool import Bash
 
-from devops_agent.governance.compile import build_engine
-from devops_agent.governance.model import PermissionProfile
+from devops_agent.permission.compile import build_engine
+from devops_agent.permission.model import PermissionProfile
 
 
 @lru_cache(maxsize=32)

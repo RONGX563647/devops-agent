@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from devops_agent import config as cfg
 from devops_agent import model_settings as ms
 from devops_agent.gateway.app import app
-from devops_agent.governance.model import PROFILES
+from devops_agent.permission.model import PROFILES
 from devops_agent.runtime.assembly import session_runtime_factory
 from devops_agent.runtime.sessions import SessionRegistry
 from devops_agent.telemetry import repository as repo

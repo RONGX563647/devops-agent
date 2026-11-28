@@ -19,8 +19,8 @@ from agentscope.agent import Agent
 from agentscope.message import Msg
 from agentscope.middleware import MiddlewareBase
 
-from devops_agent.governance.model import PermissionProfile
 from devops_agent.memory.turns import injected_note
+from devops_agent.permission.model import PermissionProfile
 from devops_agent.search_mode import search_mode
 
 # 按档位改写的约束句：只读档说「没有写权限」，其余档说边界在哪。

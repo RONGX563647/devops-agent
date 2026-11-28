@@ -12,12 +12,12 @@ allow_indirect_imports = True
 # 权限的「数据层」必须零框架：它被 prompt_lint / eval 那类不得依赖框架的层直接
 # import。旧实现里 profiles.py 通过 tools.catalog 间接拉进 agentscope，靠
 # allow_indirect_imports=True 放行 —— 契约看起来成立，实际不成立。
-[importlinter:contract:governance-data-no-framework]
-name = governance 的数据层（model / presets）不得依赖 AgentScope（直接或间接）
+[importlinter:contract:permission-data-no-framework]
+name = permission 的数据层（model / presets）不得依赖 AgentScope（直接或间接）
 type = forbidden
 source_modules =
-    devops_agent.governance.model
-    devops_agent.governance.presets
+    devops_agent.permission.model
+    devops_agent.permission.presets
 forbidden_modules = agentscope
 
 [importlinter:contract:input-no-framework]
@@ -50,13 +50,13 @@ forbidden_modules =
     devops_agent.runtime
     devops_agent.memory
     devops_agent.workspace
-    devops_agent.tools
+    devops_agent.tooling
     devops_agent.secrets
     devops_agent.input
     devops_agent.redaction
     devops_agent.openjudge
-    devops_agent.governance
-    devops_agent.executor
+    devops_agent.permission
+    devops_agent.execution
     devops_agent.model_settings
     devops_agent.model_catalog
     devops_agent.config
@@ -81,13 +81,13 @@ forbidden_modules =
     devops_agent.runtime
     devops_agent.memory
     devops_agent.workspace
-    devops_agent.tools
+    devops_agent.tooling
     devops_agent.secrets
     devops_agent.input
     devops_agent.redaction
     devops_agent.openjudge
-    devops_agent.governance
-    devops_agent.executor
+    devops_agent.permission
+    devops_agent.execution
     devops_agent.model_settings
     devops_agent.model_catalog
 allow_indirect_imports = True

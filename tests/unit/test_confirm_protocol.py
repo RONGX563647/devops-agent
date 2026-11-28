@@ -8,7 +8,7 @@ import pytest
 from agentscope.event import RequireUserConfirmEvent
 from agentscope.message import ToolCallBlock
 
-from devops_agent.runtime.confirm import (
+from devops_agent.permission.confirm import (
     ConfirmDecision,
     classify,
     command_of,

@@ -21,11 +21,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from string import Formatter
 
-from devops_agent.governance.model import PROFILES, PermissionProfile
 from devops_agent.openjudge.benchmark import Case
+from devops_agent.permission.model import PROFILES, PermissionProfile
 from devops_agent.runtime.profile_note import policy_note
 from devops_agent.runtime.prompt import _TOOL_PROMPT, DEFAULT_SYSTEM_PROMPT
-from devops_agent.tools.catalog import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
+from devops_agent.tooling.catalog import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
 
 ALL_TOOL_NAMES: tuple[str, ...] = (*READONLY_TOOL_NAMES, *WRITE_TOOL_NAMES)
 

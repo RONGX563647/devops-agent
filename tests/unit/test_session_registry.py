@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from devops_agent.governance.model import PROFILES
+from devops_agent.permission.model import PROFILES
 from devops_agent.runtime.runtime import EchoRuntime
 from devops_agent.runtime.sessions import SessionRegistry
 from devops_agent.telemetry import repository as repo

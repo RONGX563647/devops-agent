@@ -10,10 +10,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from devops_agent.governance.presets import UnknownProfile, default_profile, resolve
-from devops_agent.tools.preflight import readiness_payload
-from devops_agent.tools.schema import tool_schemas
-from devops_agent.tools.web_search import search_status
+from devops_agent.permission import UnknownProfile, default_profile, resolve
+from devops_agent.tooling import readiness_payload, search_status, tool_schemas
 
 router = APIRouter(prefix="/api", tags=["tools"])
 

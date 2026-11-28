@@ -32,13 +32,13 @@ from typing import Literal
 from agentscope.workspace import WorkspaceBase
 
 from devops_agent.config import SandboxPolicy
-from devops_agent.executor.boundary import (
+from devops_agent.execution.boundary import (
     build_docker_workspace,
     build_local_workspace,
     build_opensandbox_workspace,
     opensandbox_workspace_id,
 )
-from devops_agent.executor.target import ExecutionTarget, build_target
+from devops_agent.execution.target import ExecutionTarget, build_target
 
 logger = logging.getLogger(__name__)
 

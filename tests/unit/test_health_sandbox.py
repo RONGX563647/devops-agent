@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from devops_agent.executor.manager import SandboxUnavailable
+from devops_agent.execution.manager import SandboxUnavailable
 from devops_agent.gateway.app import app
 from devops_agent.gateway.bootstrap import describe_sandbox
 

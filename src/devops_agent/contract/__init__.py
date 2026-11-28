@@ -83,6 +83,23 @@ from devops_agent.contract.frames import (
 from devops_agent.contract.frames import (
     sse_frame as sse_frame,
 )
+from devops_agent.contract.tool_names import (
+    READONLY_TOOL_NAMES as READONLY_TOOL_NAMES,
+)
+from devops_agent.contract.tool_names import (
+    SEARCH_TOOL_NAME as SEARCH_TOOL_NAME,
+)
+from devops_agent.contract.tool_names import (
+    WRITE_TOOL_NAMES as WRITE_TOOL_NAMES,
+)
+
+
+def shell_name() -> str:
+    """当前平台 shell 的可读名称，供系统提示告知模型该用哪种语法。"""
+    import os
+
+    return "cmd.exe (Windows)" if os.name == "nt" else "/bin/sh"
+
 
 __all__ = [
     "EVENT_DONE",
@@ -94,10 +111,13 @@ __all__ = [
     "PENDING_STATUS",
     "PENDING_TOOL_CALLS",
     "PING_FRAME",
+    "READONLY_TOOL_NAMES",
     "REQUEST_ID_HEADER",
+    "SEARCH_TOOL_NAME",
     "SSE_HEADERS",
     "SSE_MEDIA_TYPE",
     "STATUS_OF",
+    "WRITE_TOOL_NAMES",
     "ErrorCode",
     "PendingPayload",
     "RunStatus",
@@ -107,6 +127,7 @@ __all__ = [
     "http_error",
     "named_frame",
     "parked_frame",
+    "shell_name",
     "sse_frame",
     "workspace_http",
 ]

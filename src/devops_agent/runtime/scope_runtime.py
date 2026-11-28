@@ -19,28 +19,28 @@ from agentscope.permission import PermissionBehavior, PermissionContext, Permiss
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import load_memory
-from devops_agent.executor.target import ExecutionTarget
-from devops_agent.governance.compile import compile_context
-from devops_agent.governance.model import PermissionProfile
-from devops_agent.governance.presets import default_profile
+from devops_agent.contract.tool_names import SEARCH_TOOL_NAME
+from devops_agent.execution.target import ExecutionTarget
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.snapshot import stamp_snapshot
 from devops_agent.model_settings import ModelParams
-from devops_agent.runtime.chat_model import MODEL_WIRE_KEYS, build_chat_model
-from devops_agent.runtime.compression import CompressionSink, context_budget
-from devops_agent.runtime.confirm import (
+from devops_agent.permission.compile import compile_context
+from devops_agent.permission.confirm import (
     ConfirmDecision,
     effective_scope,
     pending_call,
     rule_content_for,
 )
+from devops_agent.permission.model import PermissionProfile
+from devops_agent.permission.presets import default_profile
+from devops_agent.runtime.chat_model import MODEL_WIRE_KEYS, build_chat_model
+from devops_agent.runtime.compression import CompressionSink, context_budget
 from devops_agent.runtime.events import event_to_dict
 from devops_agent.runtime.profile_note import ProfileNoteMiddleware
 from devops_agent.runtime.prompt import resolve_workdir
 from devops_agent.search_mode import search_mode
-from devops_agent.tools.catalog import BackendFactory, build_toolkit_for
-from devops_agent.tools.names import SEARCH_TOOL_NAME
-from devops_agent.tools.web_search import WebSearchTool, build_backend
+from devops_agent.tooling.catalog import BackendFactory, build_toolkit_for
+from devops_agent.tooling.web_search import WebSearchTool, build_backend
 
 # 快照里记录「这份状态是按哪个档位装配的」的键。
 # 必须用档位 key 而不是 permission_context.mode 判断：workspace 与 execute

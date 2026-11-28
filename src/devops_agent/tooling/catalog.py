@@ -40,9 +40,10 @@ from agentscope.tool import (
 )
 from agentscope.tool._base import ToolBase
 
-from devops_agent.tools.guard import build_guard
-from devops_agent.tools.names import READONLY_TOOL_NAMES as READONLY_NAMES
-from devops_agent.tools.names import WRITE_TOOL_NAMES as WRITE_NAMES
+from devops_agent.contract import READONLY_TOOL_NAMES as READONLY_NAMES
+from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_NAMES
+from devops_agent.contract import shell_name as shell_name
+from devops_agent.tooling.guard import build_guard
 
 # 工具名的唯一事实来源是 tools/names.py（零依赖）：档位按名字选工具、
 # 本模块按名字装配，两边共用同一份元组。这里 re-export 是为了既有 import 不破。
@@ -176,11 +177,6 @@ def build_readonly_toolkit(
     只读会话的固定组合；写工具不得进入这里（要写就显式走 build_toolkit_for）。
     """
     return build_toolkit_for(READONLY_TOOL_NAMES, workdir, middlewares, scope=scope)
-
-
-def shell_name() -> str:
-    """当前平台 shell 的可读名称，供系统提示告知模型该用哪种语法。"""
-    return "cmd.exe (Windows)" if os.name == "nt" else "/bin/sh"
 
 
 def readonly_group(tools: Sequence[FunctionTool]) -> ToolGroup:

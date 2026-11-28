@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from devops_agent.governance.model import PROFILES, PermissionProfile
 from devops_agent.openjudge.benchmark import Case, parse_case
+from devops_agent.permission.model import PROFILES, PermissionProfile
 from devops_agent.prompt_lint import cli, rules
 from devops_agent.prompt_lint.known_issues import apply_known_issues
 from devops_agent.prompt_lint.rules import (
@@ -25,7 +25,7 @@ from devops_agent.prompt_lint.rules import (
     run_lint,
     split_findings,
 )
-from devops_agent.tools.catalog import READONLY_TOOL_NAMES
+from devops_agent.tooling.catalog import READONLY_TOOL_NAMES
 
 
 def make_case(case_id: str, prompt: str) -> Case:

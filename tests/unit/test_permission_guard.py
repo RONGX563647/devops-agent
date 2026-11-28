@@ -15,12 +15,12 @@ import pytest
 from agentscope.message import TextBlock, ToolResultState
 from agentscope.tool import Edit, Glob, Grep, Read, ToolChunk, Write
 
-from devops_agent.governance import paths
-from devops_agent.governance.compile import build_engine, compile_context
-from devops_agent.governance.decide import bash_decision
-from devops_agent.governance.model import DANGER_COMMANDS, INTERPRETER_FLAGS, PROFILES
-from devops_agent.tools.catalog import build_toolkit_for
-from devops_agent.tools.guard import SensitivePathGuard
+from devops_agent.permission import paths
+from devops_agent.permission.compile import build_engine, compile_context
+from devops_agent.permission.decide import bash_decision
+from devops_agent.permission.model import DANGER_COMMANDS, INTERPRETER_FLAGS, PROFILES
+from devops_agent.tooling.catalog import build_toolkit_for
+from devops_agent.tooling.guard import SensitivePathGuard
 
 _WORKDIR = Path.cwd()
 

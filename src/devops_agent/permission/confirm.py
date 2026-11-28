@@ -23,7 +23,7 @@
 
 from __future__ import annotations
 
-from devops_agent.runtime.risk import (
+from devops_agent.permission.risk import (
     RISK_LABELS,
     PendingCall,
     classify,
@@ -32,7 +32,7 @@ from devops_agent.runtime.risk import (
     display_limit,
     pending_call,
 )
-from devops_agent.runtime.rules import (
+from devops_agent.permission.rules import (
     ConfirmDecision,
     effective_scope,
     parse_decisions,

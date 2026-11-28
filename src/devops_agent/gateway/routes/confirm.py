@@ -28,10 +28,10 @@ from devops_agent.gateway.turn.ending import RunLimits
 from devops_agent.gateway.turn.lease import claim_entry, hold
 from devops_agent.gateway.turn.orchestrate import resume_turn
 from devops_agent.gateway.turn.ports import RuntimePort
-from devops_agent.governance.model import PermissionProfile
-from devops_agent.governance.presets import UnknownProfile, default_profile, resolve
+from devops_agent.permission.confirm import parse_decisions
+from devops_agent.permission.model import PermissionProfile
+from devops_agent.permission.presets import UnknownProfile, default_profile, resolve
 from devops_agent.ports import PendingRun, PendingRunStore
-from devops_agent.runtime.confirm import parse_decisions
 from devops_agent.runtime.sessions import SessionEntry, SessionRegistry
 from devops_agent.telemetry import utc_now
 

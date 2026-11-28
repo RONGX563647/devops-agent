@@ -8,12 +8,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from devops_agent.executor.subprocess_compat import report as subprocess_report
+from devops_agent.execution.subprocess_compat import report as subprocess_report
 from devops_agent.gateway.settings import Settings
 from devops_agent.model_catalog import DEFAULT_ID, get_catalog
 from devops_agent.runtime.assembly import build_agentscope_runtime, resolved_model_values
 from devops_agent.runtime.runtime import AgentRuntime, EchoRuntime
-from devops_agent.tools.preflight import missing_tools
+from devops_agent.tooling.preflight import missing_tools
 
 logger = logging.getLogger(__name__)
 

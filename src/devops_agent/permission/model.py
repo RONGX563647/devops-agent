@@ -23,8 +23,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from devops_agent.governance import paths
-from devops_agent.tools.names import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
+from devops_agent.contract import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
+from devops_agent.permission import paths
 
 # 只读四件套：shell + 读文件 + 找文件 + 搜内容
 READONLY_TOOLS: tuple[str, ...] = READONLY_TOOL_NAMES

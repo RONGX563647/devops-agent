@@ -14,7 +14,7 @@ import os
 from collections.abc import Sequence
 from typing import Any
 
-from devops_agent.tools.catalog import build_readonly_toolkit, build_toolkit_for
+from devops_agent.tooling.catalog import build_readonly_toolkit, build_toolkit_for
 
 # 工具 schema 与运行时共用同一个工作目录：Bash/Read 的相对路径基准取决于它，
 # 两边不一致会让界面上的默认值看起来对、实际跑起来是另一个目录。

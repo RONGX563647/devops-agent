@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
-from devops_agent.governance.model import (
+from devops_agent.permission.model import (
     DEFAULT_AVAILABLE,
     DEFAULT_PROFILE_KEY,
     PROFILES,

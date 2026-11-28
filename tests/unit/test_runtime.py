@@ -9,9 +9,9 @@ import pytest
 from agentscope.agent import Agent
 from agentscope.pipeline import GoalPipeline, TeamMember, TeamPipeline
 
-from devops_agent.governance.model import PROFILES
-from devops_agent.governance.presets import default_profile
 from devops_agent.model_settings import effective_params
+from devops_agent.permission.model import PROFILES
+from devops_agent.permission.presets import default_profile
 from devops_agent.runtime.assembly import (
     _state_for,
     build_agent,
@@ -219,7 +219,7 @@ def test_prompt_fingerprint_ignores_workdir(
 
 def test_system_prompt_is_profile_independent(tmp_path: Path) -> None:
     """系统提示必须与档位无关：那里改一个字，工具 schema 与整段历史全部缓存失效。"""
-    from devops_agent.governance.presets import resolve
+    from devops_agent.permission.presets import resolve
     from devops_agent.runtime.profile_note import policy_note
 
     prompt = build_system_prompt(tmp_path)
@@ -239,7 +239,7 @@ def test_profile_note_middleware_appends_trailing_message(tmp_path: Path) -> Non
 
     from agentscope.message import UserMsg
 
-    from devops_agent.governance.presets import resolve
+    from devops_agent.permission.presets import resolve
     from devops_agent.runtime.profile_note import ProfileNoteMiddleware
 
     mw = ProfileNoteMiddleware(resolve("readonly"))
@@ -392,7 +392,7 @@ def test_search_note_only_appended_when_enabled(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv(SEARCH_MODE_ENV, "provider")
     from agentscope.message import UserMsg
 
-    from devops_agent.governance.presets import resolve
+    from devops_agent.permission.presets import resolve
     from devops_agent.runtime.profile_note import ProfileNoteMiddleware, search_note
 
     assert search_note(False) == ""
@@ -431,7 +431,7 @@ def test_search_note_hot_swaps_with_toggle(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv(SEARCH_MODE_ENV, "provider")
     from agentscope.message import UserMsg
 
-    from devops_agent.governance.presets import resolve
+    from devops_agent.permission.presets import resolve
     from devops_agent.runtime.profile_note import ProfileNoteMiddleware
 
     mw = ProfileNoteMiddleware(resolve("readonly"))

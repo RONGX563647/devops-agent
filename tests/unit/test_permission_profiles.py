@@ -19,10 +19,10 @@ from agentscope.permission import (
     PermissionRule,
 )
 
-from devops_agent.governance.compile import WORKDIRS_ENV, build_engine, compile_context
-from devops_agent.governance.decide import bash_decision
-from devops_agent.governance.model import ALLOW_PREFIXES, PROFILES
-from devops_agent.governance.presets import (
+from devops_agent.permission.compile import WORKDIRS_ENV, build_engine, compile_context
+from devops_agent.permission.decide import bash_decision
+from devops_agent.permission.model import ALLOW_PREFIXES, PROFILES
+from devops_agent.permission.presets import (
     AVAILABLE_ENV,
     DEFAULT_ENV,
     UnknownProfile,
@@ -30,7 +30,7 @@ from devops_agent.governance.presets import (
     default_profile,
     resolve,
 )
-from devops_agent.tools.catalog import (
+from devops_agent.tooling.catalog import (
     READONLY_TOOL_NAMES,
     WRITE_TOOL_NAMES,
     build_toolkit_for,
@@ -272,7 +272,7 @@ def test_build_engine_returns_engine(tmp_path: Path) -> None:
 
 def test_bash_decision_reuses_engine(tmp_path: Path) -> None:
     """lint 批量跑题时不能每题重建引擎：同一 (档位, workdir) 必须命中缓存。"""
-    from devops_agent.governance import decide
+    from devops_agent.permission import decide
 
     decide._engine_for.cache_clear()
     first = bash_decision(PROFILES["workspace"], "ls", tmp_path)

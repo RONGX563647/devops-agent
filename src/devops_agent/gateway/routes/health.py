@@ -16,7 +16,7 @@ from devops_agent.config import mode as config_mode
 from devops_agent.gateway.bootstrap import describe_runtime, describe_sandbox, model_status
 from devops_agent.memory.snapshot import restore_stats
 from devops_agent.memory.status import memory_status
-from devops_agent.tools.preflight import health_payload
+from devops_agent.tooling.preflight import health_payload
 
 router = APIRouter()
 

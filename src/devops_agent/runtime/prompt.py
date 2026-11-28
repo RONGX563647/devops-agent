@@ -9,8 +9,8 @@ import hashlib
 import os
 from pathlib import Path
 
+from devops_agent.contract import shell_name
 from devops_agent.model_settings import ModelParams, effective_params
-from devops_agent.tools.catalog import shell_name
 
 DEFAULT_SYSTEM_PROMPT = "你是 DevOps 助手，帮助处理持续交付、项目排期与 Bug 定位。"
 
@@ -121,7 +121,7 @@ def prompt_bytes_sha(workdir: str | os.PathLike[str] | None = None) -> str:
 
 def profile_note_sha(profile_key: str) -> str:
     """档位说明的指纹：它每次请求都下发，改了必须能归因。"""
-    from devops_agent.governance.model import PROFILES  # noqa: PLC0415 - 避免循环 import
+    from devops_agent.permission.model import PROFILES  # noqa: PLC0415 - 避免循环 import
     from devops_agent.runtime.profile_note import policy_note  # noqa: PLC0415
 
     profile = PROFILES.get(profile_key)

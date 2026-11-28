@@ -20,7 +20,7 @@ from devops_agent.input.pipeline import prepare
 from devops_agent.openjudge import sandbox
 from devops_agent.openjudge.benchmark import Case
 from devops_agent.openjudge.trace import ToolCallRecord, TraceRecord, prompt_sha
-from devops_agent.runtime.confirm import ConfirmDecision
+from devops_agent.permission.confirm import ConfirmDecision
 from devops_agent.runtime.prompt import prompt_bytes_sha
 
 DEFAULT_TIMEOUT = 180.0
@@ -306,8 +306,8 @@ def _configured_model() -> str:
 
 def _default_runtime(workdir: Path, case: Case, target_model: str = "") -> Any:
     """真实运行时工厂：延迟 import，离线测试不需要装 AgentScope。"""
-    from devops_agent.governance.presets import resolve
     from devops_agent.model_settings import effective_params
+    from devops_agent.permission.presets import resolve
     from devops_agent.runtime.assembly import build_agentscope_runtime
 
     params = effective_params(session={"model": target_model}) if target_model else None

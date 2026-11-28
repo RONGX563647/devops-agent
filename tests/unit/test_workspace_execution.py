@@ -184,7 +184,7 @@ def test_real_runtime_actually_runs_in_the_workspace(
     这是整条链唯一的「观测点」——前面几个用例都在测参数怎么流，只有这里能证明
     最后真的落在 `AgentScopeRuntime` 上。当初的缺陷正是「参数看着对、装配时被换掉」。
     """
-    from devops_agent.governance.presets import resolve
+    from devops_agent.permission.presets import resolve
     from devops_agent.runtime.workspace_note import WorkspaceNoteMiddleware
 
     # 只要模型参数齐全，装配阶段不会真的发请求

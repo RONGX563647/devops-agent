@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from devops_agent.executor.manager import docker_available
+from devops_agent.execution.manager import docker_available
 
 _DAEMON_OK, _DAEMON_WHY = docker_available()
 pytestmark = pytest.mark.skipif(not _DAEMON_OK, reason=f"docker daemon 不可用（{_DAEMON_WHY}）")

@@ -25,8 +25,8 @@ from devops_agent.gateway.routes.workspace_deps import (
     workspace_service_of as workspace_service_of,
 )
 from devops_agent.gateway.settings import Settings
-from devops_agent.governance.model import PermissionProfile
-from devops_agent.governance.presets import UnknownProfile, resolve
+from devops_agent.permission.model import PermissionProfile
+from devops_agent.permission.presets import UnknownProfile, resolve
 from devops_agent.ports import PendingRunStore, RunTrackerFactory
 from devops_agent.runtime.sessions import SessionRegistry, registry_for
 

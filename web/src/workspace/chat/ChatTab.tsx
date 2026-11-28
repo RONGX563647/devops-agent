@@ -35,6 +35,7 @@ import { useSession } from '../store/state';
 import { CompressionTimeline, ContextRing } from '../ContextRing';
 import { TraceRail } from '../TraceRail';
 import { turnsFromMessages } from '../traceData/build';
+import { useInitialMessage } from './useInitialMessage';
 
 export { attachMeta, formatSize } from './attachments';
 export { formatClock } from '../time';
@@ -172,15 +173,7 @@ export function ChatTab({
     send(session, value, attachments, view.permission, webSearch, workspace);
   }
 
-  // 命令面板交接：挂载后自动发首条消息。ref 挡住 StrictMode 重放与重渲染。
-  const seededRef = useRef(false);
-  useEffect(() => {
-    if (!initialMessage || needsWorkspace || seededRef.current) return;
-    seededRef.current = true;
-    run(initialMessage);
-    // run 依赖 view 的实时状态，这里只允许在首帧触发一次。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialMessage, needsWorkspace]);
+  useInitialMessage(initialMessage, !needsWorkspace, run);
 
   /** 确认卡片的三选一：全部待确认调用一起答复。 */
   function decide(scope: ConfirmScope | 'reject') {

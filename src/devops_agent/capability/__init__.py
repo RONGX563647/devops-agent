@@ -19,6 +19,9 @@ from devops_agent.capability.service import (
     CapabilityService as CapabilityService,
 )
 from devops_agent.capability.service import (
+    open_service as open_service,
+)
+from devops_agent.capability.service import (
     resolve_effective as resolve_effective,
 )
 from devops_agent.capability.skills import (
@@ -40,5 +43,6 @@ __all__ = [
     "SkillPayload",
     "load_skill_dir",
     "load_skill_zip",
+    "open_service",
     "resolve_effective",
 ]

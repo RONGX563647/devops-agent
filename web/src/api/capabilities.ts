@@ -9,6 +9,7 @@ import type {
   CapabilityKind,
   CapabilityList,
   EffectiveCapabilities,
+  LinkInstallResult,
   ProbeResult,
 } from '../types/capability';
 
@@ -106,6 +107,17 @@ export async function importSkill(form: FormData): Promise<CapabilityItem> {
   const resp = await fetch(`${BASE}/skills/import`, { method: 'POST', body: form });
   if (!resp.ok) throw await fail(resp);
   return (await resp.json()) as CapabilityItem;
+}
+
+/** 一键安装：技能 zip 或 MCP 配置 JSON；只接受公网 HTTPS。 */
+export function importCapabilityLink(body: {
+  link: string;
+  placement?: 'auto' | 'local' | 'opensandbox';
+  enable?: boolean;
+  scope?: 'global' | 'session';
+  session_id?: string;
+}): Promise<LinkInstallResult> {
+  return sendJson<LinkInstallResult>(`${BASE}/links/import`, 'POST', body);
 }
 
 export async function fetchCapabilityAudit(

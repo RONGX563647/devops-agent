@@ -15,6 +15,9 @@ _STATUS: dict[str, int] = {
     "capability_transport_unsupported": 409,
     "capability_placement_unavailable": 409,
     "capability_skill_invalid": 422,
+    "capability_link_invalid": 422,
+    "capability_link_blocked": 422,
+    "capability_link_failed": 502,
     "capability_secret_missing": 422,
     "capability_binding_conflict": 409,
     "capability_limit_exceeded": 422,
@@ -103,6 +106,7 @@ class Capability:
                 }
                 for tool in self.tools
             ],
+            "builtin": bool(self.spec.get("builtin")),
             "bindings": list(self.bindings),
             "spec": self._public_spec(),
         }

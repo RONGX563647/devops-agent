@@ -100,7 +100,10 @@ export function CapabilityDetail({ id, onEdit, onDeleted, onChanged }: Props) {
           <h2>{item.name}</h2>
           <p className="cap-detail-desc">{item.description || '暂无描述'}</p>
         </div>
-        <span className="cap-badge">{item.kind === 'mcp' ? 'MCP' : '技能'}</span>
+        <span className="cap-badge">
+          {item.builtin ? '内置 · ' : ''}
+          {item.kind === 'mcp' ? 'MCP' : '技能'}
+        </span>
       </header>
 
       <div className="cap-detail-status">
@@ -134,9 +137,16 @@ export function CapabilityDetail({ id, onEdit, onDeleted, onChanged }: Props) {
         >
           {busy === 'probe' ? '测试中…' : '测试连接'}
         </button>
-        <button type="button" className="ghost-btn" disabled={busy !== null} onClick={() => onEdit(item)}>
-          编辑
-        </button>
+        {!item.builtin && (
+          <button
+            type="button"
+            className="ghost-btn"
+            disabled={busy !== null}
+            onClick={() => onEdit(item)}
+          >
+            编辑
+          </button>
+        )}
         <button
           type="button"
           className="primary-btn"
@@ -151,14 +161,16 @@ export function CapabilityDetail({ id, onEdit, onDeleted, onChanged }: Props) {
         >
           {busy === 'toggle' ? '处理中…' : item.enabled ? '停用' : '启用'}
         </button>
-        <button
-          type="button"
-          className="danger-btn"
-          disabled={busy !== null}
-          onClick={() => void remove()}
-        >
-          {busy === 'delete' ? '删除中…' : '删除'}
-        </button>
+        {!item.builtin && (
+          <button
+            type="button"
+            className="danger-btn"
+            disabled={busy !== null}
+            onClick={() => void remove()}
+          >
+            {busy === 'delete' ? '删除中…' : '删除'}
+          </button>
+        )}
       </div>
 
       {notice && (

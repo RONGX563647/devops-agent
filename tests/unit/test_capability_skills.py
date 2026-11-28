@@ -71,7 +71,7 @@ def test_load_skill_dir_requires_skill_md(tmp_path: Path) -> None:
 def test_import_skill_stores_files_and_is_disabled(tmp_path: Path) -> None:
     """导入后不自动启用；文件落到 workspace/capabilities/skills/<name>。"""
     service = CapabilityService(
-        CapabilityPolicy(allow_local_exec=True),
+        CapabilityPolicy(allow_local_exec=True, seed_builtins=False),
         db_path=tmp_path / "obs.db",
         actor="test",
     )
@@ -90,7 +90,7 @@ def test_sandbox_skill_without_sandbox_is_rejected(tmp_path: Path) -> None:
     """显式 opensandbox 但没有沙箱时返回 409，不静默落宿主。"""
     import asyncio
 
-    service = CapabilityService(CapabilityPolicy(), db_path=tmp_path / "obs.db")
+    service = CapabilityService(CapabilityPolicy(seed_builtins=False), db_path=tmp_path / "obs.db")
     payload = load_skill_zip(_zip({"SKILL.md": _SKILL}), max_bytes=1_000_000)
     with pytest.raises(CapabilityError) as excinfo:
         asyncio.run(service.import_skill(payload, placement="opensandbox"))
@@ -100,7 +100,7 @@ def test_sandbox_skill_without_sandbox_is_rejected(tmp_path: Path) -> None:
 def test_import_skill_missing_required_tool_is_unhealthy(tmp_path: Path) -> None:
     """required_tools 指向不存在的工具时，导入成功但状态 unhealthy。"""
     service = CapabilityService(
-        CapabilityPolicy(allow_local_exec=True),
+        CapabilityPolicy(allow_local_exec=True, seed_builtins=False),
         db_path=tmp_path / "obs.db",
     )
     skill = _SKILL.replace("[read, bash]", "[read, NoSuchTool]")

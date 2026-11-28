@@ -143,7 +143,7 @@ describe('Capabilities 概览与工具', () => {
     const enabled = screen.getByText('已启用').closest('.cap-metric');
     expect(total?.textContent).toContain('3');
     expect(enabled?.textContent).toContain('2');
-    expect(screen.getByText('沙箱')).toBeTruthy();
+    expect(screen.getAllByText('沙箱').length).toBeGreaterThan(0);
   });
 
   it('工具页展示 /api/tools/schema 的名字、描述、参数', async () => {

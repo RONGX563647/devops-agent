@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
 from collections.abc import Iterator
@@ -18,6 +19,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from devops_agent.capability import builtin as builtin_io
+from devops_agent.capability import links as link_io
 from devops_agent.capability import skills as skill_io
 from devops_agent.capability.models import (
     Capability,
@@ -68,6 +71,47 @@ class CapabilityService:
         self.sandbox_runner = sandbox_runner
         self.db_path = db_path
         self.actor = actor
+        try:
+            self._ensure_builtins()
+        except Exception:  # noqa: BLE001 - 内置登记失败不应让能力域整体不可用
+            return
+
+    def _ensure_builtins(self) -> None:
+        """登记随仓库发布的内置技能；已存在时保持用户的启停选择。"""
+        if not self.policy.enabled or not self.policy.seed_builtins:
+            return
+        for item in builtin_io.BUILTIN_SKILLS:
+            path = builtin_io.builtin_skill_path(item.name)
+            if path is None:
+                continue
+            with self._db() as conn:
+                if repository.get_capability(conn, item.id) is not None:
+                    continue
+                now = _now()
+                repository.insert_capability(
+                    conn,
+                    {
+                        "id": item.id,
+                        "kind": "skill",
+                        "name": item.name,
+                        "description": item.description,
+                        "transport": None,
+                        "placement": "local",
+                        "spec": {
+                            "source": "builtin",
+                            "builtin": True,
+                            "local_path": str(path),
+                            "entry": "SKILL.md",
+                            "required_tools": [],
+                            "file_manifest": [],
+                        },
+                        "enabled": True,
+                        "health": "ready",
+                        "created_at": now,
+                        "updated_at": now,
+                    },
+                )
+                self._audit(conn, item.id, "create", {"builtin": True})
 
     # ── 存储 ─────────────────────────────────────────────────────
     @contextmanager
@@ -415,7 +459,9 @@ class CapabilityService:
         """软删除；仍有绑定返回 409，要求先解绑。"""
         self._require_enabled()
         with self._db() as conn:
-            self._get(conn, capability_id)
+            capability = self._get(conn, capability_id)
+            if capability.spec.get("builtin"):
+                raise CapabilityError("capability_invalid", "内置能力不可删除，只能停用")
             if repository.count_bindings(conn, capability_id) > 0:
                 raise CapabilityError("capability_binding_conflict", "仍有绑定，先解绑再删除")
             repository.soft_delete_capability(conn, capability_id, _now())
@@ -465,6 +511,157 @@ class CapabilityService:
         if placement == "opensandbox" and self.sandbox_runner is not None:
             await self._materialize(capability_id, payload)
         return self.get(capability_id)
+
+    async def install_link(
+        self,
+        link: str,
+        *,
+        placement: str = "auto",
+        enable: bool = True,
+        scope: str = "global",
+        session_id: str = "",
+    ) -> dict[str, Any]:
+        """从 HTTPS 链接一键安装：技能 zip 或 MCP 配置 JSON。
+
+        `scope=session` 只给当前会话加绑定，不改变全局启用意图；单项失败
+        只跳过该项并在结果里带错误码，下载或格式错误才整体失败。
+        """
+        self._require_enabled()
+        if not self.policy.allow_link_import:
+            raise CapabilityError("capability_link_invalid", "链接导入未开启")
+        self._validate_scope(scope, session_id if scope != "global" else "")
+        target = link_io.classify_link(link)
+        data = await asyncio.to_thread(
+            link_io.download_bytes,
+            target.url,
+            max_bytes=self.policy.max_skill_bytes,
+            timeout=self.policy.link_timeout_seconds,
+        )
+        kind = link_io.sniff_kind(target, data)
+        if kind == "skill":
+            return await self._install_skill_link(
+                target, data, placement, enable, scope, session_id
+            )
+        return await self._install_mcp_link(target, data, placement, enable, scope, session_id)
+
+    async def _install_skill_link(
+        self,
+        target: link_io.LinkTarget,
+        data: bytes,
+        placement: str,
+        enable: bool,
+        scope: str,
+        session_id: str,
+    ) -> dict[str, Any]:
+        payload = skill_io.load_skill_zip(data, max_bytes=self.policy.max_skill_bytes)
+        payload.source = "link"
+        item = await self.import_skill(
+            payload, placement="local" if placement == "auto" else placement
+        )
+        return await self._finish_link(
+            item, target, kind="skill", enable=enable, scope=scope, session_id=session_id
+        )
+
+    async def _install_mcp_link(
+        self,
+        target: link_io.LinkTarget,
+        data: bytes,
+        placement: str,
+        enable: bool,
+        scope: str,
+        session_id: str,
+    ) -> dict[str, Any]:
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise CapabilityError("capability_link_invalid", "MCP 配置不是 UTF-8") from exc
+        items: list[dict[str, Any]] = []
+        for entry in link_io.parse_mcp_config(text):
+            if entry.payload is None:
+                items.append({"name": entry.name, "error": entry.error})
+                continue
+            item = await self._install_mcp_entry(entry.payload, placement)
+            if isinstance(item, CapabilityError):
+                items.append({"name": entry.name, "error": item.message, "error_code": item.code})
+                continue
+            items.append(
+                await self._finish_link(
+                    item, target, kind="mcp", enable=enable, scope=scope, session_id=session_id
+                )
+            )
+        return {"kind": "mcp", "host": target.host, "items": items}
+
+    async def _install_mcp_entry(
+        self, payload: dict[str, Any], placement: str
+    ) -> dict[str, Any] | CapabilityError:
+        candidate = dict(payload)
+        candidate["placement"] = self._link_placement(candidate, placement)
+        try:
+            return await self.create_mcp(candidate)
+        except CapabilityError as exc:
+            if exc.code != "capability_name_conflict":
+                return exc
+            existing = self._find_by_name(str(candidate.get("name") or ""))
+            return existing.to_dict() if existing is not None else exc
+
+    def _link_placement(self, payload: dict[str, Any], requested: str) -> str:
+        """stdio 未显式指定位置时：本机开关优先，其次可用沙箱，否则交回校验报错。"""
+        if str(payload.get("transport") or "") in {"http", "sse"}:
+            return "remote"
+        if requested in {"local", "opensandbox"}:
+            return requested
+        if self.policy.allow_local_exec:
+            return "local"
+        if self.sandbox_runner is not None:
+            return "opensandbox"
+        return "local"
+
+    async def _finish_link(
+        self,
+        item: dict[str, Any],
+        target: link_io.LinkTarget,
+        *,
+        kind: str,
+        enable: bool,
+        scope: str,
+        session_id: str,
+    ) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "kind": kind,
+            "name": item["name"],
+            "id": item["id"],
+            "health": item["health"],
+            "enabled": item["enabled"],
+            "active": item["enabled"],
+            "error": "",
+        }
+        with self._db() as conn:
+            self._audit(
+                conn,
+                item["id"],
+                "import_link",
+                {"kind": kind, "host": target.host},
+            )
+        if enable:
+            try:
+                enabled_item = await self.enable(
+                    item["id"], scope=scope, scope_id=session_id if scope != "global" else ""
+                )
+            except CapabilityError as exc:
+                result["error"] = exc.message
+                result["error_code"] = exc.code
+            else:
+                result.update(
+                    enabled=enabled_item["enabled"],
+                    health=enabled_item["health"],
+                    active=True,
+                )
+        return result
+
+    def _find_by_name(self, name: str) -> Capability | None:
+        with self._db() as conn:
+            row = repository.find_capability_by_name(conn, name)
+            return self._hydrate(conn, row) if row is not None else None
 
     def _check_skill_registration(self, name: str) -> None:
         """名称唯一与技能数量上限。"""
@@ -728,6 +925,20 @@ def _tool_allowed(tool: CapabilityTool, profile: str) -> bool:
     if profile in _PROFILE_WRITE:
         return True
     return tool.read_only
+
+
+def open_service(
+    *,
+    runner: CapabilityRunner | None = None,
+    sandbox_runner: CapabilityRunner | None = None,
+    db_path: Path | None = None,
+) -> CapabilityService:
+    """装配期共享一个服务实例：解析暴露集与生成管理工具必须看到同一份数据。"""
+    return CapabilityService(
+        runner=runner,
+        sandbox_runner=sandbox_runner,
+        db_path=db_path,
+    )
 
 
 def resolve_effective(

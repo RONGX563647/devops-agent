@@ -6,6 +6,11 @@ capability:
   enabled: true
   allow_local_exec: false
   allow_path_import: false
+  # 内置「能力管理」技能：首次启动登记并默认开启；用户停用后不会被重新打开。
+  seed_builtins: true
+  # 允许从 HTTPS 链接导入技能 zip / MCP 配置；关闭后接口与工具都拒绝。
+  allow_link_import: true
+  link_timeout_seconds: 10
   probe_timeout_seconds: 8
   max_servers: 20
   max_skills: 50

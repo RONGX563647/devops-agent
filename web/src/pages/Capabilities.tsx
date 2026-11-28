@@ -11,6 +11,7 @@ import { fetchCapabilities } from '../api/capabilities';
 import { getJson } from '../api/http';
 import type { CapabilityItem, CapabilityKind } from '../types/capability';
 import { CapabilityDetail } from '../workspace/capabilities/CapabilityDetail';
+import { LinkImport } from '../workspace/capabilities/LinkImport';
 import { McpForm } from '../workspace/capabilities/McpForm';
 import { McpList } from '../workspace/capabilities/McpList';
 import { Overview } from '../workspace/capabilities/Overview';
@@ -115,6 +116,7 @@ export function Capabilities() {
       </nav>
 
       <div className="cap-main">
+        <LinkImport onImported={refresh} />
         {section === 'overview' && <Overview items={items} />}
         {section === 'tools' && (
           <ToolInventory

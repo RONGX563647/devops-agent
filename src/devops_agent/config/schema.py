@@ -491,6 +491,11 @@ class CapabilityPolicy(BaseModel):
     enabled: bool = True
     allow_local_exec: bool = False
     allow_path_import: bool = False
+    # 内置能力：部署时自动登记并默认开启（当前只有会话能力管理技能）。
+    seed_builtins: bool = True
+    # 从 HTTPS 链接一键安装技能 / MCP 配置；关闭后工具与接口都拒绝。
+    allow_link_import: bool = True
+    link_timeout_seconds: int = Field(default=10, ge=1, le=60)
     probe_timeout_seconds: int = Field(default=8, ge=1, le=120)
     max_servers: int = Field(default=20, ge=1, le=200)
     max_skills: int = Field(default=50, ge=1, le=500)

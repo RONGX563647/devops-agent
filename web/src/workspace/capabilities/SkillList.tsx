@@ -59,6 +59,7 @@ export function SkillList({
               >
                 <span className="cap-row-name">{item.name}</span>
                 <span className="cap-row-meta">
+                  {item.builtin && <span className="cap-badge">内置</span>}
                   <PlacementBadge placement={item.placement} />
                   <ProbeStatus enabled={item.enabled} health={item.health} />
                   <span className="cap-row-tools">

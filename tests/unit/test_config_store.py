@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
+import devops_agent.config.store as cs
 from devops_agent import config as cfg
-from devops_agent import config_store as cs
-from devops_agent.config_store import schema, store
+from devops_agent.config.store import schema, store
 
 
 @pytest.fixture

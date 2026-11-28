@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from devops_agent.config_schema import WorkspacePolicy
+from devops_agent.config import WorkspacePolicy
 from devops_agent.workspace import creation, errors, git, paths, queries, sessions, store
 from devops_agent.workspace.models import (
     RepoInfo,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from devops_agent.observability.models import InputStageRecord
+from devops_agent.records import InputStageRecord
 
 from .rows import _input_stage_from_row
 

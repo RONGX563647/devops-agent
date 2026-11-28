@@ -15,9 +15,10 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from devops_agent.gateway.contract import (
+from devops_agent.contract import (
     PING_FRAME,
     PendingPayload,
+    RunStatus,
     TokenUsage,
     done_frame,
     error_frame,
@@ -34,7 +35,6 @@ from devops_agent.gateway.turn.lease import SessionLease
 from devops_agent.gateway.turn.ports import PendingStore, RuntimePort
 from devops_agent.gateway.turn.sse import frames
 from devops_agent.input.events import events as parse_events
-from devops_agent.observability.models import RunStatus
 from devops_agent.observability.recorder import RunRecorder
 from devops_agent.runtime.confirm import ConfirmDecision
 

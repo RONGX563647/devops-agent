@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException, Request
 
-from devops_agent.gateway.errors import STATUS_OF, ErrorCode, http_error
+from devops_agent.contract import STATUS_OF, ErrorCode, http_error
 from devops_agent.gateway.routes.workspace_deps import (
     execution_for as execution_for,
 )

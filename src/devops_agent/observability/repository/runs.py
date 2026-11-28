@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from devops_agent.observability.models import RunRecord
+from devops_agent.records import RunRecord
 
 from .rows import _run_from_row
 

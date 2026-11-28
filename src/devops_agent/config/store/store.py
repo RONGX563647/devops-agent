@@ -27,13 +27,13 @@ from typing import Any
 
 import yaml
 
-from devops_agent.config_store import health, schema
-from devops_agent.config_store.errors import ConfigConflict as ConfigConflict
-from devops_agent.config_store.errors import ConfigUnavailable as ConfigUnavailable
-from devops_agent.config_store.errors import InvalidConfig as InvalidConfig
-from devops_agent.config_store.errors import UnknownDomain as UnknownDomain
-from devops_agent.config_store.layers import TTL_S as TTL_S
-from devops_agent.config_store.layers import (
+from devops_agent.config.store import health, schema
+from devops_agent.config.store.errors import ConfigConflict as ConfigConflict
+from devops_agent.config.store.errors import ConfigUnavailable as ConfigUnavailable
+from devops_agent.config.store.errors import InvalidConfig as InvalidConfig
+from devops_agent.config.store.errors import UnknownDomain as UnknownDomain
+from devops_agent.config.store.layers import TTL_S as TTL_S
+from devops_agent.config.store.layers import (
     DbLayer,
     Snapshot,
     build,
@@ -41,10 +41,10 @@ from devops_agent.config_store.layers import (
     floor_flat,
     read_layer,
 )
-from devops_agent.config_store.layers import effective as effective
-from devops_agent.config_store.layers import invalidate as invalidate
-from devops_agent.config_store.layers import resolved as resolved
-from devops_agent.config_store.registry import (
+from devops_agent.config.store.layers import effective as effective
+from devops_agent.config.store.layers import invalidate as invalidate
+from devops_agent.config.store.layers import resolved as resolved
+from devops_agent.config.store.registry import (
     BY_KEY,
     DomainSpec,
     bounds_of,
@@ -52,9 +52,9 @@ from devops_agent.config_store.registry import (
     env_overlay,
     spec_of,
 )
-from devops_agent.config_store.structure import MISSING as _MISSING
-from devops_agent.config_store.structure import dict_prefixes, maybe_json, unflatten
-from devops_agent.config_store.structure import flatten as flatten
+from devops_agent.config.store.structure import MISSING as _MISSING
+from devops_agent.config.store.structure import dict_prefixes, maybe_json, unflatten
+from devops_agent.config.store.structure import flatten as flatten
 
 logger = logging.getLogger(__name__)
 

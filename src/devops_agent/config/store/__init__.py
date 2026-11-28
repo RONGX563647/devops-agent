@@ -21,16 +21,16 @@ FastAPI 路由也拉进来，配置加载就凭空依赖 Web 框架。路由由�
 
 from __future__ import annotations
 
-from devops_agent.config_store import health as health
-from devops_agent.config_store.registry import BY_KEY, DOMAINS, DomainSpec
-from devops_agent.config_store.schema import (
+from devops_agent.config.store import health as health
+from devops_agent.config.store.registry import BY_KEY, DOMAINS, DomainSpec
+from devops_agent.config.store.schema import (
     CONFIG_DB_ENV,
     MODE_ENV,
     VALID_MODES,
     db_path,
     mode,
 )
-from devops_agent.config_store.store import (
+from devops_agent.config.store.store import (
     ConfigConflict,
     ConfigUnavailable,
     InvalidConfig,

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 from devops_agent.memory import ledger
 from devops_agent.memory.ledger import build_mem0_middleware
-from devops_agent.observability.models import EvalDimension
+from devops_agent.records import EvalDimension
 
 
 def test_build_mem0_middleware(monkeypatch: object) -> None:

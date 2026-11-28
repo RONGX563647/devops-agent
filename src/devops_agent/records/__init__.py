@@ -3,26 +3,14 @@
 四个结构对应三类表：RunRecord（一次运行）、SpanRecord（运行中的一个步骤）、
 EvalScoreRecord（一次质量打分），外加质量维度的枚举 EvalDimension。
 字段设计与 ADR-0001 的数据模型一致。
+
+运行状态枚举 `RunStatus` 不在这里：它同时是 SSE 帧契约，属于 `contract`。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-
-
-class RunStatus(StrEnum):
-    """一次运行的终态取值。
-
-    存在的唯一理由：这些字符串同时出现在三处 —— 建表 DDL 的 CHECK 约束、
-    `RunRecorder.finish()` 的入参、以及 SSE 的 `RUN_DONE` 帧。手写三份必然漂移
-    （DDL 的 CHECK 在 SQLite 里改不了，加一个新状态时最容易漏的就是它），
-    所以由本枚举生成 DDL（见 repository/db.py 的 `_STATUS_SQL`），代码侧只引用成员。
-    """
-
-    RUNNING = "running"
-    SUCCESS = "success"
-    FAILED = "failed"
 
 
 class EvalDimension(StrEnum):
@@ -153,3 +141,12 @@ class EvalScoreRecord:
     rater: str
     created_at: str
     comment: str
+
+
+__all__ = [
+    "EvalDimension",
+    "EvalScoreRecord",
+    "InputStageRecord",
+    "RunRecord",
+    "SpanRecord",
+]

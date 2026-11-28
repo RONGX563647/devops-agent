@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from devops_agent.config_schema import WorkspacePolicy
+from devops_agent.config import WorkspacePolicy
 from devops_agent.workspace.models import Repository, Workspace
 
 

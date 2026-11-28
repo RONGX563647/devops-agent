@@ -20,7 +20,7 @@ from devops_agent.observability import health as health_mod
 from devops_agent.observability import repository as repo
 from devops_agent.observability.cost import cost_payload
 from devops_agent.observability.failures import failure_clusters
-from devops_agent.observability.models import (
+from devops_agent.records import (
     EvalDimension,
     EvalScoreRecord,
     InputStageRecord,

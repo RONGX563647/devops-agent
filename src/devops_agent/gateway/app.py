@@ -24,10 +24,8 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from devops_agent.config import load_sandbox
-from devops_agent.config_store import schema
-from devops_agent.config_store.api import router as config_router
-from devops_agent.env import load_env
+from devops_agent.config import load_env, load_sandbox, mode
+from devops_agent.config.store.api import router as config_router
 from devops_agent.executor.manager import SandboxManager, SandboxUnavailable
 from devops_agent.executor.subprocess_compat import install as install_subprocess_compat
 from devops_agent.gateway.bootstrap import (
@@ -81,7 +79,7 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
     # 1) .env 只加载一次，且早于任何「读 env 做决定」的代码
     load_env()
     # 1.5) 配置模式是静态错误必须当场报：`dbb` 不该被当成 file 静默跑
-    schema.mode()
+    mode()
     injected = runtime
 
     @asynccontextmanager

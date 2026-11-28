@@ -1,6 +1,6 @@
 """配置文件目录与 YAML 读取 —— 只依赖标准库与 pyyaml 的叶子模块。
 
-为什么单独成文件：`config.py` 要 import `config_store` 的存取层，而存取层也要读
+为什么单独成文件：`config.py` 要 import `config.store` 的存取层，而存取层也要读
 `config/*.yaml` 当基线。若存取层再 import `config.py` 就成环。把「目录在哪、
 yaml 怎么读」这两件事摘出来，两边都能用，且都不需要知道对方的模型。
 """
@@ -21,7 +21,7 @@ def config_dir() -> Path:
     override = os.environ.get(CONFIG_DIR_ENV)
     if override:
         return Path(override).expanduser().resolve()
-    return Path(__file__).resolve().parents[2] / "config"
+    return Path(__file__).resolve().parents[3] / "config"
 
 
 def read_yaml(name: str) -> dict[str, Any]:

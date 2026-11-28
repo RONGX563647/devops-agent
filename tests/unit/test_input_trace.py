@@ -9,8 +9,8 @@ from devops_agent.gateway.app import app
 from devops_agent.input import events as ev
 from devops_agent.input.pipeline import STAGE_LABELS, prepare
 from devops_agent.observability import repository as repo
-from devops_agent.observability.models import RunRecord
 from devops_agent.observability.recorder import RunRecorder
+from devops_agent.records import RunRecord
 
 client = TestClient(app)
 

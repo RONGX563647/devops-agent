@@ -15,7 +15,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from devops_agent.observability.models import EvalDimension, RunStatus
+from devops_agent.contract import RunStatus
+from devops_agent.records import EvalDimension
 
 logger = logging.getLogger(__name__)
 

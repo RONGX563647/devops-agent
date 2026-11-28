@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import Request
 
 from devops_agent.config import load_workspace
-from devops_agent.gateway.errors import workspace_http
+from devops_agent.contract import workspace_http
 from devops_agent.workspace import WorkspaceError, WorkspaceRef, WorkspaceService, errors
 
 

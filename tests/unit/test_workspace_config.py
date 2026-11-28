@@ -6,9 +6,9 @@ import pytest
 from pydantic import ValidationError
 
 from devops_agent import config
-from devops_agent.config_schema import WorkspacePolicy
-from devops_agent.config_store import registry
-from devops_agent.config_store.layers import yaml_layer
+from devops_agent.config import WorkspacePolicy
+from devops_agent.config.store import registry
+from devops_agent.config.store.layers import yaml_layer
 
 
 def test_domain_registered_and_takes_yaml_baseline() -> None:

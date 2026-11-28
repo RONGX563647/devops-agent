@@ -1,7 +1,7 @@
 """配置的**类型定义**层 —— 只有 pydantic 模型与内置默认值，不做任何 IO。
 
-为什么从 `config.py` 里拆出来：`config.py` 要 import `config_store.store`（合流后的
-dict 变模型），而 `config_store.registry` 要按域取模型类型。两边互相 import 就是环，
+为什么从 `config.py` 里拆出来：`config.py` 要 import `config.store.store`（合流后的
+dict 变模型），而 `config.store.registry` 要按域取模型类型。两边互相 import 就是环，
 旧实现靠 `importlib.import_module("devops_agent.config")` 在调用期绕过去 —— 依赖图上
 是实线，实际是「运行时才连」，静态检查看不见，改错名字要到请求期才炸。
 
@@ -9,7 +9,7 @@ dict 变模型），而 `config_store.registry` 要按域取模型类型。两�
 
     config_schema（pydantic，叶子）
         ↑                     ↑
-    config.py（加载器）   config_store.registry（按名取模型）
+    config.py（加载器）   config.store.registry（按名取模型）
 
 `config.py` 仍然显式再导出这些名字（`X as X`），旧 import 路径全部有效。
 """

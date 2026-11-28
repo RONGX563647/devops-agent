@@ -25,7 +25,7 @@ from typing import Any
 
 import yaml
 
-from devops_agent.config_files import config_dir
+from devops_agent.config import config_dir
 from devops_agent.model_catalog.registry import (
     ID_PATTERN,
     PROVIDERS_FILE,

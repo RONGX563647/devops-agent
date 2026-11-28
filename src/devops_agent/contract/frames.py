@@ -15,9 +15,22 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any, Final
 
-from devops_agent.observability.models import RunStatus
+
+class RunStatus(StrEnum):
+    """一次运行的终态取值。
+
+    这些字符串同时出现在建表 DDL 的 CHECK 约束、`RunRecorder.finish()` 的入参、
+    以及 SSE 的 `RUN_DONE` 帧。手写三份必然漂移，所以与帧契约放在一起，
+    由本枚举作为唯一来源（见 observability/repository/db.py 的 `_STATUS_SQL`）。
+    """
+
+    RUNNING = "running"
+    SUCCESS = "success"
+    FAILED = "failed"
+
 
 # --- 传输常量 ------------------------------------------------------------
 

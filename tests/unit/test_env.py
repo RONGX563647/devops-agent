@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from devops_agent.env import load_env
+from devops_agent.config import load_env
 
 FLAG = "DEVOPS_AGENT_TEST_FLAG"
 

@@ -21,8 +21,8 @@ from typing import Any, Literal, cast, get_args
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from devops_agent import config_schema
-from devops_agent.config_store.errors import UnknownDomain
+from devops_agent.config import schema as config_schema
+from devops_agent.config.store.errors import UnknownDomain
 
 # 生效时机：改完之后界面据此显示「立即 / 下一轮 / 重启」。不谎报是硬约定。
 Hot = Literal["immediate", "next_turn", "restart"]

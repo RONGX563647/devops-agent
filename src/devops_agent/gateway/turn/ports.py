@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from devops_agent.gateway.contract import PendingPayload
+from devops_agent.contract import PendingPayload
 from devops_agent.observability import repository as repo
 from devops_agent.runtime.confirm import ConfirmDecision
 from devops_agent.runtime.runtime import AgentRuntime

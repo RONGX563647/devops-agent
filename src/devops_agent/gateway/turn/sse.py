@@ -11,7 +11,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
-from devops_agent.gateway.contract import PING_FRAME, sse_frame
+from devops_agent.contract import PING_FRAME, sse_frame
 from devops_agent.observability.recorder import RunRecorder
 
 # 队列元素：（类型标记, 负载）。异常用单独标记回传并在下游重新抛出，

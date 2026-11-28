@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from devops_agent.observability.models import EvalScoreRecord
+from devops_agent.records import EvalScoreRecord
 
 from .rows import _score_from_row
 

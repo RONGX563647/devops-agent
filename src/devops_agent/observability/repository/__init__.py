@@ -19,7 +19,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from devops_agent.observability.models import (
+from devops_agent.records import (
     EvalDimension,
     EvalScoreRecord,
     InputStageRecord,

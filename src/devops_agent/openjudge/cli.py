@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from devops_agent.env import load_env
+from devops_agent.config import load_env
 from devops_agent.openjudge import (
     benchmark,
     casestore,

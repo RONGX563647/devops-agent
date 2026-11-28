@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from devops_agent.config_files import config_dir, read_yaml
+from devops_agent.config import config_dir, read_yaml
 from devops_agent.model_catalog.cards import normalize_name
 from devops_agent.model_catalog.schema import (
     DEFAULT_CONTEXT_SIZE,

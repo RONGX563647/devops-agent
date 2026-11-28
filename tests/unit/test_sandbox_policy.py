@@ -5,13 +5,14 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from devops_agent.config import clear_cache, load_sandbox
-from devops_agent.config_schema import (
+from devops_agent.config import (
     SandboxDockerPolicy,
     SandboxOpensandboxPolicy,
     SandboxPolicy,
+    clear_cache,
+    load_sandbox,
 )
-from devops_agent.config_store.registry import BY_KEY, DOMAINS, defaults_of, env_overlay
+from devops_agent.config.store.registry import BY_KEY, DOMAINS, defaults_of, env_overlay
 
 
 def test_defaults_keep_local_mode() -> None:

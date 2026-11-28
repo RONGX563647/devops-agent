@@ -22,7 +22,7 @@ from devops_agent.observability.health import (
     score_run,
     summarize,
 )
-from devops_agent.observability.models import EvalScoreRecord, RunRecord, SpanRecord
+from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
 
 _POLICY = HealthPolicy()
 

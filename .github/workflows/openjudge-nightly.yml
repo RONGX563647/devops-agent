@@ -23,7 +23,7 @@ jobs:
           python-version: "3.11"
       - run: pip install -e ".[dev,openjudge]"
       - name: validate suite
-        run: python -m devops_agent.openjudge validate --strict
+        run: python -m devops_agent.evaluation validate --strict
       - name: run openjudge with judge
         env:
           DEVOPS_AGENT_API_KEY: ${{ secrets.DEVOPS_AGENT_API_KEY }}
@@ -34,7 +34,7 @@ jobs:
         run: |
           # 退出码即门禁：verdict=pass 才返回 0。阈值在 report.TRACK_RULES
           # （A–E 各自的通过率与裁判下限），与页面上「赛道阈值」同源，不再有两份口径。
-          python -m devops_agent.openjudge run \
+          python -m devops_agent.evaluation run \
             --concurrency 4 \
             --out-dir workspace/evals/nightly
       - name: upload report

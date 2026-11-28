@@ -22,6 +22,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
+        re.compile(r"\bdevops_agent\.openjudge\b"),
+        "devops_agent.openjudge 已退役，请改为 devops_agent.evaluation",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.prompt_lint\b"),
+        "devops_agent.prompt_lint 已退役，请改为 devops_agent.devtools.prompt_lint",
+    ),
+    (
         re.compile(
             r"\bdevops_agent\.(memory_policy|search_mode|model_catalog_view|model_api|model_settings|model_catalog)\b"
         ),

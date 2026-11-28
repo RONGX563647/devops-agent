@@ -19,8 +19,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from devops_agent.openjudge import benchmark, casestore, settings, store
-from devops_agent.openjudge.api_edit import router
+from devops_agent.evaluation import benchmark, casestore, settings, store
+from devops_agent.evaluation.api_edit import router
 
 
 @pytest.fixture()
@@ -265,7 +265,7 @@ def test_case_id_with_slash_is_rejected(client: TestClient) -> None:
 def test_batch_case_detail_is_nested_under_batch(db: Path) -> None:
     """单条批次明细挂在 /batches/{id}/cases/{row}，不能和题库路径抢同一个 URL。"""
     app = FastAPI()
-    from devops_agent.openjudge.api import router as read_router
+    from devops_agent.evaluation.api import router as read_router
 
     app.include_router(read_router)
     client = TestClient(app)

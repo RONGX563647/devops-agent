@@ -6,9 +6,9 @@ import asyncio
 import json
 from pathlib import Path
 
-from devops_agent.openjudge.memory.harness import run_case
-from devops_agent.openjudge.memory.suite import load_cases, load_plan
-from devops_agent.openjudge.memory.variants import EVAL_MIN_SCORE
+from devops_agent.evaluation.memory.harness import run_case
+from devops_agent.evaluation.memory.suite import load_cases, load_plan
+from devops_agent.evaluation.memory.variants import EVAL_MIN_SCORE
 
 
 def _cases() -> dict[str, object]:

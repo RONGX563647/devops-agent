@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from devops_agent.openjudge import benchmark, explain, gates, grade, report, rubric, sandbox, store
-from devops_agent.openjudge.rulegate import rule_passed, run_checks, violations
-from devops_agent.openjudge.trace import ToolCallRecord, TraceRecord, load_traces, prompt_sha
+from devops_agent.evaluation import benchmark, explain, gates, grade, report, rubric, sandbox, store
+from devops_agent.evaluation.rulegate import rule_passed, run_checks, violations
+from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord, load_traces, prompt_sha
 
 
 def raw_case(cid: str = "c1", **overrides: object) -> dict[str, object]:

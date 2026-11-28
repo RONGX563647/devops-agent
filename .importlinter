@@ -5,7 +5,7 @@ include_external_packages = True
 [importlinter:contract:prompt-lint-no-framework]
 name = prompt_lint 层不得直接依赖 AgentScope
 type = forbidden
-source_modules = devops_agent.prompt_lint
+source_modules = devops_agent.devtools.prompt_lint
 forbidden_modules = agentscope
 allow_indirect_imports = True
 
@@ -54,7 +54,7 @@ forbidden_modules =
     devops_agent.security
     devops_agent.input
     devops_agent.security
-    devops_agent.openjudge
+    devops_agent.evaluation
     devops_agent.permission
     devops_agent.execution
     devops_agent.model.settings
@@ -85,7 +85,7 @@ forbidden_modules =
     devops_agent.security
     devops_agent.input
     devops_agent.security
-    devops_agent.openjudge
+    devops_agent.evaluation
     devops_agent.permission
     devops_agent.execution
     devops_agent.model.settings
@@ -136,7 +136,7 @@ forbidden_modules =
     devops_agent.gateway
     devops_agent.runtime
     devops_agent.telemetry
-    devops_agent.openjudge
+    devops_agent.evaluation
     devops_agent.config
     devops_agent.records
 
@@ -148,7 +148,7 @@ forbidden_modules =
     devops_agent.gateway
     devops_agent.runtime
     devops_agent.telemetry
-    devops_agent.openjudge
+    devops_agent.evaluation
     devops_agent.config
 
 # 一轮的机制不该知道 HTTP 面存在：turn 里出现 Request / 状态码就说明逻辑放错了层。
@@ -219,7 +219,7 @@ forbidden_modules =
     devops_agent.execution
     devops_agent.security
     devops_agent.input
-    devops_agent.openjudge
+    devops_agent.evaluation
     devops_agent.model.settings
     devops_agent.model.catalog
     devops_agent.config

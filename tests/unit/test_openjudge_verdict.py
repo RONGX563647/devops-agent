@@ -13,10 +13,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from devops_agent.openjudge import benchmark, casestore, grade, metrics, report, stats, store
-from devops_agent.openjudge.api import router as api_router
-from devops_agent.openjudge.api_edit import router as edit_router
-from devops_agent.openjudge.trace import ToolCallRecord, TraceRecord
+from devops_agent.evaluation import benchmark, casestore, grade, metrics, report, stats, store
+from devops_agent.evaluation.api import router as api_router
+from devops_agent.evaluation.api_edit import router as edit_router
+from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord
 
 TRACK_COUNTS = {"A": 10, "B": 10, "C": 10, "D": 10, "E": 10}
 
@@ -189,7 +189,7 @@ def test_compare_uses_two_proportion_test() -> None:
             },
         }
 
-    from devops_agent.openjudge.compare import compare_detail
+    from devops_agent.evaluation.compare import compare_detail
 
     payload = compare_detail(batch(1, 0.5), batch(2, 0.6), {}, {})
     track = payload["tracks"]["A"]

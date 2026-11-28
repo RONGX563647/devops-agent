@@ -22,7 +22,13 @@ from devops_agent.config.env import load_env as load_env
 from devops_agent.config.files import CONFIG_DIR_ENV as CONFIG_DIR_ENV
 from devops_agent.config.files import config_dir as config_dir
 from devops_agent.config.files import read_yaml
+from devops_agent.config.memory_policy import EpisodicPolicy as EpisodicPolicy
+from devops_agent.config.memory_policy import LongTermPolicy as LongTermPolicy
+from devops_agent.config.memory_policy import MemoryBudgetPolicy as MemoryBudgetPolicy
+from devops_agent.config.memory_policy import MemoryContextPolicy as MemoryContextPolicy
 from devops_agent.config.memory_policy import MemoryPolicy as MemoryPolicy
+from devops_agent.config.memory_policy import MemoryTracePolicy as MemoryTracePolicy
+from devops_agent.config.memory_policy import ShortTermPolicy as ShortTermPolicy
 from devops_agent.config.schema import ConfirmPolicy as ConfirmPolicy
 from devops_agent.config.schema import GatewayPolicy as GatewayPolicy
 from devops_agent.config.schema import GatewaySessionsPolicy as GatewaySessionsPolicy
@@ -53,7 +59,13 @@ __all__ = [
     "HealthPolicy",
     "HealthWeights",
     "InputPolicy",
+    "EpisodicPolicy",
+    "LongTermPolicy",
+    "MemoryBudgetPolicy",
+    "MemoryContextPolicy",
     "MemoryPolicy",
+    "MemoryTracePolicy",
+    "ShortTermPolicy",
     "ModelSettings",
     "QualityGates",
     "RiskPolicy",

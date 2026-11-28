@@ -28,7 +28,7 @@ TTL_UNSUPPORTED = 3600.0
 #: 落盘只写这三项：它们不参与合并，不会产生第二份真相。
 DISK_KEYS = ("id", "label", "created_at")
 
-_CACHE_ROOT = Path(__file__).resolve().parents[3] / "workspace" / "model_catalog"
+_CACHE_ROOT = Path(__file__).resolve().parents[4] / "workspace" / "model_catalog"
 
 
 def ttl_for(code: str) -> float:

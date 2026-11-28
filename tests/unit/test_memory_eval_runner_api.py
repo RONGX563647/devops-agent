@@ -9,9 +9,9 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from devops_agent.openjudge import store as oj_store
-from devops_agent.openjudge.memory import api, runner, store
-from devops_agent.openjudge.memory.suite import load_cases
+from devops_agent.evaluation import store as oj_store
+from devops_agent.evaluation.memory import api, runner, store
+from devops_agent.evaluation.memory.suite import load_cases
 
 
 def _mini_case(case_id: str, track: str, **extra: object) -> dict[str, object]:

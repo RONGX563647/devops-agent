@@ -27,6 +27,9 @@ from fastapi import FastAPI
 from devops_agent.config import load_env, load_health, load_sandbox, mode
 from devops_agent.config.store.api import router as config_router
 from devops_agent.conversation.adapters.http import router as context_router
+from devops_agent.evaluation.api import router as openjudge_router
+from devops_agent.evaluation.api_edit import router as openjudge_edit_router
+from devops_agent.evaluation.memory.api import router as memory_eval_router
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
 from devops_agent.gateway.bootstrap import (
@@ -51,9 +54,6 @@ from devops_agent.gateway.routes.workspaces import router as workspace_router
 from devops_agent.input.adapters.http import router as attachments_router
 from devops_agent.model.adapters.http import router as model_config_router
 from devops_agent.model.catalog.api import router as providers_router
-from devops_agent.openjudge.api import router as openjudge_router
-from devops_agent.openjudge.api_edit import router as openjudge_edit_router
-from devops_agent.openjudge.memory.api import router as memory_eval_router
 from devops_agent.runtime.prompt import resolve_workdir
 from devops_agent.runtime.runtime import AgentRuntime, EchoRuntime
 from devops_agent.security.adapters.http import router as secrets_router
@@ -72,7 +72,7 @@ def _machine_samples() -> list[tuple[float, float]]:
     评测库属于 evaluation 模块，telemetry 的 domain 不能反向 import；装配根把
     这个读取函数注入到 `app.state.machine_samples`。读不到评测库时返回空。
     """
-    from devops_agent.openjudge import store
+    from devops_agent.evaluation import store
 
     weight = load_health().source_weights.get("openjudge", 0.7)
     if weight <= 0:

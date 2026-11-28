@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from devops_agent.openjudge import benchmark, cli, gates, grade, harness, report, sandbox, store
-from devops_agent.openjudge.trace import ToolCallRecord, TraceRecord
+from devops_agent.evaluation import benchmark, cli, gates, grade, harness, report, sandbox, store
+from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord
 
 
 def raw_case(cid: str = "c1", **overrides: object) -> dict[str, object]:
@@ -619,7 +619,7 @@ def test_report_verdict_reasons_and_repro() -> None:
         "passed": False,
     }
     summary = report.summarize([], [], [result])
-    assert summary["failures"][0]["repro"] == "python -m devops_agent.openjudge run --case a-1"
+    assert summary["failures"][0]["repro"] == "python -m devops_agent.evaluation run --case a-1"
     assert {item["code"] for item in summary["tracks"]["A"]["reasons"]} >= {
         "sample_short",
         "judge_missing",

@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from devops_agent.openjudge.memory.gates import evaluate
-from devops_agent.openjudge.memory.harness import CaseRun
-from devops_agent.openjudge.memory.metrics import (  # noqa: I001
+from devops_agent.evaluation.memory.gates import evaluate
+from devops_agent.evaluation.memory.harness import CaseRun
+from devops_agent.evaluation.memory.metrics import (  # noqa: I001
     aggregate_track,
     cost_of,
     gain_of,
@@ -17,8 +17,8 @@ from devops_agent.openjudge.memory.metrics import (  # noqa: I001
     percentile,
     ratio,
 )
-from devops_agent.openjudge.memory.models import MemoryPlan
-from devops_agent.openjudge.memory.suite import load_plan
+from devops_agent.evaluation.memory.models import MemoryPlan
+from devops_agent.evaluation.memory.suite import load_plan
 
 _KEYS = (
     "probe_total",

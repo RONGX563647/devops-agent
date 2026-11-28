@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from devops_agent.config.memory_policy import EpisodicPolicy
+from devops_agent.config import EpisodicPolicy
 from devops_agent.memory.context import clip
 from devops_agent.storage import repository as repo
 

@@ -19,7 +19,7 @@ from agentscope.permission import PermissionBehavior, PermissionContext, Permiss
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import load_memory
-from devops_agent.contract.tool_names import SEARCH_TOOL_NAME
+from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.execution.target import ExecutionTarget
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.snapshot import stamp_snapshot

@@ -65,10 +65,12 @@ PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=dev
 
 覆盖率门槛：任何新增源码分支都要有测试，`--cov-fail-under=80` 不得放宽。
 
-文件行数棘轮（源码单文件 ≤500 行，存量基线只能下降）：
+后端行数棘轮（软 800 / 硬 1200，存量基线只能下降）与架构 / 内聚棘轮：
 
 ```bash
-python scripts/check_file_size.py
+python scripts/check_file_size.py     # 后端软 800/硬 1200；前端 500
+python scripts/check_architecture.py  # 模块图 / 深导入 / HTTP 归属
+python scripts/check_cohesion.py      # 公开符号 / 导入边 / 碎片 / 泛化命名
 ```
 
 ### 2.3 提交与推送
@@ -116,10 +118,16 @@ git fetch origin && git checkout main && git pull
    新增能力先 introspect 真实签名再写，不要凭记忆猜 API。
 5. **未知即占位**：缺参数或缺文件时用占位符并继续交付，不要停下来只提问。
 6. **证据优先**：不编造哈希、偏移量、测试结果；未运行的步骤显式标注 `NOT RUN` 和复现命令。
-7. **注释规范与单文件行数**：
-   - 源码文件（不含测试）单文件硬上限 **500 物理行**，由 `scripts/check_file_size.py` +
-     `config/gates.yaml` 执行；存量超标文件记录在 `config/size-baseline.json`（当前为空），
-     只能下降。新增超限文件必须先拆职责，禁止用 `eslint-disable`、压缩空行或堆注释规避。
+7. **注释规范与单文件内聚**：
+   - 后端源码（不含测试）改为**内聚优先**：软线 **800 物理行**（仅提示）、硬线
+     **1,200 物理行**（失败），由 `scripts/check_file_size.py` + `config/gates.yaml`
+     执行；超过硬线须在 `config/size-baseline.json` 显式登记豁免（登记即上限，只能
+     下降）。前端 `web/` 仍保持 500 行。
+   - 同时由 `scripts/check_cohesion.py` 限制单文件公开顶层符号（最终 ≤8）与导入边
+     （≤12），禁止 <60 行的纯转发碎片与 `api.py` / `view.py` / `utils.py` / `base.py`
+     类泛化命名；存量记录在 `config/arch-baseline.json`，只能向目标收敛。
+   - **禁止为降行数拆文件，也禁止为「文件够大」把无关代码塞在一起**；禁止用压缩空行、
+     堆注释或 `# noqa` 规避门禁。详见 ADR-0007。
    - 注释分三层：模块 docstring 写不变量与长「为什么」；函数 docstring 一句话职责，
      超过 20 行的编排函数写 3–6 条编号步骤；行内注释只写顺序、不变量、反直觉实现，
      单条不超过 3 行，禁止复述代码。长解释放 docstring / ADR，不在函数中间堆段落。
@@ -155,7 +163,7 @@ git fetch origin && git checkout main && git pull
 - [ ] 当前分支不是 `main`
 - [ ] 本地质量门禁全部通过（含文件行数棘轮）
 - [ ] 新增代码有测试覆盖，覆盖率门禁未被放宽
-- [ ] 源码文件 ≤500 行（超限已拆分）
+- [ ] 后端源码超过 1200 行已拆分或已登记豁免；公开符号 / 导入边未超过基线
 - [ ] 编排函数有步骤注释且行内长注释已收敛
 - [ ] 提交信息符合 `<type>: <描述>`
 - [ ] 没有 force push、没有 `--no-verify`

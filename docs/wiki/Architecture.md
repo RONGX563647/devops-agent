@@ -1,6 +1,43 @@
 # 架构
 
-## 1. 分层
+## 0. 目标架构：模块化单体 + 模块内六边形（ADR-0006）
+
+后端正在从「技术分层」迁移到「按业务能力垂直切模块」。每个模块自带 domain /
+application / adapters，HTTP 端点只出现在模块的 `adapters/http.py`；模块之间只走
+公共 API 与领域事件；`app/` 是唯一组合根。**唯一事实源是
+`config/architecture.yaml`**，由 `scripts/check_architecture.py` 在 CI 中校验。
+
+| 模块 | 一句话职责 | 允许依赖 |
+|---|---|---|
+| `contract` | 线协议、错误码、状态枚举、事件类型 | 无 |
+| `records` | 持久化记录模型 | contract |
+| `ports` | 同步端口（RunTracker / EventBus / Clock …） | contract, records |
+| `config` | 部署配置 schema 与加载 | contract |
+| `permission` | 档位、风险分级、确认规则、shell 词法 | contract, config |
+| `tooling` | 工具名、schema、web_search | contract, config |
+| `execution` | 沙箱与执行边界 | contract, config |
+| `input` | 7 阶段输入管线与附件 | contract, config, ports |
+| `security` | 脱敏、密钥保险箱、中间件 | contract, config, ports |
+| `workspace` | 工作区与 git 操作 | contract, config, ports |
+| `memory` | 短/中/长期记忆、观察、策略 | contract, config, ports |
+| `model` | 模型参数、目录、能力声明 | contract, config, ports |
+| `settings` | 运行期配置覆盖（原 config_store） | contract, config, ports |
+| `conversation` | 会话、turn、SSE、确认生命周期 | 上述能力模块 + 内核 |
+| `telemetry` | 运行记录、span、健康分、只读 API | contract, records, ports, config |
+| `evaluation` | 评测子应用（题库、裁判、报告） | contract, records, ports, conversation, memory, tooling, model |
+| `devtools` | 提示词 lint 等开发工具 | contract, permission, tooling, model |
+| `app` | 组合根、启动、CLI、HTTP 挂载 | 全部 |
+
+依赖方向必须构成 DAG：内核 → 能力模块 → `conversation` → `app`；`telemetry` /
+`evaluation` 是旁路与子应用，不被能力模块依赖。跨模块只能 import 对方
+`__init__.__all__` 中的符号；表只有一个可写模块；`src/devops_agent/*.py` 只允许
+`__init__.py`。
+
+迁移按模块分 7 个阶段推进，阶段退出标准与棘轮基线见 `config/architecture.yaml`、
+`config/arch-baseline.json` 与 ADR-0006。**下面 §1–§4 描述的是迁移前的现状**，随对应
+模块迁移逐段替换。
+
+## 1. 现状分层（迁移中）
 
 ```
                      ┌────────────────────────────────────────────┐
@@ -61,7 +98,7 @@
 
 ### gateway/
 
-按「变更原因」切职责（ADR-0004），再按层分子包（ADR-0005）。路由模块的走样判据：
+按「变更原因」切职责（ADR-0004），再按层分子包（ADR-0008）。路由模块的走样判据：
 **出现 `if` 分支或 `try`，就说明有逻辑放错了层**。
 
 | 位置 | 唯一职责 | 什么时候会改 |

@@ -1,0 +1,41 @@
+{
+  "architecture": {
+    "apirouter_occurrences": 17,
+    "apirouters_outside_adapters": 11,
+    "deep_import_pairs": 35,
+    "deep_imports": 110,
+    "files": 231,
+    "files_over_hard": 0,
+    "files_over_soft": 0,
+    "fragment_files": 49,
+    "fragment_non_init": 31,
+    "generic_names": 11,
+    "lines": 36787,
+    "max_module_deps": 16,
+    "module_scc_count_gt1": 1,
+    "module_scc_max_size": 9,
+    "module_scc_members": [
+      "executor",
+      "governance",
+      "memory",
+      "model_settings",
+      "observability",
+      "openjudge",
+      "runtime",
+      "secrets",
+      "tools"
+    ],
+    "packages": 16,
+    "packages_with_all": 9,
+    "root_modules": 8
+  },
+  "cohesion": {
+    "files_over_hard": 0,
+    "files_over_soft": 0,
+    "fragment_non_init": 31,
+    "generic_names": 11,
+    "max_import_edges_per_file": 19,
+    "max_public_symbols_per_file": 25
+  },
+  "measured_at": "main@f53b9ce"
+}

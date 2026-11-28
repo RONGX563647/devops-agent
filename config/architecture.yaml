@@ -22,9 +22,12 @@ modules:
   # 能力模块与 telemetry 都依赖它，但它不反向依赖任何业务模块。
   storage:       {ring: 1, deps: [contract, records, config]}
   permission:    {ring: 2, deps: [contract, config]}
-  # tooling 的 HTTP 适配器按档位返回工具 schema，因此依赖 permission 的公共 API。
-  tooling:       {ring: 2, deps: [contract, config, permission, input]}
-  execution:     {ring: 2, deps: [contract, config]}
+  # 能力中心：拥有 capabilities / bindings / mcp_tools / audit 四张表。
+  # 执行细节走 ports.CapabilityRunner，不依赖 execution / tooling / conversation。
+  capability:    {ring: 2, deps: [contract, config, ports, storage, security]}
+  # tooling 的 HTTP 适配器按档位返回工具 schema，并合并能力域的 MCP 工具。
+  tooling:       {ring: 2, deps: [contract, config, permission, input, ports, capability]}
+  execution:     {ring: 2, deps: [contract, config, ports, security]}
   security:      {ring: 2, deps: [contract, config, ports, storage]}
   input:         {ring: 2, deps: [contract, config, ports, security]}
   workspace:     {ring: 2, deps: [contract, config, ports, storage, security]}
@@ -44,6 +47,7 @@ tables:
   workspace: [workspaces]
   security: [secrets]
   evaluation: [oj_batches, oj_cases, oj_rubrics]
+  capability: [capabilities, capability_bindings, mcp_tools, capability_audit]
   settings: [settings]
 
 # 最终目标值。迁移期由 arch-baseline.json 做棘轮，二者同时输出便于对照。

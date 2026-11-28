@@ -120,6 +120,14 @@ DOMAINS: tuple[DomainSpec, ...] = (
         hot="restart",
         note="本地目录白名单与受管克隆根；装配期固定，改完需重启进程。",
     ),
+    DomainSpec(
+        key="capability",
+        title="能力中心",
+        section="capability",
+        model="CapabilityPolicy",
+        hot="restart",
+        note="宿主执行 stdio MCP、技能路径导入与数量/体积上限；装配期固定，改完需重启。",
+    ),
 )
 
 BY_KEY: dict[str, DomainSpec] = {spec.key: spec for spec in DOMAINS}
@@ -134,6 +142,11 @@ ENV_OVERLAY: dict[str, tuple[tuple[str, str, str, tuple[str, ...]], ...]] = {
         ("user_id", "DEVOPS_AGENT_MEMORY_USER_ID", "str", ()),
         ("long_term.backend", "DEVOPS_AGENT_MEMORY_BACKEND", "str", ENV_BACKENDS),
         ("long_term.scope", "DEVOPS_AGENT_MEMORY_SCOPE", "str", ("session", "user", "workspace")),
+    ),
+    "capability": (
+        ("enabled", "DEVOPS_AGENT_CAPABILITY_ENABLED", "bool", ()),
+        ("allow_local_exec", "DEVOPS_AGENT_CAPABILITY_ALLOW_LOCAL_EXEC", "bool", ()),
+        ("allow_path_import", "DEVOPS_AGENT_CAPABILITY_ALLOW_PATH_IMPORT", "bool", ()),
     ),
     "sandbox": (
         ("mode", "DEVOPS_AGENT_SANDBOX_MODE", "str", ("local", "docker", "opensandbox", "auto")),
@@ -163,6 +176,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "ModelSettings": config_schema.ModelSettings,
     "SandboxPolicy": config_schema.SandboxPolicy,
     "WorkspacePolicy": config_schema.WorkspacePolicy,
+    "CapabilityPolicy": config_schema.CapabilityPolicy,
 }
 
 

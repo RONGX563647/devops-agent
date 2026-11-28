@@ -11,13 +11,21 @@ from typing import Any
 from fastapi import APIRouter
 
 from devops_agent.permission import UnknownProfile, default_profile, resolve
-from devops_agent.tooling import readiness_payload, search_status, tool_schemas
+from devops_agent.tooling import (
+    readiness_payload,
+    resolve_effective,
+    search_status,
+    tool_schemas,
+)
 
 router = APIRouter(prefix="/api", tags=["tools"])
 
 
 @router.get("/tools/schema", response_model=list[dict[str, Any]])
-async def list_tool_schemas(profile: str | None = None) -> list[dict[str, Any]]:
+async def list_tool_schemas(
+    profile: str | None = None,
+    session_id: str = "",
+) -> list[dict[str, Any]]:
     """按档位返回 name、description 与 parameters JSON Schema。
 
     profile 缺省取**默认档**（`workspace`，不是只读档）：与不传档位的会话装配一致；
@@ -29,7 +37,23 @@ async def list_tool_schemas(profile: str | None = None) -> list[dict[str, Any]]:
         resolved = resolve(profile or None)
     except UnknownProfile:
         resolved = default_profile()
-    return await tool_schemas(resolved.tools)
+    schemas = await tool_schemas(resolved.tools)
+    if not session_id:
+        return schemas
+    # 带会话时合并能力域：只有开启且就绪的 MCP 工具才会出现。
+    effective = resolve_effective(session_id, resolved.key)
+    schemas.extend(
+        {
+            "type": "function",
+            "function": {
+                "name": tool.exposed,
+                "description": tool.description,
+                "parameters": tool.input_schema,
+            },
+        }
+        for tool in effective.tools
+    )
+    return schemas
 
 
 @router.get("/tools/preflight")

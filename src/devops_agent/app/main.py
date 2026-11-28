@@ -26,6 +26,8 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from devops_agent.capability import CapabilityService
+from devops_agent.capability.adapters.http import router as capability_router
 from devops_agent.config import load_env, load_health, load_sandbox, mode
 from devops_agent.config.adapters.http import router as config_router
 from devops_agent.conversation.adapters.agentscope.bootstrap import (
@@ -52,6 +54,7 @@ from devops_agent.conversation.adapters.http import (
 from devops_agent.evaluation.adapters.http.edit import router as openjudge_edit_router
 from devops_agent.evaluation.adapters.http.memory import router as memory_eval_router
 from devops_agent.evaluation.adapters.http.read import router as openjudge_router
+from devops_agent.execution import LocalCapabilityRunner, SandboxCapabilityRunner
 from devops_agent.execution.adapters.http import router as sandbox_router
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
@@ -217,6 +220,20 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
     application.state.machine_samples = _machine_samples
     # 工作区服务可被测试/部署注入；未注入时按配置域懒建（enabled=false 时路由 404）
     application.state.workspace_service = None
+
+    def capability_service() -> CapabilityService:
+        """按当前执行面组装 runner：本地直连，远程时技能写进沙箱。"""
+        execution = application.state.execution
+        sandbox_runner = None
+        if execution is not None and execution.mode != "local":
+            sandbox_runner = SandboxCapabilityRunner(
+                execution.backend,
+                execution.tool_workdir,
+                execution.sandbox_id,
+            )
+        return CapabilityService(runner=LocalCapabilityRunner(), sandbox_runner=sandbox_runner)
+
+    application.state.capability_service_factory = capability_service
     # 4) 路由：外部能力模块在前，网关自己的 HTTP 面在后（/health 先于流式端点）
     for business_router in (
         observability_router,
@@ -238,6 +255,8 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
         memory_router,
         # 工作区（SPEC-0021）：默认关闭，enabled=false 时全部 404
         workspace_router,
+        # 能力中心（SPEC-0024）：Tool / MCP / Skill 的启停与执行位置
+        capability_router,
     ):
         application.include_router(business_router)
     application.include_router(health_router)

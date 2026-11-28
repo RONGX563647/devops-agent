@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from devops_agent.contract import (
+    FRAME_RUN_META,
     PING_FRAME,
     PendingPayload,
     RunStatus,
@@ -64,10 +65,18 @@ def run_turn(
     session_id: str,
     user_input: str,
     attachments: Sequence[str] = (),
+    meta: Mapping[str, Any] | None = None,
 ) -> AsyncIterator[str]:
-    """主链路的一轮；返回帧流（同步构造，调用方可以先返回响应头）。"""
+    """主链路的一轮；返回帧流（同步构造，调用方可以先返回响应头）。
+
+    `meta` 是本轮执行面信息（mode / isolation / degraded）：作为第一个数据帧下发，
+    前端不必等 `/health` 轮询就能渲染本轮 badge。
+    """
 
     async def body() -> AsyncIterator[str]:
+        # 0) 先给执行面元信息：它描述「这一轮在哪跑」，与后续内容无关但必须先到
+        if meta:
+            yield sse_frame({"type": FRAME_RUN_META, "execution": dict(meta)})
         # 1) 登记 run：input 用脱敏正文（明文 key 不能持久化，也不能经 /api/runs 回前端）
         lease.recorder.start(session_id, redact_for_record(user_input))
         # 2) 结清上一轮遗留挂起：不清就跑，框架会抛「waiting for N tool calls」

@@ -1,14 +1,16 @@
 """执行面生命周期 —— 选择、初始化、复用、关闭（薄层，不复制容器逻辑）。
 
-职责只有四件：
+职责只有五件：
 
 1. `ensure()`：按 `(mode, host_workdir, image)` 缓存已初始化的执行目标，同 key
-   并发只创建一次；
-2. `close()` / `close_all()`：调用 `workspace.close()`（opensandbox 即 pause），
+   并发只创建一次；失败不写缓存，但探测失败进「负缓存」，避免每个新工作区都重探；
+2. `status()`：按宿主目录给出真实生效模式、隔离级别、状态机与失败原因（不再取
+   第一个缓存项冒充整体状态）；
+3. `close()` / `close_all()`：调用 `workspace.close()`（opensandbox 即 pause），
    异常只记录不抛出；
-3. `reap_idle()`：回收空闲的可回收工作区（评测 case），聊天主工作区不回收；
-4. `docker_available()` / `opensandbox_available()`：启动探测，失败返回原因
-   而不是抛给调用方；不做网络连通性探测，连通性留给 `initialize()`。
+4. `reap_idle()` + `start_reaper()`：按 TTL 回收可回收工作区（评测 case），聊天主
+   工作区不回收；
+5. `retry()`：清空负缓存与失败标记后重新探测 / 初始化，供诊断面板调用。
 
 为什么不用 `agentscope.app._manager.DockerWorkspaceManager`：它位于私有模块，
 隔离键是 `(user_id, agent_id)`，与本仓库「按 workdir 复用 + 评测按 case 销毁」
@@ -26,8 +28,9 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from agentscope.workspace import WorkspaceBase
 
@@ -38,7 +41,7 @@ from devops_agent.execution.boundary import (
     build_opensandbox_workspace,
     opensandbox_workspace_id,
 )
-from devops_agent.execution.target import ExecutionTarget, build_target
+from devops_agent.execution.target import ExecutionTarget, build_target, isolation_of
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +49,12 @@ Mode = Literal["local", "docker", "opensandbox"]
 
 # Docker 探测超时：daemon 卡死时不要让启动无限等待
 _PROBE_TIMEOUT_S = 5.0
+
+# 探测失败负缓存窗口：窗口内同一请求模式不再重复探测（OSB 坏掉时最省时间）
+_NEGATIVE_TTL_S = 30.0
+
+# 后台 TTL 回收的默认调度间隔
+_REAP_INTERVAL_S = 60.0
 
 # 失败原因码（与 SPEC-0018 §8 / SPEC-0019 §6 的失败语义矩阵一致）
 CODE_UNAVAILABLE = "sandbox_unavailable"
@@ -57,6 +66,23 @@ CODE_ENDPOINT_MISSING = "sandbox_endpoint_missing"
 CODE_AUTH_FAILED = "sandbox_auth_failed"
 CODE_IMAGE_UNAVAILABLE = "sandbox_image_unavailable"
 CODE_BOOTSTRAP_FAILED = "sandbox_bootstrap_failed"
+CODE_INITIALIZING = "sandbox_initializing"
+
+# 错误码 → (修复建议, 是否可重试)。文案只在这里与前端词典各一份，禁止三处各写。
+_FAILURE_HINTS: dict[str, tuple[str, bool]] = {
+    # docker_available() 的探测原因用的是这个码，与 required 拒绝码分开登记
+    "docker_unavailable": ("安装 Docker 或启动 Docker Desktop 后重试", True),
+    CODE_UNAVAILABLE: ("安装 Docker 或启动 Docker Desktop 后重试", True),
+    CODE_IMAGE_BUILD_FAILED: ("更换 sandbox.docker.base_image 或检查镜像仓库凭据", True),
+    CODE_START_FAILED: ("检查端口占用、内存与镜像入口", True),
+    CODE_TIMEOUT: ("提高超时时间或检查网络", True),
+    CODE_PACKAGE_MISSING: ("pip install -e '.[opensandbox]'", False),
+    CODE_ENDPOINT_MISSING: ("设置 sandbox.opensandbox.domain", False),
+    CODE_AUTH_FAILED: ("设置 DEVOPS_AGENT_SANDBOX_OSB_API_KEY", False),
+    CODE_IMAGE_UNAVAILABLE: ("更换 sandbox.opensandbox.image", True),
+    CODE_BOOTSTRAP_FAILED: ("使用黄金镜像或检查 bootstrap 脚本", True),
+    CODE_INITIALIZING: ("执行环境正在初始化，请稍后重试", True),
+}
 
 # `init_ms` 超过该阈值即判定走了 bootstrap（spec §10 允许的经验判据，不伪造布尔值）
 _BOOTSTRAP_SLOW_MS = 30_000
@@ -78,6 +104,17 @@ class _Entry:
     target: ExecutionTarget
     last_used: float
     reapable: bool
+
+
+def describe_failure(code: str, detail: str = "") -> dict[str, object]:
+    """把错误码翻译成前端可直接展示的结构化描述（503 / 诊断共用）。"""
+    hint, retryable = _FAILURE_HINTS.get(code, ("", True))
+    return {
+        "code": code,
+        "message": detail or hint or code,
+        "hint": hint,
+        "retryable": retryable,
+    }
 
 
 def docker_available() -> tuple[bool, str]:
@@ -193,14 +230,26 @@ class SandboxManager:
         probe: Callable[[], tuple[bool, str]] | None = None,
         opensandbox_probe: Callable[[], tuple[bool, str]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        negative_ttl: float = _NEGATIVE_TTL_S,
     ) -> None:
         self.policy = policy
         self._factory = workspace_factory or _default_factory
         self._probe = probe or docker_available
         self._probe_osb = opensandbox_probe or (lambda: opensandbox_available(policy))
         self._clock = clock
+        self._negative_ttl = negative_ttl
         self._entries: dict[tuple[str, str, str], _Entry] = {}
         self._locks: dict[tuple[str, str, str], asyncio.Lock] = {}
+        # 负缓存：请求模式 → (过期时刻, 解析出的模式, 失败原因)，只缓存回落/探测失败
+        self._resolution: dict[str, tuple[float, Mode, str]] = {}
+        # required 失败按目录记录：即使没有缓存项，状态接口也要能说出为什么不可用
+        self._failures: dict[str, SandboxUnavailable] = {}
+        self._failed_hosts: set[str] = set()
+        self._primary_host: str | None = None
+        self._progress: dict[str, str] = {"stage": "unknown"}
+        self._progress_since = self._clock()
+        self._reaper: asyncio.Task[None] | None = None
+        self._retry_lock = asyncio.Lock()
 
     async def ensure(self, host_workdir: str | Path, *, reapable: bool = False) -> ExecutionTarget:
         """取得（必要时创建）该工作目录的执行目标；同 key 并发只初始化一次。
@@ -210,7 +259,14 @@ class SandboxManager:
         3) 未命中则在 per-key 锁内创建并初始化，失败不写缓存。
         """
         host = Path(host_workdir).expanduser().resolve()
-        mode, reason = await self._resolve_mode()
+        self._stage("probing")
+        try:
+            mode, reason = await self._resolve_mode()
+        except SandboxUnavailable as exc:
+            self._failures[str(host)] = exc
+            self._failed_hosts.add(str(host))
+            self._stage("failed")
+            raise
         key = self._key(mode, host)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
@@ -218,28 +274,56 @@ class SandboxManager:
             if entry is not None:
                 entry.last_used = self._clock()
                 entry.reapable = entry.reapable and reapable
+                self._clear_failure(host)
+                self._stage("ready")
                 return entry.target
-            target = await self._create(mode, host, reason)
+            self._stage("initializing")
+            try:
+                target = await self._create(mode, host, reason)
+            except SandboxUnavailable as exc:
+                self._failures[str(host)] = exc
+                self._failed_hosts.add(str(host))
+                self._stage("failed")
+                raise
             self._entries[key] = _Entry(target, self._clock(), reapable)
+            self._clear_failure(host)
+            self._stage("ready")
             return target
 
     async def _resolve_mode(self) -> tuple[Mode, str]:
         """解析实际生效模式：远程后端先探测，失败按 required/auto 回落。
 
         `auto` 的优先级固定为 opensandbox → docker → local，每级失败原因拼进
-        `degraded_reason`，不允许静默降级。
+        `degraded_reason`，不允许静默降级。回落结果进负缓存，窗口内不再重复探测。
         """
         requested = self.policy.mode
         if requested == "local":
             return "local", ""
+        now = self._clock()
+        cached = self._resolution.get(requested)
+        if cached is not None and cached[0] > now:
+            return self._apply_required(requested, cached[1], cached[2])
+        mode, reason = self._resolve_uncached(requested)
+        # 结果在窗口内复用：失败避免反复重探，成功也避免每个新工作区都敲一次 daemon
+        self._resolution[requested] = (now + self._negative_ttl, mode, reason)
+        return self._apply_required(requested, mode, reason)
+
+    def _resolve_uncached(self, requested: str) -> tuple[Mode, str]:
+        """未命中负缓存时真正探测一次；返回 `(模式, 失败原因)`，不在这里抛。"""
         if requested == "auto":
             return self._resolve_auto()
         ok, why = self._probe_for(requested)
         if ok:
-            return requested, ""
-        if self.policy.required:
-            raise SandboxUnavailable(self._required_code(requested, why), why)
+            return cast(Mode, requested), ""
         return "local", why
+
+    def _apply_required(self, requested: str, mode: Mode, reason: str) -> tuple[Mode, str]:
+        """按 `required` 决定失败语义：required=true 抛，不回落宿主。"""
+        if requested == "auto" or mode != "local" or not reason:
+            return mode, reason
+        if self.policy.required:
+            raise SandboxUnavailable(self._required_code(requested, reason), _detail_of(reason))
+        return mode, reason
 
     def _resolve_auto(self) -> tuple[Mode, str]:
         """`auto` 的固定优先级：opensandbox → docker → local。"""
@@ -251,14 +335,14 @@ class SandboxManager:
             return "docker", ""
         return "local", "; ".join(part for part in (why_osb, why_docker) if part)
 
-    def _probe_for(self, mode: Mode) -> tuple[bool, str]:
+    def _probe_for(self, mode: str) -> tuple[bool, str]:
         """按模式选择探测函数。"""
         return self._probe_osb() if mode == "opensandbox" else self._probe()
 
     @staticmethod
-    def _required_code(mode: Mode, reason: str) -> str:
+    def _required_code(requested: str, reason: str) -> str:
         """required=true 拒绝服务时的错误码：opensandbox 保留具体原因码。"""
-        return _code_of(reason) if mode == "opensandbox" else CODE_UNAVAILABLE
+        return _code_of(reason) if requested == "opensandbox" else CODE_UNAVAILABLE
 
     async def _create(self, mode: Mode, host: Path, reason: str) -> ExecutionTarget:
         """构造并初始化 workspace；远程后端失败时按配置回落或拒绝。"""
@@ -329,6 +413,50 @@ class SandboxManager:
             await self._safe_close(entry.target.workspace)
         return len(stale)
 
+    def start_reaper(self, interval: float = _REAP_INTERVAL_S) -> None:
+        """启动后台 TTL 回收；重复调用是空操作（必须在事件循环内调用）。"""
+        if self._reaper is not None:
+            return
+
+        async def _loop() -> None:
+            try:
+                while True:
+                    await asyncio.sleep(interval)
+                    reaped = await self.reap_idle()
+                    if reaped:
+                        logger.info("回收 %d 个空闲执行面", reaped)
+            except asyncio.CancelledError:
+                return
+
+        self._reaper = asyncio.get_running_loop().create_task(_loop())
+
+    def stop_reaper(self) -> None:
+        """停止后台 TTL 回收；幂等。"""
+        task = self._reaper
+        self._reaper = None
+        if task is not None:
+            task.cancel()
+
+    async def retry(self) -> dict[str, object]:
+        """清空负缓存与失败标记后重新探测 / 初始化，返回最新状态。
+
+        并发调用合并为一次：诊断面板连点「重试」不会把同一批探测打多遍。
+        """
+        async with self._retry_lock:
+            self._resolution.clear()
+            self._failures.clear()
+            self._stage("probing")
+            hosts = {str(entry.target.host_workdir) for entry in self._entries.values()}
+            hosts.update(self._failed_hosts)
+            for host in sorted(hosts):
+                await self._drop_degraded(host)
+                try:
+                    await self.ensure(host)
+                except SandboxUnavailable as exc:
+                    self._failures[host] = exc
+                    self._failed_hosts.add(host)
+            return self.status()
+
     @asynccontextmanager
     async def workspace(self, host_workdir: str | Path) -> AsyncIterator[ExecutionTarget]:
         """按 case 创建/销毁独立工作区（评测路径），退出时立即关闭。"""
@@ -338,34 +466,169 @@ class SandboxManager:
         finally:
             await self.close(host_workdir)
 
-    def status(self) -> dict[str, object]:
-        """`/health.sandbox` 的数据源：模式、降级原因与沙箱标识。
+    def set_primary(self, host_workdir: str | Path | None) -> None:
+        """标记聊天主工作区：整体状态以它为准，不再从缓存里随便挑一个。"""
+        self._primary_host = (
+            str(Path(host_workdir).expanduser().resolve()) if host_workdir is not None else None
+        )
 
-        `reused` 框架未暴露（无法区分 resume / 新建），如实置 null；
-        `bootstrap_skipped` 无法直接观测，用 `init_ms` 阈值给出经验判断，
-        不伪造布尔值（SPEC-0019 §10）。
+    def status(self, host_workdir: str | Path | None = None) -> dict[str, object]:
+        """执行面自述：整体状态或指定目录的状态。
+
+        `host_workdir` 为空时返回聚合视图（含 `workspaces` 逐目录明细）；给定时只
+        描述该目录。`effective` 一律是真实生效值，`requested` 只表示配置来源。
         """
-        entry = next(iter(self._entries.values()), None)
-        effective = entry.target.mode if entry is not None else "local"
-        reason = entry.target.degraded_reason if entry is not None else ""
-        workspace = entry.target.workspace if entry is not None else None
-        init_ms = entry.target.init_ms if entry is not None else 0
+        if host_workdir is not None:
+            return self._status_of(host_workdir)
+        entries = list(self._entries.values())
+        primary = self._primary_entry(entries)
+        payload = self._base_status(primary, len(entries))
+        payload["workspaces"] = [self._entry_payload(entry) for entry in entries]
+        return payload
+
+    def _status_of(self, host_workdir: str | Path) -> dict[str, object]:
+        """单个目录的状态；未初始化时给出 unknown / failed，而不是别人的状态。"""
+        host = str(Path(host_workdir).expanduser().resolve())
+        entry = self._entry_for(host)
+        payload = self._base_status(entry, len(self._entries))
+        failure = self._failures.get(host)
+        if entry is None and failure is not None:
+            payload.update(self._failure_status(failure.code, failure.message))
+            payload["state"] = "failed"
+            payload["degraded"] = True
+        elif entry is None:
+            payload["state"] = "unknown"
+        if entry is not None:
+            payload["workspaces"] = [self._entry_payload(entry)]
+        else:
+            payload["workspaces"] = []
+        return payload
+
+    def _base_status(self, primary: _Entry | None, count: int) -> dict[str, object]:
+        """整体 / 主工作区的标量字段；多工作区下 `effective` 仅在混合时为 mixed。"""
+        target = primary.target if primary is not None else None
+        effective = target.mode if target is not None else ("local" if count == 0 else "mixed")
+        reason = target.degraded_reason if target is not None else ""
+        state = self._aggregate_state()
+        failure = self._first_failure()
+        code = _code_of(reason) if reason else (failure.code if failure else "")
+        message = _detail_of(reason) if reason else (failure.message if failure else "")
+        hint, retryable = _FAILURE_HINTS.get(code, ("", True))
         return {
+            "requested": self.policy.mode,
             "mode": self.policy.mode,
             "effective": effective,
             "provider": effective,
-            "degraded": bool(reason),
+            "isolation": isolation_of(effective) if effective != "mixed" else "none",
+            "state": state,
+            "required": self.policy.required,
+            "degraded": bool(reason) or state == "failed",
             "reason": reason,
-            "workspace_id": getattr(workspace, "workspace_id", ""),
-            "sandbox_id": entry.target.sandbox_id if entry is not None else "",
-            "image": self._image_for(effective),
-            "host_workdir": str(entry.target.host_workdir) if entry is not None else "",
-            "tool_workdir": entry.target.tool_workdir if entry is not None else "",
-            "containers": len(self._entries),
-            "init_ms": init_ms,
+            "code": code,
+            "message": message,
+            "hint": hint,
+            "retryable": retryable,
+            "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "workspace_id": getattr(target.workspace, "workspace_id", "") if target else "",
+            "sandbox_id": target.sandbox_id if target else "",
+            "image": self._image_for(effective) if effective != "mixed" else "",
+            "host_workdir": str(target.host_workdir) if target else "",
+            "tool_workdir": target.tool_workdir if target else "",
+            "containers": count,
+            "init_ms": target.init_ms if target else 0,
             "reused": None,
-            "bootstrap_skipped": self._bootstrap_skipped(effective, init_ms),
+            "bootstrap_skipped": self._bootstrap_skipped(
+                effective, target.init_ms if target else 0
+            ),
+            "progress": self._progress_payload(),
+            "workspaces": [],
         }
+
+    def _failure_status(self, code: str, message: str) -> dict[str, object]:
+        """失败态的标量字段（与 `_base_status` 同形，只改与失败相关的键）。"""
+        hint, retryable = _FAILURE_HINTS.get(code, ("", True))
+        return {
+            "code": code,
+            "message": message,
+            "hint": hint,
+            "retryable": retryable,
+            "effective": "local",
+            "provider": "local",
+            "isolation": "none",
+            "degraded": True,
+            "reason": f"{code}: {message}" if message else code,
+        }
+
+    def _entry_payload(self, entry: _Entry) -> dict[str, object]:
+        """单个缓存项的逐目录明细。"""
+        target = entry.target
+        reason = target.degraded_reason
+        code = _code_of(reason) if reason else ""
+        hint, retryable = _FAILURE_HINTS.get(code, ("", True))
+        return {
+            "host_workdir": str(target.host_workdir),
+            "effective": target.mode,
+            "isolation": isolation_of(target.mode),
+            "state": "degraded" if reason else "ready",
+            "degraded": bool(reason),
+            "code": code,
+            "message": _detail_of(reason),
+            "hint": hint,
+            "retryable": retryable,
+            "init_ms": target.init_ms,
+            "sandbox_id": target.sandbox_id,
+        }
+
+    def _primary_entry(self, entries: list[_Entry]) -> _Entry | None:
+        """聊天主工作区优先；没有标记时只在「唯一缓存项」下退让，不随便挑。"""
+        if self._primary_host is not None:
+            for entry in entries:
+                if str(entry.target.host_workdir) == self._primary_host:
+                    return entry
+        return entries[0] if len(entries) == 1 else None
+
+    def _entry_for(self, host: str) -> _Entry | None:
+        for entry in self._entries.values():
+            if str(entry.target.host_workdir) == host:
+                return entry
+        return None
+
+    def _first_failure(self) -> SandboxUnavailable | None:
+        return next(iter(self._failures.values()), None)
+
+    def _aggregate_state(self) -> str:
+        if self._failures:
+            return "failed"
+        if any(entry.target.degraded_reason for entry in self._entries.values()):
+            return "degraded"
+        if self._entries:
+            return "ready"
+        if self._progress.get("stage") in ("probing", "initializing"):
+            return "checking"
+        return "unknown"
+
+    async def _drop_degraded(self, host: str) -> None:
+        """重试前清掉该目录的降级缓存：否则旧的本机 target 会和新 target 并存。"""
+        stale = [
+            key
+            for key, entry in self._entries.items()
+            if str(entry.target.host_workdir) == host and entry.target.degraded_reason
+        ]
+        for key in stale:
+            await self._safe_close(self._entries.pop(key).target.workspace)
+
+    def _clear_failure(self, host: Path) -> None:
+        self._failures.pop(str(host), None)
+        self._failed_hosts.discard(str(host))
+
+    def _stage(self, stage: str) -> None:
+        self._progress = {"stage": stage}
+        self._progress_since = self._clock()
+
+    def _progress_payload(self) -> dict[str, object]:
+        stage = self._progress.get("stage", "unknown")
+        elapsed = int((self._clock() - self._progress_since) * 1000)
+        return {"stage": stage, "elapsed_ms": elapsed}
 
     def _image_for(self, effective: str) -> str:
         """实际生效后端使用的镜像；local 无镜像。"""
@@ -389,18 +652,25 @@ def _code_of(reason: str) -> str:
     return code or CODE_UNAVAILABLE
 
 
+def _detail_of(reason: str) -> str:
+    """从探测原因里取人话部分（`code: detail` 的 detail 部分）。"""
+    return reason.split(":", 1)[1].strip() if ":" in reason else ""
+
+
 __all__ = [
     "CODE_AUTH_FAILED",
     "CODE_BOOTSTRAP_FAILED",
     "CODE_ENDPOINT_MISSING",
     "CODE_IMAGE_BUILD_FAILED",
     "CODE_IMAGE_UNAVAILABLE",
+    "CODE_INITIALIZING",
     "CODE_PACKAGE_MISSING",
     "CODE_START_FAILED",
     "CODE_TIMEOUT",
     "CODE_UNAVAILABLE",
     "SandboxManager",
     "SandboxUnavailable",
+    "describe_failure",
     "docker_available",
     "opensandbox_available",
 ]

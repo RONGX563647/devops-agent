@@ -36,6 +36,9 @@ from devops_agent.contract.frames import (
     FRAME_RUN_ERROR as FRAME_RUN_ERROR,
 )
 from devops_agent.contract.frames import (
+    FRAME_RUN_META as FRAME_RUN_META,
+)
+from devops_agent.contract.frames import (
     FRAME_RUN_PARKED as FRAME_RUN_PARKED,
 )
 from devops_agent.contract.frames import (
@@ -103,6 +106,7 @@ __all__ = [
     "EVENT_PARKED",
     "FRAME_RUN_DONE",
     "FRAME_RUN_ERROR",
+    "FRAME_RUN_META",
     "FRAME_RUN_PARKED",
     "PENDING_EXPIRES_AT",
     "PENDING_STATUS",

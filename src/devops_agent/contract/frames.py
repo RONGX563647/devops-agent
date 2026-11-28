@@ -55,6 +55,8 @@ EVENT_PARKED: Final = "parked"
 FRAME_RUN_DONE: Final = "RUN_DONE"
 FRAME_RUN_PARKED: Final = "RUN_PARKED"
 FRAME_RUN_ERROR: Final = "RUN_ERROR"
+# 本轮执行面元信息：前端据此渲染 badge，不必等 /health 轮询
+FRAME_RUN_META: Final = "RUN_META"
 
 # 挂起载荷的字段名：写入方与读取方共用，改这里两侧一起改
 PENDING_TOOL_CALLS: Final = "tool_calls"

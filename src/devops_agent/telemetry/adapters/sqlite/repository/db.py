@@ -329,12 +329,24 @@ _SPAN_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _repo_root(start: Path) -> Path:
+    """向上找到含 `pyproject.toml` 的仓库根，避免用固定 parents 下标。
+
+    适配器文件会随架构迁移改变层级；一旦按 `parents[N]` 取根，目录一挪数据库就会
+    落进 `src/` 并被误提交。这里用仓库标记定位，迁移不再影响运行期路径。
+    """
+    for parent in start.parents:
+        if (parent / "pyproject.toml").is_file():
+            return parent
+    return Path.cwd()
+
+
 def default_db_path() -> Path:
-    """数据库路径：环境变量优先，默认 workspace/observability.db。"""
+    """数据库路径：环境变量优先，默认 <仓库根>/workspace/observability.db。"""
     override = os.environ.get(DB_PATH_ENV)
     if override:
         return Path(override).expanduser().resolve()
-    return Path(__file__).resolve().parents[4] / "workspace" / "observability.db"
+    return _repo_root(Path(__file__).resolve()) / "workspace" / "observability.db"
 
 
 @contextmanager

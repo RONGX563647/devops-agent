@@ -53,3 +53,6 @@ mutants/
 # 架构图/时序图工具的中间产物：每个任务一个目录，里面是 patch.py + candidate.json，
 # 写的是本机绝对路径，且脚本自带超长行会把 `ruff check .` 打成 E501，不入库
 /.archify/
+
+# 运行期 SQLite 数据库（过程态，不入库）
+*.db

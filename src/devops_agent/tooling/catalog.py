@@ -142,6 +142,7 @@ def build_toolkit_for(
     extra: Mapping[str, ToolBase] | None = None,
     backend_factory: BackendFactory | None = None,
     tool_cwd: str | None = None,
+    skills: Sequence[str] | None = None,
 ) -> Toolkit:
     """按名字装配工具集（档位切换的唯一入口）。
 
@@ -158,7 +159,11 @@ def build_toolkit_for(
     unknown = [name for name in names if name not in factories]
     if unknown:
         raise ValueError(f"未知工具: {', '.join(unknown)}")
-    return Toolkit(tools=[factories[name]() for name in names])
+    return Toolkit(
+        tools=[factories[name]() for name in names],
+        # 技能目录由能力域解析：只有开启且就绪的技能才会传进来。
+        skills_or_loaders=list(skills) if skills else None,
+    )
 
 
 def build_toolkit(tools: Sequence[FunctionTool] | None = None) -> Toolkit:

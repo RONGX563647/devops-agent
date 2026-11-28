@@ -29,6 +29,7 @@ import { newId } from '../id';
 import { extractLinks } from '../links';
 import { PermissionCard } from '../PermissionCard';
 import { PermissionPicker } from '../PermissionPicker';
+import { SessionCapabilityMenu } from '../capabilities/SessionCapabilityMenu';
 import { SearchToggle } from './SearchToggle';
 import { confirm, refreshPending, send, setPermission, stop } from '../store/actions';
 import { useSession } from '../store/state';
@@ -414,6 +415,7 @@ export function ChatTab({
           />
           <div className="composer-bar">
             <PermissionPicker current={view.permission} onChange={changePermission} />
+            <SessionCapabilityMenu session={session} profile={view.permission} />
             <ModelPicker
               session={session}
               config={modelConfig.data}

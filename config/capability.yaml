@@ -1,0 +1,15 @@
+# 能力中心（SPEC-0024）—— Tool / MCP / Skill 的启停与执行位置。
+#
+# 这份 yaml 是部署默认值；启停与绑定是数据库事实，改这里不改变已启用的能力。
+# `allow_local_exec` 默认关：stdio MCP 是在宿主执行任意命令，必须由部署方显式打开。
+capability:
+  enabled: true
+  allow_local_exec: false
+  allow_path_import: false
+  probe_timeout_seconds: 8
+  max_servers: 20
+  max_skills: 50
+  max_tools_per_server: 64
+  max_tools_total: 128
+  max_skill_bytes: 5000000
+  skill_roots: []

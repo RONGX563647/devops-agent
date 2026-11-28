@@ -148,6 +148,17 @@ forbidden_modules =
     devops_agent.model
 allow_indirect_imports = True
 
+[importlinter:contract:capability-domain-no-framework]
+name = 能力域（models/service/skills）不得依赖 AgentScope / OpenSandbox
+type = forbidden
+source_modules =
+    devops_agent.capability.models
+    devops_agent.capability.service
+    devops_agent.capability.skills
+forbidden_modules =
+    agentscope
+    opensandbox
+
 [importlinter:contract:capability-no-telemetry]
 name = 能力模块不得依赖 telemetry（观测是旁路）
 type = forbidden
@@ -160,6 +171,7 @@ source_modules =
     devops_agent.permission
     devops_agent.execution
     devops_agent.model
+    devops_agent.capability
 forbidden_modules = devops_agent.telemetry
 allow_indirect_imports = True
 

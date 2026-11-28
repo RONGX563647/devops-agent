@@ -66,6 +66,17 @@ def ready(request: Request) -> dict[str, Any]:
     }
 
 
+def capability_status(request: Request) -> dict[str, Any]:
+    """能力中心计数；库不可读时只降级这一段，不让 /health 500。"""
+    factory = getattr(request.app.state, "capability_service_factory", None)
+    if factory is None:
+        return {}
+    try:
+        return {"capabilities": factory().health()}
+    except Exception:  # noqa: BLE001 - 能力库损坏只影响该段
+        return {"capabilities": {"error": "unavailable"}}
+
+
 @router.get("/health")
 def health(request: Request) -> dict[str, Any]:
     """存活 + 运行时模式 + 外部依赖。
@@ -106,5 +117,6 @@ def health(request: Request) -> dict[str, Any]:
             "degraded": bool(status["health"]["degraded"]),
         },
         "context": status["context"],
+        **capability_status(request),
         **health_payload(),
     }

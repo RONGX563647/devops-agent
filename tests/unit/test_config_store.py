@@ -180,6 +180,7 @@ def test_index_lists_every_domain(conf: Path) -> None:
         "model",
         "sandbox",
         "workspace",
+        "capability",
     }
     assert index["policy"]["writable"] is False
     assert index["model"]["managed_by"] == "model_settings"

@@ -365,12 +365,13 @@ describe('左侧工作区面板', () => {
 });
 
 describe('Workspace', () => {
-  it('渲染七个 tab 且默认选中 chat', () => {
+  it('渲染八个 tab 且默认选中 chat', () => {
     renderWorkspace();
-    expect(screen.getAllByRole('tab')).toHaveLength(7);
+    expect(screen.getAllByRole('tab')).toHaveLength(8);
     expect(screen.getByRole('tab', { name: '对话' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: '密钥' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: '设置' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '能力' })).toBeTruthy();
   });
 
   it('默认标题为新会话，并显示会话与运行统计 chip', async () => {

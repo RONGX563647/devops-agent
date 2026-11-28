@@ -478,7 +478,30 @@ class WorkspacePolicy(BaseModel):
     default_profile: str = "workspace"
 
 
+# --- 能力中心（capability.yaml 的 capability 段）------------------------
+
+
+class CapabilityPolicy(BaseModel):
+    """能力中心的部署策略（SPEC-0024 §6.9）。
+
+    `allow_local_exec` 默认关：stdio MCP 等价于在宿主执行任意命令，
+    没有容器隔离时不能只靠一次前端确认就放行。沙箱放置不受此开关影响。
+    """
+
+    enabled: bool = True
+    allow_local_exec: bool = False
+    allow_path_import: bool = False
+    probe_timeout_seconds: int = Field(default=8, ge=1, le=120)
+    max_servers: int = Field(default=20, ge=1, le=200)
+    max_skills: int = Field(default=50, ge=1, le=500)
+    max_tools_per_server: int = Field(default=64, ge=1, le=512)
+    max_tools_total: int = Field(default=128, ge=1, le=1024)
+    max_skill_bytes: int = Field(default=5_000_000, ge=1000)
+    skill_roots: list[str] = Field(default_factory=list)
+
+
 __all__ = [
+    "CapabilityPolicy",
     "ConfirmPolicy",
     "GatewayPolicy",
     "GatewaySessionsPolicy",

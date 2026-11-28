@@ -158,40 +158,44 @@
   --reading-max: 760px;
 }
 
-* {
-  box-sizing: border-box;
-}
+/* 全局元素规则放进 legacy 层：preflight 与旧样式互不覆盖，
+ * 新组件的 Tailwind 工具类又能稳定压过它们（见 app.css 的层顺序）。 */
+@layer legacy {
+  * {
+    box-sizing: border-box;
+  }
 
-html,
-body,
-#root {
-  height: 100%;
-}
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
 
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
-  color: var(--ink);
-  background: var(--bg);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--leading-base);
+    color: var(--ink);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-button,
-input,
-textarea,
-select {
-  font-family: inherit;
-}
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
 
-a {
-  color: var(--accent-ink);
-  text-decoration: none;
-}
-a:hover {
-  text-decoration: underline;
+  a {
+    color: var(--accent-ink);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
 }
 
 /* 数字与命令统一等宽，避免宽度跳动 */
@@ -523,24 +527,24 @@ a:hover {
   border-radius: var(--radius-pill);
 }
 .health-grade.grade-A {
-  color: #14532d;
-  background: #dcfce7;
+  color: var(--ok-ink);
+  background: var(--ok-soft);
 }
 .health-grade.grade-B {
-  color: #14532d;
-  background: #ecfccb;
+  color: var(--ok-ink);
+  background: var(--ok-soft);
 }
 .health-grade.grade-C {
-  color: #78350f;
-  background: #fef3c7;
+  color: var(--warn-ink);
+  background: var(--warn-soft);
 }
 .health-grade.grade-D {
-  color: #7c2d12;
-  background: #ffedd5;
+  color: var(--warn-ink);
+  background: var(--warn-soft);
 }
 .health-grade.grade-F {
-  color: #7f1d1d;
-  background: #fee2e2;
+  color: var(--danger-ink);
+  background: var(--danger-soft);
 }
 .health-meta {
   display: flex;
@@ -578,7 +582,7 @@ a:hover {
   border-radius: var(--radius-pill);
 }
 .health-budget-fill.over {
-  background: #dc2626;
+  background: var(--danger);
 }
 .health-budget-mark {
   position: absolute;
@@ -662,7 +666,7 @@ a:hover {
   align-items: baseline;
 }
 .health-items .delta-neg {
-  color: #b91c1c;
+  color: var(--danger-ink);
 }
 .health-items .delta-zero {
   color: var(--ink-muted);
@@ -685,8 +689,8 @@ a:hover {
   min-width: 28px;
   padding: 1px 8px;
   text-align: center;
-  color: #7f1d1d;
-  background: #fee2e2;
+  color: var(--danger-ink);
+  background: var(--danger-soft);
   border-radius: var(--radius-pill);
 }
 .failure-reason {
@@ -749,7 +753,7 @@ a:hover {
 }
 /* 瀑布图与对话页共用一套语义：紫 = 模型/推理，蓝 = 工具/动作，琥珀 = 权限判定 */
 .bar-model {
-  background: #7c66d4;
+  background: var(--lane-model);
 }
 .bar-tool {
   background: var(--accent);
@@ -3000,7 +3004,7 @@ a:hover {
 }
 .trace-badge[data-kind='tool'] {
   background: var(--lane-tool-soft);
-  color: #8a5a12;
+  color: var(--warn-ink);
 }
 .trace-badge[data-kind='text'],
 .trace-badge[data-kind='model'] {
@@ -3013,7 +3017,7 @@ a:hover {
 }
 .trace-badge[data-kind='memory'] {
   background: var(--lane-memory-soft);
-  color: #1f6a49;
+  color: var(--ok-ink);
 }
 .trace-badge[data-kind='parse'] {
   background: var(--ok-soft);

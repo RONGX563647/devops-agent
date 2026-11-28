@@ -11,6 +11,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import { Button } from '../ui/button';
+import { ThemeToggle } from '../ui/theme-toggle';
+import { useNewSession } from '../session/NewSessionProvider';
 import {
   archiveWorkspace,
   deleteWorkspace,
@@ -46,6 +50,7 @@ export function Workspaces() {
   const [creating, setCreating] = useState<SourceKind | null>(null);
   const [createSeq, setCreateSeq] = useState(0);
   const queryClient = useQueryClient();
+  const { openNewSession } = useNewSession();
 
   const control = useQuery({
     queryKey: ['workspace-control'],
@@ -153,6 +158,11 @@ export function Workspaces() {
         </Link>
         <div className="wsp-top-right">
           <span className="wsp-top-hint">一个工作区对应一个代码库</span>
+          <ThemeToggle />
+          <Button size="sm" onClick={() => openNewSession(activeId ?? undefined)}>
+            <Plus size={14} />
+            新建会话
+          </Button>
           <Link to="/" className="wsp-btn is-quiet">
             返回对话
           </Link>
@@ -197,6 +207,7 @@ export function Workspaces() {
               memoriesLoading={memories.isLoading}
               sessions={sessions.data?.items ?? []}
               sessionsLoading={sessions.isLoading}
+              onNewSession={() => openNewSession(activeId)}
               onArchive={onArchive}
               onRestore={onRestore}
               onDelete={onDelete}

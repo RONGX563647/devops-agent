@@ -35,6 +35,7 @@ import { useSession } from '../store/state';
 import { CompressionTimeline, ContextRing } from '../ContextRing';
 import { TraceRail } from '../TraceRail';
 import { turnsFromMessages } from '../traceData/build';
+import { useInitialMessage } from './useInitialMessage';
 
 export { attachMeta, formatSize } from './attachments';
 export { formatClock } from '../time';
@@ -44,6 +45,8 @@ interface Props {
   workspace?: string | null;
   /** 还没有选工作区的草稿：会话必须挂在某个工作区下，先让用户去左栏选一个。 */
   needsWorkspace?: boolean;
+  /** 命令面板带过来的首条消息：挂载后自动发一轮。 */
+  initialMessage?: string;
   /** 首次发送时通知外层把「新会话」落到 URL 上。 */
   onFirstSend?: () => void;
   onOpenTrace?: () => void;
@@ -66,6 +69,7 @@ export function ChatTab({
   session,
   workspace = null,
   needsWorkspace = false,
+  initialMessage,
   onFirstSend,
   onOpenTrace,
 }: Props) {
@@ -168,6 +172,8 @@ export function ChatTab({
     onFirstSend?.();
     send(session, value, attachments, view.permission, webSearch, workspace);
   }
+
+  useInitialMessage(initialMessage, !needsWorkspace, run);
 
   /** 确认卡片的三选一：全部待确认调用一起答复。 */
   function decide(scope: ConfirmScope | 'reject') {

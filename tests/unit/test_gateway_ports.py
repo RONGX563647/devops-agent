@@ -14,12 +14,11 @@ import pytest
 
 from devops_agent.contract import PendingPayload
 from devops_agent.gateway.turn.ports import (
-    PendingRun,
-    PendingStore,
     RuntimeCapabilityError,
     RuntimePort,
 )
-from devops_agent.observability.recorder import RunRecorder
+from devops_agent.ports import PendingRun
+from devops_agent.telemetry import PendingStore, RunRecorder
 
 
 class _StreamOnly:

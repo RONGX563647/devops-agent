@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from devops_agent.contract import PING_FRAME, sse_frame
-from devops_agent.observability.recorder import RunRecorder
+from devops_agent.ports import RunTracker
 
 # 队列元素：（类型标记, 负载）。异常用单独标记回传并在下游重新抛出，
 # 保持「上游异常冒泡给调用方」的原语义。
@@ -24,7 +24,7 @@ DEFAULT_HEARTBEAT_S = 15.0
 
 
 async def _pump_events(
-    source: AsyncIterator[dict[str, Any]], recorder: RunRecorder, queue: asyncio.Queue[_Chunk]
+    source: AsyncIterator[dict[str, Any]], recorder: RunTracker, queue: asyncio.Queue[_Chunk]
 ) -> None:
     """把上游事件逐条转成 SSE 帧写入队列；异常与结束都以标记投递。"""
     try:
@@ -57,7 +57,7 @@ async def _drain(queue: asyncio.Queue[_Chunk]) -> AsyncIterator[str]:
 
 async def frames(
     source: AsyncIterator[dict[str, Any]],
-    recorder: RunRecorder,
+    recorder: RunTracker,
     *,
     heartbeat: float | None = None,
 ) -> AsyncIterator[str]:

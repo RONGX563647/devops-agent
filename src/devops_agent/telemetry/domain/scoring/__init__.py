@@ -21,7 +21,7 @@ v2 相对 v1 的四点变化，都是为了能在生产里长期用：
 
 from __future__ import annotations
 
-from devops_agent.observability.health.aggregate import (
+from devops_agent.telemetry.domain.scoring.aggregate import (
     aggregate,
     deficits,
     dimension_averages,
@@ -30,12 +30,12 @@ from devops_agent.observability.health.aggregate import (
     percentile,
     summarize,
 )
-from devops_agent.observability.health.components import (
+from devops_agent.telemetry.domain.scoring.components import (
     efficiency_detail,
     execution_detail,
     latency_budget,
 )
-from devops_agent.observability.health.model import (
+from devops_agent.telemetry.domain.scoring.model import (
     DIMENSION_LABELS,
     DIMENSIONS,
     SCORING_VERSION,
@@ -43,8 +43,8 @@ from devops_agent.observability.health.model import (
     HealthReport,
     ScoreItem,
 )
-from devops_agent.observability.health.quality import quality_detail, safety_detail
-from devops_agent.observability.health.report import (
+from devops_agent.telemetry.domain.scoring.quality import quality_detail, safety_detail
+from devops_agent.telemetry.domain.scoring.report import (
     efficiency_score,
     execution_score,
     grade_for,

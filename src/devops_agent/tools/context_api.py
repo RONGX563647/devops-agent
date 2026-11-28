@@ -27,9 +27,9 @@ from devops_agent.governance.presets import UnknownProfile, default_profile, res
 from devops_agent.memory.budget import compute_budget
 from devops_agent.memory.scope import resolve_scope_id
 from devops_agent.memory.tokens import estimate_tokens
-from devops_agent.observability import repository as repo
 from devops_agent.runtime.profile_note import policy_note
 from devops_agent.runtime.prompt import build_system_prompt, resolve_workdir
+from devops_agent.telemetry import repository as repo
 from devops_agent.tools.schema import tool_schemas
 
 router = APIRouter(prefix="/api", tags=["context"])

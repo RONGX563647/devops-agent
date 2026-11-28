@@ -150,7 +150,7 @@ def test_old_database_accepts_worktree_source_after_migration(tmp_path: Path) ->
     """
     import sqlite3
 
-    from devops_agent.observability.repository import db
+    from devops_agent.telemetry.adapters.sqlite.repository import db
 
     conn = sqlite3.connect(tmp_path / "old.db")
     conn.row_factory = sqlite3.Row

@@ -18,7 +18,7 @@ from devops_agent.config import load_memory
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.scope import resolve_scope_id
 from devops_agent.memory.sink import MemorySink
-from devops_agent.observability import repository as repo
+from devops_agent.telemetry import repository as repo
 
 
 def memory_status() -> dict[str, Any]:

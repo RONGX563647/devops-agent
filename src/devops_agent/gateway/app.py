@@ -24,7 +24,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from devops_agent.config import load_env, load_sandbox, mode
+from devops_agent.config import load_env, load_health, load_sandbox, mode
 from devops_agent.config.store.api import router as config_router
 from devops_agent.executor.manager import SandboxManager, SandboxUnavailable
 from devops_agent.executor.subprocess_compat import install as install_subprocess_compat
@@ -50,20 +50,47 @@ from devops_agent.gateway.routes.workspaces import router as workspace_router
 from devops_agent.input.api import router as attachments_router
 from devops_agent.model_api import router as model_config_router
 from devops_agent.model_catalog.api import router as providers_router
-from devops_agent.observability.api import router as observability_router
-from devops_agent.observability.recovery import reap_orphan_runs
 from devops_agent.openjudge.api import router as openjudge_router
 from devops_agent.openjudge.api_edit import router as openjudge_edit_router
 from devops_agent.openjudge.memory.api import router as memory_eval_router
 from devops_agent.runtime.prompt import resolve_workdir
 from devops_agent.runtime.runtime import AgentRuntime, EchoRuntime
 from devops_agent.secrets.api import router as secrets_router
+from devops_agent.telemetry import PendingStore, RunRecorder, reap_orphan_runs
+from devops_agent.telemetry.adapters.http import router as observability_router
 from devops_agent.tools.api import router as tools_router
 from devops_agent.tools.context_api import router as context_router
 
 APP_TITLE = "devops-agent"
 
 logger = logging.getLogger(__name__)
+
+
+def _machine_samples() -> list[tuple[float, float]]:
+    """最新一批 OpenJudge 各赛道通过率，供健康分质量维度的机器侧样本。
+
+    评测库属于 evaluation 模块，telemetry 的 domain 不能反向 import；装配根把
+    这个读取函数注入到 `app.state.machine_samples`。读不到评测库时返回空。
+    """
+    from devops_agent.openjudge import store
+
+    weight = load_health().source_weights.get("openjudge", 0.7)
+    if weight <= 0:
+        return []
+    try:
+        with store.connect() as conn:
+            store.init_db(conn)
+            batches = store.list_batches(conn, limit=1)
+    except Exception:  # noqa: BLE001 - 评测库损坏只影响该维度，不能拖垮健康分
+        return []
+    if not batches:
+        return []
+    tracks = (batches[0].get("summary") or {}).get("tracks") or {}
+    return [
+        (float(stats["pass_rate"]), weight)
+        for stats in tracks.values()
+        if isinstance(stats, dict) and stats.get("pass_rate") is not None
+    ]
 
 
 def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
@@ -136,6 +163,10 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
     application.state.settings = load_settings()
     application.state.sessions = None
     application.state.sessions_base = None
+    # 端口实现：conversation 只依赖 ports，具体适配器在这里注入（D9 组合根唯一）
+    application.state.run_tracker_factory = RunRecorder
+    application.state.pending_store = PendingStore()
+    application.state.machine_samples = _machine_samples
     # 工作区服务可被测试/部署注入；未注入时按配置域懒建（enabled=false 时路由 404）
     application.state.workspace_service = None
     # 4) 路由：外部能力模块在前，网关自己的 HTTP 面在后（/health 先于流式端点）

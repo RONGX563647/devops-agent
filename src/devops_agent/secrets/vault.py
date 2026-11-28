@@ -32,7 +32,7 @@ from typing import Final
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from devops_agent.observability.repository import connect, default_db_path
+from devops_agent.telemetry import connect, default_db_path
 
 KEY_ENV: Final = "DEVOPS_AGENT_SECRET_KEY"
 KEY_FILE_ENV: Final = "DEVOPS_AGENT_SECRET_KEY_FILE"

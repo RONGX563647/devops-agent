@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from devops_agent.config import HealthPolicy
-from devops_agent.observability.health.components import (
+from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
+from devops_agent.telemetry.domain.scoring.components import (
     _latency_component,
     efficiency_detail,
     execution_detail,
 )
-from devops_agent.observability.health.model import (
+from devops_agent.telemetry.domain.scoring.model import (
     DIMENSIONS,
     SCORING_VERSION,
     DimensionScore,
@@ -16,8 +19,7 @@ from devops_agent.observability.health.model import (
     _clamp,
     _round,
 )
-from devops_agent.observability.health.quality import quality_detail, safety_detail
-from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
+from devops_agent.telemetry.domain.scoring.quality import quality_detail, safety_detail
 
 
 def grade_for(score: float, policy: HealthPolicy) -> str:
@@ -33,13 +35,16 @@ def _score_dimensions(
     spans: list[SpanRecord],
     scores: list[EvalScoreRecord],
     policy: HealthPolicy,
+    machine_samples: Sequence[tuple[float, float]] | None = None,
 ) -> dict[str, DimensionScore]:
     """算出四个维度；每种信号交给各自的纯函数，聚合层不再关心细节。"""
     weights = policy.weights.model_dump()
     return {
         "execution": execution_detail(run, spans, weights["execution"]),
         "efficiency": efficiency_detail(run, spans, policy, weights["efficiency"]),
-        "quality": quality_detail(scores, policy, weights["quality"]),
+        "quality": quality_detail(
+            scores, policy, weights["quality"], machine_samples=machine_samples
+        ),
         "safety": safety_detail(spans, weights["safety"]),
     }
 
@@ -80,9 +85,10 @@ def report_run(
     spans: list[SpanRecord],
     scores: list[EvalScoreRecord],
     policy: HealthPolicy,
+    machine_samples: Sequence[tuple[float, float]] | None = None,
 ) -> HealthReport:
     """聚合四类子分为完整报告；缺失维度剔除后重归一化权重。"""
-    dimensions = _score_dimensions(run, spans, scores, policy)
+    dimensions = _score_dimensions(run, spans, scores, policy, machine_samples)
     score, coverage, confidence = _combine(dimensions, policy)
     return HealthReport(
         score=score,
@@ -124,6 +130,7 @@ def score_run(
     spans: list[SpanRecord],
     scores: list[EvalScoreRecord],
     policy: HealthPolicy,
+    machine_samples: Sequence[tuple[float, float]] | None = None,
 ) -> float:
     """只要总分时的便捷入口。"""
-    return report_run(run, spans, scores, policy).score
+    return report_run(run, spans, scores, policy, machine_samples).score

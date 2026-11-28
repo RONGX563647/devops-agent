@@ -7,7 +7,7 @@ from typing import Any
 
 from devops_agent.memory.context import clip
 from devops_agent.memory_policy import EpisodicPolicy
-from devops_agent.observability import repository as repo
+from devops_agent.telemetry import repository as repo
 
 
 class EpisodicMemory:

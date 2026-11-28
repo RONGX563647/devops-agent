@@ -6,9 +6,9 @@
 
 from __future__ import annotations
 
-from devops_agent.observability import health as health_mod
-from devops_agent.observability import repository as repo
-from devops_agent.observability.pricing import load_prices
+from devops_agent.telemetry.adapters.sqlite import repository as repo
+from devops_agent.telemetry.domain import scoring as health_mod
+from devops_agent.telemetry.domain.pricing import load_prices
 
 
 def _timing_block(samples: list[int]) -> dict[str, object]:

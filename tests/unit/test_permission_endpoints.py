@@ -18,7 +18,7 @@ from starlette.requests import Request
 from devops_agent.gateway.app import app
 from devops_agent.gateway.routes.confirm import confirm_run
 from devops_agent.gateway.routes.schemas import ConfirmRequest
-from devops_agent.observability import repository as repo
+from devops_agent.telemetry import repository as repo
 
 client = TestClient(app)
 

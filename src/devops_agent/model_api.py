@@ -25,9 +25,9 @@ from devops_agent import model_settings
 from devops_agent.model_catalog import ProviderError, get_catalog
 from devops_agent.model_catalog_view import capability_of, catalog_block, soft_warnings
 from devops_agent.model_settings import InvalidConfig
-from devops_agent.observability import repository as repo
-from devops_agent.observability.recorder import utc_now
 from devops_agent.runtime.sessions import registry_for
+from devops_agent.telemetry import repository as repo
+from devops_agent.telemetry import utc_now
 
 logger = logging.getLogger(__name__)
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from devops_agent.observability import repository as repo
+from devops_agent.telemetry.adapters.sqlite import repository as repo
 
 #: 超过这个时长仍未收尾就判定为悬挂。正常一轮对话是秒级到分钟级，
 #: 6 小时把「长任务」与「进程已经没了」彻底分开。

@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import sqlite3
+from collections.abc import Sequence
 
 from devops_agent.config import HealthPolicy
-from devops_agent.observability.health.model import (
+from devops_agent.records import EvalDimension, EvalScoreRecord, SpanRecord
+from devops_agent.telemetry.domain.scoring.model import (
     DIMENSION_LABELS,
     DimensionScore,
     ScoreItem,
     _clamp,
     _round,
 )
-from devops_agent.records import EvalDimension, EvalScoreRecord, SpanRecord
 
 
 def _correctness_samples(
@@ -23,33 +23,6 @@ def _correctness_samples(
         (score.score, policy.source_weights.get(score.source, 0.5))
         for score in scores
         if score.dimension == EvalDimension.CORRECTNESS.value and 0.0 <= score.score <= 1.0
-    ]
-
-
-def _openjudge_samples(policy: HealthPolicy) -> list[tuple[float, float]]:
-    """最新一批 OpenJudge 各赛道通过率，作为机器侧 correctness 样本。
-
-    旧 eval 的 `eval_scores` 停写后，质量维度不能就此「没有证据」——端到端评测
-    本来就是这类信号最直接的来源。读不到评测库时返回空，不影响其它维度。
-    """
-    weight = policy.source_weights.get("openjudge", 0.7)
-    if weight <= 0:
-        return []
-    from devops_agent.openjudge import store  # 局部 import：无评测库时健康分照常算
-
-    try:
-        with store.connect() as conn:
-            store.init_db(conn)
-            batches = store.list_batches(conn, limit=1)
-    except (sqlite3.Error, OSError):
-        return []
-    if not batches:
-        return []
-    tracks = (batches[0].get("summary") or {}).get("tracks") or {}
-    return [
-        (float(stats["pass_rate"]), weight)
-        for stats in tracks.values()
-        if isinstance(stats, dict) and stats.get("pass_rate") is not None
     ]
 
 
@@ -100,12 +73,19 @@ def _quality_items(
 
 
 def quality_detail(
-    scores: list[EvalScoreRecord], policy: HealthPolicy, weight: float = 0.25
+    scores: list[EvalScoreRecord],
+    policy: HealthPolicy,
+    weight: float = 0.25,
+    machine_samples: Sequence[tuple[float, float]] | None = None,
 ) -> DimensionScore:
-    """效果质量：人工/judge 评分与端到端评测通过率按来源加权，再向中性先验收缩。"""
-    # 1. 只保留落在 0-1 的有效 correctness 评分；评测赛道作为机器样本并入
+    """效果质量：人工/judge 评分与机器侧评测样本按来源加权，再向中性先验收缩。
+
+    `machine_samples` 由调用方（装配根注入）提供：评测库属于另一个模块，
+    domain 不能反向 import；缺省时只用 `eval_scores`，不改变其它维度的口径。
+    """
+    # 1. 只保留落在 0-1 的有效 correctness 评分；机器样本按调用方给定权重并入
     rated = _correctness_samples(scores, policy)
-    machine = _openjudge_samples(policy)
+    machine = list(machine_samples or [])
     samples = rated + machine
     # 2. 两类样本都没有就给空维度，避免无证据的分数参与加权
     if not samples:

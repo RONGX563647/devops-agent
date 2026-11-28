@@ -13,8 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from devops_agent.gateway.app import app
-from devops_agent.observability import repository as repo
-from devops_agent.observability.recorder import RunRecorder
+from devops_agent.telemetry import repository as repo
+from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder
 
 client = TestClient(app)
 

@@ -1,19 +1,17 @@
-"""两个端口：运行时可选能力、挂起态存储 —— 把不属于网关的知识挡在外面。
+"""运行时能力端口 —— 把不属于网关的知识挡在外面。
 
-- `RuntimePort`：`AgentRuntime` 只强制 `stream`，其余能力靠 duck typing。探测集中在
-  构造函数一处，缺能力给 Null 行为；唯一布尔 `resumable` 决定错误话术。
-- `PendingStore`：挂起态读写。数据库列名只在本模块出现，对外是 `PendingRun`；
-  所有状态迁移都是条件 UPDATE，影响 0 行即「已被别人改过」（见 `resolve`）。
+`RuntimePort`：`AgentRuntime` 只强制 `stream`，其余能力靠 duck typing。探测集中在
+构造函数一处，缺能力给 Null 行为；唯一布尔 `resumable` 决定错误话术。
+
+挂起态与运行记录器已搬到 `ports` / telemetry 适配器：本模块只负责「运行时能力」，
+不再 import 任何存储实现。
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass
 from typing import Any
 
-from devops_agent.contract import PendingPayload
-from devops_agent.observability import repository as repo
 from devops_agent.runtime.confirm import ConfirmDecision
 from devops_agent.runtime.runtime import AgentRuntime
 
@@ -80,68 +78,4 @@ class RuntimePort:
         return value if isinstance(value, bool) else None
 
 
-@dataclass(frozen=True, slots=True)
-class PendingRun:
-    """一条挂起中的 run（对外形状，不暴露数据库列名）。"""
-
-    run_id: int
-    session_id: str
-    parked: bool
-    expires_at: str
-    permission: str
-    payload: PendingPayload
-
-    def owned_by(self, session_id: str) -> bool:
-        """归属校验：只凭 run_id 就能读到别人待执行的命令原文。"""
-        return self.session_id == session_id
-
-    def is_expired(self, now: str) -> bool:
-        """是否已过期；空 expires_at 视为永不过期（兼容老记录）。"""
-        return bool(self.expires_at) and self.expires_at <= now
-
-    @property
-    def tool_calls(self) -> list[dict[str, Any]]:
-        """待确认调用（命令原文以服务端这份为权威）。"""
-        return self.payload.tool_calls
-
-
-class PendingStore:
-    """挂起态读写（当前落 SQLite；网关只依赖这里的方法签名）。"""
-
-    def load(self, run_id: int) -> PendingRun | None:
-        """读挂起记录；不存在返回 None（由调用方映射成 404）。"""
-        with repo.connect() as conn:
-            repo.init_db(conn)
-            row = repo.get_pending(conn, run_id)
-        if row is None:
-            return None
-        return PendingRun(
-            run_id=int(str(row["run_id"])),
-            session_id=str(row["session_id"]),
-            parked=bool(row["parked"]),
-            expires_at=str(row["expires_at"] or ""),
-            permission=str(row["permission"] or ""),
-            payload=PendingPayload.from_json(_as_text(row["pending_json"])),
-        )
-
-    def resolve(self, run_id: int, *, now: str) -> bool:
-        """解除挂起（幂等）：只有把 parked 从 1 翻成 0 的请求拿到 True。
-
-        过期判定与状态迁移在同一条 SQL 里，避免「先查再改」的竞态窗口。
-        """
-        with repo.connect() as conn:
-            repo.init_db(conn)
-            return repo.unpark_run(conn, run_id, now=now)
-
-    def bump_asks(self, run_id: int | None) -> int | None:
-        """本 run 的打扰次数 +1；`None` 表示不可得 —— 怎么处理是策略（见 ending.py）。"""
-        if run_id is None:
-            return None
-        with repo.connect() as conn:
-            repo.init_db(conn)
-            return repo.bump_asks(conn, run_id)
-
-
-def _as_text(value: object) -> str | None:
-    """把列值收敛成「字符串或 None」：老库可能存 NULL，JSON 解析侧只认这两种。"""
-    return None if value is None else str(value)
+__all__ = ["RuntimeCapabilityError", "RuntimePort"]

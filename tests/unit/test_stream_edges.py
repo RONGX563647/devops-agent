@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 
 from devops_agent.contract import sse_frame
 from devops_agent.gateway.app import app
-from devops_agent.observability import repository as repo
-from devops_agent.observability.recorder import RunRecorder, _as_int
 from devops_agent.runtime.events import event_to_dict
 from devops_agent.runtime.scope_runtime import AgentScopeRuntime
+from devops_agent.telemetry import repository as repo
+from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder, _as_int
 
 client = TestClient(app)
 

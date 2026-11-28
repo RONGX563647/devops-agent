@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from devops_agent.observability.recorder.usage import _as_int
 from devops_agent.records import InputStageRecord
+from devops_agent.telemetry.adapters.sqlite.recorder.usage import _as_int
 
 
 def input_stage_record(event: dict[str, object], *, run_id: int, seq: int) -> InputStageRecord:

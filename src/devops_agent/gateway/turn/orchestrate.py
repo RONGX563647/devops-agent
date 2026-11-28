@@ -32,10 +32,10 @@ from devops_agent.gateway.turn.input_prep import (
     redact_for_record,
 )
 from devops_agent.gateway.turn.lease import SessionLease
-from devops_agent.gateway.turn.ports import PendingStore, RuntimePort
+from devops_agent.gateway.turn.ports import RuntimePort
 from devops_agent.gateway.turn.sse import frames
 from devops_agent.input.events import events as parse_events
-from devops_agent.observability.recorder import RunRecorder
+from devops_agent.ports import PendingRunStore, RunTracker
 from devops_agent.runtime.confirm import ConfirmDecision
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def run_turn(
     *,
     lease: SessionLease,
     port: RuntimePort,
-    store: PendingStore,
+    store: PendingRunStore,
     limits: RunLimits,
     session_id: str,
     user_input: str,
@@ -94,7 +94,7 @@ def resume_turn(
     *,
     lease: SessionLease,
     port: RuntimePort,
-    store: PendingStore,
+    store: PendingRunStore,
     limits: RunLimits,
     decisions: Sequence[ConfirmDecision],
 ) -> AsyncIterator[str]:
@@ -164,7 +164,7 @@ async def settle_abandoned(port: RuntimePort, limits: RunLimits) -> bool:
 
 
 def prepare_payload(
-    user_input: str, attachments: Sequence[str], recorder: RunRecorder, port: RuntimePort
+    user_input: str, attachments: Sequence[str], recorder: RunTracker, port: RuntimePort
 ) -> PreparedPayload:
     """解析输入：阶段事件进 recorder 并转成帧，只有 text 进模型（失败退回原文）。
 
@@ -201,7 +201,7 @@ async def finish_or_park(
     *,
     lease: SessionLease,
     port: RuntimePort,
-    store: PendingStore,
+    store: PendingRunStore,
     limits: RunLimits,
     source: AsyncIterator[dict[str, Any]],
 ) -> AsyncIterator[str]:
@@ -229,7 +229,7 @@ async def finish_or_park(
     yield park(lease, port, limits)
 
 
-def finish_frame(recorder: RunRecorder) -> str:
+def finish_frame(recorder: RunTracker) -> str:
     """落终态并返回 done 帧 —— 先 finish 再拼帧，run_id 与用量以落库结果为准。"""
     run_id = recorder.finish()
     return done_frame(run_id=run_id, text=recorder.final_text, usage=usage_of(recorder))
@@ -237,7 +237,7 @@ def finish_frame(recorder: RunRecorder) -> str:
 
 async def _reject_over_limit(
     port: RuntimePort,
-    recorder: RunRecorder,
+    recorder: RunTracker,
     limits: RunLimits,
     pending: Sequence[Mapping[str, Any]],
 ) -> AsyncIterator[str]:
@@ -267,7 +267,7 @@ def park(lease: SessionLease, port: RuntimePort, limits: RunLimits) -> str:
     )
 
 
-def usage_of(recorder: RunRecorder) -> TokenUsage:
+def usage_of(recorder: RunTracker) -> TokenUsage:
     """把记录器的两个累加量收成一个值对象（帧渲染只认这个形状）。"""
     input_tokens, output_tokens = recorder.token_usage
     cache_read, cache_write = recorder.cache_usage

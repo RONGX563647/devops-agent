@@ -10,6 +10,8 @@ FastAPI 的依赖注入就是这一层的全部机制，不额外包一层容器
 
 from __future__ import annotations
 
+from typing import cast
+
 from fastapi import HTTPException, Request
 
 from devops_agent.contract import STATUS_OF, ErrorCode, http_error
@@ -25,6 +27,7 @@ from devops_agent.gateway.routes.workspace_deps import (
 from devops_agent.gateway.settings import Settings
 from devops_agent.governance.model import PermissionProfile
 from devops_agent.governance.presets import UnknownProfile, resolve
+from devops_agent.ports import PendingRunStore, RunTrackerFactory
 from devops_agent.runtime.sessions import SessionRegistry, registry_for
 
 
@@ -49,6 +52,22 @@ def settings_of(request: Request) -> Settings:
     """取本进程的网关设置；未装配时回落到配置默认（测试替身友好）。"""
     found = getattr(request.app.state, "settings", None)
     return found if isinstance(found, Settings) else Settings.load()
+
+
+def run_tracker_factory_of(request: Request) -> RunTrackerFactory:
+    """取装配根注入的记录器工厂；缺装配是编排错误，直接报而不是静默降级。"""
+    factory = getattr(request.app.state, "run_tracker_factory", None)
+    if factory is None:
+        raise RuntimeError("run_tracker_factory 未装配：请通过 create_app() 启动应用")
+    return cast(RunTrackerFactory, factory)
+
+
+def pending_store_of(request: Request) -> PendingRunStore:
+    """取装配根注入的挂起态存储；缺装配是编排错误，直接报。"""
+    store = getattr(request.app.state, "pending_store", None)
+    if store is None:
+        raise RuntimeError("pending_store 未装配：请通过 create_app() 启动应用")
+    return cast(PendingRunStore, store)
 
 
 def sandbox_ready(request: Request) -> None:

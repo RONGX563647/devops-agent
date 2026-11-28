@@ -153,8 +153,7 @@ def timing_samples(conn: sqlite3.Connection, span_type: str, limit: int = 500) -
 def ttft_samples(conn: sqlite3.Connection, limit: int = 500) -> list[int]:
     """首 token 延迟样本（只取模型 span 且真的记录过 TTFT 的行）。"""
     rows = conn.execute(
-        "SELECT ttft_ms FROM spans "
-        "WHERE type='model' AND ttft_ms > 0 ORDER BY id DESC LIMIT ?",
+        "SELECT ttft_ms FROM spans WHERE type='model' AND ttft_ms > 0 ORDER BY id DESC LIMIT ?",
         (limit,),
     ).fetchall()
     return [int(row["ttft_ms"]) for row in rows]

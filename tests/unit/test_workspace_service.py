@@ -107,7 +107,7 @@ def test_bind_and_resolve_rejects_rebinding(tmp_path: Path) -> None:
 
 def test_archive_blocks_bind_but_keeps_memory(tmp_path: Path) -> None:
     """A12：归档后新绑定 409；长期记忆仍可读。"""
-    from devops_agent.observability import repository as repo
+    from devops_agent.telemetry import repository as repo
 
     code = tmp_path / "a"
     code.mkdir()

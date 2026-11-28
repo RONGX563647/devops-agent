@@ -28,6 +28,8 @@ config/model.local.yaml
 config/.model.local.lock
 
 # tooling caches
+# 截图矩阵是验收产物，不进版本库
+/screenshots/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { fetchRuns } from '../api/client';
 import { StatusBadge } from '../components/StatusBadge';
+import { useIsMobile } from '../mobile/use-breakpoint';
 import { formatDateTime, formatDuration } from '../workspace/time';
 
 function formatMs(ms: number | null): string {
@@ -28,6 +29,8 @@ export function Runs() {
   });
 
   const total = runs.data?.total ?? 0;
+  const mobile = useIsMobile();
+  const items = runs.data?.items ?? [];
 
   return (
     <div className="page">
@@ -56,33 +59,57 @@ export function Runs() {
         <span className="muted">共 {total} 条</span>
       </div>
 
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>ID</th><th>会话</th><th>域</th><th>状态</th><th>模型</th>
-            <th>健康分</th><th>耗时</th><th>Token</th><th>开始时间</th><th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {(runs.data?.items ?? []).map((run) => (
-            <tr key={run.id}>
-              <td>#{run.id}</td>
-              <td>{run.session_id}</td>
-              <td>{run.domain}</td>
-              <td><StatusBadge status={run.status} /></td>
-              <td className="muted">{run.model}</td>
-              <td>{run.health_score ?? '—'}</td>
-              <td>{formatMs(run.duration_ms)}</td>
-              <td>{run.total_tokens}</td>
-              <td className="muted">{formatDateTime(run.started_at)}</td>
-              <td><Link to={`/runs/${run.id}`}>Trace →</Link></td>
-            </tr>
+      {mobile ? (
+        <div className="run-cards">
+          {items.map((run) => (
+            <Link key={run.id} className="run-card" to={`/runs/${run.id}`}>
+              <span className="run-card-head">
+                <span className="run-card-title">
+                  #{run.id} · {run.session_id}
+                </span>
+                <StatusBadge status={run.status} />
+              </span>
+              <span className="run-card-meta">
+                <span>域：{run.domain}</span>
+                <span>模型：{run.model || '—'}</span>
+                <span>健康分：{run.health_score ?? '—'}</span>
+                <span>耗时：{formatMs(run.duration_ms)}</span>
+                <span>Token：{run.total_tokens}</span>
+                <span>{formatDateTime(run.started_at)}</span>
+              </span>
+            </Link>
           ))}
-          {runs.data?.items.length === 0 && (
-            <tr><td colSpan={10} className="muted">无匹配记录</td></tr>
-          )}
-        </tbody>
-      </table>
+          {items.length === 0 ? <p className="muted">无匹配记录</p> : null}
+        </div>
+      ) : (
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>ID</th><th>会话</th><th>域</th><th>状态</th><th>模型</th>
+              <th>健康分</th><th>耗时</th><th>Token</th><th>开始时间</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((run) => (
+              <tr key={run.id}>
+                <td>#{run.id}</td>
+                <td>{run.session_id}</td>
+                <td>{run.domain}</td>
+                <td><StatusBadge status={run.status} /></td>
+                <td className="muted">{run.model}</td>
+                <td>{run.health_score ?? '—'}</td>
+                <td>{formatMs(run.duration_ms)}</td>
+                <td>{run.total_tokens}</td>
+                <td className="muted">{formatDateTime(run.started_at)}</td>
+                <td><Link to={`/runs/${run.id}`}>Trace →</Link></td>
+              </tr>
+            ))}
+            {items.length === 0 && (
+              <tr><td colSpan={10} className="muted">无匹配记录</td></tr>
+            )}
+          </tbody>
+        </table>
+      )}
 
       <div className="pagination">
         <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>上一页</button>

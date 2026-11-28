@@ -14,11 +14,14 @@ export function RunDetail() {
 
   return (
     <div className="page">
-      <h1>Trace 详情 · run #{runId}</h1>
-      <p className="subtitle">
-        <Link to="/runs">← 运行列表</Link>
-      </p>
-      <RunTrace runId={runId} />
+      <div className="page-crumb">
+        <Link to="/runs">运行</Link>
+        <span aria-hidden="true">/</span>
+        <span>#{runId}</span>
+      </div>
+      <h1>运行 #{runId}</h1>
+      <p className="subtitle">Trace、输入解析与健康分拆解；返回列表可继续筛选。</p>
+      <RunTrace runId={runId} showTitle={false} />
     </div>
   );
 }

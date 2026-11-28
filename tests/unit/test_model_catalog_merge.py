@@ -12,13 +12,13 @@ from types import SimpleNamespace
 import pytest
 
 from devops_agent import config as cfg
-from devops_agent.model_catalog import registry
-from devops_agent.model_catalog.cards import cards_for, match, normalize_name
-from devops_agent.model_catalog.catalog import reset as reset_catalog
-from devops_agent.model_catalog.merge import find_calibration, merge
-from devops_agent.model_catalog.merge import invalidate as merge_invalidate
-from devops_agent.model_catalog.schema import DEFAULT_CONTEXT_SIZE, DiscoveryItem
-from devops_agent.model_settings import resolve, values_of
+from devops_agent.model.catalog import registry
+from devops_agent.model.catalog.cards import cards_for, match, normalize_name
+from devops_agent.model.catalog.catalog import reset as reset_catalog
+from devops_agent.model.catalog.merge import find_calibration, merge
+from devops_agent.model.catalog.merge import invalidate as merge_invalidate
+from devops_agent.model.catalog.schema import DEFAULT_CONTEXT_SIZE, DiscoveryItem
+from devops_agent.model.settings import resolve, values_of
 
 
 @pytest.fixture(autouse=True)
@@ -99,7 +99,7 @@ def test_card_for_unknown_kind_is_empty() -> None:
 
 def test_all_four_sources_together() -> None:
     """A38：校准 > 发现 > 卡 > 兜底。三组组合的取值与来源都要对。"""
-    from devops_agent.model_catalog.merge import Calibration
+    from devops_agent.model.catalog.merge import Calibration
 
     card = _card("m", 1_000_000, output=32_768)
     discovered = DiscoveryItem(id="m", context_size=131_072)
@@ -220,7 +220,7 @@ def test_context_follows_model_when_auto(tmp_path: Path, monkeypatch: pytest.Mon
     """A39：配了 providers.yaml 时 `context_auto` 默认 true，换模型窗口自动跟随。"""
     root = _config_dir(tmp_path, monkeypatch)
     _write_providers(root)
-    from devops_agent.model_catalog import get_catalog
+    from devops_agent.model.catalog import get_catalog
 
     cat = get_catalog()
     assert cat.default_context_auto() is True
@@ -242,7 +242,7 @@ def test_manual_context_wins_when_auto_off(tmp_path: Path, monkeypatch: pytest.M
     """A39 后半：`context_auto=false` 时用户手填值不被覆盖。"""
     root = _config_dir(tmp_path, monkeypatch)
     _write_providers(root)
-    from devops_agent.model_catalog import get_catalog
+    from devops_agent.model.catalog import get_catalog
 
     values = values_of(
         resolve(
@@ -279,7 +279,7 @@ def test_catalog_disabled_returns_static_window(
     )
     registry.invalidate()
     reset_catalog()
-    from devops_agent.model_catalog import get_catalog
+    from devops_agent.model.catalog import get_catalog
 
     cat = get_catalog()
     assert cat.default_context_auto() is False

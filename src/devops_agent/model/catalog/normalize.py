@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from devops_agent.model_catalog.schema import DiscoveryItem
+from devops_agent.model.catalog.schema import DiscoveryItem
 
 #: 窗口字段同义表：**新增网关时只改这里**。顺序即优先级（同一响应里可能多个都在）。
 WINDOW_KEYS: tuple[str, ...] = (

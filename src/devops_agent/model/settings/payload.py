@@ -5,14 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 from devops_agent.config import load_model
-from devops_agent.model_settings.bounds import (
+from devops_agent.model.settings.bounds import (
     EDITABLE,
     READONLY,
     _warnings,
     bounds_payload,
 )
-from devops_agent.model_settings.file_store import local_path
-from devops_agent.model_settings.resolve import Resolved, Source, sources_of, values_of
+from devops_agent.model.settings.file_store import local_path
+from devops_agent.model.settings.resolve import Resolved, Source, sources_of, values_of
 
 #: 可以信任的窗口来源：只要命中了其中之一，就不再喊「未校准」。
 #: `yaml` / `framework-default` 不在此列 —— 它们只是「有人写了个数字」，

@@ -17,8 +17,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from devops_agent.model_catalog import ProviderError, admin, discover, get_catalog
-from devops_agent.model_catalog.aggregate import (
+from devops_agent.model.catalog import ProviderError, admin, discover, get_catalog
+from devops_agent.model.catalog.aggregate import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
     AggregateUnavailable,

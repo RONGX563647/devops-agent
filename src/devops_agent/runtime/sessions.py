@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from devops_agent import model_settings
+from devops_agent.model import settings as model_settings
 from devops_agent.runtime.runtime import AgentRuntime
 from devops_agent.storage import repository as repo
 

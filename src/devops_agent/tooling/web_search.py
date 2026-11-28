@@ -27,7 +27,7 @@ import httpx
 from agentscope.message import TextBlock, ToolResultState
 from agentscope.tool import FunctionTool, ToolChunk
 
-from devops_agent.search_mode import search_mode
+from devops_agent.tooling.search_mode import search_mode
 
 #: 单轮上限。连续搜 5 次仍没有答案，说明问题不适合靠检索解决。
 MAX_SEARCH_CALLS = 5

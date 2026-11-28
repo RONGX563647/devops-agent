@@ -16,9 +16,9 @@ from pydantic import BaseModel, ValidationError
 
 import devops_agent.config.store as cs
 from devops_agent import config as cfg
+from devops_agent.config.memory_policy import EpisodicPolicy, LongTermPolicy, MemoryPolicy
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink
-from devops_agent.memory_policy import EpisodicPolicy, LongTermPolicy, MemoryPolicy
 
 ROOT = Path(__file__).resolve().parents[2]
 

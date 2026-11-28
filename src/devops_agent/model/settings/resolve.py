@@ -11,12 +11,12 @@ from typing import TYPE_CHECKING, Any
 
 from devops_agent.config import ModelSettings, load_model
 from devops_agent.config import health as config_health
-from devops_agent.model_settings import file_store
-from devops_agent.model_settings.bounds import EDITABLE
+from devops_agent.model.settings import file_store
+from devops_agent.model.settings.bounds import EDITABLE
 from devops_agent.storage import repository as repo
 
 if TYPE_CHECKING:
-    from devops_agent.model_settings.ports import CapabilityLookup
+    from devops_agent.model.settings.ports import CapabilityLookup
 
 logger = logging.getLogger(__name__)
 

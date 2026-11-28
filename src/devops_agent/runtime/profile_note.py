@@ -21,7 +21,7 @@ from agentscope.middleware import MiddlewareBase
 
 from devops_agent.memory.turns import injected_note
 from devops_agent.permission import PermissionProfile
-from devops_agent.search_mode import search_mode
+from devops_agent.tooling.search_mode import search_mode
 
 # 按档位改写的约束句：只读档说「没有写权限」，其余档说边界在哪。
 # 这条不同步改的话，切到放开档模型仍然不会写文件，表现为「权限切了但毫无变化」。

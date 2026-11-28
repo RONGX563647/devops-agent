@@ -23,7 +23,7 @@ from devops_agent.contract.tool_names import SEARCH_TOOL_NAME
 from devops_agent.execution.target import ExecutionTarget
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.snapshot import stamp_snapshot
-from devops_agent.model_settings import ModelParams
+from devops_agent.model import ModelParams
 from devops_agent.permission import PermissionProfile, default_profile
 from devops_agent.permission import compile as permission_compile
 from devops_agent.permission.confirm import (
@@ -37,8 +37,8 @@ from devops_agent.runtime.compression import CompressionSink, context_budget
 from devops_agent.runtime.events import event_to_dict
 from devops_agent.runtime.profile_note import ProfileNoteMiddleware
 from devops_agent.runtime.prompt import resolve_workdir
-from devops_agent.search_mode import search_mode
 from devops_agent.tooling.catalog import BackendFactory, build_toolkit_for
+from devops_agent.tooling.search_mode import search_mode
 from devops_agent.tooling.web_search import WebSearchTool, build_backend
 
 # 快照里记录「这份状态是按哪个档位装配的」的键。

@@ -9,7 +9,7 @@ import pytest
 from agentscope.agent import Agent
 from agentscope.pipeline import GoalPipeline, TeamMember, TeamPipeline
 
-from devops_agent.model_settings import effective_params
+from devops_agent.model.settings import effective_params
 from devops_agent.permission.model import PROFILES
 from devops_agent.permission.presets import default_profile
 from devops_agent.runtime.assembly import (
@@ -30,7 +30,7 @@ from devops_agent.runtime.supervisor import (
     build_goal_pipeline,
     build_team_pipeline,
 )
-from devops_agent.search_mode import search_mode
+from devops_agent.tooling.search_mode import search_mode
 
 
 def _agent(name: str) -> Agent:

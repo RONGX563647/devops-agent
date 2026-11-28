@@ -10,10 +10,10 @@ from typing import Any
 
 from agentscope.message import Msg, SystemMsg, ToolResultBlock, UserMsg
 
+from devops_agent.config.memory_policy import ShortTermPolicy
 from devops_agent.memory.budget import compute_budget
 from devops_agent.memory.short_term import trim_messages
 from devops_agent.memory.tokens import count_messages
-from devops_agent.memory_policy import ShortTermPolicy
 
 POLICY = ShortTermPolicy(tool_output_chars=1600, tool_output_head_ratio=0.7)
 

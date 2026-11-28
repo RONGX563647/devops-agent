@@ -57,8 +57,8 @@ forbidden_modules =
     devops_agent.openjudge
     devops_agent.permission
     devops_agent.execution
-    devops_agent.model_settings
-    devops_agent.model_catalog
+    devops_agent.model.settings
+    devops_agent.model.catalog
     devops_agent.config
     devops_agent.records
 allow_indirect_imports = True
@@ -88,8 +88,8 @@ forbidden_modules =
     devops_agent.openjudge
     devops_agent.permission
     devops_agent.execution
-    devops_agent.model_settings
-    devops_agent.model_catalog
+    devops_agent.model.settings
+    devops_agent.model.catalog
 allow_indirect_imports = True
 
 [importlinter:contract:input-no-runtime]
@@ -193,13 +193,13 @@ forbidden_modules = devops_agent.workspace
 [importlinter:contract:model-settings-no-catalog]
 name = model_settings 不得反向依赖 model_catalog（只能通过 ports 的 Protocol）
 type = forbidden
-source_modules = devops_agent.model_settings
-forbidden_modules = devops_agent.model_catalog
+source_modules = devops_agent.model.settings
+forbidden_modules = devops_agent.model.catalog
 
 [importlinter:contract:model-settings-no-framework]
 name = model_settings 不得依赖 AgentScope
 type = forbidden
-source_modules = devops_agent.model_settings
+source_modules = devops_agent.model.settings
 forbidden_modules = agentscope
 allow_indirect_imports = True
 
@@ -220,8 +220,8 @@ forbidden_modules =
     devops_agent.security
     devops_agent.input
     devops_agent.openjudge
-    devops_agent.model_settings
-    devops_agent.model_catalog
+    devops_agent.model.settings
+    devops_agent.model.catalog
     devops_agent.config
 allow_indirect_imports = True
 
@@ -237,8 +237,8 @@ source_modules =
     devops_agent.tooling
     devops_agent.permission
     devops_agent.execution
-    devops_agent.model_settings
-    devops_agent.model_catalog
+    devops_agent.model.settings
+    devops_agent.model.catalog
 forbidden_modules = devops_agent.telemetry
 allow_indirect_imports = True
 

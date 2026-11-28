@@ -16,10 +16,10 @@ from typing import Any
 
 import httpx
 
-from devops_agent.model_catalog.cache import CatalogCache, shared
-from devops_agent.model_catalog.kinds import kind_of
-from devops_agent.model_catalog.normalize import normalize
-from devops_agent.model_catalog.schema import DiscoveryItem, DiscoveryResult, ProviderSpec
+from devops_agent.model.catalog.cache import CatalogCache, shared
+from devops_agent.model.catalog.kinds import kind_of
+from devops_agent.model.catalog.normalize import normalize
+from devops_agent.model.catalog.schema import DiscoveryItem, DiscoveryResult, ProviderSpec
 
 logger = logging.getLogger(__name__)
 

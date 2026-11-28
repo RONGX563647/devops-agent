@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, cast
 
-from devops_agent.model_catalog.kinds import KINDS
+from devops_agent.model.catalog.kinds import KINDS
 
 #: `-latest` / `-preview`：别名后缀，卡里通常只有基名
 _VARIANT_SUFFIX = re.compile(r"-(?:latest|preview)$")

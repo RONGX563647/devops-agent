@@ -38,7 +38,7 @@ from agentscope.model import (
 )
 from pydantic import SecretStr
 
-from devops_agent.model_catalog.schema import KindSpec, ProviderError, ProviderSpec
+from devops_agent.model.catalog.schema import KindSpec, ProviderError, ProviderSpec
 
 KINDS: dict[str, KindSpec] = {
     "openai_chat": KindSpec(OpenAIChatModel, OpenAICredential, "openai"),

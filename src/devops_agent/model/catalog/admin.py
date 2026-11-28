@@ -26,13 +26,13 @@ from typing import Any
 import yaml
 
 from devops_agent.config import config_dir
-from devops_agent.model_catalog.registry import (
+from devops_agent.model.catalog.registry import (
     ID_PATTERN,
     PROVIDERS_FILE,
     check_url,
     parse_provider,
 )
-from devops_agent.model_catalog.schema import ProviderError
+from devops_agent.model.catalog.schema import ProviderError
 
 #: 固定头部：`safe_dump` 不保留手写注释，所以每次写盘都重建这一段。
 HEADER = """\
@@ -221,7 +221,7 @@ def _write(raw: dict[str, Any]) -> str:
 
 def _refresh_catalog() -> None:
     """改完文件让本进程立刻读到：注册表按 mtime 缓存，但显式失效更可靠。"""
-    from devops_agent.model_catalog import reset_catalog
+    from devops_agent.model.catalog import reset_catalog
 
     reset_catalog()
 

@@ -14,8 +14,8 @@ import asyncio
 import time
 from typing import Any
 
-from devops_agent.model_catalog.catalog import Catalog
-from devops_agent.model_catalog.schema import ProviderError, ProviderSpec
+from devops_agent.model.catalog.catalog import Catalog
+from devops_agent.model.catalog.schema import ProviderError, ProviderSpec
 
 #: 单个网关的等待上限：界面最多等 3 秒，超时按不可用记。
 TIMEOUT_SECONDS = 3.0

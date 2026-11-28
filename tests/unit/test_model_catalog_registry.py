@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 
 from devops_agent import config as cfg
-from devops_agent.model_catalog import registry
-from devops_agent.model_catalog.schema import ProviderError
-from devops_agent.model_settings import Source, resolve, sources_of, values_of
+from devops_agent.model.catalog import registry
+from devops_agent.model.catalog.schema import ProviderError
+from devops_agent.model.settings import Source, resolve, sources_of, values_of
 
 
 @pytest.fixture(autouse=True)
@@ -234,7 +234,7 @@ def test_discover_off_survives_yaml_boolean(
 def test_key_forms(monkeypatch: pytest.MonkeyPatch) -> None:
     """三种写法语义必须可区分：`env:` 缺变量是「没配」，`none` 是「不需要」。"""
     monkeypatch.setenv("SOME_KEY", "sk-abcdefghijklmnopqrstuvwxyz012345")
-    from devops_agent.model_catalog.schema import ProviderSpec
+    from devops_agent.model.catalog.schema import ProviderSpec
 
     env_spec = ProviderSpec(
         id="a", kind="openai_chat", base_url="https://x/v1", api_key="env:SOME_KEY"
@@ -257,7 +257,7 @@ def test_key_forms(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_key_fingerprint_tracks_key_not_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     """A41 的一半：换 key 指纹变，不换不变；且指纹与 provider id 无关。"""
-    from devops_agent.model_catalog.schema import ProviderSpec
+    from devops_agent.model.catalog.schema import ProviderSpec
 
     monkeypatch.setenv("KEY_ONE", "sk-" + "a" * 32)
     monkeypatch.setenv("KEY_TWO", "sk-" + "b" * 32)
@@ -273,7 +273,7 @@ def test_key_fingerprint_tracks_key_not_identity(monkeypatch: pytest.MonkeyPatch
 
 def test_host_hides_path_and_query() -> None:
     """A41 的一半：只回 host，URL 里可能带 token 查询参数。"""
-    from devops_agent.model_catalog.schema import ProviderSpec
+    from devops_agent.model.catalog.schema import ProviderSpec
 
     spec = ProviderSpec(
         id="x",

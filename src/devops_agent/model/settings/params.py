@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from devops_agent.config import ModelSettings
-from devops_agent.model_settings.ports import CapabilityLookup, get_lookup
-from devops_agent.model_settings.resolve import resolve, stored_defaults, values_of
+from devops_agent.model.settings.ports import CapabilityLookup, get_lookup
+from devops_agent.model.settings.resolve import resolve, stored_defaults, values_of
 
 
 def _get(values: dict[str, Any], key: str, fallback: Any) -> Any:

@@ -10,13 +10,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from devops_agent.model_catalog.cache import CatalogCache, shared
-from devops_agent.model_catalog.cards import all_card_names, cards_for, match
-from devops_agent.model_catalog.discover import discover
-from devops_agent.model_catalog.kinds import kinds_payload
-from devops_agent.model_catalog.merge import merge
-from devops_agent.model_catalog.registry import Registry, load_registry
-from devops_agent.model_catalog.schema import (
+from devops_agent.model.catalog.cache import CatalogCache, shared
+from devops_agent.model.catalog.cards import all_card_names, cards_for, match
+from devops_agent.model.catalog.discover import discover
+from devops_agent.model.catalog.kinds import kinds_payload
+from devops_agent.model.catalog.merge import merge
+from devops_agent.model.catalog.registry import Registry, load_registry
+from devops_agent.model.catalog.schema import (
     Capability,
     DiscoveryItem,
     DiscoveryResult,

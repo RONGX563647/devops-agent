@@ -22,7 +22,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from devops_agent.config import config_dir, read_yaml
-from devops_agent.model_catalog.schema import (
+from devops_agent.model.catalog.schema import (
     DISCOVER_MODES,
     CatalogSettings,
     ManualModel,
@@ -142,7 +142,7 @@ def parse_provider(raw: Any, index: int) -> ProviderSpec:
         )
     kind = str(_require(raw, "kind", where))
     # 未知 kind 在加载期就吵：等到第一次调用模型才 TypeError，排障成本高一个数量级
-    from devops_agent.model_catalog.kinds import KINDS
+    from devops_agent.model.catalog.kinds import KINDS
 
     if kind not in KINDS:
         raise ProviderError(

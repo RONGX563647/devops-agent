@@ -113,11 +113,11 @@ def test_model_db_failure_is_recorded(conf: Path, monkeypatch: pytest.MonkeyPatc
     """模型参数的读库失败不再静默：与配置库共用一份健康计数。"""
     import importlib
 
-    import devops_agent.model_settings as model_settings
+    import devops_agent.model.settings as model_settings
 
     # 注意：`model_settings.resolve` 这个名字被门面 re-export 成了函数，
     # `import ... as` 拿到的是函数，必须走 import_module 取模块本体。
-    resolve_mod = importlib.import_module("devops_agent.model_settings.resolve")
+    resolve_mod = importlib.import_module("devops_agent.model.settings.resolve")
 
     def boom() -> None:
         raise sqlite3.DatabaseError("file is not a database")
@@ -243,7 +243,7 @@ def test_health_reports_effective_model_not_just_env(
 ) -> None:
     """`/health` 的模型名以真正生效的解析结果为准（文件层压过环境变量）。"""
     from devops_agent.gateway.bootstrap import describe_runtime
-    from devops_agent.model_settings import file_store
+    from devops_agent.model.settings import file_store
 
     monkeypatch.setenv("DEVOPS_AGENT_MODEL", "env-model")
     file_store.save({"model": "file-model"})

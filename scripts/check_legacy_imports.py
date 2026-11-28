@@ -22,6 +22,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
+        re.compile(
+            r"\bdevops_agent\.(memory_policy|search_mode|model_catalog_view|model_api|model_settings|model_catalog)\b"
+        ),
+        "根模块/旧模型包已迁入 config、tooling、model",
+    ),
+    (
         re.compile(r"\bdevops_agent\.secrets\b"),
         "devops_agent.secrets 已退役，请改为 devops_agent.security",
     ),

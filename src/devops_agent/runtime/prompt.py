@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 from devops_agent.contract import shell_name
-from devops_agent.model_settings import ModelParams, effective_params
+from devops_agent.model import ModelParams, effective_params
 
 DEFAULT_SYSTEM_PROMPT = "你是 DevOps 助手，帮助处理持续交付、项目排期与 Bug 定位。"
 

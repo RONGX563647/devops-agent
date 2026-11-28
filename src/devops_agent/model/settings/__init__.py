@@ -27,7 +27,7 @@
 
 from __future__ import annotations
 
-from devops_agent.model_settings.bounds import (
+from devops_agent.model.settings.bounds import (
     BOUNDS,
     EDITABLE,
     READONLY,
@@ -39,31 +39,31 @@ from devops_agent.model_settings.bounds import (
     bounds_payload,
     validate,
 )
-from devops_agent.model_settings.file_store import (
+from devops_agent.model.settings.file_store import (
     guard as file_guard,
 )
-from devops_agent.model_settings.file_store import (
+from devops_agent.model.settings.file_store import (
     load as load_local,
 )
-from devops_agent.model_settings.file_store import (
+from devops_agent.model.settings.file_store import (
     local_path,
 )
-from devops_agent.model_settings.file_store import (
+from devops_agent.model.settings.file_store import (
     save as save_local,
 )
-from devops_agent.model_settings.params import (
+from devops_agent.model.settings.params import (
     ModelParams,
     effective_params,
     params_sha,
 )
-from devops_agent.model_settings.payload import derived, payload
-from devops_agent.model_settings.ports import (
+from devops_agent.model.settings.payload import derived, payload
+from devops_agent.model.settings.ports import (
     CapabilityLookup,
     CapabilityView,
     get_lookup,
     set_lookup,
 )
-from devops_agent.model_settings.resolve import (
+from devops_agent.model.settings.resolve import (
     MODEL_ENV,
     SETTING_KEY,
     STORED_TTL_S,

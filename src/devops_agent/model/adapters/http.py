@@ -21,10 +21,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from devops_agent import model_settings
-from devops_agent.model_catalog import ProviderError, get_catalog
-from devops_agent.model_catalog_view import capability_of, catalog_block, soft_warnings
-from devops_agent.model_settings import InvalidConfig
+from devops_agent.model import (
+    InvalidConfig,
+    ProviderError,
+    capability_of,
+    catalog_block,
+    get_catalog,
+    soft_warnings,
+)
+from devops_agent.model import settings as model_settings
 from devops_agent.runtime import sessions as session_registry
 from devops_agent.storage import repository as repo
 from devops_agent.telemetry import utc_now

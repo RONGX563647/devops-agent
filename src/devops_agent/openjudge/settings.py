@@ -165,7 +165,7 @@ def _env(name: str) -> str:
 def _global_model() -> str:
     """全局模型配置里的 model 名（`/api/model-config` 改的就是它）。"""
     try:
-        from devops_agent.model_settings import effective_params
+        from devops_agent.model import effective_params
 
         return str(effective_params().name or "")
     except Exception:  # pragma: no cover - 配置层不可用时不该挡住评测

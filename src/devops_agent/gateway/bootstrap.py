@@ -10,7 +10,7 @@ from typing import Any
 
 from devops_agent.execution.subprocess_compat import report as subprocess_report
 from devops_agent.gateway.settings import Settings
-from devops_agent.model_catalog import DEFAULT_ID, get_catalog
+from devops_agent.model import DEFAULT_ID, get_catalog
 from devops_agent.runtime.assembly import build_agentscope_runtime, resolved_model_values
 from devops_agent.runtime.runtime import AgentRuntime, EchoRuntime
 from devops_agent.tooling.preflight import missing_tools
@@ -32,7 +32,7 @@ def _configure_catalog() -> None:
     但必须留痕 —— 「配了网关却仍按 128k 压缩」的唯一线索就是这条日志。
     """
     try:
-        from devops_agent.model_catalog import configure
+        from devops_agent.model import configure
 
         configure()
     except Exception:  # noqa: BLE001 - 模型目录坏了不该拦住进程

@@ -297,7 +297,7 @@ def _workspace_state(
 def _configured_model() -> str:
     """当前生效的模型名：轨迹里要记真值，否则「这次到底谁在跑」无从追溯。"""
     try:
-        from devops_agent.model_settings import effective_params
+        from devops_agent.model import effective_params
 
         return str(effective_params().name or "")
     except Exception:  # pragma: no cover - 配置层不可用不该让采集失败
@@ -306,7 +306,7 @@ def _configured_model() -> str:
 
 def _default_runtime(workdir: Path, case: Case, target_model: str = "") -> Any:
     """真实运行时工厂：延迟 import，离线测试不需要装 AgentScope。"""
-    from devops_agent.model_settings import effective_params
+    from devops_agent.model import effective_params
     from devops_agent.permission import resolve
     from devops_agent.runtime import assembly as runtime_assembly
 

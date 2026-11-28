@@ -13,10 +13,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from devops_agent.model_catalog import cache as catalog_cache
-from devops_agent.model_catalog.discover import TIMEOUT, discover, set_transport
-from devops_agent.model_catalog.normalize import normalize
-from devops_agent.model_catalog.schema import ProviderSpec
+from devops_agent.model.catalog import cache as catalog_cache
+from devops_agent.model.catalog.discover import TIMEOUT, discover, set_transport
+from devops_agent.model.catalog.normalize import normalize
+from devops_agent.model.catalog.schema import ProviderSpec
 
 OPENAI_SPEC = ProviderSpec(
     id="prov", kind="openai_chat", base_url="https://gw.example.com/v1", api_key="none"

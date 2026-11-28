@@ -22,9 +22,9 @@ from typing import Any
 
 from agentscope.message import Msg
 
+from devops_agent.config.memory_policy import ShortTermPolicy
 from devops_agent.memory.tokens import estimate_messages
 from devops_agent.memory.turns import is_user_turn
-from devops_agent.memory_policy import ShortTermPolicy
 
 _OMITTED = "[重复读取已省略]"
 _MIN_TOOL_CHARS = 200

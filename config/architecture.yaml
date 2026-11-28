@@ -9,7 +9,7 @@
 # 迁移完成后把 migration.enforce_module_rules 置为 true，CI 即开始强校验。
 
 migration:
-  phase: 4                 # 当前迁移阶段；Phase 7 完成后应为 7
+  phase: 5                 # 当前迁移阶段；Phase 7 完成后应为 7
   enforce_module_rules: false   # 旧包尚未迁移，Phase 7 前置 true
   enforce_public_api: false     # 跨模块 import 必须命中目标 __all__，Phase 7 前置 true
 

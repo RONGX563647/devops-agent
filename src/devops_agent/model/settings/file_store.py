@@ -24,7 +24,7 @@ from typing import Any
 import yaml
 
 from devops_agent.config import config_dir
-from devops_agent.model_settings.bounds import EDITABLE
+from devops_agent.model.settings.bounds import EDITABLE
 
 logger = logging.getLogger(__name__)
 

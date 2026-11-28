@@ -60,7 +60,7 @@ class Settings:
         if os.environ.get(ENV_API_KEY):
             return True
         try:
-            from devops_agent.model_catalog.registry import load_registry
+            from devops_agent.model import load_registry
 
             return any(spec.has_key for spec in load_registry().providers)
         except Exception:  # noqa: BLE001 - 注册表坏了不该让进程起不来

@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from devops_agent.model_catalog.schema import DiscoveryItem, DiscoveryResult
+from devops_agent.model.catalog.schema import DiscoveryItem, DiscoveryResult
 
 logger = logging.getLogger(__name__)
 

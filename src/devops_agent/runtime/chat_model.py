@@ -19,23 +19,24 @@ from typing import Any
 
 from agentscope.agent import ContextConfig
 
-from devops_agent.model_catalog import (
+from devops_agent.model import (
     BASE_URL_ENV,
     DEFAULT_ID,
+    EXTRA_BODY_KINDS,
     KINDS,
+    ModelParams,
     ProviderError,
     ProviderSpec,
     build_client_kwargs,
     build_credential,
     build_parameters,
+    effective_params,
     get_catalog,
 )
-from devops_agent.model_catalog.kinds import EXTRA_BODY_KINDS
-from devops_agent.model_settings import ModelParams, effective_params
 
 # 常量用 `as` 形式再导出：既有调用点与测试都从本模块取它，挪一次实现不改一圈 import。
-from devops_agent.search_mode import SEARCH_MODE_ENV as SEARCH_MODE_ENV
-from devops_agent.search_mode import forced_on, search_mode
+from devops_agent.tooling.search_mode import SEARCH_MODE_ENV as SEARCH_MODE_ENV
+from devops_agent.tooling.search_mode import forced_on, search_mode
 
 # 决定「怎么发一次模型请求」的参数：只有这些变了才重建模型对象。
 # `provider` 必须在列：换网关意味着换 base_url 与凭据，不重建就会用旧地址发新请求。
@@ -61,7 +62,7 @@ CACHE_KEEP = 16
 #   否则会变成「供应商强制检索一次 + 模型又调工具搜一次」，重复计费且结果可能冲突。
 # - provider：旧行为，把 enable_search / forced_search 写进请求体，服务端搜完注入上下文。
 # - off：完全不联网（禁网部署）。
-# 模式与「是否强制」的唯一解读点是 `devops_agent.search_mode`，本模块只管发不发。
+# 模式与「是否强制」的唯一解读点是 `devops_agent.tooling.search_mode`，本模块只管发不发。
 _SEARCH_OPTIONS = {"forced_search": True, "search_strategy": "standard"}
 
 _model_cache: dict[tuple[Any, ...], Any] = {}

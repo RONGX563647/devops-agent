@@ -24,7 +24,7 @@ from devops_agent.execution.target import ExecutionTarget
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.snapshot import record_restore_failure
-from devops_agent.model_settings import (
+from devops_agent.model import (
     ModelParams,
     effective_params,
     resolve,
@@ -39,9 +39,9 @@ from devops_agent.runtime.profile_note import ProfileNoteMiddleware
 from devops_agent.runtime.prompt import build_system_prompt, resolve_workdir
 from devops_agent.runtime.scope_runtime import PROFILE_KEY, AgentScopeRuntime
 from devops_agent.runtime.workspace_note import WorkspaceNoteMiddleware, workspace_brief
-from devops_agent.search_mode import search_mode
 from devops_agent.security import middleware as security_middleware
 from devops_agent.tooling.catalog import BackendFactory, build_toolkit_for
+from devops_agent.tooling.search_mode import search_mode
 from devops_agent.tooling.web_search import WebSearchTool, build_backend
 
 

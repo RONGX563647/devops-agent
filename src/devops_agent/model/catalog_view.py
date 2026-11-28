@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from devops_agent.model_catalog import ProviderError, get_catalog
+from devops_agent.model.catalog import ProviderError, get_catalog
 
 logger = logging.getLogger(__name__)
 

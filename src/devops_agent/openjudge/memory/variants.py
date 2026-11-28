@@ -10,7 +10,7 @@ import hashlib
 import json
 from typing import Any
 
-from devops_agent.memory_policy import (
+from devops_agent.config.memory_policy import (
     EpisodicPolicy,
     LongTermPolicy,
     MemoryBudgetPolicy,

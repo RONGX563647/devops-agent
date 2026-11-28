@@ -17,16 +17,25 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from devops_agent.config import load_memory, load_model
+from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.conversation.adapters.agentscope import profile_note, prompt
+from devops_agent.execution import report as subprocess_report
 from devops_agent.memory import budget, scope, tokens
 from devops_agent.permission import PermissionProfile, UnknownProfile, default_profile, resolve
 from devops_agent.storage import repository as repo
-from devops_agent.tooling import tool_schemas
+from devops_agent.tooling import (
+    WebSearchTool,
+    build_backend,
+    resolve_inventory,
+    search_mode,
+    tool_schemas,
+)
 
 router = APIRouter(prefix="/api", tags=["context"])
 logger = logging.getLogger(__name__)
@@ -52,6 +61,21 @@ def _profile_for(session: str | None, profile: str | None) -> PermissionProfile:
         return resolve(profile or _session_profile_key(session) or None)
     except UnknownProfile:
         return default_profile()
+
+
+def _search_enabled(profile: PermissionProfile) -> bool:
+    """联网开关：档位声明 > 部署默认环境变量（与装配同源）。"""
+    if profile.net is not None:
+        return profile.net
+    return os.environ.get("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
+
+
+def _search_tool(profile: PermissionProfile) -> WebSearchTool | None:
+    """`tool` 模式下且后端可用时才有的检索工具；`provider` 模式检索在请求体里。"""
+    if not _search_enabled(profile) or search_mode() != "tool":
+        return None
+    backend, _reason = build_backend()
+    return WebSearchTool(backend) if backend is not None else None
 
 
 def _fingerprint(prompt: str, schemas: list[dict[str, Any]]) -> str:
@@ -142,15 +166,31 @@ def _read_snapshot(state_json: str, snapshot: dict[str, Any], memory: dict[str, 
 
 @router.get("/context")
 async def get_context(
+    request: Request,
     session: str | None = None,
     profile: str | None = None,
 ) -> dict[str, Any]:
-    """返回系统提示词原文、按档位装配的工具 schema 与前缀指纹。"""
+    """返回系统提示词原文、按档位装配的工具 schema 与前缀指纹。
+
+    工具清单与真实装配同源：容器模式用执行面路径与容器 shell，缺依赖的工具
+    不列进「手里有的东西」—— 否则这张表会承诺一个调用就报错的工具。
+    """
     resolved = _profile_for(session, profile)
-    schemas = await tool_schemas(resolved.tools)
+    execution = getattr(request.app.state, "execution", None)
+    workdir = execution.tool_workdir if execution is not None else prompt.resolve_workdir()
+    shell = execution.shell if execution is not None else None
+    search_tool = _search_tool(resolved)
+    inventory = resolve_inventory(
+        resolved.tools,
+        search=search_tool is not None,
+        exec_available=bool(subprocess_report().get("exec_available")),
+    )
+    extra = {SEARCH_TOOL_NAME: search_tool.as_function()} if search_tool is not None else None
+    schemas = await tool_schemas(inventory.registered, workdir=workdir, extra=extra)
     tools = _tool_rows(schemas)
-    system_prompt = prompt.build_system_prompt(prompt.resolve_workdir())
+    system_prompt = prompt.build_system_prompt(workdir, shell=shell)
     note = profile_note.policy_note(resolved)
+    inventory_note = inventory.note()
     tools_chars = sum(tool["schema_chars"] for tool in tools)
     prompt_tokens = tokens.estimate_tokens(system_prompt)
     tools_tokens = sum(tool["tokens"] for tool in tools)
@@ -185,8 +225,15 @@ async def get_context(
         # 档位约束不占前缀：它跟着每次请求追加在消息末尾，切档不会让历史失效
         "policy_note": note,
         "policy_note_tokens": tokens.estimate_tokens(note),
+        # 工具清单与档位说明同属末尾注入：界面要能看到「模型被告知手里有几个工具」
+        "tools_note": inventory_note,
+        "tools_note_tokens": tokens.estimate_tokens(inventory_note),
+        "tool_inventory": {
+            "registered": list(inventory.registered),
+            "unavailable": dict(inventory.unavailable),
+        },
         "prefix_fingerprint": _fingerprint(system_prompt, schemas),
-        "workdir": str(prompt.resolve_workdir()),
+        "workdir": str(workdir),
         # 第 0 步：分区、预算与记忆事实（SPEC-0013 §5.9）
         "zones": {
             "prefix": {

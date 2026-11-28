@@ -23,19 +23,30 @@ def test_context_returns_system_prompt_tools_and_workdir() -> None:
     assert body["system_prompt_chars"] == len(prompt)
 
     names = {tool["name"] for tool in body["tools"]}
-    assert {"Bash", "Read", "Glob", "Grep"} <= names
+    # Grep 依赖外部 `rg`：机器上没有时它不会出现在注册清单里（这正是接口要如实反映的），
+    # 所以这里只断言与外部依赖无关的工具。
+    assert {"Bash", "Read", "Glob"} <= names
     assert all(tool["description"] for tool in body["tools"] if tool["name"] == "Bash")
 
     assert body["workdir"]
 
 
-def test_context_tools_match_schema_endpoint() -> None:
-    """两处清单必须同源，否则界面上「装了哪些工具」会和调用时对不上。"""
+def test_context_tools_are_subset_of_declared_schema() -> None:
+    """注册清单是声明清单的子集：缺依赖的工具被排除，但不会凭空多出未声明的工具。
+
+    `/api/tools/schema` 回答「工具声明了哪些参数」（不裁剪），`/api/context`
+    回答「模型手里实际有什么」——两处语义不同，但注册项必须都能在声明里找到。
+    """
     context = client.get("/api/context").json()
     schema = client.get("/api/tools/schema").json()
-    assert [tool["name"] for tool in context["tools"]] == [
-        item["function"]["name"] for item in schema
+    declared = [item["function"]["name"] for item in schema]
+    registered = [tool["name"] for tool in context["tools"]]
+    declared_set, registered_set = set(declared), set(registered)
+    # 两边都按声明顺序比较（web_search 不在档位 schema 里，属允许的额外项）
+    assert [name for name in registered if name in declared_set] == [
+        name for name in declared if name in registered_set
     ]
+    assert len(registered) == len(context["tool_inventory"]["registered"])
 
 
 def test_context_reports_size_and_prefix() -> None:
@@ -81,14 +92,28 @@ def test_fingerprint_tracks_workdir(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert before != after
 
 
+def test_context_exposes_tool_inventory_note() -> None:
+    """界面要能看到「模型被告知手里有几个工具」，且清单与 schema 同源。"""
+    body = client.get("/api/context").json()
+    inventory = body["tool_inventory"]
+    assert len(inventory["registered"]) == len(body["tools"])
+    assert body["tools_note"].startswith(
+        f"本会话可用工具（共 {len(inventory['registered'])} 个）："
+    )
+    assert isinstance(inventory["unavailable"], dict)
+
+
 def test_context_unknown_profile_falls_back_to_default() -> None:
     body = client.get("/api/context?profile=not-a-profile").json()
     assert body["profile"]  # 不报错，回落到默认档
 
 
 def test_estimate_tokens_calibrated_on_real_context() -> None:
-    """估算要和实测同量级：提示 + 六个工具的 schema 实测约 3700 token。"""
+    """估算要和实测同量级：5–6 个工具时提示 + schema 约 2900–3700 token。
+
+    工具数随机器上有没有 `rg` 变化（Grep 会被排除），上限按 6 个工具留余量。
+    """
     body = client.get("/api/context").json()
-    assert 3000 < body["prefix_tokens"] < 4500
+    assert 2500 < body["prefix_tokens"] < 4500
     # qwen 族的中文系数是 0.72 字/token（线上真值反推）：5 个汉字向上取整为 7
     assert estimate_tokens("中文四个字") == 7

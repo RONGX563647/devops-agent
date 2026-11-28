@@ -83,6 +83,11 @@ def check_binary(binary: str) -> str | None:
     return shutil.which(binary)
 
 
+def dependency_of(tool: str) -> str:
+    """该工具依赖的外部可执行文件名；没有外部依赖时返回空串。"""
+    return _EXTERNAL_BINARIES.get(tool, "")
+
+
 def tool_readiness() -> list[ToolReadiness]:
     """全部依赖外部可执行文件的工具的当前就绪状态（按工具名排序，输出稳定）。"""
     readiness: list[ToolReadiness] = []

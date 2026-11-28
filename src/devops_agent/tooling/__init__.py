@@ -24,6 +24,8 @@ from devops_agent.tooling.schema import tool_schemas as tool_schemas
 from devops_agent.tooling.search_mode import SEARCH_MODE_ENV as SEARCH_MODE_ENV
 from devops_agent.tooling.search_mode import forced_on as forced_on
 from devops_agent.tooling.search_mode import search_mode as search_mode
+from devops_agent.tooling.selection import ToolInventory as ToolInventory
+from devops_agent.tooling.selection import resolve_inventory as resolve_inventory
 from devops_agent.tooling.web_search import WebSearchTool as WebSearchTool
 from devops_agent.tooling.web_search import build_backend as build_backend
 from devops_agent.tooling.web_search import search_status as search_status
@@ -43,4 +45,6 @@ __all__ = [
     "search_status",
     "search_mode",
     "tool_schemas",
+    "ToolInventory",
+    "resolve_inventory",
 ]

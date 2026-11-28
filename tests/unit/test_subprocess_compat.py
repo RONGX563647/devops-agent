@@ -9,6 +9,7 @@ SelectorEventLoop，而它没有 `create_subprocess_exec`。兼容层只在循�
 from __future__ import annotations
 
 import asyncio
+import logging
 import sys
 from collections.abc import Iterator
 
@@ -38,6 +39,36 @@ def test_report_exposes_loop_and_capability() -> None:
     assert isinstance(payload["supports_subprocess"], bool)
     # 跑得起来就等于可用：这条断言在两种循环上都成立
     assert payload["exec_available"] is True or not payload["supports_subprocess"]
+
+
+def test_install_warns_when_private_backend_moves(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """agentscope 在、但私有执行面改名时必须 warning：这是升级信号，不是「没装」。"""
+    compat._installed = False
+
+    def broken() -> None:
+        raise ModuleNotFoundError("no _backend", name="agentscope.tool._builtin._backend")
+
+    monkeypatch.setattr(compat, "_backend_module", broken)
+    with caplog.at_level(logging.WARNING):
+        assert compat.install() is False
+    assert any("子进程兼容未安装" in record.getMessage() for record in caplog.records)
+
+
+def test_install_is_silent_when_agentscope_absent(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """没装 agentscope 是正常场景：只 debug，不刷 warning 吓人。"""
+    compat._installed = False
+
+    def absent() -> None:
+        raise ModuleNotFoundError("no agentscope", name="agentscope")
+
+    monkeypatch.setattr(compat, "_backend_module", absent)
+    with caplog.at_level(logging.DEBUG):
+        assert compat.install() is False
+    assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
 
 
 def test_install_is_idempotent(restored_backend: None) -> None:

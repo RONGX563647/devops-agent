@@ -11,7 +11,7 @@ schema 的唯一来源是 Toolkit 自己（`get_tool_schemas()`），不在这�
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from devops_agent.tooling.catalog import build_readonly_toolkit, build_toolkit_for
@@ -26,15 +26,25 @@ def schemas_workdir() -> str:
     return os.environ.get(WORKDIR_ENV, ".")
 
 
-async def tool_schemas(names: Sequence[str] | None = None) -> list[dict[str, Any]]:
+async def tool_schemas(
+    names: Sequence[str] | None = None,
+    *,
+    workdir: str | os.PathLike[str] | None = None,
+    extra: Mapping[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """导出指定工具集的 OpenAI 形状 schema；不传则取只读四件套。
 
     顺序沿用 `names`（档位里写死的 tuple），不做排序：这里导出的顺序必须与
     运行时真正下发给模型的顺序一致，否则「前缀指纹」对不上，缓存排查就失去意义。
+
+    `workdir` 与 `extra` 让调用方能传入执行面路径与会话持有的工具实例
+    （如 `web_search`）——容器模式下路径是 `/workspace`，不是宿主目录。
     """
-    workdir = schemas_workdir()
+    target = workdir if workdir is not None else schemas_workdir()
     toolkit = (
-        build_readonly_toolkit(workdir) if names is None else build_toolkit_for(names, workdir)
+        build_readonly_toolkit(target)
+        if names is None
+        else build_toolkit_for(names, target, extra=extra)
     )
     return await toolkit.get_tool_schemas()
 

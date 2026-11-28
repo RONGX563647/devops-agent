@@ -87,18 +87,37 @@ async def _run_via_thread(command: list[str], cwd: str | None, timeout: float | 
     )
 
 
+def _backend_module() -> Any:
+    """惰性导入 agentscope 的私有执行面；单独成函数以便测试替换导入结果。"""
+    from agentscope.tool._builtin import _backend  # noqa: PLC0415 - 依赖可选
+
+    return _backend
+
+
 def install() -> bool:
     """替换 `LocalBackend.exec_shell`；已装过或依赖不可用时是空操作。"""
     global _installed
     if _installed:
         return True
     try:
-        from agentscope.tool._builtin import _backend  # noqa: PLC0415 - 依赖可选
-    except Exception:  # noqa: BLE001 - 没有 agentscope 时无需兼容
-        logger.debug("未找到 agentscope 本地执行面，跳过子进程兼容", exc_info=True)
+        backend = _backend_module()
+    except ModuleNotFoundError as exc:
+        if (exc.name or "") == "agentscope":
+            # 没装 agentscope：本仓库之外的调用方，无需兼容也不该刷 warning
+            logger.debug("未安装 agentscope，跳过子进程兼容")
+        else:
+            # agentscope 在、但私有模块路径变了：这是升级信号，必须留痕
+            logger.warning(
+                "agentscope 本地执行面导入失败（私有模块可能改名），子进程兼容未安装；"
+                "无子进程的循环上 Bash/Glob/Grep 会失败",
+                exc_info=True,
+            )
+        return False
+    except Exception:  # noqa: BLE001 - 私有实现变化不能拦住进程启动
+        logger.warning("agentscope 本地执行面结构变化，子进程兼容未安装", exc_info=True)
         return False
 
-    original = _backend.LocalBackend.exec_shell
+    original = backend.LocalBackend.exec_shell
 
     async def exec_shell(
         self: Any,
@@ -111,7 +130,7 @@ def install() -> bool:
             return await original(self, command, cwd=cwd, timeout=timeout)
         return await _run_via_thread(command, cwd, timeout)
 
-    _backend.LocalBackend.exec_shell = exec_shell  # type: ignore[method-assign]
+    backend.LocalBackend.exec_shell = exec_shell
     _installed = True
     return True
 

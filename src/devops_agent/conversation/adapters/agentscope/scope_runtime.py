@@ -32,6 +32,7 @@ from devops_agent.conversation.adapters.agentscope.events import event_to_dict
 from devops_agent.conversation.adapters.agentscope.profile_note import ProfileNoteMiddleware
 from devops_agent.conversation.adapters.agentscope.prompt import resolve_workdir
 from devops_agent.execution import ExecutionTarget
+from devops_agent.execution import report as subprocess_report
 from devops_agent.memory import MemoryRuntime, stamp_snapshot
 from devops_agent.model import ModelParams
 from devops_agent.permission import (
@@ -45,9 +46,11 @@ from devops_agent.permission import (
 from devops_agent.permission import compile as permission_compile
 from devops_agent.tooling import (
     BackendFactory,
+    ToolInventory,
     WebSearchTool,
     build_backend,
     build_toolkit_for,
+    resolve_inventory,
     search_mode,
 )
 
@@ -156,11 +159,13 @@ class AgentScopeRuntime:
         # 1) 权限上下文逐字段写回：引擎持有的是旧对象的引用
         fresh = permission_compile.compile_context(profile=profile, workdir=self._tool_workdir)
         _copy_permission_context(self._agent.state.permission_context, fresh)
-        # 2) 工具按新档位重装，密钥注入中间件与档位说明同步更新
+        # 2) 工具按新档位重装，密钥注入中间件、档位说明与工具清单同步更新
         target_search = self._web_search if web_search is None else web_search
-        self._agent.toolkit = self._rebuild_toolkit(profile, target_search)
+        toolkit, inventory = self._rebuild_toolkit(profile, target_search)
+        self._agent.toolkit = toolkit
         if self._note_middleware is not None:
             self._note_middleware.set_profile(profile)
+            self._note_middleware.set_inventory(inventory)
         # 3) 联网开关真的变化时才重建模型（带上会话参数）
         self._maybe_rebuild_model(web_search)
         # 4) 快照记下本轮按哪个档装配，运行时档位同步
@@ -183,17 +188,24 @@ class AgentScopeRuntime:
         self._search_tool = WebSearchTool(backend)
         return self._search_tool
 
-    def _rebuild_toolkit(self, profile: PermissionProfile, web_search: bool) -> Toolkit:
+    def _rebuild_toolkit(
+        self, profile: PermissionProfile, web_search: bool
+    ) -> tuple[Toolkit, ToolInventory]:
         """按档位与联网开关重装工具；密钥注入中间件必须一并重挂，否则工具边界不再脱敏。
 
         联网工具不在 `profile.tools` 里：它由独立的 net 维度授予，只有这里拼进来，
         所以「切档」与「开关联网」是同一个装配动作，不会出现两套工具集不一致。
+        注册名单与尾部清单同源（`resolve_inventory`）：缺依赖的工具在热切后也不能复活。
         """
         tool = self._ensure_search_tool() if web_search else None
-        names = profile.tools + ((SEARCH_TOOL_NAME,) if tool is not None else ())
+        inventory = resolve_inventory(
+            profile.tools,
+            search=tool is not None,
+            exec_available=bool(subprocess_report().get("exec_available")),
+        )
         extra = {SEARCH_TOOL_NAME: tool.as_function()} if tool is not None else None
-        return build_toolkit_for(
-            names,
+        toolkit = build_toolkit_for(
+            inventory.registered,
             self._workdir,
             middlewares=self._toolkit_middlewares or None,
             scope=profile.scope,
@@ -201,6 +213,7 @@ class AgentScopeRuntime:
             backend_factory=self._backend_factory,
             tool_cwd=self._tool_workdir,
         )
+        return toolkit, inventory
 
     def _maybe_rebuild_model(self, web_search: bool | None) -> None:
         """只在联网开关真的变化时重建模型，避免无谓丢掉前缀缓存。

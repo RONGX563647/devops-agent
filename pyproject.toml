@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "DevOps agent built on AgentScope 2.x (delivery / schedule / bug localization)"
 requires-python = ">=3.11"
 dependencies = [
-    "agentscope>=2.0",
+    # 兼容层贴的是 agentscope 2.0.10 的私有执行面（_builtin._backend）；允许 2.1
+    # 会在次版本升级时悄悄换掉内部结构，让子进程兼容静默失效。镜像里钉死 2.0.10。
+    "agentscope>=2.0,<2.1",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
     "pydantic>=2.6",

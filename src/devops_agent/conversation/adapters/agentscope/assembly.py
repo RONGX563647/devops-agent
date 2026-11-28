@@ -42,6 +42,7 @@ from devops_agent.conversation.adapters.agentscope.workspace_note import (
     workspace_brief,
 )
 from devops_agent.execution import ExecutionTarget
+from devops_agent.execution import report as subprocess_report
 from devops_agent.memory import MemoryMiddleware, MemoryRuntime, record_restore_failure
 from devops_agent.model import (
     ModelParams,
@@ -55,9 +56,11 @@ from devops_agent.permission import compile as permission_compile
 from devops_agent.security import middleware as security_middleware
 from devops_agent.tooling import (
     BackendFactory,
+    ToolInventory,
     WebSearchTool,
     build_backend,
     build_toolkit_for,
+    resolve_inventory,
     search_mode,
 )
 
@@ -157,6 +160,8 @@ class RuntimeParts:
     # 工作区说明（名称/来源/分支/执行目录）：追加在消息末尾，不进系统提示
     workspace_brief: str = ""
     workspace_mw: WorkspaceNoteMiddleware | None = None
+    # 本轮实际注册的工具清单（含不可用工具与原因）：装配与尾部说明共用同一份
+    inventory: ToolInventory | None = None
     # 联网检索工具实例：预算要跨轮 reset，所以必须由运行时与 toolkit 共用同一个对象。
     search_tool: WebSearchTool | None = None
     toolkit_mws: list[ToolMiddlewareBase] = field(default_factory=list)
@@ -255,13 +260,23 @@ def _build_middlewares(
         if session_id and policy.enabled
         else None
     )
+    # 工具清单在这里定稿：装配（注册哪些）与尾部说明（告诉模型哪些可用）必须同源。
+    # 缺 `rg` 时不再注册 Grep —— 注册了也只会得到 exit 127，模型却会一直换 pattern 重试。
+    inventory = resolve_inventory(
+        parts.profile.tools,
+        search=parts.search_tool is not None,
+        exec_available=bool(subprocess_report().get("exec_available")),
+    )
     return replace(
         parts,
-        note_mw=ProfileNoteMiddleware(parts.profile, web_search=parts.web_search),
+        note_mw=ProfileNoteMiddleware(
+            parts.profile, web_search=parts.web_search, inventory=inventory
+        ),
         workspace_mw=WorkspaceNoteMiddleware(parts.workspace_brief),
         toolkit_mws=[security_middleware.build_secret_middleware()],
         compression_sink=CompressionSink(),
         memory=memory,
+        inventory=inventory,
     )
 
 
@@ -274,8 +289,10 @@ def _build_agent(parts: RuntimeParts) -> RuntimeParts:
     workspace_mws = [parts.workspace_mw] if parts.workspace_mw is not None else []
     # 记忆中间件放在档位说明之后：请求尾部顺序才是「档位 → 中期 → 长期」
     memory_mws = [MemoryMiddleware(parts.memory)] if parts.memory is not None else []
-    # 联网工具不在 profile.tools 里：它由独立的 net 维度授予，只有这一刻才拼进来。
-    names = parts.profile.tools + ((SEARCH_TOOL_NAME,) if parts.search_tool is not None else ())
+    # 注册名单以清单为准：联网工具由独立 net 维度授予、缺依赖的工具已被排除，
+    # 两者都只在这里体现一次，不另拼一份 names。
+    assert parts.inventory is not None
+    names = parts.inventory.registered
     extra = (
         {SEARCH_TOOL_NAME: parts.search_tool.as_function()}
         if parts.search_tool is not None

@@ -20,47 +20,60 @@ from agentscope.message import Msg
 from agentscope.middleware import MiddlewareBase
 
 from devops_agent.memory import injected_note
-from devops_agent.permission import PermissionProfile
-from devops_agent.tooling import search_mode
+from devops_agent.permission import ALLOW_PREFIXES, PermissionProfile
+from devops_agent.tooling import ToolInventory, search_mode
 
 # 按档位改写的约束句：只读档说「没有写权限」，其余档说边界在哪。
 # 这条不同步改的话，切到放开档模型仍然不会写文件，表现为「权限切了但毫无变化」。
+# `{allow}` 在 policy_note 里按 ALLOW_PREFIXES 现算，避免文案与白名单各写一份。
 _WRITE_RULES: dict[str, str] = {
-    "readonly": "本会话是只读档：没有写权限，不要尝试 Edit/Write 类操作，被拒绝时如实说明。",
-    "workspace": (
-        "本会话可在工作区内建/删/改文件；工作区外的操作会被拦下并要求确认，"
-        "遇到拒绝就说明原因、换方案。"
-    ),
+    "readonly": "本会话是只读档：没有写权限，不要尝试 Edit/Write 类操作。",
+    "workspace": "本会话可在工作区内建/删/改文件；工作区外的操作会被拦下并要求确认。",
     "execute": (
-        "本会话可在工作区内建/删/改文件，并可执行白名单内的构建/测试命令；"
-        "越界操作会要求确认，遇到拒绝就说明原因。"
+        "本会话可在工作区内建/删/改文件，并可执行白名单内的构建/测试命令（{allow}）；"
+        "越界操作会要求确认。"
     ),
     "auto": (
-        "本会话是无人值守档：工作区内可以读写文件与执行命令，越界操作一律被拒绝且不会有人确认，"
-        "不要反复重试同一条被拒的命令。"
+        "本会话是无人值守档：工作区内可以读写文件与执行命令；"
+        "越界操作一律被拒绝（框架的 ASK 在本档按拒绝处理），且不会有人确认。"
     ),
-    "unrestricted": (
-        "本会话可直接改文件；但 .git/ 与 .env 类路径被硬性拒绝，遇到拒绝就换方案，不要绕过。"
-    ),
+    "unrestricted": "本会话可直接改文件；但 .git/ 与 .env 类路径被硬性拒绝，不要绕过。",
 }
 
 _WRITE_TOOL_LINE = (
     "可用写操作：{write_tool} / {edit_tool}（在工作区内新建文件、按片段替换已有内容）。"
 )
 
+# 所有档位共用的收尾：拒绝后重试是模型最常见的无效动作，单独说一句。
+_RETRY_RULE = "被拒绝后不要重试同一条命令或同一种写法。"
+
 # 一行说清「这次能干什么」；环境信息（工作目录等）不在这里，否则每轮都要重读历史。
-_POLICY_TAIL = """本会话权限：{profile_label}。{write_tool_line}{write_rule}"""
+_POLICY_TAIL = """本会话权限：{profile_label}。{write_tool_line}{write_rule} {retry_rule}"""
+
+
+def _allow_summary() -> str:
+    """把 execute 档白名单压成一句可读的命令列表（去掉 `:*` 前缀通配）。"""
+    commands: list[str] = []
+    for pattern in ALLOW_PREFIXES.get("execute", ()):
+        command = pattern.removesuffix(":*")
+        if command not in commands:
+            commands.append(command)
+    return " / ".join(commands)
 
 
 def policy_note(profile: PermissionProfile) -> str:
     """档位约束的一句话说明，由中间件与上下文接口共用同一份文案。"""
     writes = "write" in profile.tools
+    rule = _WRITE_RULES.get(profile.key, _WRITE_RULES["workspace"])
+    if "{allow}" in rule:
+        rule = rule.format(allow=_allow_summary())
     return _POLICY_TAIL.format(
         profile_label=profile.label,
         write_tool_line=(
             _WRITE_TOOL_LINE.format(write_tool="Write", edit_tool="Edit") if writes else ""
         ),
-        write_rule=_WRITE_RULES.get(profile.key, _WRITE_RULES["workspace"]),
+        write_rule=rule,
+        retry_rule=_RETRY_RULE,
     )
 
 
@@ -92,11 +105,19 @@ def search_note(web_search: bool) -> str:
 
 
 class ProfileNoteMiddleware(MiddlewareBase):
-    """在 messages 末尾补档位说明与联网说明；只改本次请求，不进入会话历史。"""
+    """在 messages 末尾补档位说明、工具清单与联网说明；只改本次请求，不进入历史。"""
 
-    def __init__(self, profile: PermissionProfile, web_search: bool = False) -> None:
+    def __init__(
+        self,
+        profile: PermissionProfile,
+        web_search: bool = False,
+        inventory: ToolInventory | None = None,
+    ) -> None:
         self._profile = profile
         self._web_search = web_search
+        # 工具清单与档位说明合并在同一条尾部消息里：少一条消息就少一处请求形状变化，
+        # 且「这次能干什么」与「手里有什么工具」本来就该一起读。
+        self._inventory = inventory
 
     def set_profile(self, profile: PermissionProfile) -> None:
         """运行中切档：下一条模型请求带的档位说明就用新档位。
@@ -109,6 +130,10 @@ class ProfileNoteMiddleware(MiddlewareBase):
         """运行中开/关联网：下一轮请求末尾才带（或不带）检索说明。"""
         self._web_search = web_search
 
+    def set_inventory(self, inventory: ToolInventory | None) -> None:
+        """运行中切档会换工具集，清单必须跟着换，否则模型还按旧清单调用。"""
+        self._inventory = inventory
+
     async def on_model_call(
         self,
         agent: Agent,
@@ -116,7 +141,10 @@ class ProfileNoteMiddleware(MiddlewareBase):
         next_handler: Callable[..., Awaitable[Any]],
     ) -> Any:
         messages: list[Msg] = list(input_kwargs.get("messages") or [])
-        messages.append(injected_note(policy_note(self._profile), kind="profile"))
+        text = policy_note(self._profile)
+        if self._inventory is not None:
+            text = f"{text}\n{self._inventory.note()}"
+        messages.append(injected_note(text, kind="profile"))
         note = search_note(self._web_search)
         if note:
             messages.append(injected_note(note, kind="web_search"))

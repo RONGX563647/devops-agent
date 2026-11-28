@@ -38,6 +38,9 @@ from devops_agent.permission.confirm import (
     rule_content_for as rule_content_for,
 )
 from devops_agent.permission.model import (
+    ALLOW_PREFIXES as ALLOW_PREFIXES,
+)
+from devops_agent.permission.model import (
     PROFILES as PROFILES,
 )
 from devops_agent.permission.model import (
@@ -60,6 +63,7 @@ from devops_agent.permission.risk import display_input as display_input
 from devops_agent.permission.risk import display_limit as display_limit
 
 __all__ = [
+    "ALLOW_PREFIXES",
     "ConfirmDecision",
     "PROFILES",
     "PendingCall",

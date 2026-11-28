@@ -81,6 +81,17 @@ def test_fingerprint_tracks_workdir(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert before != after
 
 
+def test_context_exposes_tool_inventory_note() -> None:
+    """界面要能看到「模型被告知手里有几个工具」，且清单与 schema 同源。"""
+    body = client.get("/api/context").json()
+    inventory = body["tool_inventory"]
+    assert len(inventory["registered"]) == len(body["tools"])
+    assert body["tools_note"].startswith(
+        f"本会话可用工具（共 {len(inventory['registered'])} 个）："
+    )
+    assert isinstance(inventory["unavailable"], dict)
+
+
 def test_context_unknown_profile_falls_back_to_default() -> None:
     body = client.get("/api/context?profile=not-a-profile").json()
     assert body["profile"]  # 不报错，回落到默认档

@@ -6,7 +6,7 @@ shell/read/glob/grep 四个只读工具，`Edit` / `Write` 属写入组，不得
 
 `Grep` 依赖外部可执行文件 `rg`（ripgrep）：它通过 backend 直接 spawn 进程，
 不走 shell，因此缺少 `rg` 时表现为 exit 127 而不是「命令不存在」。这份依赖
-由 `tools/preflight.py` 探测并在 `/health` 与 `/api/tools/preflight` 暴露。
+由 `tooling/preflight.py` 探测并在 `/health` 与 `/api/tools/preflight` 暴露。
 
 为什么 shell 一律用内置 `Bash`（而不是按平台切 `PowerShell`）：
 - `Bash` 会按命令判定只读（`ls` / `cat` / `git status` 直接放行），
@@ -45,7 +45,7 @@ from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_NAMES
 from devops_agent.contract import shell_name as shell_name
 from devops_agent.tooling.guard import build_guard
 
-# 工具名的唯一事实来源是 tools/names.py（零依赖）：档位按名字选工具、
+# 工具名的唯一事实来源是 `contract`（零依赖）：档位按名字选工具、
 # 本模块按名字装配，两边共用同一份元组。这里 re-export 是为了既有 import 不破。
 READONLY_TOOL_NAMES: tuple[str, ...] = READONLY_NAMES
 WRITE_TOOL_NAMES: tuple[str, ...] = WRITE_NAMES

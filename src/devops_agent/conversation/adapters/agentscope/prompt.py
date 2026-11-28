@@ -24,7 +24,7 @@ WORKDIR_ENV = "DEVOPS_AGENT_WORKDIR"
 # 注意：这一段**不含任何随会话变化的内容**。前缀缓存按字节比对，这里改一个字，
 # 后面的工具 schema 与整段历史一起作废（实测跨档命中 21%）。档位说明因此不在
 # 系统提示里，而是由 ProfileNoteMiddleware 追加在每次请求的最后一条消息。
-_TOOL_PROMPT = """你可以调用以下工具来获取真实信息，而不是凭记忆回答：
+_TOOL_PROMPT = """常用工具（完整清单与当前可用性见每次请求末尾的说明）：
 - shell（工具名 {shell_tool}）：执行命令行，语法为 {shell}，工作目录 {workdir}
 - {read_tool} / {glob_tool} / {grep_tool}：读文件、按模式找文件、按正则搜内容
 硬性要求：
@@ -35,7 +35,8 @@ _TOOL_PROMPT = """你可以调用以下工具来获取真实信息，而不是�
    换过两种手段仍然失败就停止尝试，说明缺了什么、用已有信息回答，
    不要继续换第三种写法重试。上下文里标注「本轮未能取到的材料」时，
    不要再尝试抓取或读取它们。
-3. 最终回答用中文，可用 Markdown（标题、列表、表格、代码块）；引用工具输出时保持原样。"""
+3. 最终回答用中文，可用 Markdown（标题、列表、表格、代码块）；引用工具输出时保持原样。
+4. 以请求末尾的清单为准：那里没列出、或标注「不可用」的工具不要调用。"""
 
 
 def resolve_workdir(workdir: str | os.PathLike[str] | None = None) -> Path:
@@ -53,13 +54,25 @@ def resolve_workdir(workdir: str | os.PathLike[str] | None = None) -> Path:
 # v4：补「换过两种手段仍失败就停止」——只写「换手段」时模型会一直换下去：
 #     实测一次会话里它换了 curl / PowerShell / python 脚本 / 代理设置六种写法，
 #     失败都发生在同一层（网络），白烧 21 步工具调用。
+# v5：工具清单从「写死四个」改为「常用工具 + 以请求末尾清单为准」——
+#     实际注册数随档位/联网/依赖变化，写死会让模型去调一个没注册的工具。
 PROMPT_ID = "agent-system"
-PROMPT_VERSION = "v4"
+PROMPT_VERSION = "v5"
 
 
 def _shell_name() -> str:
     """解析当前平台的 shell 名。"""
     return shell_name()
+
+
+def _shell_note(shell_label: str) -> str:
+    """cmd.exe 下的命令写法提示；其他 shell 返回空串（不改变既有字节）。"""
+    if "cmd.exe" not in shell_label:
+        return ""
+    return (
+        "\n当前 shell 是 cmd.exe（Windows）：用 dir / type / findstr 等 cmd 命令，"
+        "不要用 ls / cat / grep；查找文件用 Glob，检索内容用 Grep 工具。"
+    )
 
 
 def _render_system_prompt(workdir_label: str, shell_label: str) -> str:
@@ -72,7 +85,7 @@ def _render_system_prompt(workdir_label: str, shell_label: str) -> str:
         glob_tool="Glob",
         grep_tool="Grep",
     )
-    return "\n\n".join([DEFAULT_SYSTEM_PROMPT, tool_prompt])
+    return "\n\n".join([DEFAULT_SYSTEM_PROMPT, tool_prompt + _shell_note(shell_label)])
 
 
 def build_system_prompt(

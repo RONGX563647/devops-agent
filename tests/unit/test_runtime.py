@@ -40,6 +40,15 @@ def _agent(name: str) -> Agent:
     return build_agent(name=name, system_prompt="sys", model=MagicMock())
 
 
+def _model_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """装配真实运行时所需的最小凭据；不联网，避免把检索后端拖进来。"""
+    monkeypatch.setenv("DEVOPS_AGENT_API_KEY", "sk-test")
+    monkeypatch.setenv("DEVOPS_AGENT_BASE_URL", "https://example.com/v1")
+    monkeypatch.setenv("DEVOPS_AGENT_MODEL", "qwen-test")
+    monkeypatch.delenv("DEVOPS_AGENT_ENABLE_SEARCH", raising=False)
+    monkeypatch.setenv(SEARCH_MODE_ENV, "off")
+
+
 def test_build_agent_wires_config() -> None:
     a = _agent("a")
     assert isinstance(a, Agent)
@@ -208,6 +217,53 @@ def test_system_prompt_tells_agent_when_to_stop_retrying(tmp_path: Path) -> None
     prompt = build_system_prompt(tmp_path)
     assert "换过两种手段仍然失败就停止尝试" in prompt
     assert "本轮未能取到的材料" in prompt
+
+
+def test_system_prompt_adds_cmd_syntax_when_shell_is_windows(tmp_path: Path) -> None:
+    """Windows 上 shell 是 cmd.exe：不提示语法，模型会拿 ls/cat/grep 硬套。"""
+    prompt = build_system_prompt(tmp_path, shell="cmd.exe (Windows)")
+    assert "cmd.exe" in prompt
+    assert "findstr" in prompt
+    assert "不要用 ls / cat / grep" in prompt
+
+
+def test_system_prompt_has_no_windows_guidance_on_posix(tmp_path: Path) -> None:
+    """POSIX 下不追加 cmd 提示：那段只该出现在它成立的环境里。"""
+    assert "findstr" not in build_system_prompt(tmp_path, shell="/bin/sh")
+
+
+def test_tail_note_lists_registered_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """模型必须知道自己手里到底有几个工具：系统提示只列常用工具，完整清单在末尾。"""
+    from devops_agent.tooling import preflight
+
+    monkeypatch.setattr(preflight, "check_binary", lambda name: f"/usr/bin/{name}")
+    _model_env(monkeypatch)
+
+    runtime = build_agentscope_runtime(workdir=tmp_path)
+    tail = _tail_messages(runtime._note_middleware, [])[-1]
+    assert "本会话可用工具（共 6 个）" in tail
+    assert "Bash" in tail and "Write" in tail
+    assert "不可用" not in tail
+
+
+def test_tail_note_drops_grep_when_rg_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """缺 `rg` 时 Grep 不注册，并在末尾说明原因，而不是让模型反复撞 127。"""
+    from devops_agent.tooling import preflight
+
+    monkeypatch.setattr(preflight, "check_binary", lambda name: None)
+    _model_env(monkeypatch)
+
+    runtime = build_agentscope_runtime(workdir=tmp_path)
+    names = {
+        schema["function"]["name"]
+        for schema in asyncio.run(runtime._agent.toolkit.get_tool_schemas())
+    }
+    assert "Grep" not in names
+    tail = _tail_messages(runtime._note_middleware, [])[-1]
+    assert "共 5 个" in tail
+    assert "Grep（缺少 rg）" in tail
 
 
 def test_prompt_fingerprint_ignores_workdir(

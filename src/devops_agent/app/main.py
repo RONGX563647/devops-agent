@@ -52,6 +52,7 @@ from devops_agent.evaluation.adapters.http.memory import router as memory_eval_r
 from devops_agent.evaluation.adapters.http.read import router as openjudge_router
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
+from devops_agent.execution.subprocess_compat import report as subprocess_report
 from devops_agent.input.adapters.http import router as attachments_router
 from devops_agent.memory.adapters.http import router as memory_router
 from devops_agent.model.adapters.http import router as providers_router
@@ -129,6 +130,12 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
         # 执行面的那一个入口，不动全局策略（那会弄坏 uvicorn 自己的重载）。
         if not install_subprocess_compat():
             logger.debug("子进程兼容层未安装（缺 agentscope 本地执行面）")
+        # 装没装上都要以自述为准：没装上且循环不支持子进程时，Bash/Glob/Grep 全废，
+        # 这条 error 是「工具为什么一个都跑不起来」唯一能在启动日志里看到的地方。
+        if not subprocess_report().get("exec_available", True):
+            logger.error(
+                "子进程能力不可用：Bash/Glob/Grep 将无法执行；详见 /health.sandbox.subprocess"
+            )
         if injected is None:
             manager = SandboxManager(load_sandbox())
             application.state.sandbox_manager = manager

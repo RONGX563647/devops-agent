@@ -1,8 +1,17 @@
 /** 会话工作台：左侧会话栏 + 单行顶栏（会话标题、运行统计、视图 tab）。 */
-import { useEffect, useState } from 'react';
+/* eslint-disable react-hooks/set-state-in-effect --
+ * 本组件负责把三类外部状态映射成草稿状态：命令面板的 router state、
+ * sessionStorage 的刷新恢复、以及 /?workspace= 深链。它们都不是渲染期
+ * 可推导的纯数据，必须在挂载后同步一次；已用 ref / nonce 防重。 */
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus, Menu } from 'lucide-react';
 import { fetchWorkspaceSession } from '../api/client';
+import { clearPending, takePending, type SessionHandoff } from '../session/handoff';
+import { useNewSession } from '../session/NewSessionProvider';
+import { Button } from '../ui/button';
+import { Sheet, SheetContent, SheetTitle } from '../ui/sheet';
 import { SessionSidebar } from './SessionSidebar';
 import { useSessionList } from './sidebar-sessions';
 import { Dashboard } from '../pages/Dashboard';
@@ -59,13 +68,20 @@ interface Props {
 
 export function Workspace({ initialTab = null, initialSession = null }: Props) {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { openNewSession } = useNewSession();
   const tab = parseTab(params.get('tab') ?? initialTab);
   const session = params.get('session') ?? initialSession;
   // 新会话先用一个草稿 id 承载消息，首次发送时再落到 URL，避免固定 live-1。
   const [draftId, setDraftId] = useState(() => newId('sess'));
   // 草稿会话准备落进哪个工作区：只对「还没发出第一轮」的会话有意义。
   // 已有会话的归属以服务端绑定为准，再从界面传一次会把 409 引进来。
-  const [workspace, setWorkspace] = useState<string | null>(null);
+  const [workspace, setWorkspace] = useState<string | null>(() => params.get('workspace'));
+  // 命令面板带过来的首条消息：交给 ChatTab 在挂载后自动发送。
+  const [initialMessage, setInitialMessage] = useState('');
+  const [mobileSessions, setMobileSessions] = useState(false);
+  const handledNonce = useRef<number | null>(null);
   const sessionId = session ?? draftId;
 
   const sessions = useSessionList();
@@ -88,6 +104,42 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
     if (session) void ensureHistory(session);
   }, [session]);
 
+  // 命令面板交接：workspaceId + 首条消息 → 重置草稿并交给 ChatTab。
+  useEffect(() => {
+    const handoff = location.state as SessionHandoff | null;
+    if (!handoff?.workspaceId || !handoff.message) return;
+    if (handledNonce.current === handoff.nonce) return;
+    handledNonce.current = handoff.nonce;
+    setDraftId(newId('sess'));
+    setWorkspace(handoff.workspaceId);
+    setInitialMessage(handoff.message);
+    const next = new URLSearchParams(params);
+    next.delete('session');
+    next.delete('workspace');
+    next.set('tab', 'chat');
+    navigate(`/?${next.toString()}`, { replace: true, state: null });
+    // params 只用于构造目标 URL，不希望搜索参数变化时重复消费同一次交接。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state, navigate]);
+
+  // 刷新恢复：命令面板在跳转前把草稿写进 sessionStorage，5 分钟内有效。
+  useEffect(() => {
+    if (location.state) return;
+    const pending = takePending();
+    if (!pending) return;
+    setDraftId(newId('sess'));
+    setWorkspace(pending.workspaceId);
+    setInitialMessage(pending.message);
+    // 只在首帧尝试一次，StrictMode 的第二次执行会拿到空值。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 深链 /?workspace=<id>：只预选工作区，不创建会话。
+  useEffect(() => {
+    const fromUrl = params.get('workspace');
+    if (fromUrl && !session) setWorkspace(fromUrl);
+  }, [params, session]);
+
   function switchTab(key: TabKey) {
     const next = new URLSearchParams(params);
     next.set('tab', key);
@@ -101,9 +153,11 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
     // 换会话就回到这条会话本身：停在「指标/成本」上，右侧还是全局看板，
     // 用户会以为「点了没反应」。同一个会话重复点击不打断当前视图。
     if (id !== session) next.set('tab', 'chat');
+    next.delete('workspace');
     setParams(next, { replace: true });
     // 切到别的会话后，上一条草稿选的工作区不再适用；归属交给服务端绑定。
     if (id !== null) setWorkspace(null);
+    setInitialMessage('');
   }
 
   /** 在某个工作区里新开会话：草稿记住它，首轮请求带上 workspace_id 由后端落绑定。 */
@@ -116,6 +170,7 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
   /** 首次发送：把草稿 id 写回 URL，让刷新/深链能回到同一会话。 */
   function handleFirstSend() {
     if (!session) switchSession(draftId);
+    clearPending();
     // 后端刚落下归属，立刻重取分组与详情：新会话要在工作区底下出现，
     // 顶栏也要马上显示它现在跑在哪个目录，而不是等 15s 轮询。
     void queryClient.invalidateQueries({ queryKey: ['workspace-sessions'] });
@@ -132,11 +187,28 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
       />
       <div className="workspace-main">
         <header className="workspace-header">
+          <button
+            type="button"
+            className="mobile-session-btn session-icon-btn"
+            aria-label="打开会话列表"
+            onClick={() => setMobileSessions(true)}
+          >
+            <Menu size={18} />
+          </button>
           <h1 className="workspace-title">{title}</h1>
           <span className="workspace-chip">
             {sessions.length} 个会话 · {totalRuns} 次运行
             {failedRuns ? ` · ${failedRuns} 次失败` : ''}
           </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => openNewSession(workspace ?? undefined)}
+            className="h-7"
+          >
+            <Plus size={13} />
+            新建会话
+          </Button>
           <Link className="workspace-chip" to="/workspaces">
             工作区
           </Link>
@@ -187,6 +259,7 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
               session={sessionId}
               workspace={session ? null : workspace}
               needsWorkspace={!session && !workspace}
+              initialMessage={initialMessage}
               onFirstSend={handleFirstSend}
               onOpenTrace={() => switchTab('trace')}
             />
@@ -220,6 +293,26 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
           )}
         </main>
       </div>
+
+      <Sheet open={mobileSessions} onOpenChange={setMobileSessions}>
+        <SheetContent side="right" className="w-[86vw] max-w-[340px] p-0">
+          <SheetTitle className="sr-only">会话</SheetTitle>
+          <div className="mobile-sheet">
+            <SessionSidebar
+              selected={session}
+              draft={!session && workspace ? { id: draftId, workspaceId: workspace, title: '新会话' } : null}
+              onSelect={(id) => {
+                switchSession(id);
+                setMobileSessions(false);
+              }}
+              onNewInWorkspace={(workspaceId) => {
+                startNewInWorkspace(workspaceId);
+                setMobileSessions(false);
+              }}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { WorkspaceMemoryItem, WorkspaceSessionItem, WorkspaceSummary } from '../../types';
 import { formatAgo, formatDateTime } from '../../workspace/time';
-import { ArchiveIcon, CheckIcon, CopyIcon, GitIcon, FolderIcon, RestoreIcon, TrashIcon } from './icons';
+import { ArchiveIcon, CheckIcon, CopyIcon, GitIcon, FolderIcon, PlusIcon, RestoreIcon, TrashIcon } from './icons';
 import { MEMORY_KIND_LABEL, errorText, isGit, shortPath, sourceLabel } from './meta';
 
 interface Props {
@@ -19,6 +19,8 @@ interface Props {
   /** 归属该工作区的最近会话（分页口径与左栏一致，最近运行优先）。 */
   sessions: WorkspaceSessionItem[];
   sessionsLoading: boolean;
+  /** 在该工作区里新开会话：打开命令面板并预选，跳过选择步骤。 */
+  onNewSession: () => void;
   onArchive: () => Promise<void>;
   onRestore: () => Promise<void>;
   /** `force` 跳过脏文件 / 绑定会话的 409；只有在用户显式勾选后才传 true。 */
@@ -42,6 +44,7 @@ export function WorkspaceDetail({
   memoriesLoading,
   sessions: recent,
   sessionsLoading,
+  onNewSession,
   onArchive,
   onRestore,
   onDelete,
@@ -100,6 +103,12 @@ export function WorkspaceDetail({
           </p>
         </div>
         <div className="wsp-detail-actions">
+          {!archived ? (
+            <button type="button" className="wsp-btn is-primary" onClick={onNewSession}>
+              <PlusIcon />
+              新建会话
+            </button>
+          ) : null}
           {archived ? (
             <button
               type="button"

@@ -3,7 +3,7 @@
 三层分工，方向上不允许成环：
 
 - `config_schema.py`：pydantic 模型与内置默认值（纯类型，无 IO）；
-- `config_store`：四层合流（代码默认 ← yaml 基线 ← config.db 覆盖 ← 环境变量）；
+- `config.store`：四层合流（代码默认 ← yaml 基线 ← config.db 覆盖 ← 环境变量）；
 - 本文件：把合流后的 dict 变成模型，并对纯 yaml 的三类值（policy / gates / model）
   保留直接读取。
 
@@ -18,27 +18,68 @@ from functools import cache
 
 # 显式再导出（`as` 同名）：模型已下沉到 config_schema，但旧代码与测试都从
 # `devops_agent.config` 取这些名字，改名只该改 import 源、不该改调用方。
-from devops_agent.config_files import CONFIG_DIR_ENV as CONFIG_DIR_ENV
-from devops_agent.config_files import config_dir as config_dir
-from devops_agent.config_files import read_yaml
-from devops_agent.config_schema import ConfirmPolicy as ConfirmPolicy
-from devops_agent.config_schema import GatewayPolicy as GatewayPolicy
-from devops_agent.config_schema import GatewaySessionsPolicy as GatewaySessionsPolicy
-from devops_agent.config_schema import GatewayStreamPolicy as GatewayStreamPolicy
-from devops_agent.config_schema import HealthPolicy as HealthPolicy
-from devops_agent.config_schema import HealthWeights as HealthWeights
-from devops_agent.config_schema import InputPolicy as InputPolicy
-from devops_agent.config_schema import ModelSettings as ModelSettings
-from devops_agent.config_schema import QualityGates as QualityGates
-from devops_agent.config_schema import RiskPolicy as RiskPolicy
-from devops_agent.config_schema import RulePolicy as RulePolicy
-from devops_agent.config_schema import RuntimePolicy as RuntimePolicy
-from devops_agent.config_schema import SandboxDockerPolicy as SandboxDockerPolicy
-from devops_agent.config_schema import SandboxPolicy as SandboxPolicy
-from devops_agent.config_schema import TokenizerSettings as TokenizerSettings
-from devops_agent.config_schema import WorkspacePolicy as WorkspacePolicy
-from devops_agent.config_store import store
+from devops_agent.config.env import load_env as load_env
+from devops_agent.config.files import CONFIG_DIR_ENV as CONFIG_DIR_ENV
+from devops_agent.config.files import config_dir as config_dir
+from devops_agent.config.files import read_yaml
+from devops_agent.config.schema import ConfirmPolicy as ConfirmPolicy
+from devops_agent.config.schema import GatewayPolicy as GatewayPolicy
+from devops_agent.config.schema import GatewaySessionsPolicy as GatewaySessionsPolicy
+from devops_agent.config.schema import GatewayStreamPolicy as GatewayStreamPolicy
+from devops_agent.config.schema import HealthPolicy as HealthPolicy
+from devops_agent.config.schema import HealthWeights as HealthWeights
+from devops_agent.config.schema import InputPolicy as InputPolicy
+from devops_agent.config.schema import ModelSettings as ModelSettings
+from devops_agent.config.schema import QualityGates as QualityGates
+from devops_agent.config.schema import RiskPolicy as RiskPolicy
+from devops_agent.config.schema import RulePolicy as RulePolicy
+from devops_agent.config.schema import RuntimePolicy as RuntimePolicy
+from devops_agent.config.schema import SandboxDockerPolicy as SandboxDockerPolicy
+from devops_agent.config.schema import SandboxOpensandboxPolicy as SandboxOpensandboxPolicy
+from devops_agent.config.schema import SandboxPolicy as SandboxPolicy
+from devops_agent.config.schema import TokenizerSettings as TokenizerSettings
+from devops_agent.config.schema import WorkspacePolicy as WorkspacePolicy
+from devops_agent.config.store import health as health
+from devops_agent.config.store import mode as mode
+from devops_agent.config.store import store as _store
 from devops_agent.memory_policy import MemoryPolicy as MemoryPolicy
+
+__all__ = [
+    "CONFIG_DIR_ENV",
+    "ConfirmPolicy",
+    "GatewayPolicy",
+    "GatewaySessionsPolicy",
+    "GatewayStreamPolicy",
+    "HealthPolicy",
+    "HealthWeights",
+    "InputPolicy",
+    "MemoryPolicy",
+    "ModelSettings",
+    "QualityGates",
+    "RiskPolicy",
+    "RulePolicy",
+    "RuntimePolicy",
+    "SandboxDockerPolicy",
+    "SandboxOpensandboxPolicy",
+    "SandboxPolicy",
+    "TokenizerSettings",
+    "WorkspacePolicy",
+    "clear_cache",
+    "config_dir",
+    "health",
+    "load_env",
+    "load_gates",
+    "load_gateway",
+    "load_health",
+    "load_input",
+    "load_memory",
+    "load_model",
+    "load_policy",
+    "load_sandbox",
+    "load_workspace",
+    "mode",
+    "read_yaml",
+]
 
 # 兼容旧名：既有代码与测试都通过 `config._load_yaml` / `config.config_dir` 取配置。
 _load_yaml = read_yaml
@@ -67,7 +108,7 @@ def load_health() -> HealthPolicy:
 
     不在这里 @cache：存取层自带 TTL 缓存，函数级缓存会让面板改完仍算旧口径。
     """
-    return HealthPolicy.model_validate(store.effective("health"))
+    return HealthPolicy.model_validate(_store.effective("health"))
 
 
 @cache
@@ -88,7 +129,7 @@ def load_gateway() -> GatewayPolicy:
     仍保留 @cache：装配期读一次就固定（`Settings.load()`），改完要重启进程 ——
     与其假装热更新，不如让界面明说「重启后生效」。
     """
-    return GatewayPolicy.model_validate(store.effective("gateway"))
+    return GatewayPolicy.model_validate(_store.effective("gateway"))
 
 
 def load_input() -> InputPolicy:
@@ -96,7 +137,7 @@ def load_input() -> InputPolicy:
 
     每次抓取都读（存取层有 TTL 缓存），所以面板改完立即生效。
     """
-    return InputPolicy.model_validate(store.effective("input"))
+    return InputPolicy.model_validate(_store.effective("input"))
 
 
 @cache
@@ -106,7 +147,7 @@ def load_sandbox() -> SandboxPolicy:
     与 `load_gateway` 一样在装配期读一次就固定（`hot=restart`）：执行模式在
     进程生命周期内不能变，否则会出现「半进程用容器、半进程用宿主」。
     """
-    return SandboxPolicy.model_validate(store.effective("sandbox"))
+    return SandboxPolicy.model_validate(_store.effective("sandbox"))
 
 
 def load_memory() -> MemoryPolicy:
@@ -115,7 +156,7 @@ def load_memory() -> MemoryPolicy:
     环境变量（enabled / backend / scope / user_id）由存取层的白名单合并，
     不再在这里二次覆盖 —— 两处都写会让优先级说不清。装配时读取，下一轮生效。
     """
-    return MemoryPolicy.model_validate(store.effective("memory"))
+    return MemoryPolicy.model_validate(_store.effective("memory"))
 
 
 @cache
@@ -125,7 +166,7 @@ def load_workspace() -> WorkspacePolicy:
     与 gateway 域同样在装配期固定（根目录与白名单启动期就定），改完需重启；
     缓存让「每轮都读一次策略」不产生额外 IO。
     """
-    return WorkspacePolicy.model_validate(store.effective("workspace"))
+    return WorkspacePolicy.model_validate(_store.effective("workspace"))
 
 
 def clear_cache() -> None:
@@ -136,4 +177,4 @@ def clear_cache() -> None:
     load_gateway.cache_clear()
     load_sandbox.cache_clear()
     load_workspace.cache_clear()
-    store.invalidate()
+    _store.invalidate()

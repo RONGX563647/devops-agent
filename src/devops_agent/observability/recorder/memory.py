@@ -8,8 +8,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from devops_agent.observability.models import SpanRecord
 from devops_agent.observability.recorder.usage import _as_int
+from devops_agent.records import SpanRecord
 
 MEMORY_SPAN_NAMES = {
     "MEMORY_RETRIEVE_END": "memory.retrieve",

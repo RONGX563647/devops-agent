@@ -16,9 +16,9 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from devops_agent import config_store
-from devops_agent.config_store import store
-from devops_agent.config_store.registry import BY_KEY, DomainSpec, env_overlay
+import devops_agent.config.store as config_store
+from devops_agent.config.store import store
+from devops_agent.config.store.registry import BY_KEY, DomainSpec, env_overlay
 
 router = APIRouter()
 

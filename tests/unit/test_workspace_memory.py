@@ -5,12 +5,12 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from devops_agent.config_schema import HealthPolicy
+from devops_agent.config import HealthPolicy
 from devops_agent.memory.long_term import LocalLongTerm
 from devops_agent.memory.scope import effective_scope, resolve_scope_id
 from devops_agent.memory_policy import MemoryPolicy
 from devops_agent.observability import repository as repo
-from devops_agent.observability.models import RunRecord
+from devops_agent.records import RunRecord
 
 
 def test_scope_resolution_prefers_workspace() -> None:

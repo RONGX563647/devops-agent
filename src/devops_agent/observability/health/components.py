@@ -10,7 +10,7 @@ from devops_agent.observability.health.model import (
     _clamp,
     _round,
 )
-from devops_agent.observability.models import RunRecord, SpanRecord
+from devops_agent.records import RunRecord, SpanRecord
 
 # 未收敛的判据：框架到达 max_iterations 时会把提示写进 run.error
 _UNCONVERGED_MARKERS = ("max iteration", "max_iterations", "iteration numbers")

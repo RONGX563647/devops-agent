@@ -12,7 +12,7 @@ from devops_agent.observability.health.model import (
     HealthReport,
     _round,
 )
-from devops_agent.observability.models import RunRecord
+from devops_agent.records import RunRecord
 
 
 def aggregate(sub_scores: list[float]) -> float | None:

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from devops_agent.config_files import read_yaml
+from devops_agent.config import read_yaml
 
 PRICES_FILE = "model_prices.yaml"
 # 单价口径：每百万 token 多少元。各厂商价目表都是这个口径，换算只需除以它。

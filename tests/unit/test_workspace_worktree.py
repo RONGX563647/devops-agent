@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from devops_agent.config_schema import WorkspacePolicy
+from devops_agent.config import WorkspacePolicy
 from devops_agent.workspace import errors
 from devops_agent.workspace.service import WorkspaceService
 

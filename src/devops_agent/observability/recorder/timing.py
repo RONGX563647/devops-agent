@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from devops_agent.observability.models import SpanRecord
+from devops_agent.records import SpanRecord
 
 
 def utc_now() -> str:

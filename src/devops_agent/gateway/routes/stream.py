@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import StreamingResponse
 
-from devops_agent.gateway.contract import REQUEST_ID_HEADER, SSE_HEADERS, SSE_MEDIA_TYPE
+from devops_agent.contract import REQUEST_ID_HEADER, SSE_HEADERS, SSE_MEDIA_TYPE
 from devops_agent.gateway.routes.deps import (
     execution_for,
     profile_or_403,

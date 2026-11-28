@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from devops_agent.observability.models import (
+from devops_agent.records import (
     EvalScoreRecord,
     InputStageRecord,
     RunRecord,

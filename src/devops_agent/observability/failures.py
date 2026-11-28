@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from devops_agent.observability.models import RunRecord
+from devops_agent.records import RunRecord
 
 # 原因原文保留长度：够看清是哪类错，又不会把整段堆栈顶到界面上
 MAX_REASON_TEXT = 120

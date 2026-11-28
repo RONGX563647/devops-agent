@@ -12,7 +12,7 @@ from devops_agent.observability.health.model import (
     _clamp,
     _round,
 )
-from devops_agent.observability.models import EvalDimension, EvalScoreRecord, SpanRecord
+from devops_agent.records import EvalDimension, EvalScoreRecord, SpanRecord
 
 
 def _correctness_samples(

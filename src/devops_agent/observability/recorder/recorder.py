@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from devops_agent.observability import repository as repo
-from devops_agent.observability.models import InputStageRecord, RunRecord
 from devops_agent.observability.recorder.audit import WebAccessLog
 from devops_agent.observability.recorder.input_stage import input_stage_record
 from devops_agent.observability.recorder.memory import MEMORY_SPAN_NAMES, memory_span
@@ -20,6 +19,7 @@ from devops_agent.observability.recorder.timing import (
     utc_now,
 )
 from devops_agent.observability.recorder.usage import _token_delta
+from devops_agent.records import InputStageRecord, RunRecord
 
 # 单个 span 的入参/返回最长保留字符数。工具返回可能是整份日志，
 # 全量落库会让 sqlite 文件无上限膨胀；8k 足够定位问题，超长部分靠 run 的输出兜底。

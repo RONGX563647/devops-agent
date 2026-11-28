@@ -86,7 +86,7 @@ def _fail(exc: WorkspaceError) -> HTTPException:
     默认 `detail` 保持既有契约的「错误码字符串」；只有需要给出结构化细节
     （脏文件列表、占用会话）时才改成对象——那两类信息前端必须能直接展示。
     """
-    from devops_agent.gateway.errors import workspace_http  # noqa: PLC0415
+    from devops_agent.contract import workspace_http  # noqa: PLC0415
 
     status = workspace_http(exc.code).status_code
     detail: Any = exc.code

@@ -10,7 +10,7 @@ import pytest
 from agentscope.tool import LocalBackend
 from agentscope.workspace import DockerWorkspace, LocalWorkspace, OpenSandboxWorkspace
 
-from devops_agent.config_schema import SandboxPolicy
+from devops_agent.config import SandboxPolicy
 from devops_agent.executor import manager as manager_mod
 from devops_agent.executor.boundary import (
     build_opensandbox_workspace,

@@ -59,22 +59,44 @@ source_modules = devops_agent.gateway
 forbidden_modules = agentscope
 allow_indirect_imports = True
 
-# 网关内部的分层：契约 / 错误码 / 部署设置是叶子。
-# 它们是前后端契约与部署面，改的人只该关心「字段、状态码、策略项是否齐」，
-# 不该被会话锁、编排顺序、持久化细节牵连；反过来，把契约塞进路由模块
-# 会让「改一个帧字段」变成「改五个文件」。
-[importlinter:contract:gateway-contract-is-leaf]
-name = 网关叶子层（契约 / 错误码 / 设置）不得依赖其他网关模块
+# 网关内部的分层：部署设置是叶子。
+# 契约与错误码已迁到共享内核 `devops_agent.contract`（见下方 contract-is-leaf），
+# 网关自身只剩装配、路由与一轮编排，不再拥有线协议。
+[importlinter:contract:gateway-leaf]
+name = 网关叶子层（设置）不得依赖其他网关模块
 type = forbidden
 source_modules =
-    devops_agent.gateway.contract
-    devops_agent.gateway.errors
     devops_agent.gateway.settings
 forbidden_modules =
     devops_agent.gateway.app
     devops_agent.gateway.bootstrap
     devops_agent.gateway.routes
     devops_agent.gateway.turn
+
+# 共享内核是叶子：契约 / 记录模型只被 import，不反向依赖业务模块。
+# 一旦 contract 依赖 gateway，改一个帧字段就会拖上整个 HTTP 面。
+[importlinter:contract:contract-is-leaf]
+name = contract 只依赖自身，不依赖网关 / 运行时 / 记录 / 配置
+type = forbidden
+source_modules = devops_agent.contract
+forbidden_modules =
+    devops_agent.gateway
+    devops_agent.runtime
+    devops_agent.observability
+    devops_agent.openjudge
+    devops_agent.config
+    devops_agent.records
+
+[importlinter:contract:records-is-leaf]
+name = records 只依赖 contract，不依赖业务模块
+type = forbidden
+source_modules = devops_agent.records
+forbidden_modules =
+    devops_agent.gateway
+    devops_agent.runtime
+    devops_agent.observability
+    devops_agent.openjudge
+    devops_agent.config
 
 # 一轮的机制不该知道 HTTP 面存在：turn 里出现 Request / 状态码就说明逻辑放错了层。
 [importlinter:contract:gateway-turn-no-http]

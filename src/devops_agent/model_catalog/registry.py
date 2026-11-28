@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from devops_agent.config_files import config_dir, read_yaml
+from devops_agent.config import config_dir, read_yaml
 from devops_agent.model_catalog.schema import (
     DISCOVER_MODES,
     CatalogSettings,

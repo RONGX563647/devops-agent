@@ -9,7 +9,7 @@ from devops_agent.memory.episodic import EpisodicMemory
 from devops_agent.memory.long_term import build_long_term
 from devops_agent.memory_policy import EpisodicPolicy, LongTermPolicy
 from devops_agent.observability import repository as repo
-from devops_agent.observability.models import SpanRecord
+from devops_agent.records import SpanRecord
 
 
 def test_episodic_versions_switch_active_and_prune(tmp_path) -> None:  # type: ignore[no-untyped-def]

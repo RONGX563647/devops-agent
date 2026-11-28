@@ -17,7 +17,7 @@ from devops_agent.observability.health.model import (
     _round,
 )
 from devops_agent.observability.health.quality import quality_detail, safety_detail
-from devops_agent.observability.models import EvalScoreRecord, RunRecord, SpanRecord
+from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
 
 
 def grade_for(score: float, policy: HealthPolicy) -> str:

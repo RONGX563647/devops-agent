@@ -22,9 +22,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import devops_agent.config.store as cs
 from devops_agent import config as cfg
-from devops_agent import config_store as cs
-from devops_agent.config_store import health, schema, store
+from devops_agent.config.store import health, schema, store
 from devops_agent.gateway.app import create_app
 from devops_agent.runtime.runtime import EchoRuntime
 
@@ -98,7 +98,7 @@ def test_corrupt_db_rejects_writes_and_audit(conf: Path) -> None:
 def test_corrupt_db_api_returns_503(conf: Path) -> None:
     from fastapi import FastAPI
 
-    from devops_agent.config_store.api import router
+    from devops_agent.config.store.api import router
 
     _corrupt_db()
     app = FastAPI()

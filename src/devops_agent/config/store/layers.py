@@ -7,7 +7,7 @@
 每次解析都从代码默认重建，而不是在旧结果上打补丁：这样删掉一条覆盖不会留下
 「空洞」，某个键的来源归属也不会因缓存陈旧而漂移。
 
-读失败一律降级为空层（配置坏了不该拦住对话），但会记进 `config_store.health`，
+读失败一律降级为空层（配置坏了不该拦住对话），但会记进 `config.store.health`，
 并由 `/health` 暴露 —— 降级可以，装作没事不行。
 """
 
@@ -22,10 +22,10 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from devops_agent.config_files import read_yaml
-from devops_agent.config_store import health, schema
-from devops_agent.config_store.errors import InvalidConfig
-from devops_agent.config_store.registry import (
+from devops_agent.config.files import read_yaml
+from devops_agent.config.store import health, schema
+from devops_agent.config.store.errors import InvalidConfig
+from devops_agent.config.store.registry import (
     DomainSpec,
     defaults_of,
     env_overlay,
@@ -33,7 +33,7 @@ from devops_agent.config_store.registry import (
     spec_of,
     yaml_segment,
 )
-from devops_agent.config_store.structure import flatten, merge, unflatten
+from devops_agent.config.store.structure import flatten, merge, unflatten
 
 logger = logging.getLogger(__name__)
 

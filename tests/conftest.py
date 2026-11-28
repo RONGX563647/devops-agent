@@ -37,7 +37,7 @@ def _isolate_config_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     「我本地把健康分权重改过」就会让一批断言变红，而且报错指向的是评分逻辑
     而不是配置来源。库不存在时读路径只返回空层，不会创建文件。
     """
-    from devops_agent.config_store import invalidate
+    from devops_agent.config.store import invalidate
 
     monkeypatch.setenv("DEVOPS_AGENT_CONFIG_DB", str(tmp_path / "config.db"))
     invalidate()

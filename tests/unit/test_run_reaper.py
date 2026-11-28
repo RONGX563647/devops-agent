@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 from devops_agent.observability import repository as repo
-from devops_agent.observability.models import RunRecord
 from devops_agent.observability.recovery import ORPHAN_REASON, reap_orphan_runs
+from devops_agent.records import RunRecord
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
 

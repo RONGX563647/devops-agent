@@ -11,8 +11,8 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from devops_agent.config_store import health as config_health
-from devops_agent.config_store import mode as config_mode
+from devops_agent.config import health as config_health
+from devops_agent.config import mode as config_mode
 from devops_agent.gateway.bootstrap import describe_runtime, describe_sandbox, model_status
 from devops_agent.memory.snapshot import restore_stats
 from devops_agent.memory.status import memory_status

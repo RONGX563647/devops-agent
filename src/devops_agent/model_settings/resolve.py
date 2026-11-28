@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from devops_agent.config import ModelSettings, load_model
-from devops_agent.config_store import health as config_health
+from devops_agent.config import health as config_health
 from devops_agent.model_settings import file_store
 from devops_agent.model_settings.bounds import EDITABLE
 from devops_agent.observability import repository as repo
@@ -176,7 +176,7 @@ def _read_stored() -> tuple[dict[str, Any], int]:
     """从 settings 表读部署默认；库不可用时返回空配置（回落 yaml/env）。
 
     `except Exception` 保留（存储故障不该挡住一次对话），但不再静默：与
-    `config_store` 共用一份降级计数，`/health` 的 `config.degraded` 会亮起来。
+    `config.store` 共用一份降级计数，`/health` 的 `config.degraded` 会亮起来。
     旧实现的三种失败语义各说各话（500 / 静默 / 报错），排障时根本分不清是
     「没配」还是「读不到」。
     """

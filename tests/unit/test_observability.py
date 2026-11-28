@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from devops_agent.observability import repository as repo
-from devops_agent.observability.models import EvalScoreRecord, RunRecord, SpanRecord
+from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
 
 
 def _run() -> RunRecord:

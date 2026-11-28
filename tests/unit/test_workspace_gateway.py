@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from devops_agent.config_schema import WorkspacePolicy
+from devops_agent.config import WorkspacePolicy
 from devops_agent.gateway.routes.workspaces import router
 from devops_agent.workspace.service import WorkspaceService
 

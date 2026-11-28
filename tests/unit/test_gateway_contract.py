@@ -12,8 +12,8 @@ import json
 
 import pytest
 
-from devops_agent.gateway import contract
-from devops_agent.gateway.errors import STATUS_OF, ErrorCode, http_error
+from devops_agent import contract
+from devops_agent.contract import STATUS_OF, ErrorCode, http_error
 
 
 def _named(frame: str) -> tuple[str, dict[str, object]]:

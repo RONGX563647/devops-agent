@@ -507,19 +507,17 @@ class SandboxManager:
     def _base_status(self, primary: _Entry | None, count: int) -> dict[str, object]:
         """整体 / 主工作区的标量字段；多工作区下 `effective` 仅在混合时为 mixed。"""
         target = primary.target if primary is not None else None
-        effective = target.mode if target is not None else ("local" if count == 0 else "mixed")
+        effective = self._effective_mode(target, count)
         reason = target.degraded_reason if target is not None else ""
         state = self._aggregate_state()
-        failure = self._first_failure()
-        code = _code_of(reason) if reason else (failure.code if failure else "")
-        message = _detail_of(reason) if reason else (failure.message if failure else "")
-        hint, retryable = _FAILURE_HINTS.get(code, ("", True))
-        return {
+        code, message, hint, retryable = self._failure_fields(reason)
+        init_ms = target.init_ms if target is not None else 0
+        payload: dict[str, object] = {
             "requested": self.policy.mode,
             "mode": self.policy.mode,
             "effective": effective,
             "provider": effective,
-            "isolation": isolation_of(effective) if effective != "mixed" else "none",
+            "isolation": self._isolation_for(effective),
             "state": state,
             "required": self.policy.required,
             "degraded": bool(reason) or state == "failed",
@@ -529,19 +527,57 @@ class SandboxManager:
             "hint": hint,
             "retryable": retryable,
             "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "workspace_id": getattr(target.workspace, "workspace_id", "") if target else "",
-            "sandbox_id": target.sandbox_id if target else "",
-            "image": self._image_for(effective) if effective != "mixed" else "",
-            "host_workdir": str(target.host_workdir) if target else "",
-            "tool_workdir": target.tool_workdir if target else "",
+            "image": self._image_for(effective),
             "containers": count,
-            "init_ms": target.init_ms if target else 0,
             "reused": None,
-            "bootstrap_skipped": self._bootstrap_skipped(
-                effective, target.init_ms if target else 0
-            ),
             "progress": self._progress_payload(),
             "workspaces": [],
+        }
+        payload.update(self._target_scalars(target))
+        payload["bootstrap_skipped"] = self._bootstrap_skipped(effective, init_ms)
+        return payload
+
+    @staticmethod
+    def _effective_mode(target: ExecutionTarget | None, count: int) -> str:
+        """主工作区模式；没有主工作区时按「空 / 混合」区分。"""
+        if target is not None:
+            return target.mode
+        return "local" if count == 0 else "mixed"
+
+    @staticmethod
+    def _isolation_for(effective: str) -> str:
+        """mixed 没有单一隔离级别，按无隔离展示。"""
+        return "none" if effective == "mixed" else isolation_of(effective)
+
+    def _failure_fields(self, reason: str) -> tuple[str, str, str, bool]:
+        """从降级原因或必填失败里取 (code, message, hint, retryable)。"""
+        if reason:
+            code = _code_of(reason)
+            message = _detail_of(reason)
+        else:
+            failure = self._first_failure()
+            code = failure.code if failure else ""
+            message = failure.message if failure else ""
+        hint, retryable = _FAILURE_HINTS.get(code, ("", True))
+        return code, message, hint, retryable
+
+    @staticmethod
+    def _target_scalars(target: ExecutionTarget | None) -> dict[str, object]:
+        """主工作区相关的标量；没有目标时全部给中性默认值。"""
+        if target is None:
+            return {
+                "workspace_id": "",
+                "sandbox_id": "",
+                "host_workdir": "",
+                "tool_workdir": "",
+                "init_ms": 0,
+            }
+        return {
+            "workspace_id": getattr(target.workspace, "workspace_id", ""),
+            "sandbox_id": target.sandbox_id,
+            "host_workdir": str(target.host_workdir),
+            "tool_workdir": target.tool_workdir,
+            "init_ms": target.init_ms,
         }
 
     def _failure_status(self, code: str, message: str) -> dict[str, object]:

@@ -11,10 +11,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
-import { Button } from '../ui/button';
-import { ThemeToggle } from '../ui/theme-toggle';
-import { useNewSession } from '../session/NewSessionProvider';
 import {
   archiveWorkspace,
   deleteWorkspace,
@@ -50,7 +46,6 @@ export function Workspaces() {
   const [creating, setCreating] = useState<SourceKind | null>(null);
   const [createSeq, setCreateSeq] = useState(0);
   const queryClient = useQueryClient();
-  const { openNewSession } = useNewSession();
 
   const control = useQuery({
     queryKey: ['workspace-control'],
@@ -149,28 +144,18 @@ export function Workspaces() {
   return (
     <div className="wsp-page">
       <header className="wsp-top">
-        <div className="wsp-top-title">
-          <h1>工作区</h1>
-          <span className="wsp-top-count">
-            {counts.active} 个活跃 · {counts.archived} 个归档
+        <Link to="/" className="wsp-brand">
+          <span className="rail-mark">
+            <WorkspaceMark />
           </span>
-        </div>
+          <span className="wsp-brand-name">DevOps Agent</span>
+          <span className="wsp-brand-sub">工作区</span>
+        </Link>
         <div className="wsp-top-right">
           <span className="wsp-top-hint">一个工作区对应一个代码库</span>
-          <ThemeToggle />
-          <Button
-            size="sm"
-            variant="secondary"
-            className="wsp-top-new-ws"
-            onClick={() => openCreate(localBlocked ? 'git' : 'local')}
-          >
-            <Plus size={14} />
-            新建工作区
-          </Button>
-          <Button size="sm" onClick={() => openNewSession(activeId ?? undefined)}>
-            <Plus size={14} />
-            新建会话
-          </Button>
+          <Link to="/" className="wsp-btn is-quiet">
+            返回对话
+          </Link>
         </div>
       </header>
 
@@ -212,7 +197,6 @@ export function Workspaces() {
               memoriesLoading={memories.isLoading}
               sessions={sessions.data?.items ?? []}
               sessionsLoading={sessions.isLoading}
-              onNewSession={() => openNewSession(activeId)}
               onArchive={onArchive}
               onRestore={onRestore}
               onDelete={onDelete}

@@ -200,7 +200,11 @@ export function StepList({
 }) {
   if (steps.length === 0) return null;
   const last = steps[steps.length - 1];
-  const latest = last.detail ? `${last.label} · ${last.detail}` : last.label;
+  // 折叠行只放「人能读的一句」：工具返回的 JSON 摘要铺在这里会变成一串引号大括号，
+  // 结构化结果点开再看，别占着摘要位置。
+  const detail = last.detail?.trim() ?? '';
+  const readable = detail.length > 0 && !/^[[{]/.test(detail);
+  const latest = readable ? `${last.label} · ${detail}` : last.label;
   return (
     <details className="chat-steps-fold" data-live={live || undefined} data-label={label}>
       <summary className="chat-steps-summary">

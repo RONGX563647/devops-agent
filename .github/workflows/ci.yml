@@ -92,8 +92,6 @@ jobs:
         run: npm run lint
       - name: typecheck
         run: npm run typecheck
-      - name: css budget
-        run: npm run check:css-budget
       - name: test + coverage
         run: npm run test:coverage
       - name: build

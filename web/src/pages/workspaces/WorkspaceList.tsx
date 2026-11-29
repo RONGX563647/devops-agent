@@ -78,7 +78,7 @@ export function WorkspaceList({
     <aside className="wsp-rail" aria-label="工作区列表">
       <div className="wsp-rail-head">
         <h2 className="wsp-rail-title">
-          全部工作区
+          工作区
           <span className="wsp-rail-count">{counts.active + counts.archived}</span>
         </h2>
         <button type="button" className="wsp-icon-btn" onClick={onCreate} title="新建工作区">

@@ -31,7 +31,15 @@ export function formatDuration(ms: number): string {
   if (ms <= 0) return '—';
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
+  if (ms < HOUR) return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
+  // 超过一小时后不再堆分钟：5471m52s 读不出「到底是几小时」。
+  if (ms < DAY) {
+    const hours = Math.floor(ms / HOUR);
+    const minutes = Math.round((ms % HOUR) / 60_000);
+    return `${hours}h${minutes}m`;
+  }
+  const days = Math.floor(ms / DAY);
+  return `${days}d${Math.round((ms % DAY) / HOUR)}h`;
 }
 
 const MINUTE = 60_000;

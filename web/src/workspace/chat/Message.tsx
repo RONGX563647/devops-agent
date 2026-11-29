@@ -46,14 +46,6 @@ export function AssistantMessage({
   );
   return (
     <div className={`chat-msg assistant${message.error ? ' has-error' : ''}`}>
-      <div className="chat-author">
-        <span className="chat-avatar" aria-hidden="true">
-          DA
-        </span>
-        <span className="chat-author-name">DevOps Agent</span>
-        {live ? <span className="chat-author-state">生成中</span> : null}
-        <span className="chat-author-time">{formatClock(message.at)}</span>
-      </div>
       {settledSteps}
       {body}
       {error}

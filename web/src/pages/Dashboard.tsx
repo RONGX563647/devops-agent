@@ -43,8 +43,8 @@ export function Dashboard() {
 
   return (
     <div className="page">
-      <h1>总览 Dashboard</h1>
-      <p className="subtitle">Agent 运行好坏的实时画像（数据来自后端观测 API）</p>
+      <h1>总览</h1>
+      <p className="subtitle">运行质量、延迟与 token 消耗的实时画像</p>
 
       {summary.isError && <p className="query-error">总览指标加载失败，稍后自动重试。</p>}
 
@@ -63,7 +63,7 @@ export function Dashboard() {
         />
         <MetricCard label="P95 延迟" value={formatMs(s?.p95_duration_ms ?? null)} hint="端到端耗时" />
         <MetricCard
-          label="Token 成本代理"
+          label="Token 消耗"
           value={s?.token_proxy ?? null}
           hint={`输入 ${s?.total_input_tokens ?? 0} / 输出 ${s?.total_output_tokens ?? 0}`}
         />

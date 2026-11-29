@@ -2,24 +2,8 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevOps Agent · 可观测性面板</title>
-    <script>
-      // 首屏前决定主题，避免深色用户看到一帧白屏。
-      (function () {
-        try {
-          var mode = localStorage.getItem('devops-theme') || 'system';
-          var dark =
-            mode === 'dark' ||
-            (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.classList.toggle('dark', dark);
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-        } catch (error) {
-          /* localStorage 不可用时交给系统默认 */
-        }
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

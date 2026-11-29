@@ -1,57 +1,57 @@
 /* ============================================================
  * 设计令牌层
  *
- * 视觉方向：浅灰画布 + 纯白表面，层级靠「底色差 + 发丝线 + 一档阴影」表达，
- * 彩色只留给交互蓝（--accent）与状态语义（ok / warn / danger）。
+ * 视觉方向：浅灰画布 + 纯白表面，层级靠「底色差 + 发丝线」表达，
+ * 彩色只留给交互（--accent）与状态语义（ok / warn / danger）。
  * 约定：颜色、圆角、阴影、字号、间距一律取变量，组件内不硬编码色值。
  * ============================================================ */
 :root {
   color-scheme: light;
 
   /* ---- 文字（四级，正文不低于 7:1） ---- */
-  --ink: #1f2329;
-  --ink-soft: #565c66;
-  --ink-muted: #8a9099;
-  --ink-faint: #b0b6bd;
+  --ink: #17191f;
+  --ink-soft: #4d5561;
+  --ink-muted: #78808c;
+  --ink-faint: #a5acb7;
   --ink-inverse: #ffffff;
 
   /* ---- 表面 ---- */
-  --bg: #f3f4f6;
+  --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --surface-muted: #f0f2f5;
-  --surface-hover: rgb(15 23 42 / 4.5%);
-  --surface-active: rgb(15 23 42 / 7%);
-  --sidebar-bg: #f7f8fa;
+  --surface-muted: #f4f5f7;
+  --surface-hover: rgb(17 24 39 / 4.5%);
+  --surface-active: rgb(17 24 39 / 8%);
+  --sidebar-bg: #fafbfc;
   --code-bg: #f6f7f9;
 
   /* ---- 线条（三档，层次主要靠它们） ---- */
-  --line-soft: rgb(15 23 42 / 6%);
-  --line: rgb(15 23 42 / 10%);
-  --line-strong: rgb(15 23 42 / 14%);
+  --line-soft: rgb(17 24 39 / 6.5%);
+  --line: rgb(17 24 39 / 10%);
+  --line-strong: rgb(17 24 39 / 15%);
 
   /* ---- 品牌标记：只用于 Logo 方块 ---- */
-  --brand-mark-bg: #2b3038;
+  --brand-mark-bg: #23262d;
 
   /* ---- 强调色：全站唯一彩色主体 ---- */
-  --accent: #4d82f7;
-  --accent-hover: #3d68c5;
-  --accent-ink: #2f5fcc;
-  --accent-soft: rgb(77 130 247 / 12%);
-  --accent-soft-strong: rgb(77 130 247 / 20%);
-  --accent-faint: rgb(77 130 247 / 7%);
-  --accent-ring: rgb(77 130 247 / 45%);
+  --accent: #3d63dd;
+  --accent-hover: #3354c4;
+  --accent-ink: #2f4fbb;
+  --accent-soft: rgb(61 99 221 / 10%);
+  --accent-soft-strong: rgb(61 99 221 / 18%);
+  --accent-faint: rgb(61 99 221 / 5%);
+  --accent-ring: rgb(61 99 221 / 40%);
 
   /* ---- 语义色 ---- */
   --ok: #2ea36b;
   --ok-ink: #1b7a4f;
-  --ok-soft: rgb(46 163 107 / 12%);
+  --ok-soft: rgb(46 163 107 / 11%);
   --warn: #b8821b;
   --warn-ink: #8a5a12;
   --warn-soft: rgb(217 164 65 / 12%);
   --danger: #e54d4d;
   --danger-ink: #c0392b;
-  --danger-soft: rgb(239 107 107 / 12%);
+  --danger-soft: rgb(239 107 107 / 11%);
 
   /* ---- 事件类型色：只落在「行首符号 + 类型标签」上，正文与参数保持中性 ----
    * 取值全部按白底 11.5px 小字校过，对比度 4.7:1 起步，不靠饱和度抢注意力。 */
@@ -92,16 +92,16 @@
   /* ---- 圆角 ---- */
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
 
-  /* ---- 阴影 ---- */
+  /* ---- 阴影：只有浮层才用，静态卡片靠发丝线 ---- */
   --shadow-1: 0 1px 2px rgb(16 24 40 / 6%);
   --shadow-2: 0 8px 24px rgb(16 24 40 / 10%);
   --shadow-3: 0 24px 60px rgb(16 24 40 / 14%);
-  --shadow-composer: 0 8px 24px rgb(16 24 40 / 7%);
+  --shadow-composer: 0 2px 10px rgb(16 24 40 / 6%);
   --shadow-focus: 0 0 0 3px var(--accent-soft);
 
   /* ---- 动效 ---- */
@@ -114,7 +114,7 @@
     sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, 'Courier New', monospace;
 
-  /* ---- 字号 ---- */
+  /* ---- 字号：UI 13 为基准，阅读区 15 ---- */
   --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
@@ -140,8 +140,8 @@
   --sp-4: 8px;
   --sp-5: 10px;
   --sp-6: 12px;
-  --sp-7: 14px;
-  --sp-8: 18px;
+  --sp-7: 16px;
+  --sp-8: 20px;
   --sp-9: 24px;
   --sp-10: 32px;
   --sp-11: 40px;
@@ -150,52 +150,56 @@
   --control-xs: 22px;
   --control-sm: 26px;
   --control-md: 30px;
-  --control-lg: 34px;
+  --control-lg: 36px;
 
   /* ---- 布局骨架 ---- */
-  --sidebar-width: 288px;
-  --header-height: 52px;
+  --sidebar-width: 296px;
+  --topbar-height: 58px;
+  --tabbar-height: 46px;
+  --header-height: 104px;
   --reading-max: 760px;
+  --content-max: 1120px;
 }
 
-/* 全局元素规则放进 legacy 层：preflight 与旧样式互不覆盖，
- * 新组件的 Tailwind 工具类又能稳定压过它们（见 app.css 的层顺序）。 */
-@layer legacy {
-  * {
-    box-sizing: border-box;
-  }
+* {
+  box-sizing: border-box;
+}
 
-  html,
-  body,
-  #root {
-    height: 100%;
-  }
+html,
+body,
+#root {
+  height: 100%;
+}
 
-  body {
-    margin: 0;
-    font-family: var(--font-sans);
-    font-size: var(--text-base);
-    line-height: var(--leading-base);
-    color: var(--ink);
-    background: var(--bg);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-base);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 
-  button,
-  input,
-  textarea,
-  select {
-    font-family: inherit;
-  }
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
 
-  a {
-    color: var(--accent-ink);
-    text-decoration: none;
-  }
-  a:hover {
-    text-decoration: underline;
-  }
+a {
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 1px;
 }
 
 /* 数字与命令统一等宽，避免宽度跳动 */
@@ -216,13 +220,13 @@
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(15 23 42 / 12%);
+  background: rgb(17 24 39 / 12%);
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgb(15 23 42 / 22%);
+  background: rgb(17 24 39 / 22%);
   background-clip: content-box;
 }
 ::-webkit-scrollbar-track {
@@ -231,6 +235,8 @@
 
 /* ============================================================
  * 通用页面外壳（指标 / 质量 / 成本 / 轨迹 tab 共用）
+ *
+ * 规则只有三条：内容居中且有上限宽度、一页只有一个 h1、卡片一律白底发丝线。
  * ============================================================ */
 .app-header {
   display: flex;
@@ -256,11 +262,15 @@
   margin: 0 auto;
 }
 
+.page {
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
 .page h1 {
-  margin: 0 0 var(--sp-2);
+  margin: 0 0 var(--sp-1);
   font-size: var(--text-2xl);
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 .subtitle {
@@ -285,12 +295,12 @@
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--sp-7);
-  margin-bottom: var(--sp-8);
+  grid-template-columns: repeat(auto-fit, minmax(184px, 1fr));
+  gap: var(--sp-6);
+  margin-bottom: var(--sp-7);
 }
 .metric-card {
-  padding: var(--sp-8) var(--sp-9);
+  padding: var(--sp-7) var(--sp-8);
   background: var(--surface);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
@@ -302,15 +312,17 @@
   border-left: 3px solid var(--danger);
 }
 .metric-label {
-  margin-bottom: var(--sp-4);
+  margin-bottom: var(--sp-3);
   font-size: var(--text-xs);
   color: var(--ink-muted);
 }
 .metric-value {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .metric-hint {
   margin-top: var(--sp-3);
@@ -321,8 +333,8 @@
 .panel-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--sp-7);
-  margin-bottom: var(--sp-8);
+  gap: var(--sp-6);
+  margin-bottom: var(--sp-7);
 }
 @media (max-width: 1000px) {
   .panel-grid {
@@ -331,15 +343,15 @@
 }
 
 .panel {
-  padding: var(--sp-8) var(--sp-9);
-  margin-bottom: var(--sp-8);
+  padding: var(--sp-7) var(--sp-8);
+  margin-bottom: var(--sp-7);
   background: var(--surface);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
 }
 .panel h2 {
-  margin: 0 0 var(--sp-7);
-  font-size: var(--text-lg);
+  margin: 0 0 var(--sp-6);
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--ink);
 }
@@ -355,13 +367,17 @@
 }
 .stream-form input {
   flex: 1 1 160px;
-  padding: var(--sp-3) var(--sp-5);
+  height: var(--control-md);
+  padding: 0 var(--sp-5);
   font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 .stream-form button {
-  padding: var(--sp-3) var(--sp-8);
+  height: var(--control-md);
+  padding: 0 var(--sp-8);
   color: var(--ink-inverse);
   font-size: var(--text-sm);
   cursor: pointer;
@@ -376,15 +392,15 @@
 .stream-output {
   min-height: 120px;
   max-height: 260px;
-  padding: var(--sp-7);
+  padding: var(--sp-6) var(--sp-7);
   overflow-y: auto;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: 1.7;
   color: #e2e8f0;
   word-break: break-word;
   white-space: pre-wrap;
-  background: #1f2329;
+  background: #1b1e24;
   border-radius: var(--radius-md);
 }
 .stream-meta {
@@ -405,6 +421,7 @@
   border-bottom: 1px solid var(--line-soft);
 }
 .data-table th {
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--ink-muted);
 }
@@ -414,8 +431,9 @@
 
 .badge {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 1px 8px;
   font-size: var(--text-2xs);
+  font-weight: 500;
   border-radius: var(--radius-pill);
 }
 .badge-success {
@@ -435,12 +453,15 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-5);
-  margin-bottom: var(--sp-7);
+  align-items: center;
+  margin-bottom: var(--sp-6);
 }
 .filters select,
 .filters input {
-  padding: var(--sp-3) var(--sp-5);
+  height: var(--control-md);
+  padding: 0 var(--sp-5);
   font-size: var(--text-sm);
+  color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -450,12 +471,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-7);
-  margin-top: var(--sp-7);
+  gap: var(--sp-6);
+  margin-top: var(--sp-6);
 }
 .pagination button {
-  padding: var(--sp-3) var(--sp-7);
-  font-size: var(--text-sm);
+  height: var(--control-sm);
+  padding: 0 var(--sp-6);
+  font-size: var(--text-xs);
   color: var(--ink);
   cursor: pointer;
   background: var(--surface);
@@ -470,8 +492,8 @@
 .detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: var(--sp-5) var(--sp-8);
-  margin-bottom: var(--sp-7);
+  gap: var(--sp-4) var(--sp-8);
+  margin-bottom: var(--sp-6);
   font-size: var(--text-sm);
 }
 .detail-grid > div {
@@ -483,7 +505,7 @@
   color: var(--ink-muted);
 }
 .io-block {
-  margin-top: var(--sp-6);
+  margin-top: var(--sp-5);
   font-size: var(--text-sm);
 }
 .io-block pre {
@@ -492,7 +514,7 @@
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--ink-soft);
   word-break: break-word;
   white-space: pre-wrap;
@@ -508,7 +530,7 @@
   gap: var(--sp-6);
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: var(--sp-4);
+  margin-bottom: var(--sp-3);
 }
 .health-score {
   display: flex;
@@ -516,42 +538,44 @@
   align-items: baseline;
 }
 .health-score-value {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .health-grade {
-  padding: 2px 10px;
-  font-size: var(--text-sm);
+  padding: 1px 9px;
+  font-size: var(--text-xs);
   font-weight: 600;
   border-radius: var(--radius-pill);
 }
 .health-grade.grade-A {
-  color: var(--ok-ink);
-  background: var(--ok-soft);
+  color: #14532d;
+  background: #dcfce7;
 }
 .health-grade.grade-B {
-  color: var(--ok-ink);
-  background: var(--ok-soft);
+  color: #14532d;
+  background: #ecfccb;
 }
 .health-grade.grade-C {
-  color: var(--warn-ink);
-  background: var(--warn-soft);
+  color: #78350f;
+  background: #fef3c7;
 }
 .health-grade.grade-D {
-  color: var(--warn-ink);
-  background: var(--warn-soft);
+  color: #7c2d12;
+  background: #ffedd5;
 }
 .health-grade.grade-F {
-  color: var(--danger-ink);
-  background: var(--danger-soft);
+  color: #7f1d1d;
+  background: #fee2e2;
 }
 .health-meta {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-5);
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 .health-meta div {
   display: flex;
@@ -571,7 +595,7 @@
 }
 .health-budget-track {
   position: relative;
-  height: 8px;
+  height: 6px;
   overflow: hidden;
   background: var(--surface-muted);
   border-radius: var(--radius-pill);
@@ -582,13 +606,13 @@
   border-radius: var(--radius-pill);
 }
 .health-budget-fill.over {
-  background: var(--danger);
+  background: #dc2626;
 }
 .health-budget-mark {
   position: absolute;
   top: -2px;
   width: 2px;
-  height: 12px;
+  height: 10px;
   background: var(--ink-muted);
 }
 .health-budget-caption {
@@ -609,20 +633,20 @@
 .health-dim-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .health-dim-item {
   padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-soft);
 }
 .health-dim-row {
   display: flex;
   gap: var(--sp-3);
   align-items: baseline;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 .health-dim-name {
   flex: 1;
@@ -631,13 +655,14 @@
 .health-dim-value {
   font-weight: 600;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .health-dim-weight {
-  width: 76px;
+  width: 72px;
   text-align: right;
 }
 .health-dim-track {
-  height: 6px;
+  height: 5px;
   margin: var(--sp-2) 0;
   overflow: hidden;
   background: var(--surface-muted);
@@ -657,16 +682,16 @@
   margin: var(--sp-2) 0 0;
   padding: 0;
   list-style: none;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 .health-items li {
   display: grid;
-  grid-template-columns: 88px 56px 1fr;
+  grid-template-columns: 84px 52px 1fr;
   gap: var(--sp-2);
   align-items: baseline;
 }
 .health-items .delta-neg {
-  color: var(--danger-ink);
+  color: #b91c1c;
 }
 .health-items .delta-zero {
   color: var(--ink-muted);
@@ -686,8 +711,9 @@
   align-items: baseline;
 }
 .failure-count {
-  min-width: 28px;
-  padding: 1px 8px;
+  min-width: 26px;
+  padding: 0 7px;
+  font-size: var(--text-2xs);
   text-align: center;
   color: var(--danger-ink);
   background: var(--danger-soft);
@@ -696,7 +722,7 @@
 .failure-reason {
   flex: 1;
   overflow: hidden;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: var(--ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -717,7 +743,7 @@
 .waterfall {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
 }
 .waterfall-row {
   display: flex;
@@ -741,19 +767,19 @@
 .waterfall-track {
   position: relative;
   flex: 1;
-  height: 18px;
+  height: 16px;
   background: var(--surface-muted);
   border-radius: var(--radius-xs);
 }
 .waterfall-bar {
   position: absolute;
   top: 3px;
-  height: 12px;
+  height: 10px;
   border-radius: 3px;
 }
 /* 瀑布图与对话页共用一套语义：紫 = 模型/推理，蓝 = 工具/动作，琥珀 = 权限判定 */
 .bar-model {
-  background: var(--lane-model);
+  background: #7c66d4;
 }
 .bar-tool {
   background: var(--accent);
@@ -765,9 +791,10 @@
   background: var(--danger);
 }
 .waterfall-ms {
-  width: 60px;
+  width: 58px;
   text-align: right;
   color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .feedback-row {
@@ -775,11 +802,11 @@
   align-items: center;
   gap: var(--sp-5);
   padding: var(--sp-3) 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   border-bottom: 1px solid var(--line-soft);
 }
 .feedback-row button {
-  padding: var(--sp-2) var(--sp-6);
+  padding: 2px var(--sp-5);
   margin-left: auto;
   font-size: var(--text-xs);
   color: var(--ink);
@@ -789,8 +816,8 @@
   border-radius: var(--radius-sm);
 }
 .feedback-box {
-  padding: var(--sp-6);
-  margin-top: var(--sp-6);
+  padding: var(--sp-5) var(--sp-6);
+  margin-top: var(--sp-5);
   font-size: var(--text-sm);
   background: var(--surface-muted);
   border: 1px solid var(--line-soft);
@@ -799,7 +826,8 @@
 .feedback-box input {
   display: block;
   width: 100%;
-  padding: var(--sp-3) var(--sp-5);
+  height: var(--control-md);
+  padding: 0 var(--sp-5);
   margin: var(--sp-4) 0;
   font-size: var(--text-sm);
   border: 1px solid var(--line);
@@ -810,7 +838,8 @@
   gap: var(--sp-4);
 }
 .feedback-actions button {
-  padding: var(--sp-3) var(--sp-7);
+  height: var(--control-sm);
+  padding: 0 var(--sp-6);
   font-size: var(--text-xs);
   color: var(--ink-inverse);
   cursor: pointer;
@@ -826,7 +855,8 @@
   background: var(--accent-faint);
 }
 .trace-close {
-  padding: var(--sp-3) var(--sp-6);
+  height: var(--control-sm);
+  padding: 0 var(--sp-5);
   font-size: var(--text-xs);
   color: var(--ink-soft);
   cursor: pointer;
@@ -837,6 +867,10 @@
 
 /* ============================================================
  * 工作台外壳
+ *
+ * 三块固定：左栏（工作区 → 会话）、两行顶栏（标题 / 视图切换）、内容区。
+ * 顶栏拆两行的理由：七个小 tab 与标题、路径、统计挤在 52px 一行里，
+ * 谁都读不清；换行后第一行只回答「我在哪条会话」，第二行只回答「看哪一面」。
  * ============================================================ */
 .workspace {
   display: flex;
@@ -853,7 +887,7 @@
   background: var(--surface);
 }
 
-/* ---- 左侧工作区面板：工作区 → 会话两级，行内操作只在悬停时出现 ---- */
+/* ---- 左侧工作区面板 ---- */
 .session-sidebar {
   display: flex;
   flex-shrink: 0;
@@ -864,13 +898,54 @@
   background: var(--sidebar-bg);
   border-right: 1px solid var(--line-soft);
 }
+/* 产品标识：只占一行，作用是把侧栏从「一堆列表」变成「一个有主人的面板」 */
+.session-brand {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-3);
+  align-items: center;
+  height: 36px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  margin-bottom: var(--sp-1);
+}
+.session-brand-mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: var(--brand-mark-bg);
+  border-radius: 6px;
+}
+.session-brand-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.session-brand-tag {
+  padding: 0 6px;
+  margin-left: auto;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--ink-faint);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
 /* 唯一的一行标题：左边是名字，右边是搜索 / 归档筛选 / 新建 */
 .session-head {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  height: 34px;
+  height: 38px;
   padding: 0 var(--sp-2) 0 var(--sp-3);
   margin-bottom: var(--sp-2);
 }
@@ -889,8 +964,8 @@
 .session-icon-btn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: var(--ink-muted);
   cursor: pointer;
@@ -917,14 +992,14 @@
 }
 .session-search {
   width: 100%;
-  height: var(--control-md);
-  padding: 0 var(--sp-4);
-  margin-bottom: var(--sp-3);
+  height: var(--control-lg);
+  padding: 0 var(--sp-5);
+  margin-bottom: var(--sp-4);
   font-size: var(--text-sm);
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   outline: none;
   transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
@@ -947,9 +1022,9 @@
   margin: 0;
   list-style: none;
 }
-/* 工作区块之间留 12px：分组靠留白而不是分割线，列表才不会像表格 */
+/* 工作区块之间留 10px：分组靠留白而不是分割线，列表才不会像表格 */
 .session-ws {
-  margin-bottom: var(--sp-6);
+  margin-bottom: var(--sp-5);
 }
 
 /* 工作区行：折叠箭头 + 文件夹 + 名字；右侧 +/⋯ 悬停才出现 */
@@ -965,8 +1040,8 @@
   gap: var(--sp-2);
   align-items: center;
   min-width: 0;
-  min-block-size: var(--control-md);
-  padding: 0 var(--sp-2) 0 var(--sp-2);
+  min-block-size: 32px;
+  padding: 0 var(--sp-2);
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--ink);
@@ -1022,7 +1097,7 @@
   right: var(--sp-2);
   display: flex;
   gap: 1px;
-  padding-left: var(--sp-3);
+  padding-left: var(--sp-5);
   pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--sidebar-bg) 40%);
   border-radius: var(--radius-sm);
@@ -1043,7 +1118,7 @@
 .session-ws-sessions {
   margin-top: 1px;
   /* 与工作区名对齐（跳过折叠箭头与文件夹图标），层级靠缩进而不是分割线 */
-  padding-left: 24px;
+  padding-left: 22px;
 }
 .session-row {
   position: relative;
@@ -1056,7 +1131,7 @@
   gap: var(--sp-3);
   align-items: center;
   min-width: 0;
-  height: 30px;
+  height: 32px;
   padding: 0 var(--sp-3);
   font-size: var(--text-sm);
   color: var(--ink-soft);
@@ -1071,11 +1146,12 @@
   color: var(--ink);
   background: var(--surface-hover);
 }
-/* 当前会话：一层浅灰底，不用左侧色条——侧栏里已经有足够多的线了 */
+/* 当前会话：白底 + 发丝线，夹在灰底侧栏里最清楚 */
 .session-item.active {
   font-weight: 500;
   color: var(--ink);
-  background: var(--surface-active);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .session-item.is-draft {
   font-style: italic;
@@ -1192,7 +1268,7 @@
 }
 
 .session-group-label {
-  margin: var(--sp-6) 0 var(--sp-2);
+  margin: var(--sp-5) 0 var(--sp-2);
   padding: 0 var(--sp-3);
   font-size: var(--text-2xs);
   font-weight: 500;
@@ -1222,7 +1298,7 @@
   color: var(--ink-muted);
 }
 .session-blank-action {
-  height: var(--control-sm);
+  height: var(--control-md);
   padding: 0 var(--sp-5);
   font-size: var(--text-xs);
   color: var(--accent-ink);
@@ -1239,16 +1315,28 @@
   cursor: not-allowed;
 }
 
-/* ---- 顶栏：单行 52px，标题 + 统计 + 胶囊 tab ---- */
+/* ---- 顶栏第一行：这条会话叫什么、跑在哪、有多少运行 ---- */
 .workspace-header {
   display: flex;
   flex-shrink: 0;
-  gap: var(--sp-6);
-  align-items: center;
-  height: var(--header-height);
-  padding: 0 var(--sp-8);
-  background: var(--surface);
+  flex-direction: column;
+  gap: 0;
   border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
+}
+.workspace-topbar {
+  display: flex;
+  gap: var(--sp-5);
+  align-items: center;
+  height: var(--topbar-height);
+  padding: 0 var(--sp-9);
+}
+.workspace-heading {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--sp-4);
+  align-items: baseline;
+  min-width: 0;
 }
 .workspace-title {
   min-width: 0;
@@ -1256,54 +1344,77 @@
   overflow: hidden;
   font-size: var(--text-base);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.012em;
   color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.workspace-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-3);
+  align-items: center;
+}
 .workspace-chip {
   flex-shrink: 0;
-  padding: 2px 8px;
+  padding: 2px 9px;
   font-size: var(--text-2xs);
   color: var(--ink-muted);
   white-space: nowrap;
   background: var(--surface-muted);
   border-radius: var(--radius-pill);
 }
+a.workspace-chip:hover {
+  color: var(--ink);
+  background: var(--surface-active);
+}
+
+/* ---- 顶栏第二行：视图切换。下划线式，选中项只加粗 + 一条 2px 蓝线 ---- */
 .workspace-tabs {
   display: flex;
   flex-shrink: 0;
-  gap: 2px;
-  padding: 3px;
-  margin-left: auto;
+  gap: var(--sp-1);
+  align-items: stretch;
+  height: var(--tabbar-height);
+  padding: 0 var(--sp-8);
+  margin: 0;
   overflow-x: auto;
-  background: var(--surface-muted);
-  border-radius: var(--radius-md);
+  background: transparent;
+  border-radius: 0;
   scrollbar-width: none;
 }
 .workspace-tabs::-webkit-scrollbar {
   display: none;
 }
 .workspace-tab {
-  height: var(--control-sm);
-  padding: 0 var(--sp-6);
-  font-size: var(--text-xs);
+  position: relative;
+  height: 100%;
+  padding: 0 var(--sp-5);
+  font-size: var(--text-sm);
   color: var(--ink-muted);
   white-space: nowrap;
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: var(--radius-sm);
-  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
+  border-radius: 0;
+  transition: color var(--dur-fast) ease;
 }
 .workspace-tab:hover {
   color: var(--ink);
 }
-.workspace-tab.active {
-  font-weight: 500;
+/* 选中态只改颜色与下划线，不动字重/内边距：字重一变宽度就变，
+   整排 tab 会跟着抖一下；下划线用 border 而非 background，
+   强制配色模式下 background 会被去掉，指示器就消失了。 */
+.workspace-tab[aria-selected='true'] {
   color: var(--ink);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
+}
+.workspace-tab[aria-selected='true']::after {
+  position: absolute;
+  right: var(--sp-5);
+  bottom: 0;
+  left: var(--sp-5);
+  content: '';
+  border-block-end: 2px solid var(--accent);
 }
 .workspace-body {
   flex: 1;
@@ -1318,7 +1429,7 @@
   overflow: hidden;
 }
 .workspace-body .page {
-  max-width: 1100px;
+  max-width: var(--content-max);
 }
 
 /* ============================================================
@@ -1334,7 +1445,7 @@
 .chat-scroll {
   flex: 1;
   min-height: 0;
-  padding: var(--sp-9) var(--sp-6) var(--sp-2);
+  padding: var(--sp-9) var(--sp-10) var(--sp-2);
   overflow-y: auto;
   scroll-behavior: smooth;
 }
@@ -1365,31 +1476,31 @@
 .chat-empty-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  color: var(--ink-soft);
-  background: var(--surface-muted);
-  border-radius: var(--radius-md);
+  width: 40px;
+  height: 40px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: var(--radius-lg);
 }
 .chat-empty-title {
   margin: var(--sp-7) 0 var(--sp-3);
-  font-size: var(--text-2xl);
+  font-size: 24px;
   font-weight: 600;
   line-height: var(--leading-tight);
   letter-spacing: -0.015em;
   color: var(--ink);
 }
 .chat-empty-hint {
-  max-width: 36rem;
+  max-width: 34rem;
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   line-height: var(--leading-relaxed);
-  color: var(--ink-muted);
+  color: var(--ink-soft);
 }
 .chat-samples {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--sp-3);
+  gap: var(--sp-4);
   width: 100%;
   margin-top: var(--sp-9);
 }
@@ -1400,6 +1511,7 @@
   justify-content: space-between;
   width: 100%;
   padding: var(--sp-6) var(--sp-7);
+  min-height: 56px;
   font-size: var(--text-sm);
   line-height: var(--leading-base);
   color: var(--ink-soft);
@@ -1413,7 +1525,7 @@
 }
 .chat-sample:hover {
   color: var(--ink);
-  border-color: var(--line);
+  border-color: var(--accent-ring);
   box-shadow: var(--shadow-1);
   transform: translateY(-1px);
 }
@@ -1844,7 +1956,7 @@
 }
 .chat-compose textarea {
   width: 100%;
-  min-height: 46px;
+  min-height: 42px;
   max-height: 30vh;
   padding: 2px;
   overflow-y: auto;
@@ -1919,7 +2031,7 @@
   gap: var(--sp-5);
   max-width: var(--reading-max);
   margin: var(--sp-4) auto 0;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-faint);
 }
 
@@ -2109,8 +2221,12 @@
   .chat-scroll {
     padding: var(--sp-8) var(--sp-5) var(--sp-2);
   }
-  .workspace-header {
-    padding: 0 var(--sp-5);
+  .workspace-topbar,
+  .workspace-tabs {
+    padding: 0 var(--sp-6);
+  }
+  .workspace-heading {
+    gap: var(--sp-2);
   }
   .composer-hint {
     display: none;
@@ -3004,7 +3120,7 @@
 }
 .trace-badge[data-kind='tool'] {
   background: var(--lane-tool-soft);
-  color: var(--warn-ink);
+  color: #8a5a12;
 }
 .trace-badge[data-kind='text'],
 .trace-badge[data-kind='model'] {
@@ -3017,7 +3133,7 @@
 }
 .trace-badge[data-kind='memory'] {
   background: var(--lane-memory-soft);
-  color: var(--ok-ink);
+  color: #1f6a49;
 }
 .trace-badge[data-kind='parse'] {
   background: var(--ok-soft);
@@ -5767,26 +5883,32 @@
   margin-bottom: var(--sp-8);
   border-bottom: 1px solid var(--line-soft);
 }
+/* 两行式：标题在上、一句解释在下。挤在一行里时，五个视图的说明文字会连成
+   一条读不出边界的细线，反而看不出「这页能回答什么」。 */
 .quality-view-link {
   position: relative;
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-6) var(--sp-5);
+  flex-direction: column;
+  gap: 1px;
+  align-items: flex-start;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
   font-size: var(--text-sm);
   color: var(--ink-soft);
   text-decoration: none;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
 .quality-view-link .muted {
-  font-size: var(--text-2xs);
+  font-size: 10.5px;
+  color: var(--ink-faint);
+}
+.quality-view-link[aria-current='page'] .muted {
+  color: var(--ink-muted);
 }
 .quality-view-link:hover {
   color: var(--ink);
   background: var(--surface-hover);
 }
 .quality-view-link[aria-current='page'] {
-  font-weight: 500;
   color: var(--accent-ink);
 }
 .quality-view-link[aria-current='page']::after {
@@ -7318,26 +7440,6 @@
  * 原则沿用令牌层：层次靠底色差与发丝线，彩色只给交互与状态。
  * ============================================================ */
 
-/* ---- 一级导航分组：组标签是文字，不是按钮 ---- */
-.workspace-tabgroup {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-right: 10px;
-  border-right: 1px solid var(--line);
-}
-
-.workspace-tabgroup:last-child {
-  border-right: 0;
-  padding-right: 0;
-}
-
-.workspace-tabgroup-label {
-  font-size: var(--text-2xs);
-  color: var(--ink-faint);
-  letter-spacing: 0.04em;
-  padding: 0 6px 0 2px;
-}
 
 /* ---- 设置左树 ---- */
 .settings-panel .cfg-body {
@@ -8588,3 +8690,87 @@
   }
 }
 
+/* ============================================================
+ * 独立路由的轻外壳（/runs、/dashboard、/quality、/cost）
+ *
+ * 这些页面不在工作台里，原先直接挂在 #root 上：标题贴着窗口左上角，
+ * 也没有回工作台或切视图的入口。补一条顶栏 + 一层内容留白即可。
+ * ============================================================ */
+.standalone {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--bg);
+}
+.standalone-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-6);
+  align-items: center;
+  height: 52px;
+  padding: 0 var(--sp-9);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-soft);
+}
+.standalone-brand {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.standalone-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: var(--brand-mark-bg);
+  border-radius: 6px;
+}
+.standalone-nav {
+  display: flex;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+.standalone-link {
+  padding: 4px var(--sp-5);
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  border-radius: var(--radius-sm);
+}
+.standalone-link:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+.standalone-link.active {
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--surface-muted);
+}
+.standalone-back {
+  padding: 4px var(--sp-5);
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.standalone-back:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.standalone-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--sp-10) var(--sp-9) 64px;
+  overflow-y: auto;
+}

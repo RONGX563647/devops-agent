@@ -52,11 +52,9 @@ function spanLabel(span: Span): string {
 interface Props {
   runId: number;
   onClose?: () => void;
-  /** 详情页自己提供标题时关掉内部标题，避免两级标题重复。 */
-  showTitle?: boolean;
 }
 
-export function RunTrace({ runId, onClose, showTitle = true }: Props) {
+export function RunTrace({ runId, onClose }: Props) {
   const run = useQuery({ queryKey: ['run', runId], queryFn: () => fetchRun(runId) });
   const spans = useQuery({ queryKey: ['spans', runId], queryFn: () => fetchSpans(runId) });
   const health = useQuery({ queryKey: ['run-health', runId], queryFn: () => fetchRunHealth(runId) });
@@ -79,14 +77,12 @@ export function RunTrace({ runId, onClose, showTitle = true }: Props) {
 
   return (
     <div>
-      {showTitle ? (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontSize: 16, margin: '0 0 12px' }}>Trace · run #{r.id}</h2>
-          {onClose && (
-            <button className="trace-close" onClick={onClose}>返回列表</button>
-          )}
-        </div>
-      ) : null}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ fontSize: 16, margin: '0 0 12px' }}>Trace · run #{r.id}</h2>
+        {onClose && (
+          <button className="trace-close" onClick={onClose}>返回列表</button>
+        )}
+      </div>
 
       <section className="panel">
         <h2>运行概览</h2>

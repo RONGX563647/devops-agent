@@ -154,9 +154,7 @@
 
   /* ---- 布局骨架 ---- */
   --sidebar-width: 296px;
-  --topbar-height: 58px;
-  --tabbar-height: 46px;
-  --header-height: 104px;
+  --header-height: 52px;
   --reading-max: 760px;
   --content-max: 1120px;
 }
@@ -1315,30 +1313,19 @@ a:hover {
   cursor: not-allowed;
 }
 
-/* ---- 顶栏第一行：这条会话叫什么、跑在哪、有多少运行 ---- */
+/* ---- 顶栏：单行。左边是这条会话叫什么、跑在哪、有多少运行，tab 顶到右侧 ---- */
 .workspace-header {
   display: flex;
   flex-shrink: 0;
-  flex-direction: column;
-  gap: 0;
-  border-bottom: 1px solid var(--line-soft);
-  background: var(--surface);
-}
-.workspace-topbar {
-  display: flex;
   gap: var(--sp-5);
   align-items: center;
-  height: var(--topbar-height);
-  padding: 0 var(--sp-9);
-}
-.workspace-heading {
-  display: flex;
-  flex: 1 1 auto;
-  gap: var(--sp-4);
-  align-items: baseline;
-  min-width: 0;
+  height: var(--header-height);
+  padding: 0 var(--sp-8);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-soft);
 }
 .workspace-title {
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -1348,12 +1335,6 @@ a:hover {
   color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.workspace-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--sp-3);
-  align-items: center;
 }
 .workspace-chip {
   flex-shrink: 0;
@@ -1369,52 +1350,44 @@ a.workspace-chip:hover {
   background: var(--surface-active);
 }
 
-/* ---- 顶栏第二行：视图切换。下划线式，选中项只加粗 + 一条 2px 蓝线 ---- */
+/* ---- 视图切换：右上角的分段控件。选中项白底 + 发丝线 ---- */
 .workspace-tabs {
   display: flex;
   flex-shrink: 0;
-  gap: var(--sp-1);
-  align-items: stretch;
-  height: var(--tabbar-height);
-  padding: 0 var(--sp-8);
-  margin: 0;
+  gap: 2px;
+  align-items: center;
+  padding: 3px;
+  margin-left: auto;
   overflow-x: auto;
-  background: transparent;
-  border-radius: 0;
+  background: var(--surface-muted);
+  border-radius: var(--radius-md);
   scrollbar-width: none;
 }
 .workspace-tabs::-webkit-scrollbar {
   display: none;
 }
+/* 边框常驻（未选中时透明），选中只改颜色：宽度不变，整排不会跟着抖；
+   强制配色模式下背景会被抹掉，留一条实边框仍能看出选了哪个。 */
 .workspace-tab {
-  position: relative;
-  height: 100%;
+  height: var(--control-sm);
   padding: 0 var(--sp-5);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: var(--ink-muted);
   white-space: nowrap;
   cursor: pointer;
   background: transparent;
-  border: 0;
-  border-radius: 0;
-  transition: color var(--dur-fast) ease;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
 }
 .workspace-tab:hover {
   color: var(--ink);
 }
-/* 选中态只改颜色与下划线，不动字重/内边距：字重一变宽度就变，
-   整排 tab 会跟着抖一下；下划线用 border 而非 background，
-   强制配色模式下 background 会被去掉，指示器就消失了。 */
 .workspace-tab[aria-selected='true'] {
   color: var(--ink);
-}
-.workspace-tab[aria-selected='true']::after {
-  position: absolute;
-  right: var(--sp-5);
-  bottom: 0;
-  left: var(--sp-5);
-  content: '';
-  border-block-end: 2px solid var(--accent);
+  background: var(--surface);
+  border-color: var(--line-soft);
+  box-shadow: var(--shadow-1);
 }
 .workspace-body {
   flex: 1;
@@ -2221,12 +2194,9 @@ a.workspace-chip:hover {
   .chat-scroll {
     padding: var(--sp-8) var(--sp-5) var(--sp-2);
   }
-  .workspace-topbar,
-  .workspace-tabs {
+  .workspace-header {
+    gap: var(--sp-3);
     padding: 0 var(--sp-6);
-  }
-  .workspace-heading {
-    gap: var(--sp-2);
   }
   .composer-hint {
     display: none;

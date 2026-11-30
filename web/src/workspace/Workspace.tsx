@@ -128,39 +128,33 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
       />
       <div className="workspace-main">
         <header className="workspace-header">
-          <div className="workspace-topbar">
-            <div className="workspace-heading">
-              <h1 className="workspace-title">{title}</h1>
-              {session ? (
-                <span
-                  className={`workspace-cwd${detail.data?.workspace_id ? '' : ' is-unbound'}`}
-                  title={
-                    detail.data?.root_path
-                      ? `执行目录：${detail.data.root_path}`
-                      : '未归属工作区：在部署默认目录里执行'
-                  }
-                >
-                  {detail.data?.workspace_id ? (
-                    <>
-                      <span className="workspace-cwd-name">{detail.data.workspace_name}</span>
-                      <span className="workspace-cwd-path">{shortCwd(detail.data.root_path ?? '')}</span>
-                    </>
-                  ) : (
-                    '未归属工作区 · 跑在默认目录'
-                  )}
-                </span>
-              ) : null}
-            </div>
-            <div className="workspace-actions">
-              <span className="workspace-chip">
-                {sessions.length} 个会话 · {totalRuns} 次运行
-                {failedRuns ? ` · ${failedRuns} 次失败` : ''}
-              </span>
-              <Link className="workspace-chip" to="/workspaces">
-                工作区
-              </Link>
-            </div>
-          </div>
+          <h1 className="workspace-title">{title}</h1>
+          <span className="workspace-chip">
+            {sessions.length} 个会话 · {totalRuns} 次运行
+            {failedRuns ? ` · ${failedRuns} 次失败` : ''}
+          </span>
+          <Link className="workspace-chip" to="/workspaces">
+            工作区
+          </Link>
+          {session ? (
+            <span
+              className={`workspace-cwd${detail.data?.workspace_id ? '' : ' is-unbound'}`}
+              title={
+                detail.data?.root_path
+                  ? `执行目录：${detail.data.root_path}`
+                  : '未归属工作区：在部署默认目录里执行'
+              }
+            >
+              {detail.data?.workspace_id ? (
+                <>
+                  <span className="workspace-cwd-name">{detail.data.workspace_name}</span>
+                  <span className="workspace-cwd-path">{shortCwd(detail.data.root_path ?? '')}</span>
+                </>
+              ) : (
+                '未归属工作区 · 跑在默认目录'
+              )}
+            </span>
+          ) : null}
           <nav className="workspace-tabs" role="tablist" aria-label="会话视图">
             {TABS.map((t) => (
               <button

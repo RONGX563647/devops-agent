@@ -229,18 +229,21 @@ def get_run_health(run_id: int, request: Request) -> dict[str, object]:
 
 @router.get("/metrics/health")
 def metrics_health(
-    request: Request, limit: int = Query(default=200, ge=1, le=1000)
+    request: Request,
+    limit: int = Query(default=200, ge=1, le=1000),
+    workspace_id: str | None = None,
 ) -> dict[str, object]:
     """健康分分布与四维均值（按最近 N 次运行重算，不是缓存的旧分数）。
 
     为什么要重算：`runs.health_score` 是写入时算的，口径升级后与新算法不可比。
     看板只在有界窗口（默认 200 次）内重算，既能反映当前口径，又不会打爆生产库。
+    `workspace_id` 让工作区视图只看本工作区的运行。
     """
     policy = _health_policy()
     machine = _machine_samples(request)
     with repo.connect() as conn:
         repo.init_db(conn)
-        runs = repo.list_runs(conn, limit=limit)
+        runs = repo.list_runs(conn, limit=limit, workspace_id=workspace_id)
         reports = [
             health_mod.report_run(
                 run,
@@ -337,13 +340,17 @@ def _outcome_block(runs: list[RunRecord]) -> dict[str, int]:
 
 
 @router.get("/metrics/breakdown")
-def metrics_breakdown() -> dict[str, object]:
-    """全局指标拆解：工具/权限/缓存/流程结果，全部走 SQL 聚合不读明细。"""
+def metrics_breakdown(workspace_id: str | None = None) -> dict[str, object]:
+    """指标拆解：工具/权限/缓存/流程结果，全部走 SQL 聚合不读明细。
+
+    span 没有工作区列，仓库层用 run_id 子查询把 span 归属回 runs；
+    不传 `workspace_id` 时仍是全局口径。
+    """
     with repo.connect() as conn:
         repo.init_db(conn)
-        stats = repo.span_stats(conn)
-        runs = repo.summary_rows(conn)
-        failed_spans = repo.error_spans(conn)
+        stats = repo.span_stats(conn, workspace_id=workspace_id)
+        runs = repo.summary_rows(conn, workspace_id=workspace_id)
+        failed_spans = repo.error_spans(conn, workspace_id=workspace_id)
     return {
         "version": health_mod.SCORING_VERSION,
         "outcome": _outcome_block(runs),
@@ -356,18 +363,21 @@ def metrics_breakdown() -> dict[str, object]:
 
 
 @router.get("/metrics/cost")
-def metrics_cost(limit: int = Query(default=500, ge=10, le=2000)) -> dict[str, object]:
+def metrics_cost(
+    limit: int = Query(default=500, ge=10, le=2000),
+    workspace_id: str | None = None,
+) -> dict[str, object]:
     """成本 / 性能：按模型统计 token 与耗时，按配置单价换算成本（见 cost 模块）。"""
-    return cost_payload(limit)
+    return cost_payload(limit, workspace_id=workspace_id)
 
 
 @router.get("/metrics/summary")
-def metrics_summary() -> dict[str, object]:
+def metrics_summary(workspace_id: str | None = None) -> dict[str, object]:
     """汇总指标：成功率、平均健康分、P95、token、成本代理值。"""
     with repo.connect() as conn:
         repo.init_db(conn)
-        runs = repo.summary_rows(conn)
-        tool_total, tool_failed = repo.count_spans_by_type(conn, "tool")
+        runs = repo.summary_rows(conn, workspace_id=workspace_id)
+        tool_total, tool_failed = repo.count_spans_by_type(conn, "tool", workspace_id=workspace_id)
     summary = health_mod.summarize(runs)
     summary["tool_call_count"] = tool_total
     summary["tool_failed_count"] = tool_failed
@@ -375,11 +385,14 @@ def metrics_summary() -> dict[str, object]:
 
 
 @router.get("/metrics/timeseries")
-def metrics_timeseries(days: int = Query(default=7, ge=1, le=90)) -> list[dict[str, object]]:
+def metrics_timeseries(
+    days: int = Query(default=7, ge=1, le=90),
+    workspace_id: str | None = None,
+) -> list[dict[str, object]]:
     """按天聚合的运行量与成功率趋势。"""
     with repo.connect() as conn:
         repo.init_db(conn)
-        runs = repo.summary_rows(conn)
+        runs = repo.summary_rows(conn, workspace_id=workspace_id)
     buckets: dict[str, list[str]] = {}
     for run in runs:
         day = run.started_at[:10]  # ISO 时间串的前 10 位即 YYYY-MM-DD

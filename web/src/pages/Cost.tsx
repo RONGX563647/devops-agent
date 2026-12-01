@@ -30,11 +30,32 @@ function money(cost: number | null | undefined, currency: string): string | null
   return `${symbol}${cost.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`;
 }
 
-export function Cost() {
-  const summary = useQuery({ queryKey: ['summary'], queryFn: fetchSummary, refetchInterval: 10000 });
-  const timeseries = useQuery({ queryKey: ['timeseries-cost'], queryFn: () => fetchTimeseries(14), refetchInterval: 10000 });
-  const runs = useQuery({ queryKey: ['runs', 'cost'], queryFn: () => fetchRuns({ limit: 50 }) });
-  const cost = useQuery({ queryKey: ['metrics-cost'], queryFn: () => fetchCostMetrics(), refetchInterval: 15000 });
+interface Props {
+  /** 工作区视图传入：成本只统计该工作区；Standalone 路由不传，保持全局口径。 */
+  workspaceId?: string | null;
+}
+
+export function Cost({ workspaceId = null }: Props = {}) {
+  const scope = workspaceId ?? 'all';
+  const summary = useQuery({
+    queryKey: ['summary', scope],
+    queryFn: () => fetchSummary(workspaceId),
+    refetchInterval: 10000,
+  });
+  const timeseries = useQuery({
+    queryKey: ['timeseries-cost', scope],
+    queryFn: () => fetchTimeseries(14, workspaceId),
+    refetchInterval: 10000,
+  });
+  const runs = useQuery({
+    queryKey: ['runs', 'cost', scope],
+    queryFn: () => fetchRuns({ limit: 50, workspace_id: workspaceId ?? undefined }),
+  });
+  const cost = useQuery({
+    queryKey: ['metrics-cost', scope],
+    queryFn: () => fetchCostMetrics(500, workspaceId),
+    refetchInterval: 15000,
+  });
 
   const s = summary.data;
   const c = cost.data;

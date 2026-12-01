@@ -11,20 +11,11 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import {
-  archiveWorkspace,
-  deleteWorkspace,
-  fetchWorkspace,
-  fetchWorkspaceControl,
-  fetchWorkspaceMemory,
-  fetchWorkspaceSessions,
-  fetchWorkspaces,
-  restoreWorkspace,
-} from '../api/client';
+import { fetchWorkspaceControl, fetchWorkspaces } from '../api/client';
 import type { WorkspaceStatus, WorkspaceSummary } from '../types';
 import { NewWorkspaceDialog, type SourceKind } from './workspaces/NewWorkspaceDialog';
-import { WorkspaceDetail } from './workspaces/WorkspaceDetail';
 import { WorkspaceList } from './workspaces/WorkspaceList';
+import { WorkspacePane } from './workspaces/WorkspacePane';
 import { FolderIcon, GitIcon, WorkspaceMark } from './workspaces/icons';
 import { errorText } from './workspaces/meta';
 
@@ -77,34 +68,6 @@ export function Workspaces() {
 
   // 没有显式选中时落到当前分栏的第一条：进页面就有内容，而不是一块空白。
   const activeId = picked ?? shown[0]?.id ?? null;
-  const detail = useQuery({
-    queryKey: ['workspace', activeId],
-    queryFn: () => fetchWorkspace(activeId as string),
-    enabled: Boolean(activeId),
-    retry: 0,
-  });
-  // 只取最近 5 条：详情页要的是「这个工作区记住了什么」，不是记忆浏览器。
-  const memories = useQuery({
-    queryKey: ['workspace-memory', activeId],
-    queryFn: () => fetchWorkspaceMemory(activeId as string, 5),
-    enabled: Boolean(activeId),
-    retry: 0,
-    staleTime: 15_000,
-  });
-  // 会话同理想法：详情页展示「最近 5 条」，完整列表由左栏分组承担。
-  const sessions = useQuery({
-    queryKey: ['workspace-sessions', activeId],
-    queryFn: () => fetchWorkspaceSessions(activeId as string, 5),
-    enabled: Boolean(activeId),
-    retry: 0,
-    staleTime: 15_000,
-  });
-
-  async function refresh() {
-    await queryClient.invalidateQueries({ queryKey: ['workspaces'] });
-    await queryClient.invalidateQueries({ queryKey: ['workspace-sessions'] });
-    if (activeId) await queryClient.invalidateQueries({ queryKey: ['workspace', activeId] });
-  }
 
   function openCreate(kind: SourceKind) {
     setCreating(kind);
@@ -118,26 +81,6 @@ export function Workspaces() {
   const gitBlocked = Boolean(
     control.data && (!control.data.allow_git_import || control.data.git_available === false),
   );
-
-  async function onArchive() {
-    if (!activeId) return;
-    await archiveWorkspace(activeId);
-    setPicked(null);
-    await refresh();
-  }
-
-  async function onRestore() {
-    if (!activeId) return;
-    await restoreWorkspace(activeId);
-    await refresh();
-  }
-
-  async function onDelete(force: boolean) {
-    if (!activeId) return;
-    await deleteWorkspace(activeId, force);
-    setPicked(null);
-    await refresh();
-  }
 
   const featureOff = control.isError || list.isError;
 
@@ -189,17 +132,12 @@ export function Workspaces() {
               </p>
             </div>
           ) : activeId ? (
-            <WorkspaceDetail
-              key={activeId}
-              item={detail.data}
-              loading={detail.isLoading}
-              memories={memories.data?.items ?? []}
-              memoriesLoading={memories.isLoading}
-              sessions={sessions.data?.items ?? []}
-              sessionsLoading={sessions.isLoading}
-              onArchive={onArchive}
-              onRestore={onRestore}
-              onDelete={onDelete}
+            <WorkspacePane
+              workspaceId={activeId}
+              onRemoved={() => {
+                setPicked(null);
+                void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+              }}
             />
           ) : (
             <div className="wsp-empty">

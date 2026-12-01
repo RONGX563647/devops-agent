@@ -1032,6 +1032,27 @@ a:hover {
   align-items: center;
   border-radius: var(--radius-md);
 }
+/* 折叠箭头单独成按钮：点它只收放会话，点旁边的名字才选中工作区本身 */
+.session-ws-toggle {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 32px;
+  padding: 0;
+  color: var(--ink-faint);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.session-ws-toggle:hover {
+  color: var(--ink);
+}
+.session-ws-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .session-ws-head {
   display: flex;
   flex: 1;
@@ -1056,6 +1077,15 @@ a:hover {
 .session-ws-head:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* 正在看这个工作区本身：与会话选中一致，白底 + 发丝线 */
+.session-ws-head[aria-current='page'] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.session-ws-head.is-editing {
+  cursor: text;
 }
 .session-chevron {
   flex-shrink: 0;
@@ -1369,10 +1399,14 @@ a.workspace-chip:hover {
 /* 边框常驻（未选中时透明），选中只改颜色：宽度不变，整排不会跟着抖；
    强制配色模式下背景会被抹掉，留一条实边框仍能看出选了哪个。 */
 .workspace-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   height: var(--control-sm);
   padding: 0 var(--sp-5);
   font-size: var(--text-xs);
   color: var(--ink-muted);
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   background: transparent;
@@ -1383,11 +1417,22 @@ a.workspace-chip:hover {
 .workspace-tab:hover {
   color: var(--ink);
 }
-.workspace-tab[aria-selected='true'] {
+/* 选中态由 aria-current 驱动，视觉与可访问状态不会各说各话 */
+.workspace-tab[aria-current='page'] {
   color: var(--ink);
   background: var(--surface);
   border-color: var(--line-soft);
   box-shadow: var(--shadow-1);
+}
+
+.workspace-placeholder {
+  padding: var(--sp-9);
+  color: var(--ink-muted);
+}
+.workspace-placeholder h2 {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--text-lg);
+  color: var(--ink);
 }
 .workspace-body {
   flex: 1;

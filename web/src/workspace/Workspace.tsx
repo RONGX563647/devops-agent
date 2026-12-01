@@ -1,13 +1,21 @@
-/** 会话工作台：左侧会话栏 + 单行顶栏（会话标题、运行统计、视图 tab）。 */
+/** 会话工作台：左侧工作区/会话栏 + 单行顶栏。
+ *
+ * 顶栏的视图按「选中了什么」分两套：
+ * - 选中会话 → 对话 / 轨迹（本会话）；
+ * - 选中工作区（点左栏工作区名）→ 详情 / 指标 / 质量 / 成本 / 密钥 / 设置（本工作区）。
+ * 两类视图都是 URL 驱动的页面导航，所以用链接 + `aria-current`，不用 ARIA tabs：
+ * 同一个 tablist 会在会话与工作区两套内容间换语义，屏幕阅读器反而更容易迷失。
+ */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { fetchWorkspaceSession } from '../api/client';
+import { fetchWorkspace, fetchWorkspaceSession } from '../api/client';
 import { SessionSidebar } from './SessionSidebar';
 import { useSessionList } from './sidebar-sessions';
 import { Dashboard } from '../pages/Dashboard';
 import { Quality } from '../pages/Quality';
 import { Cost } from '../pages/Cost';
+import { WorkspacePane } from '../pages/workspaces/WorkspacePane';
 import { ChatTab } from './chat/ChatTab';
 import { SecretsTab } from './SecretsTab';
 import { SettingsTab } from './settings/SettingsTab';
@@ -16,28 +24,47 @@ import { send } from './store/actions';
 import { ensureHistory } from './store/history';
 import { newId } from './id';
 
-/** 一级导航按性质分三组（SPEC-0022 §4.1）。
- *
- * 七个 tab 平铺时，「会话级」「跨会话观测」「配置」三种性质挤在一行，
- * 用户不知道该往哪看。分组只是加一层视觉层次，`parseTab` 的合法集合不变 ——
- * 旧深链（`?tab=secrets`）零改动。
- */
-const TABS = [
-  { key: 'chat', label: '对话', group: '会话' },
-  { key: 'trace', label: '轨迹', group: '会话' },
-  { key: 'metrics', label: '指标', group: '观测' },
-  { key: 'quality', label: '质量', group: '观测' },
-  { key: 'cost', label: '成本', group: '观测' },
-  { key: 'secrets', label: '密钥', group: '观测' },
-  { key: 'settings', label: '设置', group: '配置' },
+/** 会话级视图：只读这一条会话。 */
+const SESSION_TABS = [
+  { key: 'chat', label: '对话' },
+  { key: 'trace', label: '轨迹' },
 ] as const;
 
+/** 工作区级视图：跨会话的观测与配置归工作区，入口只在这里出现。 */
+const WORKSPACE_TABS = [
+  { key: 'overview', label: '详情' },
+  { key: 'metrics', label: '指标' },
+  { key: 'quality', label: '质量' },
+  { key: 'cost', label: '成本' },
+  { key: 'secrets', label: '密钥' },
+  { key: 'settings', label: '设置' },
+] as const;
+
+const TABS = [...SESSION_TABS, ...WORKSPACE_TABS] as const;
+
 export type TabKey = (typeof TABS)[number]['key'];
+export type ViewMode = 'session' | 'workspace';
 
-const VALID_KEYS = new Set<string>(TABS.map((t) => t.key));
+const SESSION_KEYS = new Set<string>(SESSION_TABS.map((item) => item.key));
+const WORKSPACE_KEYS = new Set<string>(WORKSPACE_TABS.map((item) => item.key));
 
-function parseTab(value: string | null): TabKey {
-  return value && VALID_KEYS.has(value) ? (value as TabKey) : 'chat';
+/** 旧深链（`?tab=metrics` / `?tab=settings`）没有 workspace 参数：
+ * 这种链接仍按工作区视图渲染，只是数据是全局口径（工作区 id 为空）。 */
+export function modeOf(
+  session: string | null,
+  workspace: string | null,
+  rawTab: string | null,
+): ViewMode {
+  if (session) return 'session';
+  if (workspace) return 'workspace';
+  return rawTab && WORKSPACE_KEYS.has(rawTab) ? 'workspace' : 'session';
+}
+
+export function parseTab(value: string | null, mode: ViewMode = 'session'): TabKey {
+  if (mode === 'workspace') {
+    return value && WORKSPACE_KEYS.has(value) ? (value as TabKey) : 'overview';
+  }
+  return value && SESSION_KEYS.has(value) ? (value as TabKey) : 'chat';
 }
 
 /** 顶栏只留末两段路径：整条 Windows 路径会把会话标题挤走。 */
@@ -55,13 +82,16 @@ interface Props {
 
 export function Workspace({ initialTab = null, initialSession = null }: Props) {
   const [params, setParams] = useSearchParams();
-  const tab = parseTab(params.get('tab') ?? initialTab);
   const session = params.get('session') ?? initialSession;
+  const rawTab = params.get('tab') ?? initialTab;
+  const workspaceId = params.get('workspace');
+  const mode = modeOf(session, workspaceId, rawTab);
+  const tab = parseTab(rawTab, mode);
   // 新会话先用一个草稿 id 承载消息，首次发送时再落到 URL，避免固定 live-1。
   const [draftId, setDraftId] = useState(() => newId('sess'));
   // 草稿会话准备落进哪个工作区：只对「还没发出第一轮」的会话有意义。
   // 已有会话的归属以服务端绑定为准，再从界面传一次会把 409 引进来。
-  const [workspace, setWorkspace] = useState<string | null>(null);
+  const [draftWorkspace, setDraftWorkspace] = useState<string | null>(null);
   const sessionId = session ?? draftId;
 
   const sessions = useSessionList();
@@ -74,8 +104,21 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
     retry: 0,
     staleTime: 30_000,
   });
+  // 工作区视图的标题与执行目录；与 WorkspacePane 共用同一份缓存。
+  const workspaceDetail = useQuery({
+    queryKey: ['workspace', workspaceId],
+    queryFn: () => fetchWorkspace(workspaceId as string),
+    enabled: Boolean(workspaceId),
+    retry: 0,
+    staleTime: 30_000,
+  });
   const current = session ? sessions.find((item) => item.id === session) : undefined;
-  const title = session ? (detail.data?.title || current?.title || session) : '新会话';
+  const title =
+    mode === 'workspace'
+      ? (workspaceDetail.data?.name ?? '工作区')
+      : session
+        ? detail.data?.title || current?.title || session
+        : '新会话';
   const totalRuns = sessions.reduce((sum, item) => sum + item.runCount, 0);
   const failedRuns = sessions.reduce((sum, item) => sum + item.failedCount, 0);
 
@@ -92,21 +135,32 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
 
   function switchSession(id: string | null) {
     const next = new URLSearchParams(params);
+    const leavingWorkspace = next.has('workspace');
+    next.delete('workspace');
     if (id === null) next.delete('session');
     else next.set('session', id);
-    // 换会话就回到这条会话本身：停在「指标/成本」上，右侧还是全局看板，
-    // 用户会以为「点了没反应」。同一个会话重复点击不打断当前视图。
-    if (id !== session) next.set('tab', 'chat');
+    // 换会话就回到这条会话本身；从工作区视图进会话也一样。
+    if (id !== session || leavingWorkspace) next.set('tab', 'chat');
     setParams(next, { replace: true });
     // 切到别的会话后，上一条草稿选的工作区不再适用；归属交给服务端绑定。
-    if (id !== null) setWorkspace(null);
+    if (id !== null) setDraftWorkspace(null);
+  }
+
+  /** 点左栏工作区名：选中工作区本身，视图切到它的「详情」。 */
+  function switchWorkspace(id: string) {
+    const next = new URLSearchParams(params);
+    next.delete('session');
+    next.set('workspace', id);
+    next.set('tab', 'overview');
+    setParams(next, { replace: true });
+    setDraftWorkspace(null);
   }
 
   /** 在某个工作区里新开会话：草稿记住它，首轮请求带上 workspace_id 由后端落绑定。 */
   function startNewInWorkspace(workspaceId: string) {
     setDraftId(newId('sess'));
     switchSession(null);
-    setWorkspace(workspaceId);
+    setDraftWorkspace(workspaceId);
   }
 
   /** 首次发送：把草稿 id 写回 URL，让刷新/深链能回到同一会话。 */
@@ -118,12 +172,27 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
     void queryClient.invalidateQueries({ queryKey: ['session'] });
   }
 
+  function tabHref(key: TabKey): string {
+    const next = new URLSearchParams(params);
+    next.set('tab', key);
+    return `?${next.toString()}`;
+  }
+
+  const tabs = mode === 'workspace' ? WORKSPACE_TABS : SESSION_TABS;
+  const cwdPath = workspaceId ? (workspaceDetail.data?.root_path ?? '') : '';
+
   return (
     <div className="workspace">
       <SessionSidebar
         selected={session}
-        draft={!session && workspace ? { id: draftId, workspaceId: workspace, title: '新会话' } : null}
+        selectedWorkspace={mode === 'workspace' ? workspaceId : null}
+        draft={
+          !session && draftWorkspace
+            ? { id: draftId, workspaceId: draftWorkspace, title: '新会话' }
+            : null
+        }
         onSelect={switchSession}
+        onSelectWorkspace={switchWorkspace}
         onNewInWorkspace={startNewInWorkspace}
       />
       <div className="workspace-main">
@@ -136,7 +205,7 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
           <Link className="workspace-chip" to="/workspaces">
             工作区
           </Link>
-          {session ? (
+          {mode === 'session' && session ? (
             <span
               className={`workspace-cwd${detail.data?.workspace_id ? '' : ' is-unbound'}`}
               title={
@@ -154,33 +223,43 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
                 '未归属工作区 · 跑在默认目录'
               )}
             </span>
+          ) : mode === 'workspace' && cwdPath ? (
+            <span className="workspace-cwd" title={`执行目录：${cwdPath}`}>
+              <span className="workspace-cwd-path">{shortCwd(cwdPath)}</span>
+            </span>
           ) : null}
-          <nav className="workspace-tabs" role="tablist" aria-label="会话视图">
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                role="tab"
-                aria-selected={tab === t.key}
-                className={`workspace-tab ${tab === t.key ? 'active' : ''}`}
-                onClick={() => switchTab(t.key)}
-              >
-                {t.label}
-              </button>
-            ))}
+          <nav
+            className="workspace-tabs"
+            aria-label={mode === 'workspace' ? '工作区视图' : '会话视图'}
+          >
+            {tabs.map((item) => {
+              const active = tab === item.key;
+              return (
+                <Link
+                  key={item.key}
+                  to={tabHref(item.key)}
+                  replace
+                  className="workspace-tab"
+                  aria-current={active ? 'page' : undefined}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
         </header>
-        <main className={`workspace-body${tab === 'chat' ? ' is-chat' : ''}`} role="tabpanel">
-          {tab === 'chat' && (
+        <main className={`workspace-body${tab === 'chat' ? ' is-chat' : ''}`}>
+          {mode === 'session' && tab === 'chat' && (
             <ChatTab
               key={sessionId}
               session={sessionId}
-              workspace={session ? null : workspace}
-              needsWorkspace={!session && !workspace}
+              workspace={session ? null : draftWorkspace}
+              needsWorkspace={!session && !draftWorkspace}
               onFirstSend={handleFirstSend}
               onOpenTrace={() => switchTab('trace')}
             />
           )}
-          {tab === 'trace' && (
+          {mode === 'session' && tab === 'trace' && (
             <TraceTab
               key={`trace-${session ?? 'all'}`}
               session={session}
@@ -195,11 +274,26 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
               }
             />
           )}
-          {tab === 'metrics' && <Dashboard />}
-          {tab === 'quality' && <Quality />}
-          {tab === 'cost' && <Cost />}
-          {tab === 'secrets' && <SecretsTab />}
-          {tab === 'settings' && (
+          {mode === 'workspace' && tab === 'overview' && workspaceId && (
+            <WorkspacePane
+              key={workspaceId}
+              workspaceId={workspaceId}
+              onRemoved={() => switchSession(null)}
+            />
+          )}
+          {mode === 'workspace' && tab === 'overview' && !workspaceId && (
+            <div className="workspace-placeholder">
+              <h2>还没有选中工作区</h2>
+              <p className="hint">在左侧点一个工作区的名称，查看它的详情、指标与配置。</p>
+            </div>
+          )}
+          {mode === 'workspace' && tab === 'metrics' && (
+            <Dashboard workspaceId={workspaceId} />
+          )}
+          {mode === 'workspace' && tab === 'quality' && <Quality />}
+          {mode === 'workspace' && tab === 'cost' && <Cost workspaceId={workspaceId} />}
+          {mode === 'workspace' && tab === 'secrets' && <SecretsTab />}
+          {mode === 'workspace' && tab === 'settings' && (
             <SettingsTab
               key={`${params.get('section') ?? ''}:${params.get('domain') ?? ''}:${params.get('field') ?? ''}`}
               initialSection={params.get('section') ?? params.get('domain')}
@@ -212,4 +306,4 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
   );
 }
 
-export { parseTab };
+export { TABS };

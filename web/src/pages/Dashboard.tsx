@@ -20,18 +20,36 @@ function formatMs(ms: number | null): string {
   return formatDuration(ms);
 }
 
-export function Dashboard() {
-  const summary = useQuery({ queryKey: ['summary'], queryFn: fetchSummary, refetchInterval: 5000 });
-  const timeseries = useQuery({ queryKey: ['timeseries'], queryFn: () => fetchTimeseries(7), refetchInterval: 10000 });
-  const recent = useQuery({ queryKey: ['runs', 'recent'], queryFn: () => fetchRuns({ limit: 8 }), refetchInterval: 5000 });
+interface Props {
+  /** 工作区视图传入：指标只统计该工作区；Standalone 路由不传，保持全局口径。 */
+  workspaceId?: string | null;
+}
+
+export function Dashboard({ workspaceId = null }: Props = {}) {
+  const scope = workspaceId ?? 'all';
+  const summary = useQuery({
+    queryKey: ['summary', scope],
+    queryFn: () => fetchSummary(workspaceId),
+    refetchInterval: 5000,
+  });
+  const timeseries = useQuery({
+    queryKey: ['timeseries', scope],
+    queryFn: () => fetchTimeseries(7, workspaceId),
+    refetchInterval: 10000,
+  });
+  const recent = useQuery({
+    queryKey: ['runs', 'recent', scope],
+    queryFn: () => fetchRuns({ limit: 8, workspace_id: workspaceId ?? undefined }),
+    refetchInterval: 5000,
+  });
   const health = useQuery({
-    queryKey: ['metrics-health'],
-    queryFn: () => fetchMetricsHealth(200),
+    queryKey: ['metrics-health', scope],
+    queryFn: () => fetchMetricsHealth(200, workspaceId),
     refetchInterval: 15000,
   });
   const breakdown = useQuery({
-    queryKey: ['metrics-breakdown'],
-    queryFn: fetchBreakdown,
+    queryKey: ['metrics-breakdown', scope],
+    queryFn: () => fetchBreakdown(workspaceId),
     refetchInterval: 15000,
   });
 
@@ -149,8 +167,12 @@ export function Dashboard() {
             </li>
           </ul>
           <div className="panel-links">
-            <Link to="/?tab=quality">看质量评估</Link>
-            <Link to="/?tab=cost">看成本分布</Link>
+            <Link to={`/?tab=quality${workspaceId ? `&workspace=${workspaceId}` : ''}`}>
+              看质量评估
+            </Link>
+            <Link to={`/?tab=cost${workspaceId ? `&workspace=${workspaceId}` : ''}`}>
+              看成本分布
+            </Link>
           </div>
         </section>
       </div>

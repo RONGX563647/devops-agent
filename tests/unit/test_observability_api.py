@@ -309,3 +309,94 @@ def test_metrics_cost_uses_configured_prices(
 def test_metrics_cost_rejects_bad_limit(db: Path) -> None:
     assert client.get("/api/metrics/cost", params={"limit": 1}).status_code == 422
     assert client.get("/api/metrics/cost", params={"limit": 5000}).status_code == 422
+
+
+def test_metrics_filter_by_workspace(db: Path) -> None:
+    """工作区过滤：runs 与 span 口径都只算归属该工作区的运行。
+
+    span 表本身没有 workspace_id，仓库层必须通过 run_id 子查询归属，
+    否则工作区视图会把别的库的工具失败、token 与耗时一起算进来。
+    """
+    with repo.connect(db) as conn:
+        run_id = repo.create_run(
+            conn,
+            RunRecord(
+                id=None,
+                session_id="s3",
+                domain="debug",
+                status="success",
+                input="工作区里的运行",
+                output="ok",
+                started_at="2026-11-25T10:00:00+00:00",
+                ended_at="2026-11-25T10:00:01+00:00",
+                duration_ms=1000,
+                model="qwen",
+                total_tokens=30,
+                health_score=90.0,
+                input_tokens=20,
+                output_tokens=10,
+                workspace_id="ws_a",
+            ),
+        )
+        repo.add_span(
+            conn,
+            SpanRecord(
+                id=None,
+                run_id=run_id,
+                type="model",
+                name="qwen",
+                start_offset_ms=0,
+                duration_ms=800,
+                input="",
+                output="",
+                tokens=30,
+                status="ok",
+                error=None,
+                input_tokens=20,
+                output_tokens=10,
+            ),
+        )
+        repo.add_span(
+            conn,
+            SpanRecord(
+                id=None,
+                run_id=run_id,
+                type="tool",
+                name="Bash",
+                start_offset_ms=900,
+                duration_ms=200,
+                input="",
+                output="",
+                tokens=0,
+                status="error",
+                error="Command failed: ls",
+            ),
+        )
+
+    runs = client.get("/api/runs", params={"workspace_id": "ws_a"}).json()
+    assert runs["total"] == 1
+    assert runs["items"][0]["session_id"] == "s3"
+
+    summary = client.get("/api/metrics/summary", params={"workspace_id": "ws_a"}).json()
+    assert summary["total_runs"] == 1
+    assert summary["success_count"] == 1
+    assert summary["tool_call_count"] == 1
+    assert summary["tool_failed_count"] == 1
+
+    breakdown = client.get("/api/metrics/breakdown", params={"workspace_id": "ws_a"}).json()
+    assert breakdown["outcome"] == {"total": 1, "success": 1, "failed": 0, "running": 0}
+    assert breakdown["tool"]["calls"] == 1
+    assert breakdown["tool"]["failure_rate"] == 1.0
+    assert breakdown["model"]["calls"] == 1
+    assert breakdown["tokens"]["input"] == 20
+
+    health = client.get("/api/metrics/health", params={"workspace_id": "ws_a"}).json()
+    assert health["runs"] == 1
+
+    series = client.get("/api/metrics/timeseries", params={"workspace_id": "ws_a"}).json()
+    assert series == [{"date": "2026-11-25", "total": 1, "success": 1, "failed": 0}]
+
+    cost = client.get("/api/metrics/cost", params={"workspace_id": "ws_a"}).json()
+    assert cost["models"][0]["calls"] == 1
+    assert cost["model_ms"]["samples"] == 1
+    assert cost["tool_ms"]["samples"] == 1

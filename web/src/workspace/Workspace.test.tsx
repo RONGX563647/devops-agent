@@ -121,6 +121,7 @@ function renderWorkspace(entry = '/?tab=chat') {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -361,6 +362,53 @@ describe('左侧工作区面板', () => {
     expect(await screen.findByRole('button', { name: /^会话一的第一个问题/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '新建工作区' })).toBeNull();
     expect(screen.getByText(/只读会话列表/)).toBeTruthy();
+  });
+});
+
+describe('侧栏宽度', () => {
+  it('键盘可调宽侧栏，并把结果写入本地存储', async () => {
+    renderWorkspace('/?session=s-one');
+    const handle = await screen.findByRole('separator', { name: '调整侧边栏宽度' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('296');
+
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('312');
+    expect((screen.getByRole('complementary') as HTMLElement).style.width).toBe('312px');
+    expect(localStorage.getItem('devops-agent:sidebar-width')).toBe('312');
+
+    fireEvent.keyDown(handle, { key: 'Home' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('200');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('560');
+  });
+
+  it('重新打开时沿用上次保存的宽度', async () => {
+    localStorage.setItem('devops-agent:sidebar-width', '340');
+    renderWorkspace('/?session=s-one');
+    const handle = await screen.findByRole('separator', { name: '调整侧边栏宽度' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('340');
+    expect((screen.getByRole('complementary') as HTMLElement).style.width).toBe('340px');
+  });
+
+  it('拖拽手柄按水平位移改变宽度', async () => {
+    renderWorkspace('/?session=s-one');
+    const handle = await screen.findByRole('separator', { name: '调整侧边栏宽度' });
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 300 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 360 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 360 });
+
+    expect(handle.getAttribute('aria-valuenow')).toBe('356');
+    expect(localStorage.getItem('devops-agent:sidebar-width')).toBe('356');
+  });
+
+  it('双击手柄恢复默认宽度', async () => {
+    localStorage.setItem('devops-agent:sidebar-width', '420');
+    renderWorkspace('/?session=s-one');
+    const handle = await screen.findByRole('separator', { name: '调整侧边栏宽度' });
+    fireEvent.doubleClick(handle);
+
+    expect(handle.getAttribute('aria-valuenow')).toBe('296');
+    expect(localStorage.getItem('devops-agent:sidebar-width')).toBe('296');
   });
 });
 

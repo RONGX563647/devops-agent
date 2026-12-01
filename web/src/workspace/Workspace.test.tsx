@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Run } from '../types';
 import { groupOf, toSessionTitle } from './SessionSidebar';
 import { aggregateSessions } from './sidebar-sessions';
-import { Workspace, parseTab } from './Workspace';
+import { Workspace, modeOf, parseTab } from './Workspace';
 
 function makeRun(
   id: number,
@@ -81,6 +81,89 @@ function defaultBoard() {
   };
 }
 
+function defaultWorkspace() {
+  return {
+    id: 'ws_a',
+    name: 'webpanel',
+    owner: 'local',
+    root_path: '/code/webpanel',
+    default_profile: 'workspace',
+    status: 'active',
+    created_at: '2026-11-20T09:00:00+00:00',
+    updated_at: '2026-11-20T09:00:00+00:00',
+    archived_at: null,
+    source: 'local',
+    managed: false,
+    remote_url: '',
+    branch: '',
+    base_commit: '',
+    detected_git: false,
+    session_count: 2,
+    long_term_count: 0,
+  };
+}
+
+/** 工作区视图会真的挂载观测页，给它们最小可渲染的数据形状。 */
+function metricsDefault(url: string): unknown {
+  if (url.includes('/api/metrics/summary')) {
+    return {
+      total_runs: 0,
+      success_count: 0,
+      failed_count: 0,
+      success_rate: 0,
+      avg_health_score: null,
+      p95_duration_ms: null,
+      token_proxy: 0,
+      total_input_tokens: 0,
+      total_output_tokens: 0,
+      tool_call_count: 0,
+      tool_failed_count: 0,
+    };
+  }
+  if (url.includes('/api/metrics/health')) {
+    return {
+      version: 'v2',
+      runs: 0,
+      scored: 0,
+      avg_score: null,
+      p50: null,
+      p90: null,
+      distribution: [],
+      grades: {},
+      dimensions: {},
+      deficits: [],
+      weights: {},
+      coverage_avg: null,
+      confidence_avg: null,
+    };
+  }
+  if (url.includes('/api/metrics/breakdown')) {
+    return {
+      version: 'v2',
+      outcome: { total: 0, success: 0, failed: 0, running: 0 },
+      tool: { calls: 0, failed: 0, failure_rate: null },
+      permission: { decisions: 0, denied: 0, deny_rate: null },
+      model: { calls: 0, tokens: 0, avg_tokens_per_call: null },
+      tokens: { input: 0, output: 0, cache_hit: 0, cache_hit_rate: null, cache_recorded: false },
+      failures: [],
+    };
+  }
+  if (url.includes('/api/metrics/cost')) {
+    return {
+      currency: 'CNY',
+      unit_tokens: 1_000_000,
+      priced_models: 0,
+      unpriced_models: 0,
+      total_cost: null,
+      models: [],
+      ttft: { avg: null, p95: null, samples: 0 },
+      model_ms: { avg: null, p95: null, samples: 0 },
+      tool_ms: { avg: null, p95: null, samples: 0 },
+    };
+  }
+  return [];
+}
+
 interface ApiPayload {
   runs?: Run[];
   board?: unknown;
@@ -95,7 +178,11 @@ function mockApi(payload: ApiPayload = {}) {
     if (url.includes('/api/workspaces/control')) body = payload.control ?? CONTROL;
     else if (/\/api\/workspaces\/sessions\/[^?]+/.test(url)) {
       body = payload.session ?? sessionItem('s-one', '会话一的第一个问题');
-    } else if (url.includes('/api/workspaces/sessions')) body = payload.board ?? defaultBoard();
+    } else if (url.endsWith('/api/workspaces/ws_a')) body = defaultWorkspace();
+    else if (url.includes('/api/workspaces/ws_a/memory')) body = { items: [] };
+    else if (url.includes('/api/workspaces/ws_a/sessions')) body = { items: [] };
+    else if (url.includes('/api/metrics/')) body = metricsDefault(url);
+    else if (url.includes('/api/workspaces/sessions')) body = payload.board ?? defaultBoard();
     // init 只用于让 mock.calls 推成 [input, init?]：断言里要读 method 与 body
     void init;
     return { ok: true, body: null, json: async () => body };
@@ -144,11 +231,26 @@ afterEach(() => {
 });
 
 describe('parseTab', () => {
-  it('合法 key 原样返回，非法与空值回退 chat', () => {
-    expect(parseTab('metrics')).toBe('metrics');
+  it('按视图模式各认各的合法 key，非法与空值回退到该模式的默认视图', () => {
     expect(parseTab('trace')).toBe('trace');
-    expect(parseTab('bogus')).toBe('chat');
+    expect(parseTab('metrics')).toBe('chat');
     expect(parseTab(null)).toBe('chat');
+    expect(parseTab('metrics', 'workspace')).toBe('metrics');
+    expect(parseTab('trace', 'workspace')).toBe('overview');
+    expect(parseTab('bogus', 'workspace')).toBe('overview');
+    expect(parseTab(null, 'workspace')).toBe('overview');
+  });
+});
+
+describe('modeOf', () => {
+  it('有会话看会话；有工作区或工作区专属深链看工作区', () => {
+    expect(modeOf('s-one', null, 'chat')).toBe('session');
+    expect(modeOf('s-one', 'ws_a', 'chat')).toBe('session');
+    expect(modeOf(null, 'ws_a', null)).toBe('workspace');
+    expect(modeOf(null, null, 'metrics')).toBe('workspace');
+    expect(modeOf(null, null, 'settings')).toBe('workspace');
+    expect(modeOf(null, null, 'chat')).toBe('session');
+    expect(modeOf(null, null, null)).toBe('session');
   });
 });
 
@@ -227,13 +329,13 @@ describe('左侧工作区面板', () => {
     ).toBe(true);
   });
 
-  it('工作区行可折叠', async () => {
+  it('工作区行可折叠：箭头管收放，名字管选中', async () => {
     renderWorkspace('/?session=s-one');
-    const head = await screen.findByRole('button', { name: 'webpanel' });
-    expect(head.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(head);
+    const toggle = await screen.findByRole('button', { name: '折叠工作区「webpanel」' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
     expect(sidebar().queryByRole('button', { name: /^会话一的第一个问题/ })).toBeNull();
-    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('工作区菜单可以改名，提交后发 PATCH', async () => {
@@ -413,12 +515,45 @@ describe('侧栏宽度', () => {
 });
 
 describe('Workspace', () => {
-  it('渲染七个 tab 且默认选中 chat', () => {
+  it('未选会话/工作区时只显示会话级两个视图', () => {
     renderWorkspace();
-    expect(screen.getAllByRole('tab')).toHaveLength(7);
-    expect(screen.getByRole('tab', { name: '对话' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tab', { name: '密钥' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: '设置' })).toBeTruthy();
+    const nav = screen.getByRole('navigation', { name: '会话视图' });
+    expect(within(nav).getAllByRole('link')).toHaveLength(2);
+    expect(within(nav).getByRole('link', { name: '对话' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(within(nav).queryByRole('link', { name: '密钥' })).toBeNull();
+    expect(within(nav).queryByRole('link', { name: '设置' })).toBeNull();
+  });
+
+  it('点工作区名切到工作区视图：默认「详情」并显示观测与配置入口', async () => {
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole('button', { name: 'webpanel' }));
+
+    const nav = await screen.findByRole('navigation', { name: '工作区视图' });
+    expect(within(nav).getByRole('link', { name: '详情' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    for (const label of ['指标', '质量', '成本', '密钥', '设置']) {
+      expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
+    }
+    expect(within(nav).queryByRole('link', { name: '对话' })).toBeNull();
+    // 顶栏标题切到工作区名（详情页里也有同名标题，按 selector 限定顶栏）
+    expect(await screen.findByText('webpanel', { selector: '.workspace-title' })).toBeTruthy();
+  });
+
+  it('工作区视图把 workspace_id 传给观测接口', async () => {
+    const fetchMock = mockApi();
+    renderWorkspace('/?workspace=ws_a&tab=metrics');
+    await screen.findByRole('navigation', { name: '工作区视图' });
+
+    await vi.waitFor(() => {
+      const urls = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(urls.some((url) => url.includes('/api/metrics/summary?workspace_id=ws_a'))).toBe(true);
+      expect(
+        urls.some((url) => url.startsWith('/api/runs') && url.includes('workspace_id=ws_a')),
+      ).toBe(true);
+    });
   });
 
   it('默认标题为新会话，并显示会话与运行统计 chip', async () => {
@@ -427,14 +562,21 @@ describe('Workspace', () => {
     expect(await screen.findByText('2 个会话 · 3 次运行 · 1 次失败')).toBeTruthy();
   });
 
-  it('从 URL 读取初始 tab，点击切换到指标', async () => {
+  it('从 URL 读取初始 tab，点击链接切换视图', async () => {
     renderWorkspace('/?tab=metrics');
-    expect(screen.getByRole('tab', { name: '指标' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(screen.getByRole('tab', { name: '成本' }));
-    expect((await screen.findByRole('tab', { name: '成本' })).getAttribute('aria-selected')).toBe(
-      'true',
+    const nav = screen.getByRole('navigation', { name: '工作区视图' });
+    expect(within(nav).getByRole('link', { name: '指标' }).getAttribute('aria-current')).toBe(
+      'page',
     );
-    expect(screen.getByRole('tab', { name: '指标' }).getAttribute('aria-selected')).toBe('false');
+    fireEvent.click(within(nav).getByRole('link', { name: '成本' }));
+    await vi.waitFor(() => {
+      expect(within(nav).getByRole('link', { name: '成本' }).getAttribute('aria-current')).toBe(
+        'page',
+      );
+      expect(
+        within(nav).getByRole('link', { name: '指标' }).getAttribute('aria-current'),
+      ).toBeNull();
+    });
   });
 
   it('点击会话切换标题并选中态', async () => {

@@ -79,14 +79,25 @@ function saveSidebarWidth(px: number): void {
 
 interface Props {
   selected: string | null;
+  /** 正在查看的工作区本身（不是它下面的会话）；用于高亮工作区名。 */
+  selectedWorkspace: string | null;
   /** 当前未发送的草稿：只会挂在它选中的工作区底下。 */
   draft: DraftSession | null;
   onSelect: (id: string | null) => void;
+  /** 点工作区名：切到工作区视图（详情/观测/配置）。 */
+  onSelectWorkspace: (workspaceId: string) => void;
   /** 在指定工作区开新会话：归属由首轮请求携带的 workspace_id 落地。 */
   onNewInWorkspace: (workspaceId: string) => void;
 }
 
-export function SessionSidebar({ selected, draft, onSelect, onNewInWorkspace }: Props) {
+export function SessionSidebar({
+  selected,
+  selectedWorkspace,
+  draft,
+  onSelect,
+  onSelectWorkspace,
+  onNewInWorkspace,
+}: Props) {
   const runs = useSessionRuns();
   const sessions = useSessionList();
   const queryClient = useQueryClient();
@@ -213,6 +224,7 @@ export function SessionSidebar({ selected, draft, onSelect, onNewInWorkspace }: 
     : unboundSessions(board.data, []).filter(() => !query.trim());
 
   const activeWorkspace =
+    selectedWorkspace ??
     draft?.workspaceId ??
     groups.find((group) => group.sessions.some((item) => item.id === selected))?.id ??
     null;
@@ -362,12 +374,14 @@ export function SessionSidebar({ selected, draft, onSelect, onNewInWorkspace }: 
                 key={group.id}
                 group={group}
                 active={activeWorkspace === group.id}
+                viewing={selectedWorkspace === group.id}
                 collapsed={collapsed.has(group.id)}
                 selected={selected}
                 menu={menu}
                 editing={editing}
                 menuKey={menuKey}
                 onToggle={() => toggleCollapsed(group.id)}
+                onSelectWorkspace={() => onSelectWorkspace(group.id)}
                 onNew={() => onNewInWorkspace(group.id)}
                 onMenu={setMenu}
                 onEdit={setEditing}

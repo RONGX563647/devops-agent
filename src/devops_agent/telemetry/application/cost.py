@@ -23,19 +23,20 @@ def _timing_block(samples: list[int]) -> dict[str, object]:
     }
 
 
-def cost_payload(limit: int = 500) -> dict[str, object]:
-    """一次返回：每模型用量/耗时/成本 + 全局 TTFT 与工具耗时。
+def cost_payload(limit: int = 500, workspace_id: str | None = None) -> dict[str, object]:
+    """一次返回：每模型用量/耗时/成本 + TTFT 与工具耗时。
 
     单价来自 `config/model_prices.yaml`：没配置的模型成本为 None（不计入总额），
     这样「没配价格」不会被当成「免费」，把总成本算低。
+    `workspace_id` 非空时只统计该工作区的运行（span 通过 run_id 归属）。
     """
     prices = load_prices()
     with repo.connect() as conn:
         repo.init_db(conn)
-        models = repo.model_usage(conn)
-        model_ms = repo.timing_samples(conn, "model", limit)
-        tool_ms = repo.timing_samples(conn, "tool", limit)
-        ttft = repo.ttft_samples(conn, limit)
+        models = repo.model_usage(conn, workspace_id=workspace_id)
+        model_ms = repo.timing_samples(conn, "model", limit, workspace_id=workspace_id)
+        tool_ms = repo.timing_samples(conn, "tool", limit, workspace_id=workspace_id)
+        ttft = repo.ttft_samples(conn, limit, workspace_id=workspace_id)
     rows: list[dict[str, object]] = []
     total_cost = 0.0
     priced = 0

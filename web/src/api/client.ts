@@ -47,6 +47,8 @@ export * from './workspaces';
 export interface RunQuery {
   domain?: string;
   status?: string;
+  /** 工作区视图只取归属该工作区的运行；空/省略 = 全局。 */
+  workspace_id?: string;
   limit?: number;
   offset?: number;
 }
@@ -55,6 +57,7 @@ export function fetchRuns(q: RunQuery = {}): Promise<RunList> {
   const params = new URLSearchParams();
   if (q.domain) params.set('domain', q.domain);
   if (q.status) params.set('status', q.status);
+  if (q.workspace_id) params.set('workspace_id', q.workspace_id);
   if (q.limit) params.set('limit', String(q.limit));
   if (q.offset) params.set('offset', String(q.offset));
   const suffix = params.toString();
@@ -120,25 +123,38 @@ export function fetchRunHealth(id: number): Promise<RunHealth> {
   return getJson<RunHealth>(`/api/runs/${id}/health`);
 }
 
-export function fetchMetricsHealth(limit = 200): Promise<HealthMetrics> {
-  return getJson<HealthMetrics>(`/api/metrics/health?limit=${limit}`);
+/** 观测接口的工作区参数统一拼装：省略时保持全局口径。 */
+function workspaceQuery(workspaceId?: string | null): string {
+  return workspaceId ? `&workspace_id=${encodeURIComponent(workspaceId)}` : '';
 }
 
-export function fetchBreakdown(): Promise<Breakdown> {
-  return getJson<Breakdown>('/api/metrics/breakdown');
+export function fetchMetricsHealth(limit = 200, workspaceId?: string | null): Promise<HealthMetrics> {
+  return getJson<HealthMetrics>(
+    `/api/metrics/health?limit=${limit}${workspaceQuery(workspaceId)}`,
+  );
+}
+
+export function fetchBreakdown(workspaceId?: string | null): Promise<Breakdown> {
+  return getJson<Breakdown>(`/api/metrics/breakdown${workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''}`);
 }
 
 /** 成本 / 性能：按模型分组的 token、耗时、首 token 与成本。 */
-export function fetchCostMetrics(limit = 500): Promise<CostMetrics> {
-  return getJson<CostMetrics>(`/api/metrics/cost?limit=${limit}`);
+export function fetchCostMetrics(limit = 500, workspaceId?: string | null): Promise<CostMetrics> {
+  return getJson<CostMetrics>(
+    `/api/metrics/cost?limit=${limit}${workspaceQuery(workspaceId)}`,
+  );
 }
 
-export function fetchSummary(): Promise<Summary> {
-  return getJson<Summary>('/api/metrics/summary');
+export function fetchSummary(workspaceId?: string | null): Promise<Summary> {
+  return getJson<Summary>(
+    `/api/metrics/summary${workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''}`,
+  );
 }
 
-export function fetchTimeseries(days = 7): Promise<TimePoint[]> {
-  return getJson<TimePoint[]>(`/api/metrics/timeseries?days=${days}`);
+export function fetchTimeseries(days = 7, workspaceId?: string | null): Promise<TimePoint[]> {
+  return getJson<TimePoint[]>(
+    `/api/metrics/timeseries?days=${days}${workspaceQuery(workspaceId)}`,
+  );
 }
 
 /** 工具注册表导出的 schema：Inspector 的「Schema」页签据此展示参数定义。 */

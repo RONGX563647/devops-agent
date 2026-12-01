@@ -144,10 +144,14 @@ def get_run(conn: sqlite3.Connection, run_id: int) -> RunRecord | None:
     return _run_from_row(row) if row is not None else None
 
 
-def list_runs(conn: sqlite3.Connection, limit: int = 50) -> list[RunRecord]:
-    """按开始时间倒序列出运行记录。"""
+def list_runs(
+    conn: sqlite3.Connection, limit: int = 50, workspace_id: str | None = None
+) -> list[RunRecord]:
+    """按开始时间倒序列出运行记录；给了工作区就只取该工作区的运行。"""
+    where, params = _run_filters(None, None, None, None, workspace_id)
     rows = conn.execute(
-        "SELECT * FROM runs ORDER BY started_at DESC, id DESC LIMIT ?", (limit,)
+        "SELECT * FROM runs" + where + " ORDER BY started_at DESC, id DESC LIMIT ?",
+        (*params, limit),
     ).fetchall()
     return [_run_from_row(row) for row in rows]
 
@@ -222,13 +226,19 @@ def count_runs(
     return int(row["n"])
 
 
-def summary_rows(conn: sqlite3.Connection) -> list[RunRecord]:
-    """取出所有 run 的指标字段供聚合（不含 input/output 大文本）。"""
+def summary_rows(conn: sqlite3.Connection, workspace_id: str | None = None) -> list[RunRecord]:
+    """取出 run 的指标字段供聚合（不含 input/output 大文本）。
+
+    工作区过滤落在 SQL 里：指标面板按工作区切换时，不能先全量读进内存再筛。
+    """
+    where, params = _run_filters(None, None, None, None, workspace_id)
     rows = conn.execute(
         """SELECT id, session_id, domain, status, started_at, ended_at, duration_ms,
                   model, total_tokens, health_score, input_tokens, output_tokens, request_id,
                   cache_input_tokens, cache_creation_input_tokens, input, output, permission,
                   work_ms, wall_ms, error, model_params, web_access, workspace_id
            FROM runs"""
+        + where,
+        params,
     ).fetchall()
     return [_run_from_row(row) for row in rows]

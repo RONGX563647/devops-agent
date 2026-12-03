@@ -124,27 +124,41 @@ def final_prose(text: str) -> str:
     return "\n\n".join(useful[-2:]).strip()
 
 
+def _question_only(user_text: str, cleaned: str) -> bool:
+    """没有正文回答、用户又只是在提问：tool-only 回合不该被存成「事实」。"""
+    if cleaned:
+        return False
+    text = user_text.strip()
+    return bool(_QUESTION.search(text) or _QUESTION_HINT.search(text))
+
+
+def _meta_noise(assistant_text: str, cleaned: str, has_convention: bool) -> bool:
+    """整段只有过程话术（哪怕带路径）就不写；用户明确「记住」时例外。"""
+    return bool(cleaned) and not has_convention and is_meta_only(assistant_text)
+
+
+def _min_chars(raw: str, has_convention: bool) -> int:
+    """长度下限：带路径/命令或用户明确「记住」时放宽。"""
+    if has_convention or _SIGNAL.search(raw):
+        return _MIN_CHARS_WITH_SIGNAL
+    return _MIN_CHARS
+
+
 def is_candidate(user_text: str, assistant_text: str) -> tuple[bool, str]:
     """返回 (是否值得写, 跳过原因)。原因是事件里的 `reason`，不要写成句子。"""
     cleaned = clean_assistant(assistant_text)
     raw = f"{user_text.strip()}\n{cleaned}".strip()
     if not raw:
         return False, "empty"
-    # 只有问句、没有正文回答：tool-only 回合就是这个形态，记下来只有问题没有信息
-    if not cleaned and (
-        _QUESTION.search(user_text.strip()) or _QUESTION_HINT.search(user_text.strip())
-    ):
+    if _question_only(user_text, cleaned):
         return False, "question_only"
     # 去掉问候词后只剩一两个字（"谢谢你"→"你"）说明还是寒暄，没有可记的内容
     if len(_bare(user_text)) <= 2:
         return False, "courtesy"
     # 用户明确说「记住/默认/以后…」时，事实在用户话里，助手只是确认也可以写
     has_convention = any(word in user_text for word in CONVENTION)
-    # 整段只有过程话术（哪怕带路径）就不写：路径不是结论，工具参数更不是
-    if cleaned and is_meta_only(assistant_text) and not has_convention:
+    if _meta_noise(assistant_text, cleaned, has_convention):
         return False, "meta_preamble"
-    has_signal = bool(_SIGNAL.search(raw))
-    floor = _MIN_CHARS_WITH_SIGNAL if (has_signal or has_convention) else _MIN_CHARS
-    if len(raw) < floor:
+    if len(raw) < _min_chars(raw, has_convention):
         return False, "too_short"
     return True, ""

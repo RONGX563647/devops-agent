@@ -18,29 +18,30 @@ export function TraceRail({ turns, activeId, streaming, onLocate, onOpenTrace }:
 
   return (
     <div className="ws-rail" aria-label="对话轮次定位">
-      <div className="ws-rail-track">
-        {turns.length === 0 && <span className="ws-rail-empty" aria-hidden="true" />}
-        {turns.map((turn) => {
-          const active = turn.id === activeId;
-          const running = streaming && turn === turns[turns.length - 1];
-          return (
-            <button
-              key={turn.id}
-              type="button"
-              className={`ws-tick${active ? ' active' : ''}${turn.failed ? ' failed' : ''}${running ? ' live' : ''}`}
-              aria-label={`第 ${turn.index} 轮：${turn.question || '空问题'}`}
-              aria-current={active ? 'true' : undefined}
-              onMouseEnter={() => setHover(turn.id)}
-              onMouseLeave={() => setHover(null)}
-              onFocus={() => setHover(turn.id)}
-              onBlur={() => setHover(null)}
-              onClick={() => onLocate(turn)}
-            >
-              <i aria-hidden="true" />
-            </button>
-          );
-        })}
-      </div>
+      {turns.length > 0 && (
+        <div className="ws-rail-track">
+          {turns.map((turn) => {
+            const active = turn.id === activeId;
+            const running = streaming && turn === turns[turns.length - 1];
+            return (
+              <button
+                key={turn.id}
+                type="button"
+                className={`ws-tick${active ? ' active' : ''}${turn.failed ? ' failed' : ''}${running ? ' live' : ''}`}
+                aria-label={`第 ${turn.index} 轮：${turn.question || '空问题'}`}
+                aria-current={active ? 'true' : undefined}
+                onMouseEnter={() => setHover(turn.id)}
+                onMouseLeave={() => setHover(null)}
+                onFocus={() => setHover(turn.id)}
+                onBlur={() => setHover(null)}
+                onClick={() => onLocate(turn)}
+              >
+                <i aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      )}
       {hovered && (
         <div className="ws-rail-card" role="tooltip">
           <strong>

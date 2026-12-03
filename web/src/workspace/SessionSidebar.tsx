@@ -443,7 +443,7 @@ export function SessionSidebar({
             </>
           )}
 
-          {!draft && selected === null && groups.length > 0 && !query && (
+          {!draft && selected === null && !selectedWorkspace && groups.length > 0 && !query && (
             <p className="session-hint">点工作区右侧的 + 开始新会话。</p>
           )}
           {runs.isError && <p className="session-hint">会话加载失败。</p>}

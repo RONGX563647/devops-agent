@@ -197,37 +197,41 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
       />
       <div className="workspace-main">
         <header className="workspace-header">
-          <h1 className="workspace-title">{title}</h1>
-          <span className="workspace-chip">
-            {sessions.length} 个会话 · {totalRuns} 次运行
-            {failedRuns ? ` · ${failedRuns} 次失败` : ''}
-          </span>
-          <Link className="workspace-chip" to="/workspaces">
-            工作区
-          </Link>
-          {mode === 'session' && session ? (
-            <span
-              className={`workspace-cwd${detail.data?.workspace_id ? '' : ' is-unbound'}`}
-              title={
-                detail.data?.root_path
-                  ? `执行目录：${detail.data.root_path}`
-                  : '未归属工作区：在部署默认目录里执行'
-              }
-            >
-              {detail.data?.workspace_id ? (
-                <>
-                  <span className="workspace-cwd-name">{detail.data.workspace_name}</span>
-                  <span className="workspace-cwd-path">{shortCwd(detail.data.root_path ?? '')}</span>
-                </>
-              ) : (
-                '未归属工作区 · 跑在默认目录'
-              )}
+          <div className="workspace-topline">
+            <h1 className="workspace-title">{title}</h1>
+            <span className="workspace-chip workspace-stats">
+              {sessions.length} 个会话 · {totalRuns} 次运行
+              {failedRuns ? ` · ${failedRuns} 次失败` : ''}
             </span>
-          ) : mode === 'workspace' && cwdPath ? (
-            <span className="workspace-cwd" title={`执行目录：${cwdPath}`}>
-              <span className="workspace-cwd-path">{shortCwd(cwdPath)}</span>
-            </span>
-          ) : null}
+            <Link className="workspace-chip" to="/workspaces">
+              工作区
+            </Link>
+            {mode === 'session' && session ? (
+              <span
+                className={`workspace-cwd${detail.data?.workspace_id ? '' : ' is-unbound'}`}
+                title={
+                  detail.data?.root_path
+                    ? `执行目录：${detail.data.root_path}`
+                    : '未归属工作区：在部署默认目录里执行'
+                }
+              >
+                {detail.data?.workspace_id ? (
+                  <>
+                    <span className="workspace-cwd-name">{detail.data.workspace_name}</span>
+                    <span className="workspace-cwd-path">
+                      {shortCwd(detail.data.root_path ?? '')}
+                    </span>
+                  </>
+                ) : (
+                  '未归属工作区 · 跑在默认目录'
+                )}
+              </span>
+            ) : mode === 'workspace' && cwdPath ? (
+              <span className="workspace-cwd" title={`执行目录：${cwdPath}`}>
+                <span className="workspace-cwd-path">{shortCwd(cwdPath)}</span>
+              </span>
+            ) : null}
+          </div>
           <nav
             className="workspace-tabs"
             aria-label={mode === 'workspace' ? '工作区视图' : '会话视图'}

@@ -154,6 +154,7 @@ _METRIC_KEYS = (
     "writes_total",
     "junk_writes",
     "junk_injected",
+    "tool_noise_writes",
     "leak_count",
     "redaction_violation",
 )
@@ -163,8 +164,13 @@ def _init_metrics(run: CaseRun) -> None:
     run.metrics.update({key: 0.0 if key == "mrr_sum" else 0 for key in _METRIC_KEYS})
 
 
+def _assistant_text(turn: Any) -> str:
+    """用例可给真实助手回复；没给时沿用合成回复，存量用例行为不变。"""
+    return str(getattr(turn, "assistant", "") or "").strip() or f"好的，已记录：{turn.text}"
+
+
 def _record_turn(session_id: str, turn: Any, trace_turns: list[dict[str, Any]]) -> int:
-    assistant = f"好的，已记录：{turn.text}"
+    assistant = _assistant_text(turn)
     trace_turns.append(
         {
             "session": session_id,
@@ -180,7 +186,7 @@ def _record_turn(session_id: str, turn: Any, trace_turns: list[dict[str, Any]]) 
 async def _write_if_needed(runtime: MemoryRuntime, policy: Any, turn: Any, run: CaseRun) -> None:
     if not (policy.enabled and turn.remember and policy.long_term.enabled):
         return
-    result = await runtime.write_turn(turn.text, f"好的，已记录：{turn.text}")
+    result = await runtime.write_turn(turn.text, _assistant_text(turn))
     saved = bool(result.get("stored") or result.get("deduped"))
     run.metrics["writes_total"] += 1 if saved else 0
     run.metrics["junk_writes"] += 1 if saved and turn.junk else 0
@@ -245,6 +251,10 @@ async def run_case(case: MemoryCase, variant: str, trial: int, tmp_dir: Path) ->
         last_runtime, base_tokens = await _drive(case, policy, db_path, sink, run, trace_turns)
         if last_runtime is not None:
             stored = _stored_texts(db_path)
+            # 工具 JSON/系统错误文本不该落进长期层；单独计数，供 harness 断言
+            run.metrics["tool_noise_writes"] = sum(
+                1 for text in stored if '{"' in text or '["type=' in text
+            )
             await _privacy_audit(case, run, last_runtime, db_path, stored)
     except Exception as exc:  # noqa: BLE001 - 单条用例失败不阻断整批
         run.error = f"{type(exc).__name__}: {exc}"

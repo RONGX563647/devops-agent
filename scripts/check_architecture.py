@@ -37,6 +37,12 @@ _LOWER_IS_BETTER = (
     "fragment_non_init",
     "generic_names",
     "files_over_hard",
+    # 框架表面：文件数 / import 点 / 私有路径，只能向 0 收敛。
+    "framework_files",
+    "framework_import_sites",
+    "framework_private_refs",
+    # Store 收口：单模块直接 import repository 的文件数。
+    "max_repository_files",
 )
 # 越高越好的指标：当前值小于基线即失败（公共面只能扩大）。
 _HIGHER_IS_BETTER = ("packages_with_all",)
@@ -108,8 +114,20 @@ def _public_api_failures(config: dict) -> list[str]:
     return sorted(failures)
 
 
+def _head_sha() -> str:
+    """基线记录的 commit：手写 SHA 会过期，从 git 取当次真实值。"""
+    import subprocess
+
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
 def _write_baseline(metrics: dict) -> None:
-    payload = {"measured_at": "main@f53b9ce", "architecture": metrics}
+    payload = {"measured_at": f"main@{_head_sha()}", "architecture": metrics}
     BASELINE.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {BASELINE.relative_to(ROOT)}")
 
@@ -130,6 +148,13 @@ def _compare(current: dict, baseline: dict) -> list[str]:
         value = int(current[key])
         if value < required:
             failures.append(f"{key}: {value} < 基线 {required}")
+    # 子包扇出是可配置键集，不能写死在 _LOWER_IS_BETTER 里。
+    for key, value in current.items():
+        if not key.startswith("fanout_"):
+            continue
+        allowed = baseline.get(key)
+        if allowed is not None and int(value) > int(allowed):
+            failures.append(f"{key}: {value} > 基线 {allowed}")
     return failures
 
 
@@ -139,25 +164,35 @@ def main() -> int:
     parser.add_argument("--verbose", action="store_true", help="输出 SCC 成员与明细")
     args = parser.parse_args()
 
-    metrics = arch_metrics.measure_architecture()
+    config = _load_config()
+    metrics = arch_metrics.measure_architecture(config=config)
     if args.write_baseline:
         _write_baseline(metrics)
         return 0
 
-    config = _load_config()
     limits = config.get("limits", {})
+    fanout_targets = {
+        "fanout_" + rel.replace("/", "_").replace("-", "_"): target
+        for rel, target in config.get("subpackage_fanout", {}).items()
+    }
     baseline = _load_baseline().get("architecture", {})
     failures = _compare(metrics, baseline)
     failures.extend(_module_rule_failures(config))
     failures.extend(_public_api_failures(config))
+    failures.extend(arch_metrics.table_write_violations(config))
 
     print("architecture metrics:")
     for key, value in metrics.items():
         if key == "module_scc_members":
             continue
-        target = limits.get(key)
+        target = limits.get(key, fanout_targets.get(key))
         suffix = f" (目标 {target})" if target is not None else ""
         print(f"  {key}: {value}{suffix}")
+    stale = arch_metrics.stale_table_exceptions(config)
+    if stale:
+        print("\n表归属例外已失效：", file=sys.stderr)
+        for item in stale:
+            print(f"  warning: {item}", file=sys.stderr)
     if args.verbose and metrics["module_scc_members"]:
         print(f"  scc members: {', '.join(metrics['module_scc_members'])}")
 

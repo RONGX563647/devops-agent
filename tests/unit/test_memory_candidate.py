@@ -12,7 +12,7 @@ import pytest
 
 from devops_agent.config import load_memory
 from devops_agent.memory import events
-from devops_agent.memory.candidate import final_prose, is_candidate
+from devops_agent.memory.candidate import final_prose, is_candidate, is_meta_only
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink
 
@@ -128,3 +128,16 @@ def test_final_prose_drops_invalid_json_with_windows_path() -> None:
         + "\n\n结论：工作区在 E:\\code。"
     )
     assert final_prose(text) == "结论：工作区在 E:\\code。"
+
+
+def test_completed_statement_is_not_meta() -> None:
+    """「我确认了端口是 8080」是结论，不是「我先看一下」式过程话术。"""
+    assert is_meta_only("我确认了端口是 8080") is False
+    assert is_candidate("端口是多少？", "我确认了端口是 8080") == (True, "")
+    assert final_prose("我先看一下。\n\n我确认了端口是 8080") == "我确认了端口是 8080"
+
+
+def test_progress_word_still_wins_over_result_word() -> None:
+    """「继续/已经定位到」仍是过程，不能因为带完成词就写进长期层。"""
+    assert is_meta_only("我继续把实现读完") is True
+    assert is_meta_only("我已经定位到代码分布") is True

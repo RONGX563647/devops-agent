@@ -72,18 +72,18 @@ export function DeployDetailPanel({
   }
 
   return (
-    <section className="deploy-detail" aria-label={`部署单 ${deployment.id}`}>
-      <header className="deploy-detail-head">
-        <div className="deploy-detail-title">
-          <span className="deploy-detail-id mono">{deployment.id}</span>
+    <section className="cockpit-detail" aria-label={`部署单 ${deployment.id}`}>
+      <header className="cockpit-detail-head">
+        <div className="cockpit-detail-title">
+          <span className="cockpit-detail-id mono">{deployment.id}</span>
           <DeployBadge state={deployment.state} />
-          <strong className="deploy-detail-version">{deployment.version}</strong>
-          <span className="deploy-detail-meta mono">
+          <strong className="cockpit-detail-version">{deployment.version}</strong>
+          <span className="cockpit-detail-meta mono">
             {deployment.env} · {deployment.trigger} · {deployment.commit} ·{' '}
             {formatAgo(deployment.createdAt)}
           </span>
         </div>
-        <div className="deploy-detail-actions">
+        <div className="cockpit-detail-actions">
           {canCancel && (
             <button
               type="button"
@@ -120,7 +120,7 @@ export function DeployDetailPanel({
       </ol>
 
       {canConfirm && (
-        <div className="deploy-callout is-warn" role="note">
+        <div className="cockpit-callout is-warn" role="note">
           <div>
             <strong>等待人工确认</strong>
             <span>
@@ -137,7 +137,7 @@ export function DeployDetailPanel({
         </div>
       )}
       {failed && (
-        <div className="deploy-callout is-danger" role="note">
+        <div className="cockpit-callout is-danger" role="note">
           <div>
             <strong>部署失败</strong>
             <span>{deployment.verify.note} · 旧容器保持原状，失败现场已保留。</span>
@@ -152,7 +152,7 @@ export function DeployDetailPanel({
         </div>
       )}
       {rolled && (
-        <div className="deploy-callout is-warn" role="note">
+        <div className="cockpit-callout is-warn" role="note">
           <div>
             <strong>已回滚</strong>
             <span>{deployment.verify.note} · 配置快照已一并恢复。</span>
@@ -160,7 +160,7 @@ export function DeployDetailPanel({
         </div>
       )}
 
-      <div className="deploy-tabs" role="tablist" aria-label="部署单视图">
+      <div className="cockpit-tabs" role="tablist" aria-label="部署单视图">
         {TABS.map((item, index) => {
           const active = tab === item.key;
           return (
@@ -175,7 +175,7 @@ export function DeployDetailPanel({
               aria-selected={active}
               aria-controls={`${panelId}-panel`}
               tabIndex={active ? 0 : -1}
-              className={`deploy-tab${active ? ' is-active' : ''}`}
+              className={`cockpit-tab${active ? ' is-active' : ''}`}
               onClick={() => setTab(item.key)}
               onKeyDown={(event) => onTabKey(event, index)}
             >
@@ -187,14 +187,14 @@ export function DeployDetailPanel({
       </div>
 
       <div
-        className="deploy-tabpanel"
+        className="cockpit-tabpanel"
         role="tabpanel"
         id={`${panelId}-panel`}
         aria-labelledby={`${panelId}-${tab}`}
       >
         {tab === 'overview' && (
           <div className="deploy-overview">
-            <dl className="deploy-facts">
+            <dl className="cockpit-facts">
               <div>
                 <dt>镜像</dt>
                 <dd className="mono">{deployment.image}</dd>
@@ -225,14 +225,14 @@ export function DeployDetailPanel({
                 <dd>{deployment.operator}</dd>
               </div>
             </dl>
-            <p className="deploy-note">
+            <p className="cockpit-note">
               回滚会恢复本次生效的配置快照，而不是当前配置；任务状态由 test / prod 部署结果自动推进。
             </p>
             <div className="deploy-overview-cols">
               <div>
                 <h4>构建日志 · 末尾</h4>
                 {deployment.state === 'queued' || deployment.state === 'awaiting_confirm' ? (
-                  <p className="deploy-note">
+                  <p className="cockpit-note">
                     确认后开始构建，日志会在这里滚动出现；当前还没有构建输出。
                   </p>
                 ) : (
@@ -244,17 +244,17 @@ export function DeployDetailPanel({
               <div>
                 <h4>关联任务 · {linked.length}</h4>
                 {linked.length > 0 ? (
-                  <ul className="deploy-task-list">
+                  <ul className="cockpit-task-list">
                     {linked.slice(0, 4).map((task) => (
                       <li key={task.id}>
                         <span className="mono">{task.id}</span>
-                        <span className="deploy-task-title">{task.title}</span>
+                        <span className="cockpit-task-title">{task.title}</span>
                         <TaskBadge status={task.status} />
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="deploy-note">没有关联任务。</p>
+                  <p className="cockpit-note">没有关联任务。</p>
                 )}
                 <h4>操作日志</h4>
                 <ul className="deploy-events">
@@ -298,7 +298,7 @@ export function DeployDetailPanel({
                     ))}
                   </ul>
                 ) : (
-                  <p className="deploy-note">这个环境还没有成功版本。</p>
+                  <p className="cockpit-note">这个环境还没有成功版本。</p>
                 )}
               </div>
             </div>
@@ -333,24 +333,24 @@ export function DeployDetailPanel({
                 ))}
               </tbody>
             </table>
-            <p className="deploy-note mono">服务清单：{deployment.snapshot.repoServices.join(' · ')}</p>
+            <p className="cockpit-note mono">服务清单：{deployment.snapshot.repoServices.join(' · ')}</p>
           </div>
         )}
 
         {tab === 'tasks' && (
           <>
             {linked.length > 0 ? (
-              <ul className="deploy-task-list">
+              <ul className="cockpit-task-list">
                 {linked.map((task) => (
                   <li key={task.id}>
                     <span className="mono">{task.id}</span>
-                    <span className="deploy-task-title">{task.title}</span>
+                    <span className="cockpit-task-title">{task.title}</span>
                     <TaskBadge status={task.status} />
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="deploy-note">没有关联任务；这张部署单不会推进任何任务状态。</p>
+              <p className="cockpit-note">没有关联任务；这张部署单不会推进任何任务状态。</p>
             )}
           </>
         )}

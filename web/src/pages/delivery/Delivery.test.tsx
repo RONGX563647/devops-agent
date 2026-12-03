@@ -46,11 +46,18 @@ describe('交付控制台', () => {
     expect(screen.getByRole('region', { name: '部署单 dep-1045' })).toBeTruthy();
   });
 
-  it('容器页展示异常状态与健康检查', () => {
+  it('容器页为服务列表 + 详情，日志与环境变量可切换', () => {
     renderPage('/containers?project=proj-order&env=test', <Containers />);
     expect(screen.getByRole('heading', { name: '容器' })).toBeTruthy();
     expect(screen.getByText('worker')).toBeTruthy();
     expect(screen.getByText('不健康')).toBeTruthy();
+    expect(screen.getByRole('region', { name: '容器 api' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '日志' }));
+    expect(screen.getByText('下载日志')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: '环境变量' }));
+    expect(screen.getByText('REDIS_URL')).toBeTruthy();
   });
 
   it('任务页四列看板与两条建单流水线入口', () => {

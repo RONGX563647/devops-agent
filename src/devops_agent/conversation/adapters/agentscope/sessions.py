@@ -63,6 +63,9 @@ class SessionEntry:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # 该会话的模型参数覆盖（DB 里那份的镜像）：改部署默认时要拿它重算
     model_overrides: dict[str, Any] = field(default_factory=dict)
+    # 最近一次落库的快照版本：下一次 save 用它做乐观并发校验。
+    # 单进程下它只递增；多进程下版本不匹配会返回 None，而不是静默覆盖。
+    state_version: int = 0
     # 绑定工作区（SPEC-0021）：id 决定长期记忆作用域，ref 保存 root_path 供重建
     workspace_id: str = ""
     workspace_ref: Any | None = None
@@ -90,16 +93,18 @@ class SessionRegistry:
         self._entries: OrderedDict[str, SessionEntry] = OrderedDict()
 
     # --- 内部 ---------------------------------------------------------
-    def _load_state(self, session_id: str) -> str | None:
-        """从库里取会话快照；库不可用就当新会话，不让存储故障挡住对话。"""
+    def _load_state(self, session_id: str) -> tuple[str | None, int]:
+        """从库里取会话快照与版本；库不可用就当新会话，不让存储故障挡住对话。"""
         try:
             with repo.connect(self._db_path) as conn:
                 repo.init_db(conn)
-                saved = repo.load_session_state(conn, session_id)
+                saved = repo.load_session_state_versioned(conn, session_id)
         except Exception:  # noqa: BLE001 - 存储故障不该阻断对话
             logger.warning("读取会话快照失败: %s", session_id, exc_info=True)
-            return None
-        return saved[0] if saved and saved[0] else None
+            return None, 0
+        if not saved or not saved[0]:
+            return None, 0
+        return saved[0], saved[2]
 
     def _evict(self) -> None:
         """超上限时淘汰最久未用且不在运行中的会话。"""
@@ -131,7 +136,7 @@ class SessionRegistry:
         workspace: Any | None = None,
         execution: Any | None = None,
     ) -> SessionEntry:
-        state_json = self._load_state(session_id)
+        state_json, state_version = self._load_state(session_id)
         overrides = self._load_model_config(session_id)
         extra: dict[str, Any] = {}
         # 未绑定工作区、也没有专属执行面：保持旧工厂签名，Echo / 测试替身无需感知新参数
@@ -151,6 +156,7 @@ class SessionRegistry:
             web_search=_effective_search(runtime, web_search),
             last_used=_now().timestamp(),
             model_overrides=overrides,
+            state_version=state_version,
             workspace_id=str(getattr(workspace, "id", "") or "") if workspace is not None else "",
             workspace_ref=workspace,
             execution_host=str(getattr(execution, "host_workdir", "") or ""),
@@ -336,15 +342,27 @@ class SessionRegistry:
         try:
             with repo.connect(self._db_path) as conn:
                 repo.init_db(conn)
-                repo.save_session_state(
+                new_version = repo.save_session_state(
                     conn,
                     session_id,
                     state_json=payload,
                     permission=entry.profile,
                     updated_at=_now().isoformat(),
+                    expected_version=entry.state_version,
                 )
         except Exception:  # noqa: BLE001
             logger.warning("写入会话快照失败: %s", session_id, exc_info=True)
+            return
+        if new_version is None:
+            # 另一个进程已经写过这一版。这里不覆盖对方，也不改本地版本：
+            # 下一次 save 仍会失败，直到会话被回收后按库里的新快照重建。
+            logger.warning(
+                "会话快照版本冲突，放弃本次写入（session=%s, version=%s）",
+                session_id,
+                entry.state_version,
+            )
+            return
+        entry.state_version = new_version
 
     def drop(self, session_id: str) -> None:
         """丢弃内存态（不删库里的快照）。"""

@@ -127,8 +127,57 @@ def test_session_state_roundtrip(tmp_path: Path) -> None:
             conn, "s1", state_json='{"a": 2}', permission="execute", updated_at="t2"
         )
         assert repo.load_session_state(conn, "s1") == ('{"a": 2}', "execute")
+        # 兼容路径也要递增版本：下一次条件写才能从当前值继续。
+        assert repo.load_session_state_versioned(conn, "s1") == ('{"a": 2}', "execute", 2)
         assert repo.delete_session_state(conn, "s1")
         assert not repo.delete_session_state(conn, "s1")
+
+
+def test_session_state_optimistic_lock(tmp_path: Path) -> None:
+    """乐观并发：旧版本写不进去，返回 None 而不是静默覆盖。"""
+    path = tmp_path / "lock.db"
+    with repo.connect(path) as conn:
+        repo.init_db(conn)
+        assert (
+            repo.save_session_state(
+                conn,
+                "s1",
+                state_json='{"a": 1}',
+                permission="workspace",
+                updated_at="t1",
+                expected_version=0,
+            )
+            == 1
+        )
+        assert repo.load_session_state_versioned(conn, "s1") == ('{"a": 1}', "workspace", 1)
+
+        # 另一个写入者还拿着 version=0：必须失败，库里保持旧值。
+        assert (
+            repo.save_session_state(
+                conn,
+                "s1",
+                state_json='{"a": 2}',
+                permission="workspace",
+                updated_at="t2",
+                expected_version=0,
+            )
+            is None
+        )
+        assert repo.load_session_state(conn, "s1") == ('{"a": 1}', "workspace")
+
+        # 拿到当前版本后再写才成功。
+        assert (
+            repo.save_session_state(
+                conn,
+                "s1",
+                state_json='{"a": 2}',
+                permission="execute",
+                updated_at="t3",
+                expected_version=1,
+            )
+            == 2
+        )
+        assert repo.load_session_state_versioned(conn, "s1") == ('{"a": 2}', "execute", 2)
 
 
 def test_recorder_survives_thread_switch(tmp_path: Path) -> None:

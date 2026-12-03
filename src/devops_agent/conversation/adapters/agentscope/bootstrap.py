@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from devops_agent.conversation.adapters.agentscope.assembly import (
@@ -27,6 +28,15 @@ KIND_AGENTSCOPE = "agentscope"
 # 未配凭据的提示码：前端按 code 出文案；`notice` 是过渡期的原文案
 CODE_NO_CREDENTIALS = "no_model_credentials"
 NOTICE_NO_CREDENTIALS = "未配置模型凭据（DEVOPS_AGENT_API_KEY），当前回复只是回显输入，不会调用模型"
+
+# 会话并发模型：`SessionRegistry` 的锁与 Agent 实例都在进程内，`session_states`
+# 也没有跨进程租约。多 worker 时同一会话会落到不同进程、各自覆盖写快照。
+# 这里只做自述与告警，不在默认路径 fail-fast —— Echo/测试与单 worker 部署不受影响。
+WORKERS_ENVS: tuple[str, ...] = ("WEB_CONCURRENCY", "UVICORN_WORKERS")
+NOTICE_MULTI_WORKER = (
+    "检测到多 worker：会话锁与 Agent 实例是进程内的，同一会话可能并发写 session_states。"
+    "请固定单 worker，或在接入 DB 会话租约前不要横向扩展。"
+)
 
 
 def _configure_catalog() -> None:
@@ -147,6 +157,43 @@ def model_status() -> dict[str, object]:
             "context_auto": False,
             "catalog": {},
         }
+
+
+def _worker_count() -> int:
+    """从常见的 worker 环境变量里读进程数；解析失败按单进程处理。"""
+    for name in WORKERS_ENVS:
+        raw = os.environ.get(name, "").strip()
+        if not raw:
+            continue
+        try:
+            return max(1, int(raw))
+        except ValueError:
+            continue
+    return 1
+
+
+def concurrency_status() -> dict[str, object]:
+    """`/health.session`：当前部署是否满足会话状态的单进程前提。
+
+    为什么必须自述：`SessionRegistry` 的 `asyncio.Lock` 只在进程内有效，
+    `save_session_state` 又是整份覆盖写。多 worker 下「看起来正常、偶尔丢历史」
+    是最难归因的故障；把 `safe=false` 放在探针里，比等用户报告丢消息更早。
+    """
+    workers = _worker_count()
+    safe = workers <= 1
+    return {
+        "mode": "single_process" if safe else "multi_process",
+        "workers": workers,
+        "safe": safe,
+        "notice": "" if safe else NOTICE_MULTI_WORKER,
+    }
+
+
+def warn_concurrency() -> None:
+    """多 worker 启动时喊一次；不拒绝启动，但让日志与 `/health` 说同一件事。"""
+    status = concurrency_status()
+    if not status["safe"]:
+        logger.warning("%s", status["notice"])
 
 
 def describe_runtime(runtime: AgentRuntime) -> dict[str, str]:

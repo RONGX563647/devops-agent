@@ -17,86 +17,22 @@ from __future__ import annotations
 
 from typing import Any
 
+from devops_agent.contract import (
+    EVENT_BASE_FIELDS as _BASE_FIELDS,
+)
+from devops_agent.contract import (
+    EVENT_MEMORY_FIELDS as _MEMORY_FIELDS,
+)
+from devops_agent.contract import (
+    EVENT_SCALAR_FIELDS as _SCALAR_FIELDS,
+)
+from devops_agent.contract import (
+    SPAN_EVENT_TYPES as SPAN_EVENT_TYPES,
+)
 from devops_agent.permission import pending_call
 
-# 需要落库为 span 的关键事件类型（其余 delta 类事件只用于前端流式渲染）
-SPAN_EVENT_TYPES = frozenset(
-    {
-        "MODEL_CALL_START",
-        "MODEL_CALL_END",
-        "TOOL_CALL_START",
-        "TOOL_CALL_END",
-        "TOOL_RESULT_END",
-        "REQUIRE_USER_CONFIRM",
-        "EXCEED_MAX_ITERS",
-        # 记忆动作落成 span：检索/裁剪/压缩/写入各一条（START 只用于配对）
-        "MEMORY_RETRIEVE_END",
-        "MEMORY_TRIM",
-        "MEMORY_COMPRESS_END",
-        "MEMORY_WRITE_END",
-    }
-)
-
-# 记忆/上下文事件的结构化字段：投影层原先把未知键全部丢弃，导致前端只看到空壳。
-_MEMORY_FIELDS = (
-    "layer",
-    "state",
-    "reason",
-    "memory",
-    "zones",
-    "budget",
-    "injected_chars",
-    "dropped",
-    "estimated",
-    "snapshot_version",
-    "chars",
-    "query",
-    "hits",
-    "ids",
-    "scores",
-    "backend",
-    "scope",
-    "top_k",
-    "tokens_before",
-    "tokens_after",
-    "version",
-    "trigger",
-    "latency_ms",
-    "stored",
-    "deduped",
-    "consolidated",
-    "dropped_tool_results",
-    "dropped_turns",
-    "deduped_reads",
-    "reclaimed_chars",
-    "summary_chars",
-)
-
-# 所有事件都带的基础字段（缺失补空串，保证 key 稳定）
-_BASE_FIELDS = ("type", "created_at", "session_id", "reply_id")
-# 按事件类型补充的标量字段（仅当值非 None 才输出）。
-# hint/source 供 HINT_BLOCK 显示分析提示，block_id 供正文/思考/工具结果块按 id 配对；
-# 这些字段此前被投影层丢弃，导致前端拿到的 HINT_BLOCK 是空壳、无法区分同类块。
-_SCALAR_FIELDS = (
-    "name",
-    "role",
-    "model_name",
-    "tool_call_id",
-    "tool_call_name",
-    "block_id",
-    "delta",
-    "state",
-    "hint",
-    "source",
-    "finished_reason",
-    "input_tokens",
-    "output_tokens",
-    "cache_input_tokens",
-    "cache_creation_input_tokens",
-    # 整块文本：非流式 provider 不发 TEXT_BLOCK_DELTA，只给 TEXT_BLOCK_END，
-    # 不放行 text 的话评测拿到的 final_text 恒为空，所有文本断言静默全灭。
-    "text",
-)
+# 字段组与 span 集合的事实源在 `contract.events`；本模块只负责把框架事件投影成
+# 符合该契约的 dict。re-export `SPAN_EVENT_TYPES` 是为了既有 import 不破。
 
 
 def _enum_value(value: Any) -> Any:
@@ -134,8 +70,9 @@ def _from_duck_typed(event: object) -> dict[str, Any]:
         value = getattr(event, key, None)
         if value is not None:
             data[key] = value
-    for key in ("created_at", "session_id", "reply_id"):
-        data[key] = getattr(event, key, "") or ""
+    for key in _BASE_FIELDS:
+        if key != "type":
+            data[key] = getattr(event, key, "") or ""
     error = getattr(event, "error", None)
     if error is not None:
         data["error"] = _error_type(error)
@@ -214,8 +151,9 @@ def _copy_fields(raw: dict[str, Any], data: dict[str, Any], keys: tuple[str, ...
 def _project(raw: dict[str, Any]) -> dict[str, Any]:
     """把任意来源的字段字典投影成稳定的输出 key 集合。"""
     data: dict[str, Any] = {"type": str(raw.get("type", "UNKNOWN"))}
-    for key in ("created_at", "session_id", "reply_id"):
-        data[key] = raw.get(key, "") or ""
+    for key in _BASE_FIELDS:
+        if key != "type":
+            data[key] = raw.get(key, "") or ""
     _copy_fields(raw, data, _SCALAR_FIELDS)
     _copy_fields(raw, data, _MEMORY_FIELDS)
     if "tool_call_name" not in data:

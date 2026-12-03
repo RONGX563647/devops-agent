@@ -83,7 +83,12 @@ from .runs import (
     summary_rows,
 )
 from .scores import add_score, all_scores, list_scores
-from .sessions import delete_session_state, load_session_state, save_session_state
+from .sessions import (
+    delete_session_state,
+    load_session_state,
+    load_session_state_versioned,
+    save_session_state,
+)
 from .settings import (
     MODEL_CONFIG_KEY,
     current_setting_version,
@@ -204,6 +209,7 @@ __all__ = [
     "list_workspaces",
     "load_session_model_config",
     "load_session_state",
+    "load_session_state_versioned",
     "load_setting",
     "logger",
     "logging",

@@ -102,6 +102,16 @@ class MemoryStore:
         with self._conn() as conn:
             return repo.count_long_term(conn, scope, scope_id)
 
+    def list_all_long_term(self) -> list[dict[str, Any]]:
+        """全库长期条目（跨作用域）：只给清理/迁移使用。"""
+        with self._conn() as conn:
+            return repo.list_all_long_term(conn)
+
+    def update_long_term_text(self, memory_id: int, *, text: str, norm_text: str) -> bool:
+        """只改正文与归一化键（清理历史噪音用）。"""
+        with self._conn() as conn:
+            return repo.update_long_term_text(conn, memory_id, text=text, norm_text=norm_text)
+
     def touch_long_term(self, memory_ids: list[int]) -> None:
         with self._conn() as conn:
             repo.touch_long_term(conn, memory_ids)

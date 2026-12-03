@@ -130,6 +130,17 @@ def is_meta_only(text: str) -> bool:
     return all(_line_is_meta(line) for line in lines) if lines else True
 
 
+def cleanup_text(text: str) -> str:
+    """把已落库的条目按当前规则再洗一遍：去机器负载与过程话术行。"""
+    cleaned = clean_assistant(text)
+    kept = [
+        line.strip()
+        for line in cleaned.splitlines()
+        if line.strip() and not _line_is_meta(line.strip())
+    ]
+    return "\n".join(kept).strip()
+
+
 def final_prose(text: str) -> str:
     """取助手回复里最后两段「有结论的正文」；只有过程话术时返回空串。
 

@@ -13,7 +13,7 @@ from devops_agent.config import ModelSettings, load_model
 from devops_agent.config import health as config_health
 from devops_agent.model.settings import file_store
 from devops_agent.model.settings.bounds import EDITABLE
-from devops_agent.storage import repository as repo
+from devops_agent.model.settings.file_store import load_setting
 
 if TYPE_CHECKING:
     from devops_agent.model.settings.ports import CapabilityLookup
@@ -181,9 +181,7 @@ def _read_stored() -> tuple[dict[str, Any], int]:
     「没配」还是「读不到」。
     """
     try:
-        with repo.connect() as conn:
-            repo.init_db(conn)
-            saved = repo.load_setting(conn, SETTING_KEY)
+        saved = load_setting(SETTING_KEY)
     except Exception as exc:  # noqa: BLE001 - 存储故障不该挡住一次对话
         config_health.note_failure("model", f"{type(exc).__name__}: {exc}")
         logger.warning("模型参数库不可读，回落 config/model*.yaml 与环境变量", exc_info=True)

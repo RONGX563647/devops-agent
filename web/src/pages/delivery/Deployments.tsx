@@ -72,15 +72,15 @@ export function Deployments() {
         </button>
       }
     >
-      <div className="deploy-summary">
-        <div className="deploy-summary-main">
-          <span className="deploy-summary-label">当前版本</span>
-          <strong className="deploy-summary-version mono">{currentVersion}</strong>
-          <span className="deploy-summary-meta">
+      <div className="cockpit-summary">
+        <div className="cockpit-summary-main">
+          <span className="cockpit-summary-label">当前版本</span>
+          <strong className="cockpit-summary-version mono">{currentVersion}</strong>
+          <span className="cockpit-summary-meta">
             {ctx.project?.name ?? '未选项目'} · {ctx.env} · 最近一次成功部署
           </span>
         </div>
-        <dl className="deploy-summary-metrics">
+        <dl className="cockpit-summary-metrics">
           <div>
             <dt>今日部署</dt>
             <dd className="mono">{today.length}</dd>
@@ -100,14 +100,14 @@ export function Deployments() {
         </dl>
       </div>
 
-      <div className="deploy-cockpit">
-        <aside className="deploy-list" aria-label="部署记录">
-          <div className="deploy-list-head">
-            <div className="deploy-list-title">
+      <div className="cockpit-split">
+        <aside className="cockpit-rail" aria-label="部署记录">
+          <div className="cockpit-rail-head">
+            <div className="cockpit-rail-title">
               <h2>部署记录</h2>
               <span className="mono">{rows.length}</span>
             </div>
-            <div className="deploy-list-filters">
+            <div className="cockpit-rail-filters">
               <select
                 aria-label="按状态筛选"
                 value={filter}
@@ -128,25 +128,25 @@ export function Deployments() {
               />
             </div>
           </div>
-          <div className="deploy-list-body">
+          <div className="cockpit-rail-body">
             {rows.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`deploy-item${active?.id === item.id ? ' is-active' : ''}${item.state === 'awaiting_confirm' ? ' is-attention' : ''}`}
+                className={`cockpit-item${active?.id === item.id ? ' is-active' : ''}${item.state === 'awaiting_confirm' ? ' is-attention' : ''}`}
                 aria-current={active?.id === item.id ? 'true' : undefined}
                 onClick={() => setSelectedId(item.id)}
               >
-                <span className="deploy-item-top">
-                  <span className="deploy-item-version mono">{item.version}</span>
+                <span className="cockpit-item-top">
+                  <span className="cockpit-item-version mono">{item.version}</span>
                   <DeployBadge state={item.state} />
                 </span>
-                <span className="deploy-item-sub">
+                <span className="cockpit-item-sub">
                   {item.trigger} · {formatAgo(item.createdAt)}
                   {item.durationSec ? ` · ${item.durationSec}s` : ''}
                 </span>
-                <span className="deploy-item-commit mono">{item.commit}</span>
-                <span className="deploy-item-message">{item.message}</span>
+                <span className="cockpit-item-commit mono">{item.commit}</span>
+                <span className="cockpit-item-message">{item.message}</span>
               </button>
             ))}
             {rows.length === 0 && <p className="deliver-empty">当前筛选没有部署单。</p>}
@@ -160,7 +160,7 @@ export function Deployments() {
             versions={succeeded.slice(0, 5)}
           />
         ) : (
-          <section className="deploy-detail is-empty">
+          <section className="cockpit-detail is-empty">
             <p>先发起一次部署，或调整筛选条件。</p>
           </section>
         )}

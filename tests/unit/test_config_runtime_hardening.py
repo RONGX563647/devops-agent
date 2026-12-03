@@ -115,14 +115,14 @@ def test_model_db_failure_is_recorded(conf: Path, monkeypatch: pytest.MonkeyPatc
 
     import devops_agent.model.settings as model_settings
 
-    # 注意：`model_settings.resolve` 这个名字被门面 re-export 成了函数，
-    # `import ... as` 拿到的是函数，必须走 import_module 取模块本体。
+    # 读库门面已收口到 file_store.load_setting；resolve 在导入时绑定该名字，
+    # 所以必须 patch resolve 模块上的绑定，而不是 file_store 的同名函数。
     resolve_mod = importlib.import_module("devops_agent.model.settings.resolve")
 
-    def boom() -> None:
+    def boom(_key: str) -> None:
         raise sqlite3.DatabaseError("file is not a database")
 
-    monkeypatch.setattr(resolve_mod.repo, "connect", boom)
+    monkeypatch.setattr(resolve_mod, "load_setting", boom)
     model_settings.invalidate()
     resolved = model_settings.resolve(stored=model_settings.stored_defaults(force=True))
     assert resolved["model"].value is not None  # 仍回落 yaml / env / 框架默认

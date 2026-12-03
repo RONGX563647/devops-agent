@@ -37,9 +37,11 @@ from devops_agent.model.settings import effective_params as effective_params
 from devops_agent.model.settings import get_lookup as get_lookup
 from devops_agent.model.settings import invalidate as invalidate
 from devops_agent.model.settings import layers as layers
+from devops_agent.model.settings import load_setting as load_setting
 from devops_agent.model.settings import params_sha as params_sha
 from devops_agent.model.settings import payload as payload
 from devops_agent.model.settings import resolve as resolve
+from devops_agent.model.settings import save_setting as save_setting
 from devops_agent.model.settings import set_lookup as set_lookup
 from devops_agent.model.settings import sources_of as sources_of
 from devops_agent.model.settings import stored_defaults as stored_defaults
@@ -87,10 +89,12 @@ __all__ = [
     "get_lookup",
     "invalidate",
     "layers",
+    "load_setting",
     "load_registry",
     "params_sha",
     "payload",
     "resolve",
+    "save_setting",
     "settings",
     "set_lookup",
     "soft_warnings",

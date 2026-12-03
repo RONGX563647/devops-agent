@@ -7,18 +7,18 @@
     "fanout_conversation_application": 6,
     "fanout_conversation_http": 11,
     "fanout_conversation_runtime": 8,
-    "files": 273,
+    "files": 280,
     "files_over_hard": 0,
-    "files_over_soft": 1,
+    "files_over_soft": 2,
     "fragment_files": 30,
     "fragment_non_init": 30,
     "framework_files": 28,
     "framework_import_sites": 56,
     "framework_private_refs": 0,
     "generic_names": 0,
-    "lines": 42988,
+    "lines": 45341,
     "max_module_deps": 13,
-    "max_repository_files": 9,
+    "max_repository_files": 2,
     "module_scc_count_gt1": 0,
     "module_scc_max_size": 0,
     "module_scc_members": [],
@@ -26,5 +26,5 @@
     "packages_with_all": 18,
     "root_modules": 0
   },
-  "measured_at": "main@b0f6102"
+  "measured_at": "main@8355329"
 }

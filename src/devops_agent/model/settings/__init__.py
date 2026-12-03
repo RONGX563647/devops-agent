@@ -46,7 +46,9 @@ from devops_agent.model.settings.file_store import (
     load as load_local,
 )
 from devops_agent.model.settings.file_store import (
+    load_setting,
     local_path,
+    save_setting,
 )
 from devops_agent.model.settings.file_store import (
     save as save_local,
@@ -104,11 +106,13 @@ __all__ = [
     "invalidate",
     "layers",
     "load_local",
+    "load_setting",
     "local_path",
     "params_sha",
     "payload",
     "resolve",
     "save_local",
+    "save_setting",
     "set_lookup",
     "sources_of",
     "stored_db",

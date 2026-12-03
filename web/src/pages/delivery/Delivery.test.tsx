@@ -27,19 +27,23 @@ describe('交付控制台', () => {
   it('项目页列出仓库、服务清单与环境，并标注示例数据', () => {
     renderPage('/projects?project=proj-platform&env=test', <Projects />);
     expect(screen.getByRole('heading', { name: '项目' })).toBeTruthy();
-    expect(screen.getByText(/接口未接入/)).toBeTruthy();
+    expect(screen.getByText('示例数据')).toBeTruthy();
     expect(screen.getByText('服务清单（仓库只读）')).toBeTruthy();
     expect(screen.getAllByText('平台覆盖').length).toBeGreaterThan(0);
   });
 
-  it('部署页按项目与环境过滤，点查看打开部署单详情', () => {
+  it('部署页默认选中最新记录，右侧可切换详情并查看配置快照', () => {
     renderPage('/deployments?project=proj-platform&env=test', <Deployments />);
     expect(screen.getByRole('heading', { name: '部署' })).toBeTruthy();
-    expect(screen.getAllByText('成功').length).toBeGreaterThan(0);
+    expect(screen.getByText('部署记录')).toBeTruthy();
+    expect(screen.getByRole('region', { name: '部署单 dep-1047' })).toBeTruthy();
+    expect(screen.getByText('sha256:snap-9f31')).toBeTruthy();
 
-    fireEvent.click(screen.getAllByRole('button', { name: '查看' })[0]);
-    expect(screen.getByText('部署单 dep-1047')).toBeTruthy();
-    expect(screen.getByText('配置快照 · 回滚时一并恢复')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '配置快照' }));
+    expect(screen.getByText('MODEL_BASE_URL')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /4e5d6f7/ }));
+    expect(screen.getByRole('region', { name: '部署单 dep-1045' })).toBeTruthy();
   });
 
   it('容器页展示异常状态与健康检查', () => {

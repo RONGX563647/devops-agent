@@ -2,8 +2,7 @@
 import type { DeliveryContextValue } from '../useDeliveryContext';
 
 export function ContextBar({ ctx, showEnv = true }: { ctx: DeliveryContextValue; showEnv?: boolean }) {
-  const { data, project, projectId, env, setContext } = ctx;
-  const environment = project?.environments.find((item) => item.name === env);
+  const { data, projectId, env, setContext } = ctx;
 
   return (
     <div className="delivery-context">
@@ -36,12 +35,6 @@ export function ContextBar({ ctx, showEnv = true }: { ctx: DeliveryContextValue;
           ))}
         </div>
       )}
-      <span className="delivery-context-meta">
-        {showEnv
-          ? `${environment ? environment.domain : '环境未配置'}${env === 'prod' ? ' · 变更需确认' : ''}`
-          : (project?.repo ?? '项目未配置')}
-      </span>
-      <span className="delivery-demo-badge">示例数据</span>
     </div>
   );
 }

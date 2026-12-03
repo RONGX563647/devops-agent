@@ -28,7 +28,7 @@ from devops_agent.memory.short_term import STAGE_REASON, trim_messages
 from devops_agent.memory.summarize import normalize
 from devops_agent.memory.tokens import count_messages, estimate_tokens, message_prose, message_text
 from devops_agent.memory.tokens import default as tokenizer
-from devops_agent.memory.turns import injected_note, is_user_turn
+from devops_agent.memory.turns import attach_note, is_user_turn
 
 
 def _text_of(msg: Any) -> str:
@@ -228,7 +228,8 @@ class MemoryMiddleware(MiddlewareBase):
         turn = _turn_key(str(getattr(agent.state, "reply_id", "") or ""), trimmed)
         note = await self._note_for(agent, trimmed, turn, budget)
         if note:
-            trimmed.append(injected_note(note, kind="memory"))
+            # 注意是「插在最后一条用户输入之前」，不是追加：问题必须保持最后一条
+            trimmed = attach_note(trimmed, note, kind="memory")
         self._emit_assembled_once(
             agent, turn, self._payload(messages, trimmed, tools, note, report, budget, cache)
         )

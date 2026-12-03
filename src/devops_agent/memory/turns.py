@@ -25,6 +25,20 @@ def injected_note(text: str, *, kind: str) -> Msg:
     return UserMsg(name="system", content=text, metadata={INJECTED_METADATA_KEY: kind})
 
 
+def attach_note(messages: list[Msg], text: str, *, kind: str) -> list[Msg]:
+    """把注入消息插在最后一条真实用户输入之前，而不是追加到末尾。
+
+    追加到末尾时，真实问题不再是最后一条 user 消息：模型会把记忆 note 当成
+    新一轮用户发言，工具循环中途尤其容易被打断。插在问题之前仍属于本轮尾部，
+    前缀缓存不受影响，问题保持最后一条。
+    """
+    note = injected_note(text, kind=kind)
+    for index in range(len(messages) - 1, -1, -1):
+        if is_user_turn(messages[index]):
+            return [*messages[:index], note, *messages[index:]]
+    return [*messages, note]
+
+
 def is_injected(msg: Any) -> bool:
     """这条 user 消息是不是注入的（而非用户真的说了什么）。"""
     metadata = getattr(msg, "metadata", None)
@@ -41,4 +55,10 @@ def is_user_turn(msg: Any) -> bool:
     return getattr(msg, "role", "") == "user" and not is_injected(msg)
 
 
-__all__ = ["INJECTED_METADATA_KEY", "injected_note", "is_injected", "is_user_turn"]
+__all__ = [
+    "INJECTED_METADATA_KEY",
+    "attach_note",
+    "injected_note",
+    "is_injected",
+    "is_user_turn",
+]

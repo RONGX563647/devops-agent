@@ -21,6 +21,7 @@ const MEMORY_LABEL: Record<string, string> = {
   'memory.trim': '裁剪',
   'memory.compress': '压缩',
   'memory.write': '写入',
+  'memory.assemble': '装配',
 };
 
 /** 失败时优先用 error 原文：失败原因分类是按这段文字归并的，退回 output 会归错簇。 */

@@ -1,6 +1,6 @@
 # SPEC-0026：一工作区一沙箱 —— 工作区与 OpenSandbox 的 1:1 绑定与代码通道
 
-- 状态：草案（待评审）
+- 状态：已实现（PR #186，`feat/workspace-sandbox`）
 - 日期：2026-12-03
 - 基线：`main 6dff3b5`
 - 关系：承接 SPEC-0021（工作区：一工作区一代码库）与 SPEC-0019（OpenSandbox 执行面）。
@@ -171,9 +171,9 @@ class WorkspaceSandbox:
 `WorkspaceRef` 增加三个只读字段（供装配与提示词用）：
 
 ```python
-sandbox_state: str = ""   # "" 表示未绑定沙箱（local/docker 或功能关闭）
+sandbox_state: str = ""  # "" 表示未绑定沙箱（local/docker 或功能关闭）
 sandbox_id: str = ""
-repo_path: str = ""       # 沙箱内的仓库根，例如 /workspace/repo
+repo_path: str = ""  # 沙箱内的仓库根，例如 /workspace/repo
 ```
 
 ### 4.3 状态机
@@ -332,6 +332,7 @@ git -C <root> ls-files -z | git -C <root> check-attr --stdin --all   # 或直接
 ```python
 CHUNK = 1 << 20  # 1 MiB
 
+
 async def _push(backend, local: Path, remote: str) -> None:
     parts: list[str] = []
     with local.open("rb") as fh:
@@ -342,6 +343,7 @@ async def _push(backend, local: Path, remote: str) -> None:
     # 合并在沙箱内完成，避免把整包读回宿主内存
     listed = " ".join(parts)
     await backend.exec_shell(["/bin/sh", "-c", f"cat {listed} > {remote} && rm -f {listed}"])
+
 
 async def _pull(backend, remote: str, local: Path) -> None:
     await backend.exec_shell(["/bin/sh", "-c", f"split -b 1048576 -d {remote} {remote}.part."])
@@ -708,6 +710,22 @@ per_session_worktree: bool = True
 
 ## 13. 实施拆分
 
+> **落地情况**：A～E 五次提交合并为**一个 PR**（用户要求「全部方案一次落地」）。
+> 实际模块划分与本节略有出入，以下是最终结构（括号内为对应本节的编号）：
+>
+> | 模块 | 职责 | 对应 |
+> |---|---|---|
+> | `workspace/sandbox.py` | 绑定领域规则唯一入口：`bind_key` / 状态机 / `mark_seeded` / 工作树命名 / `summary` / `health` | A1 |
+> | `storage/repository/{db,workspaces}.py` | `workspace_sandboxes` DDL + 读写（`bind_key` 部分唯一索引） | A1 |
+> | `workspace/sandbox_seed.py` | seed 通道：密钥闸 → 尺寸闸 → bundle → 分块推 → clone / ff-only fetch | B1 |
+> | `workspace/sandbox_transfer.py` | 1 MiB 分块推拉（`cat` 合并 / `split -a 6` 拆分） | B1 |
+> | `workspace/sandbox_sync.py` | patch 回灌：提交本轮改动 → `diff --binary --cached` → 截断 → 原子 rename | C1 |
+> | `workspace/sandbox_lifecycle.py` | `destroy()`（kill→delete）+ `deleting` 超时收敛（留行不删） | C3 |
+> | `workspace/adapters/sandbox_runtime.py` | 唯一桥接层：`prepare` / `_converge` / `sync_workspace` / `rebuild` / `suspend` / `pre_delete` | A3+B3+C2 |
+> | `execution/{manager,target}.py` | 红线两处（模式解析 + 初始化失败回落）、`bind_key` 身份、`tool_workdir` | A4+B4 |
+> | `conversation/adapters/agentscope/workspace_note.py` | `_SANDBOX` 模板：沙箱内仓库 vs 你看不到的宿主副本 | D1 |
+> | `web/src/pages/workspaces/WorkspaceDetail.tsx` | 执行沙箱卡片 + 代码位置文案三态分叉 | D2 |
+
 - **PR-A（绑定骨架，不搬文件）**
   1. `workspace_sandboxes` DDL + `store` 读写 + `WorkspaceSandbox` 模型；
   2. `opensandbox_workspace_id` 改为 bind_key；`_key()` 用 bind_key；
@@ -794,7 +812,9 @@ per_session_worktree: bool = True
 
 ## 16. 开放问题
 
-- **O-1（阻塞 PR-C 的 destroy）**：当前锁定的 `agentscope` 未安装 `opensandbox` 包
+- **O-1（仍未闭合；已实现「如实降级」）**：销毁路径已按三种结果落地（`destroyed` /
+  `unsupported` / `failed`，都写进绑定行并计入 `/health.sandbox.orphan_risk`），但
+  `kill()/delete()` 是否真的存在**没有在本机验证** —— 当前依赖未安装 `opensandbox` 包
   （`find_spec("opensandbox") is None`），本机无法验证 `Sandbox` 是否有 `kill()/delete()`。
   实现 PR-C 前必须先装 `[opensandbox]` extra 并 introspect；没有就退化为
   「pause + `deleting` + 平台 TTL」，`/health` 报 `orphan_risk`。
@@ -826,3 +846,49 @@ per_session_worktree: bool = True
 
 另：SPEC-0019 的 §7.3 黄金镜像需要补 `git`（E-6），这是**任何** seed 方案的前置条件，
 不是本方案引入的额外依赖。
+
+---
+
+## 18. 实现记录（落地后回填）
+
+### 18.1 与原方案的四处偏离（都是实现时发现原方案会出错）
+
+| 编号 | 原方案 | 实际做法 | 原因 |
+|---|---|---|---|
+| D-1 | 「按 `seed_digest` 判断要不要补 seed」 | `sandbox.mark_seeded()` 在 seed 成功后**立刻落库**；判据升级为 `_needs_seed()`：无指纹→播、空仓哨兵→等首个提交、非 git→只播一次、git→比指纹 | 只写状态不写指纹等于每轮重播，而重播的第一步是 `_clone` 的 `rm -rf` —— 会抹掉沙箱里已有的改动。另：空仓（有 `.git` 无提交）需要哨兵 `no-commits`，否则每轮 `git init` |
+| D-2 | `git fetch <bundle> '+refs/heads/*:refs/remotes/seed/*'` 后按**沙箱**当前分支 merge | 按**宿主**当前分支 merge（`_upstream(root)`） | clone 后 HEAD 已被换到 `agent/workspace`，而 bundle 只带宿主的 `refs/heads/*`：`refs/remotes/seed/agent/workspace` 永远不存在，merge 失败还会被 `except` 吞掉，表现为「宿主新提交永远进不去沙箱」 |
+| D-3 | 「`_validate_*` 在 `_resolve_mode` 拦回落」 | 回落有**两个**入口：模式解析、以及「解析成 opensandbox 但 `initialize()` 失败」的 `_create(..., bound=)` 分支；两处都拦 | 只拦第一处时，沙箱启动失败仍会 `_create("local", ...)` —— 第二份代码树照样被造出来 |
+| D-4 | `connection_config()` 直接 import `opensandbox.config.connection` | 未装 extra 时返回 `None` | 删除工作区会因此抛 `ModuleNotFoundError` → 500。「可选依赖缺失」不是错误，应退化为 `unsupported` + 平台 TTL |
+
+另有一处纯实现级修正：`sync_out` 的 `git add -A` 原先被拼成**一个 argv 元素**，真
+`exec_shell` 会把它当成子命令名（`git: 'add -A' is not a git command`）。mock 测不出来，
+本 PR 的「本机替身沙箱」测试一跑就现形。
+
+### 18.2 测试落点（§14 清单 → 实际文件）
+
+| 文件 | 覆盖的用例 | 条数 |
+|---|---|---|
+| `tests/unit/test_workspace_sandbox.py` | `test_bind_key_shape` / `test_legacy_hash_attach_once` / `test_binding_is_1to1` / `test_state_machine_edges` / 部分唯一索引 / `summary` / `counts`+`health` / 工作树命名 / 详情块 | 12 |
+| `tests/unit/test_workspace_sandbox_seed.py` | `test_seed_chunk_roundtrip` / `test_seed_size_gate` / `test_seed_secret_gate`（含嵌套模式）/ `test_seed_non_git_degrades`（快照）/ clone→ff-only / worktree 幂等 / `test_patch_truncate` / 无历史 | 13 |
+| `tests/unit/test_workspace_sandbox_runtime.py` | `test_no_fallback_when_bound`（含 `required=false` 与启动失败两条路径）/ `test_auto_none_falls_back` / `test_tool_workdir_three_modes` / `test_guard_uses_container_path` / `_needs_seed` 矩阵 / 收敛只播一次 / `test_delete_order`（含 409）/ `test_orphan_converge` / `destroy` 三态 / 环境变量同名钉住 | 36 |
+| `tests/unit/test_workspace_sandbox_api.py` | 三个新端点、`execution` 块、删除顺序、409 与结构化 `paths` | 7 |
+| `web/src/pages/Workspaces.test.tsx` | 卡片显示/隐藏、lost 文案与重建、同步只发一个带 reason 的请求 | +4 |
+
+**没有做的**：§14 的六条集成用例（`@pytest.mark.opensandbox`）仍未写 —— 它们需要真实
+沙箱服务与 `[opensandbox]` extra，本机两者都没有。相应的能力用「本机替身沙箱」
+（`tests/unit/sandbox_kit.Shell`：命令真跑在本机 `sh` 上，git/split/head 都是真的）
+覆盖了等价断言，但**不能**替代「沙箱内 `/workspace/repo` 有完整历史」这一条 —— 它需要
+真沙箱，属于 O-1 的同一批工作。
+
+### 18.3 质量门禁结果
+
+`ruff check` / `ruff format --check` / `mypy src`（280 文件）/ `vulture` /
+`radon cc -n C` / `check_file_size.py` / `check_architecture.py`（`deep_imports: 0`）/
+`check_cohesion.py` 全绿；`pytest --cov-fail-under=80` 实测 **88%**。
+
+两处**既有**失败与本次改动无关（`main` 上同样红）：
+`test_memory_token_precision.py::test_prefix_matches_online_truth` 与
+`test_memory_tokens_calibration.py::test_estimate_matches_sample_within_band`
+—— 它们拿固定锚点比系统提示的 token 数，本机 shell 文本是 `cmd.exe (Windows)`，
+在 Linux CI 上口径不同。另有 `test_concurrent_patches_get_monotonic_versions`
+在全量并发下偶发（单跑稳定）。

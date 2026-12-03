@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from devops_agent.workspace import errors, queries, store
+from devops_agent.workspace import errors, queries, sandbox, store
 from devops_agent.workspace.models import WorkspaceRef, WorkspaceSession, now_iso
 
 if TYPE_CHECKING:  # 只为类型标注；运行期不 import，避免与 service 循环依赖
@@ -98,8 +98,13 @@ def _bind_and_ref(
 
 
 def _ref(conn: Any, workspace: Any) -> WorkspaceRef:
-    """执行目录 + 身份：来源与分支随行，模型据此回答「代码在哪」。"""
+    """执行目录 + 身份：来源与分支随行，模型据此回答「代码在哪」。
+
+    沙箱状态一并带上：远端模式下宿主目录不是模型的执行目录，提示词必须能说出
+    「仓库在沙箱里、宿主这份你看不到」（SPEC-0026 §8.2 / E-5）。
+    """
     repository = store.get_repository(conn, workspace.id)
+    row = store.get_sandbox(conn, workspace.id)
     return WorkspaceRef(
         id=workspace.id,
         root_path=workspace.root_path,
@@ -107,6 +112,9 @@ def _ref(conn: Any, workspace: Any) -> WorkspaceRef:
         source=repository.source if repository is not None else "",
         remote_url=repository.remote_url if repository is not None else "",
         branch=repository.branch if repository is not None else "",
+        sandbox_state=row.state if row is not None else "",
+        sandbox_id=row.sandbox_id if row is not None else "",
+        repo_path=sandbox.repo_path_of(row),
     )
 
 

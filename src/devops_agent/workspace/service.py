@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.config import WorkspacePolicy
-from devops_agent.workspace import creation, errors, git, paths, queries, sessions, store
+from devops_agent.workspace import creation, errors, git, paths, queries, sandbox, sessions, store
 from devops_agent.workspace.models import (
     RepoInfo,
     Repository,
@@ -111,7 +111,7 @@ class WorkspaceService:
         return items
 
     def detail(self, workspace_id: str) -> dict[str, Any]:
-        """详情：登记、仓库元信息、绑定会话数与长期记忆条数。"""
+        """详情：登记、仓库元信息、绑定会话数、长期记忆条数与沙箱绑定。"""
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
@@ -121,6 +121,7 @@ class WorkspaceService:
             payload = queries.summary(workspace, repository)
             payload["session_count"] = store.count_sessions(conn, workspace_id)
             payload["long_term_count"] = store.count_long_term(conn, queries.scope_id(workspace_id))
+            payload["sandbox"] = sandbox.summary(workspace, store.get_sandbox(conn, workspace_id))
         return payload
 
     # --- 更新与生命周期 -----------------------------------------------

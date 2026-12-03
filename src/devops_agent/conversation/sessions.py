@@ -23,7 +23,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from devops_agent.conversation.ports import AgentRuntime
+from devops_agent.conversation.ports import (
+    AgentRuntime,
+    ModelTunable,
+    ProfileSwitchable,
+    SearchAware,
+    Snapshotable,
+)
 from devops_agent.conversation.session_store import SessionStore
 from devops_agent.model import settings as model_settings
 
@@ -43,9 +49,8 @@ def _effective_search(runtime: AgentRuntime, requested: bool | None) -> bool:
     不能写成 bool(requested)：None 表示「按部署默认」，压成 False 会让
     `DEVOPS_AGENT_ENABLE_SEARCH=1` 的部署在会话重建时静默关掉检索。
     """
-    effective = getattr(runtime, "web_search", None)
-    if isinstance(effective, bool):
-        return effective
+    if isinstance(runtime, SearchAware):
+        return runtime.web_search
     return bool(requested)
 
 
@@ -234,8 +239,7 @@ class SessionRegistry:
                 ),
                 False,
             )
-        apply_profile = getattr(entry.runtime, "apply_profile", None)
-        if not callable(apply_profile):
+        if not isinstance(entry.runtime, ProfileSwitchable):
             self._entries.pop(session_id, None)
             return self.acquire(
                 session_id,
@@ -244,7 +248,7 @@ class SessionRegistry:
                 workspace=workspace if workspace is not None else entry.workspace_ref,
                 execution=execution,
             ), False
-        apply_profile(profile, web_search=web_search)
+        entry.runtime.apply_profile(profile, web_search=web_search)
         entry.profile = str(getattr(profile, "key", ""))
         if web_search is not None:
             entry.web_search = web_search
@@ -256,10 +260,11 @@ class SessionRegistry:
     # --- 模型参数 -----------------------------------------------------
     def _apply_entry(self, entry: SessionEntry) -> bool:
         """把「该会话当前应有的参数」推给运行时；Echo 之类没有热替换能力时返回 False。"""
-        apply = getattr(entry.runtime, "apply_model_params", None)
-        if not callable(apply):
+        if not isinstance(entry.runtime, ModelTunable):
             return False
-        apply(model_settings.effective_params(session=entry.model_overrides))
+        entry.runtime.apply_model_params(
+            model_settings.effective_params(session=entry.model_overrides)
+        )
         return True
 
     def apply_model_params(self, session_id: str, overrides: dict[str, Any]) -> bool:
@@ -309,11 +314,10 @@ class SessionRegistry:
         entry = self._entries.get(session_id)
         if entry is None:
             return
-        snapshot = getattr(entry.runtime, "snapshot", None)
-        if not callable(snapshot):
+        if not isinstance(entry.runtime, Snapshotable):
             return
         try:
-            payload = str(snapshot())
+            payload = entry.runtime.snapshot()
         except Exception:  # noqa: BLE001 - 序列化失败不该让请求失败
             logger.warning("序列化会话状态失败: %s", session_id, exc_info=True)
             return

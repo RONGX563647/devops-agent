@@ -19,10 +19,12 @@ ENV GATEWAY_HOME=/root/.agentscope \
     UV_LINK_MODE=copy \
     PATH=/root/.agentscope/.venv/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# 1) 系统依赖：uv 安装器需要 curl/ca-certificates，Grep 工具需要 ripgrep。
+# 1) 系统依赖：uv 安装器需要 curl/ca-certificates，Grep 工具需要 ripgrep，
+#    seed 与会话工作树需要 git（SPEC-0026 E-6：缺 git 时 seed 必失败，
+#    `require_git=true` 会直接给出可行动的 503，而不是一个空仓库）。
 #    与框架 bootstrap 命令同构，只是提前到构建期完成。
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates ripgrep \
+ && apt-get install -y --no-install-recommends curl ca-certificates ripgrep git \
  && rm -rf /var/lib/apt/lists/* \
  && curl -LsSf https://astral.sh/uv/install.sh \
       | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh

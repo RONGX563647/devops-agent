@@ -139,3 +139,58 @@ export interface WorkspaceSessionBoard {
   items: WorkspaceSessionGroup[];
   unbound: WorkspaceSessionItem[];
 }
+
+/** 沙箱绑定状态机（SPEC-0026 §4.2）。`none` = 从未创建，宿主就是唯一副本。 */
+export type WorkspaceSandboxState = 'none' | 'provisioning' | 'ready' | 'paused' | 'lost' | 'deleting';
+
+/** 一工作区一沙箱的绑定投影；字段与后端 `sandbox.summary()` 一一对应。 */
+export interface WorkspaceSandboxInfo {
+  state: WorkspaceSandboxState;
+  /** 是否已经建立过沙箱：`false` 时「首次对话时创建」与「本部署没有沙箱」要靠 execution 区分。 */
+  bound: boolean;
+  sandbox_id: string;
+  /** 黄金镜像；换镜像必须重建实例（epoch + 1）。 */
+  image: string;
+  /** 第几代沙箱：平台回收后 +1，旧 seed 指纹同时作废。 */
+  epoch: number;
+  bind_key: string;
+  /** 沙箱内的仓库根（`/workspace/repo`）；空串表示未绑定。 */
+  repo_path: string;
+  /** 最近一次 seed 成功的时间。 */
+  seeded_at: string | null;
+  /** 最近一次 patch 回灌的时间。 */
+  last_sync_at: string | null;
+  /** 非空表示上一次操作失败的原因码（如 `sandbox_seed_too_large`）。 */
+  error_code: string;
+}
+
+/** 部署的生效执行面与绑定开关：决定「代码位置」怎么讲、要不要显示沙箱卡片。 */
+export interface WorkspaceExecution {
+  mode: 'local' | 'docker' | 'opensandbox' | 'auto';
+  /** 关掉绑定后回滚到「一目录一沙箱」的旧语义，此时不显示绑定信息。 */
+  binding: boolean;
+}
+
+/** 详情响应：在列表字段上多出会话数、长期记忆数与沙箱绑定。 */
+export interface WorkspaceDetail extends WorkspaceSummary {
+  /** 老后端没有这一段：前端按 local 处理，不要崩。 */
+  execution?: WorkspaceExecution;
+  /** 老后端没有这一段：按「未创建沙箱」处理。 */
+  sandbox?: WorkspaceSandboxInfo;
+}
+
+/** patch 回灌的结果：`path` 为空表示这一轮没有改动（不是失败）。 */
+export interface SandboxSyncResult {
+  path: string;
+  bytes: number;
+  truncated: boolean;
+  committed: boolean;
+  /** 非空表示导不出历史（空仓 / 非 git），对应 400。 */
+  code?: string;
+}
+
+/** 手动同步的入参：会话决定取哪棵树，reason 决定 patch 文件名。 */
+export interface SandboxSyncRequest {
+  session_id?: string;
+  reason?: 'manual' | 'run_end' | 'session_archive' | 'delete' | 'pre_reap';
+}

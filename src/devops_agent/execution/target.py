@@ -89,18 +89,24 @@ def build_target(
     host_workdir: Path,
     degraded_reason: str = "",
     init_ms: int = 0,
+    tool_workdir: str = "",
 ) -> ExecutionTarget:
     """按 workspace 真实类型生成执行目标（不按请求模式猜）。
 
     `OpenSandboxWorkspace` 不是 `DockerWorkspace` 的子类
     （MRO：OpenSandboxWorkspace → SandboxedWorkspaceBase → WorkspaceBase），
     因此必须先判 opensandbox，否则会被误判为 local。
+
+    `tool_workdir` 只对 opensandbox 生效：绑定了工作区时它是 seed 后的
+    `/workspace/repo`（或会话工作树），未绑定时保持 `/workspace`。
+    docker 的挂载点与 local 的宿主目录都由后端事实决定，不接受覆盖 ——
+    允许覆盖会让「提示词说 A、挂载在 B」重新变成可能。
     """
     if isinstance(workspace, OpenSandboxWorkspace):
         return ExecutionTarget(
             mode="opensandbox",
             host_workdir=host_workdir,
-            tool_workdir=CONTAINER_WORKDIR,
+            tool_workdir=tool_workdir or CONTAINER_WORKDIR,
             backend=workspace.get_backend(),
             shell=CONTAINER_SHELL,
             workspace=workspace,

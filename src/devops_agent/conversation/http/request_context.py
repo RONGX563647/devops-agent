@@ -14,7 +14,7 @@ from typing import Any, cast
 
 from fastapi import HTTPException, Request
 
-from devops_agent.contract import ErrorCode, http_error
+from devops_agent.contract import ErrorCode, http_error, status_for
 from devops_agent.conversation.sessions import SessionRegistry
 from devops_agent.conversation.settings import Settings
 from devops_agent.execution import describe_failure
@@ -96,21 +96,30 @@ def sandbox_http_error(code: str, message: str = "") -> HTTPException:
     return HTTPException(status_code=503, detail=describe_failure(code, message))
 
 
-async def execution_for(request: Request, workspace: Any | None) -> Any | None:
+async def execution_for(
+    request: Request, workspace: Any | None, session_id: str = ""
+) -> Any | None:
     """把工作区根换成该目录的执行面；失败统一映射成 503，不让 500 泄露原始异常。
 
     工作区模块抛的是领域异常（带 `code` 属性），这里只做一次翻译：分层不变，
     HTTP 语义集中在本层。`workspace_root_missing` 等已是 HTTPException 的照常透传。
+
+    `session_id` 决定远端沙箱里本会话用哪棵工作树（SPEC-0026 §8.1）。
     """
     try:
-        return await _execution_for(request, workspace)
+        return await _execution_for(request, workspace, session_id)
     except HTTPException:
         raise
     except Exception as exc:
         code = getattr(exc, "code", None)
         if not isinstance(code, str) or not code:
             raise
-        raise sandbox_http_error(code, getattr(exc, "message", "")) from exc
+        # 工作区类错误码有自己的状态语义（400 参数错 / 409 冲突 / 503 不可用）；
+        # 一律按 503 会把「仓库里有密钥」这种改配置就能解决的事说成服务故障。
+        status = status_for(code) or 503
+        raise HTTPException(
+            status_code=status, detail=describe_failure(code, getattr(exc, "message", ""))
+        ) from exc
 
 
 def sandbox_ready(request: Request) -> None:

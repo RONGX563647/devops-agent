@@ -108,7 +108,7 @@ async def confirm_run(run_id: int, req: ConfirmRequest, request: Request) -> Str
     # 4) 会话实例 + 并发判定（工作区按绑定恢复，挂起的会话被回收后也不丢执行目录）
     registry = registry_of(request)
     workspace = resolve_workspace(request, req.session_id, None)
-    execution = await execution_for(request, workspace)
+    execution = await execution_for(request, workspace, req.session_id)
     entry = _entry_for(req, registry, profile, workspace, execution)
     # 5) 运行时能力：没有 resume 就不能续跑，早失败好过在流里空转
     if not RuntimePort(entry.runtime).resumable:

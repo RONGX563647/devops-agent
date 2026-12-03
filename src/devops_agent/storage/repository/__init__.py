@@ -117,9 +117,12 @@ from .workspaces import (
     get_repository,
     get_session_binding,
     get_workspace,
+    get_workspace_sandbox,
     get_workspace_session,
     insert_workspace,
+    insert_workspace_sandbox,
     list_unbound_session_stats,
+    list_workspace_sandboxes,
     list_workspace_session_stats,
     list_workspace_sessions,
     list_workspaces,
@@ -129,6 +132,7 @@ from .workspaces import (
     set_session_workspace,
     unbound_session_stat,
     update_workspace,
+    update_workspace_sandbox,
 )
 
 __all__ = [
@@ -189,12 +193,15 @@ __all__ = [
     "get_run",
     "get_session_binding",
     "get_workspace",
+    "get_workspace_sandbox",
     "get_workspace_session",
     "init_db",
     "insert_workspace",
+    "insert_workspace_sandbox",
     "list_unbound_session_stats",
     "unbound_session_stat",
     "unbound_session_stat",
+    "list_workspace_sandboxes",
     "list_workspace_session_stats",
     "json",
     "latest_version",
@@ -238,4 +245,5 @@ __all__ = [
     "summary_rows",
     "unpark_run",
     "update_workspace",
+    "update_workspace_sandbox",
 ]

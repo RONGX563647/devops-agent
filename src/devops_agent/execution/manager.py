@@ -67,6 +67,8 @@ CODE_AUTH_FAILED = "sandbox_auth_failed"
 CODE_IMAGE_UNAVAILABLE = "sandbox_image_unavailable"
 CODE_BOOTSTRAP_FAILED = "sandbox_bootstrap_failed"
 CODE_INITIALIZING = "sandbox_initializing"
+# 工作区已绑定沙箱但拿不到沙箱（SPEC-0026 §9.2）：拒绝回落，不制造第二份真相
+CODE_WORKSPACE_SANDBOX_REQUIRED = "workspace_sandbox_required"
 
 # 错误码 → (修复建议, 是否可重试)。文案只在这里与前端词典各一份，禁止三处各写。
 _FAILURE_HINTS: dict[str, tuple[str, bool]] = {
@@ -82,6 +84,10 @@ _FAILURE_HINTS: dict[str, tuple[str, bool]] = {
     CODE_IMAGE_UNAVAILABLE: ("更换 sandbox.opensandbox.image", True),
     CODE_BOOTSTRAP_FAILED: ("使用黄金镜像或检查 bootstrap 脚本", True),
     CODE_INITIALIZING: ("执行环境正在初始化，请稍后重试", True),
+    CODE_WORKSPACE_SANDBOX_REQUIRED: (
+        "工作区已绑定沙箱，沙箱不可用时不会回落到宿主目录；恢复沙箱后重试",
+        True,
+    ),
 }
 
 # `init_ms` 超过该阈值即判定走了 bootstrap（spec §10 允许的经验判据，不伪造布尔值）
@@ -186,11 +192,18 @@ def _classify_opensandbox(text: str) -> str:
     return CODE_START_FAILED
 
 
-WorkspaceFactory = Callable[[Mode, Path, SandboxPolicy], WorkspaceBase]
+WorkspaceFactory = Callable[..., WorkspaceBase]
 
 
-def _default_factory(mode: Mode, host_workdir: Path, policy: SandboxPolicy) -> WorkspaceBase:
-    """按模式构造 workspace（构造不启动容器 / 沙箱）。"""
+def _default_factory(
+    mode: Mode, host_workdir: Path, policy: SandboxPolicy, bind_key: str = ""
+) -> WorkspaceBase:
+    """按模式构造 workspace（构造不启动容器 / 沙箱）。
+
+    `bind_key` 是 opensandbox 的复用键：绑定过工作区时用 `ws_xxx`，否则回落到
+    宿主路径哈希。同一个工作区换宿主目录（搬机器）仍应接回原沙箱，因此键不能
+    再是路径本身。
+    """
     if mode == "docker":
         docker = policy.docker
         return build_docker_workspace(
@@ -203,7 +216,7 @@ def _default_factory(mode: Mode, host_workdir: Path, policy: SandboxPolicy) -> W
     if mode == "opensandbox":
         osb = policy.opensandbox
         return build_opensandbox_workspace(
-            workspace_id=opensandbox_workspace_id(str(host_workdir)),
+            workspace_id=bind_key or opensandbox_workspace_id(str(host_workdir)),
             image=osb.image,
             domain=osb.domain,
             protocol=osb.protocol,
@@ -251,27 +264,44 @@ class SandboxManager:
         self._reaper: asyncio.Task[None] | None = None
         self._retry_lock = asyncio.Lock()
 
-    async def ensure(self, host_workdir: str | Path, *, reapable: bool = False) -> ExecutionTarget:
+    async def ensure(
+        self,
+        host_workdir: str | Path,
+        *,
+        reapable: bool = False,
+        bind_key: str = "",
+        tool_workdir: str = "",
+        sandbox_state: str = "",
+        binding: bool = False,
+    ) -> ExecutionTarget:
         """取得（必要时创建）该工作目录的执行目标；同 key 并发只初始化一次。
 
         1) 解析请求模式，必要时探测后端（失败按 required/auto 决定回落或拒绝）；
         2) 命中缓存直接返回并刷新最近使用时间；
         3) 未命中则在 per-key 锁内创建并初始化，失败不写缓存。
+
+        `binding` 为真表示该目录已绑定沙箱（`sandbox_state` 非 none）：此时
+        **不允许回落 local**（SPEC-0026 §9.2）。宿主目录里也有一份代码，回落会让
+        Agent 在另一份树上改动，而用户以为改的是沙箱那份 —— 这是数据分叉，
+        不是可用性优化。唯一例外是 `state=none`（从未建过沙箱，宿主就是唯一副本）。
         """
         host = Path(host_workdir).expanduser().resolve()
+        required = binding and sandbox_state not in ("", "none")
         self._stage("probing")
         try:
-            mode, reason = await self._resolve_mode()
+            mode, reason = await self._resolve_mode(bound=required)
         except SandboxUnavailable as exc:
             self._failures[str(host)] = exc
             self._failed_hosts.add(str(host))
             self._stage("failed")
             raise
-        key = self._key(mode, host)
+        key = self._key(mode, host, bind_key=bind_key)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
             entry = self._entries.get(key)
-            if entry is not None:
+            # 缓存项还要校验宿主目录：`host_workdir` 仍承担审计与回落来源两个职责，
+            # 搬了目录却拿到旧 target 会把审计写成旧路径。
+            if entry is not None and entry.target.host_workdir == host:
                 entry.last_used = self._clock()
                 entry.reapable = entry.reapable and reapable
                 self._clear_failure(host)
@@ -279,7 +309,14 @@ class SandboxManager:
                 return entry.target
             self._stage("initializing")
             try:
-                target = await self._create(mode, host, reason)
+                target = await self._create(
+                    mode,
+                    host,
+                    reason,
+                    bind_key=bind_key,
+                    tool_workdir=tool_workdir,
+                    bound=required,
+                )
             except SandboxUnavailable as exc:
                 self._failures[str(host)] = exc
                 self._failed_hosts.add(str(host))
@@ -290,23 +327,30 @@ class SandboxManager:
             self._stage("ready")
             return target
 
-    async def _resolve_mode(self) -> tuple[Mode, str]:
+    async def _resolve_mode(self, *, bound: bool = False) -> tuple[Mode, str]:
         """解析实际生效模式：远程后端先探测，失败按 required/auto 回落。
 
         `auto` 的优先级固定为 opensandbox → docker → local，每级失败原因拼进
         `degraded_reason`，不允许静默降级。回落结果进负缓存，窗口内不再重复探测。
+
+        `bound=True`（已绑定沙箱）时，落到 local 一律拒绝：`required=false`
+        也不能覆盖这条 —— 配置允许的是「没有沙箱就别用沙箱」，不是「换一份代码改」。
         """
         requested = self.policy.mode
         if requested == "local":
+            if bound:
+                raise SandboxUnavailable(
+                    CODE_WORKSPACE_SANDBOX_REQUIRED, "工作区已绑定沙箱，但配置为 local"
+                )
             return "local", ""
         now = self._clock()
         cached = self._resolution.get(requested)
         if cached is not None and cached[0] > now:
-            return self._apply_required(requested, cached[1], cached[2])
+            return self._apply_required(requested, cached[1], cached[2], bound=bound)
         mode, reason = self._resolve_uncached(requested)
         # 结果在窗口内复用：失败避免反复重探，成功也避免每个新工作区都敲一次 daemon
         self._resolution[requested] = (now + self._negative_ttl, mode, reason)
-        return self._apply_required(requested, mode, reason)
+        return self._apply_required(requested, mode, reason, bound=bound)
 
     def _resolve_uncached(self, requested: str) -> tuple[Mode, str]:
         """未命中负缓存时真正探测一次；返回 `(模式, 失败原因)`，不在这里抛。"""
@@ -317,8 +361,19 @@ class SandboxManager:
             return cast(Mode, requested), ""
         return "local", why
 
-    def _apply_required(self, requested: str, mode: Mode, reason: str) -> tuple[Mode, str]:
-        """按 `required` 决定失败语义：required=true 抛，不回落宿主。"""
+    def _apply_required(
+        self, requested: str, mode: Mode, reason: str, *, bound: bool = False
+    ) -> tuple[Mode, str]:
+        """按 `required` 决定失败语义：required=true 抛，不回落宿主。
+
+        已绑定沙箱的工作区优先于 `required=false`：回落 local 不是降级，
+        是把 Agent 换到另一份文件树上改（SPEC-0026 §9.2 的红线）。
+        """
+        if mode == "local" and bound:
+            raise SandboxUnavailable(
+                CODE_WORKSPACE_SANDBOX_REQUIRED,
+                _detail_of(reason) or "沙箱不可用，且该工作区已绑定沙箱",
+            )
         if requested == "auto" or mode != "local" or not reason:
             return mode, reason
         if self.policy.required:
@@ -344,9 +399,26 @@ class SandboxManager:
         """required=true 拒绝服务时的错误码：opensandbox 保留具体原因码。"""
         return _code_of(reason) if requested == "opensandbox" else CODE_UNAVAILABLE
 
-    async def _create(self, mode: Mode, host: Path, reason: str) -> ExecutionTarget:
-        """构造并初始化 workspace；远程后端失败时按配置回落或拒绝。"""
-        workspace = self._factory(mode, host, self.policy)
+    async def _create(
+        self,
+        mode: Mode,
+        host: Path,
+        reason: str,
+        *,
+        bind_key: str = "",
+        tool_workdir: str = "",
+        bound: bool = False,
+    ) -> ExecutionTarget:
+        """构造并初始化 workspace；远程后端失败时按配置回落或拒绝。
+
+        已绑定沙箱（`bound=True`）时**不许**回落 local：这里原本是第二个漏点 ——
+        `_resolve_mode` 拦住了「模式解析就落到 local」，但「解析成 opensandbox、
+        启动却失败」还会从这条回落路径造出第二份代码树。
+        """
+        # 只有绑定了工作区才多传 `bind_key`：未绑定路径下保持既有工厂的三参签名，
+        # 否则所有自定义 factory（测试替身、部署侧注入）会被一个没用到的参数打挂。
+        extra = {"bind_key": bind_key} if bind_key else {}
+        workspace = self._factory(mode, host, self.policy, **extra)
         started = time.perf_counter()
         try:
             await workspace.initialize()
@@ -354,6 +426,11 @@ class SandboxManager:
             await self._safe_close(workspace)
             if mode == "local":
                 raise
+            if bound:
+                raise SandboxUnavailable(
+                    CODE_WORKSPACE_SANDBOX_REQUIRED,
+                    f"沙箱启动失败，且该工作区已绑定沙箱（不许回落本机）：{exc}",
+                ) from exc
             code = _classify(exc, mode)
             message = f"{code}: {exc}"
             if self.policy.required:
@@ -361,17 +438,29 @@ class SandboxManager:
             logger.warning("%s 执行面初始化失败，回落本机（%s）", mode, message)
             return await self._create("local", host, message)
         init_ms = int((time.perf_counter() - started) * 1000)
-        return build_target(workspace, host, degraded_reason=reason, init_ms=init_ms)
+        return build_target(
+            workspace,
+            host,
+            degraded_reason=reason,
+            init_ms=init_ms,
+            tool_workdir=tool_workdir,
+        )
 
-    def _key(self, mode: Mode, host: Path) -> tuple[str, str, str]:
-        """缓存键：模式 + 宿主目录 + 镜像；换镜像必须产生新沙箱。"""
+    def _key(self, mode: Mode, host: Path, *, bind_key: str = "") -> tuple[str, str, str]:
+        """缓存键：模式 + 身份 + 镜像；换镜像必须产生新沙箱。
+
+        opensandbox 的复用由远端 metadata（`bind_key`）决定，宿主路径不再是键的
+        一部分：同一工作区换个目录仍应接回原沙箱，反之亦然。键里仍带镜像，
+        因为换镜像必须新建实例（`epoch+1`）。
+        """
         if mode == "docker":
             image = self.policy.docker.base_image
         elif mode == "opensandbox":
             image = self.policy.opensandbox.image
         else:
             image = ""
-        return mode, str(host), image
+        identity = bind_key if mode == "opensandbox" and bind_key else str(host)
+        return mode, identity, image
 
     @staticmethod
     async def _safe_close(workspace: WorkspaceBase | None) -> None:
@@ -704,6 +793,7 @@ __all__ = [
     "CODE_START_FAILED",
     "CODE_TIMEOUT",
     "CODE_UNAVAILABLE",
+    "CODE_WORKSPACE_SANDBOX_REQUIRED",
     "SandboxManager",
     "SandboxUnavailable",
     "describe_failure",

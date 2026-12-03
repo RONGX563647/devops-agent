@@ -19,6 +19,39 @@ docker build -f docker/sandbox.Dockerfile \
 `AGENTSCOPE_VERSION` 必须与 `pyproject.toml` 锁定的版本一致，否则镜像里的
 gateway 脚本与宿主驱动进程可能说不同的协议版本。
 
+## 镜像里必须有 git（SPEC-0026 §6.1 / E-6）
+
+一工作区一沙箱之后，代码靠 **git** 进沙箱：宿主 `git bundle create --all` → 分块推到
+`/tmp/seed.bundle` → 沙箱内 `git clone` / `git fetch --ff-only` 到 `/workspace/repo`，
+会话工作树用 `git worktree add`。所以镜像里缺 git 时，seed 会在第一步就失败：
+
+```
+sandbox_seed_failed: 沙箱内没有 git：请用带 git 的黄金镜像（见 docker/sandbox.Dockerfile）
+```
+
+Dockerfile 已在 `apt-get install` 里加了 `git`（与 `curl ca-certificates ripgrep` 同一行）。
+**旧镜像必须重建**，否则线上会稳定复现上面这条 503。
+
+改完 Dockerfile 后的重建与滚动步骤：
+
+```bash
+docker build -f docker/sandbox.Dockerfile \
+  --build-arg AGENTSCOPE_VERSION=$(grep -m1 'agentscope==' pyproject.toml | sed 's/.*==//;s/".*//') \
+  -t registry.example.com/devops-agent-sandbox:<新tag> .
+docker push registry.example.com/devops-agent-sandbox:<新tag>
+# 换镜像 = 换沙箱：绑定行会 epoch+1 并清空 seed 指纹，下一次对话自动重播代码
+export DEVOPS_AGENT_SANDBOX_OSB_IMAGE=registry.example.com/devops-agent-sandbox@sha256:...
+```
+
+验证（沙箱内应能看到 git 版本，且 `/workspace` 是工作目录）：
+
+```bash
+docker run --rm devops-agent-sandbox:<新tag> sh -c 'git --version && pwd'
+```
+
+换镜像后旧沙箱不会被自动销毁：它们留在平台上按 `timeout_seconds` 回收，`/health.sandbox`
+的 `orphan_risk` 为 true 就说明还有 `deleting` 未确认的实例（见 SPEC-0026 §7.4）。
+
 ## 验证 fast-path 前提
 
 ```bash
@@ -65,3 +98,9 @@ export DEVOPS_AGENT_SANDBOX_OSB_API_KEY=...
   `USER` / 只读挂载等约束后再验证工具链可用。
 - 仓库不接触 `docker.sock`：opensandbox 路径零 Docker 依赖，镜像构建是唯一的
   Docker 使用点，且只发生在部署机，不在进程运行时。
+- **seed 会把宿主代码送进远端沙箱**：`.gitignore` 只挡未跟踪文件，**已提交**的 `.env`
+  会被 bundle 原样送过去且事后不可清理。因此 seed 前会按 `workspace.seed_exclude`
+  过一遍 `git ls-files`，命中即 400 `sandbox_seed_contains_secret` 并列出 `paths`。
+  默认排除：`.env`、`.env.*`、`*.pem`、`*.key`、`*.p12`、`secrets/**`、`**/credentials*`。
+- 沙箱里是**副本**不是镜像：回灌产出的是 `<reason>-<sid>-<ts>.patch` 放在
+  `workspace/artifacts/<ws>/`，**不自动 apply**（宿主可能被人改过，静默失败的 apply 更糟）。

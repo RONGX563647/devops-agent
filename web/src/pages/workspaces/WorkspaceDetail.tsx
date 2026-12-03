@@ -7,13 +7,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from '../../components/Toast';
-import type { WorkspaceMemoryItem, WorkspaceSessionItem, WorkspaceSummary } from '../../types';
+import type {
+  WorkspaceDetail as WorkspaceDetailData,
+  WorkspaceMemoryItem,
+  WorkspaceSessionItem,
+} from '../../types';
 import { formatAgo, formatDateTime } from '../../workspace/time';
 import { ArchiveIcon, CheckIcon, CopyIcon, GitIcon, FolderIcon, RestoreIcon, TrashIcon } from './icons';
 import { MEMORY_KIND_LABEL, errorText, isGit, shortPath, sourceLabel } from './meta';
 
 interface Props {
-  item: WorkspaceSummary | undefined;
+  item: WorkspaceDetailData | undefined;
   loading: boolean;
   memories: WorkspaceMemoryItem[];
   memoriesLoading: boolean;
@@ -24,6 +28,49 @@ interface Props {
   onRestore: () => Promise<void>;
   /** `force` 跳过脏文件 / 绑定会话的 409；只有在用户显式勾选后才传 true。 */
   onDelete: (force: boolean) => Promise<void>;
+  /** 把沙箱里这一轮的改动取回宿主（落成 patch 文件，不自动 apply）。 */
+  onSync: () => Promise<void>;
+  /** 销毁 + 重建 + 重播 seed。 */
+  onRebuild: () => Promise<void>;
+  /** 挂起沙箱（诊断用，下一次对话会 resume）。 */
+  onSuspend: () => Promise<void>;
+}
+
+const SANDBOX_STATE_LABEL: Record<string, string> = {
+  none: '未创建',
+  provisioning: '准备中',
+  ready: '就绪',
+  paused: '已挂起',
+  lost: '已回收',
+  deleting: '销毁中',
+};
+
+const SANDBOX_STATE_TONE: Record<string, string> = {
+  ready: 'is-ok',
+  paused: 'is-warn',
+  lost: 'is-warn',
+  deleting: 'is-warn',
+};
+
+/** 代码位置的说明按执行面分叉：同一句话在远端沙箱里是错的。
+ *
+ * local 下「会话就在这个目录里执行」是真的；docker 下它被挂进容器；opensandbox
+ * 下宿主这份**模型根本看不到** —— 说成「就在这个目录里执行」会让人以为改的是这里。
+ */
+function codeHint(mode: string, isWorktree: boolean): string {
+  if (mode === 'opensandbox') {
+    return '会话在远端沙箱里执行：仓库是沙箱内的 /workspace/repo，这个宿主目录只在 seed 与回灌时用到。改动要经过一次「同步改动」才出现在这里。';
+  }
+  if (mode === 'docker') {
+    return '会话在容器里执行：这个目录挂载到容器的 /workspace，改动会立刻落在这里。';
+  }
+  return `会话就在这个目录里执行：shell 的工作目录与文件工具的路径基准都是它。${
+    isWorktree ? '这是主仓库的一个工作树，你的检出不受影响。' : ''
+  }`;
+}
+
+function stampLabel(value: string | null | undefined): string {
+  return value ? formatDateTime(value) : '—';
 }
 
 function DetailSkeleton() {
@@ -46,6 +93,9 @@ export function WorkspaceDetail({
   onArchive,
   onRestore,
   onDelete,
+  onSync,
+  onRebuild,
+  onSuspend,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -57,6 +107,11 @@ export function WorkspaceDetail({
 
   const git = isGit(item);
   const archived = item.status === 'archived';
+  const mode = item.execution?.mode ?? 'local';
+  const sandbox = item.sandbox;
+  const sandboxState = sandbox?.state ?? 'none';
+  // 远端部署或已经建过沙箱才显示这张卡片：local/docker 下它只是噪音
+  const showSandbox = mode === 'opensandbox' || sandboxState !== 'none';
   const sessions = item.session_count ?? 0;
   const memoryCount = item.long_term_count ?? 0;
 
@@ -159,10 +214,7 @@ export function WorkspaceDetail({
             <span className="sr-only">{copied ? '已复制' : '复制路径'}</span>
           </button>
         </div>
-        <p className="wsp-field-hint">
-          会话就在这个目录里执行：shell 的工作目录与文件工具的路径基准都是它。
-          {item.source === 'worktree' ? '这是主仓库的一个工作树，你的检出不受影响。' : ''}
-        </p>
+        <p className="wsp-field-hint">{codeHint(mode, item.source === 'worktree')}</p>
         <dl className="wsp-dl">
           {git ? (
             <>
@@ -197,6 +249,78 @@ export function WorkspaceDetail({
           </div>
         </dl>
       </section>
+
+      {showSandbox ? (
+        <section className="wsp-card" aria-labelledby="wsp-sandbox-title">
+          <div className="wsp-card-head">
+            <h2 id="wsp-sandbox-title">执行沙箱</h2>
+            <span className={`wsp-card-tag${SANDBOX_STATE_TONE[sandboxState] ? ` ${SANDBOX_STATE_TONE[sandboxState]}` : ''}`}>
+              {SANDBOX_STATE_LABEL[sandboxState] ?? sandboxState}
+            </span>
+          </div>
+          <p className="wsp-field-hint">
+            一个工作区对应一台沙箱：代码在首次对话时推过去，之后每轮把改动取回来。
+            沙箱可能被平台按空闲时长回收，回收后下一次对话会自动重建并重播代码。
+          </p>
+          <dl className="wsp-dl">
+            <div>
+              <dt>仓库位置</dt>
+              <dd className="wsp-mono">{sandbox?.repo_path || '—'}</dd>
+            </div>
+            <div>
+              <dt>沙箱 ID</dt>
+              <dd className="wsp-mono">{sandbox?.sandbox_id || '尚未创建'}</dd>
+            </div>
+            <div>
+              <dt>镜像</dt>
+              <dd className="wsp-mono">{sandbox?.image || '—'}</dd>
+            </div>
+            <div>
+              <dt>第几代</dt>
+              <dd>{sandbox?.epoch ?? 0}</dd>
+            </div>
+            <div>
+              <dt>最近播种</dt>
+              <dd className="wsp-mono">{stampLabel(sandbox?.seeded_at)}</dd>
+            </div>
+            <div>
+              <dt>最近回灌</dt>
+              <dd className="wsp-mono">{stampLabel(sandbox?.last_sync_at)}</dd>
+            </div>
+          </dl>
+          {sandbox?.error_code ? (
+            <p className="wsp-alert" role="status">
+              上一次操作失败：{sandbox.error_code}
+            </p>
+          ) : null}
+          <div className="wsp-detail-actions">
+            <button
+              type="button"
+              className="wsp-btn"
+              disabled={busy}
+              onClick={() => void run(onSync, '改动已取回到工作区 artifacts')}
+            >
+              同步改动
+            </button>
+            <button
+              type="button"
+              className="wsp-btn"
+              disabled={busy}
+              onClick={() => void run(onRebuild, '沙箱已重建，代码会重新播种')}
+            >
+              重建沙箱
+            </button>
+            <button
+              type="button"
+              className="wsp-btn"
+              disabled={busy || sandboxState === 'none'}
+              onClick={() => void run(onSuspend, '沙箱已挂起')}
+            >
+              挂起
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <div className="wsp-stats">
         <div className="wsp-stat">
@@ -292,6 +416,9 @@ export function WorkspaceDetail({
               ? '受管克隆会被一并清理；若还有未提交改动，会先返回脏文件列表而不是直接删。'
               : '只注销登记，目录与文件保持不动，随时可以重新引用。'}
             {sessions > 0 ? ` 当前有 ${sessions} 个会话绑定，绑定关系会一并解除。` : ''}
+            {sandboxState !== 'none'
+              ? ' 沙箱里还有未回灌的改动时会先返回 409：先「同步改动」再删，避免改动丢失。'
+              : ''}
           </p>
           <label className="wsp-check">
             <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />

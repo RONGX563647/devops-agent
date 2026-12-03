@@ -16,14 +16,13 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from devops_agent.memory.candidate import _SIGNAL
+from devops_agent.memory.candidate import _SIGNAL, CONCLUSION_WORDS, CONVENTION
 
 #: 句子边界：中文句号/问号/叹号与换行；英文句点后跟空格也算
 _SENTENCE = re.compile(r"[^。！？\n!?]+[。！？?]?")
-#: 约定词：出现即说明「这条要长期记住」，优先级高于普通事实
-_CONVENTION: Final = ("默认", "以后", "记住", "约定", "必须", "不要", "一律", "不许")
-#: 结论词：说明这句是「想清楚了什么」，比过程描述更值得留
-_CONCLUSION: Final = ("因此", "所以", "结论", "根因", "修复方案", "原因是", "改成")
+# 约定/结论词由候选过滤与摘要共用一份，避免两处漂移
+_CONVENTION: Final = CONVENTION
+_CONCLUSION: Final = CONCLUSION_WORDS
 #: 句首代词：抽出来的句子常常以「那/这/它」开头，离开上下文就读不懂
 _LEAD_PRONOUN = re.compile(r"^(那么?|这个?|那个?|它|上述|该|其实|另外)[，,、\s]*")
 _STEP = re.compile(r"(^|\n)\s*(\d+[.、)]|[一二三四五六七八九十]+[、.])")

@@ -21,7 +21,7 @@ from devops_agent.input import redact_preview
 from devops_agent.memory import events, health
 from devops_agent.memory.budget import Budget, compute_budget
 from devops_agent.memory.calibration import drift
-from devops_agent.memory.candidate import is_candidate
+from devops_agent.memory.candidate import final_prose, is_candidate
 from devops_agent.memory.context import build_note, clip
 from devops_agent.memory.episodic import EpisodicMemory
 from devops_agent.memory.long_term import Hit, build_long_term
@@ -320,14 +320,16 @@ class MemoryRuntime:
         """
         if not self.policy.long_term.enabled or self.policy.long_term.write_on != "turn":
             return {"stored": False, "deduped": False, "skipped": True, "reason": "disabled"}
-        ok, reason = is_candidate(user_text, assistant_text)
+        # 只把「最后两段有结论的正文」交给过滤与摘要：过程话术/工具 JSON 不进长期层
+        assistant = final_prose(assistant_text)
+        ok, reason = is_candidate(user_text, assistant)
         if not ok:
             # 发事件而不是静默跳过：否则「为什么这句没记住」只能靠猜
             self.sink.emit(
                 events.frame(events.MEMORY_WRITE_END, layer="long", state="skipped", reason=reason)
             )
             return {"stored": False, "deduped": False, "skipped": True, "reason": reason}
-        raw = redact_preview(f"{user_text.strip()}\n{assistant_text.strip()}".strip())
+        raw = redact_preview(f"{user_text.strip()}\n{assistant.strip()}".strip())
         text, degraded = self._summarize(raw)
         kind = kind_of(text)
         start = time.perf_counter()

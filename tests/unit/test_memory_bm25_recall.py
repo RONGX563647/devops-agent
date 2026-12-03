@@ -150,6 +150,22 @@ def test_threshold_sweep_keeps_precision_high() -> None:
     assert list(precision_at.values()) == sorted(precision_at.values())  # 单调不降
 
 
+def test_query_coverage_discounts_partial_matches() -> None:
+    """4 个查询词只命中 1 个不能拿满分：覆盖率把没命中的词也算进分母。"""
+    index = BM25Index()
+    index.build([Doc(id=1, text="alpha beta gamma delta"), Doc(id=2, text="alpha only")])
+    scores = {hit.doc.id: hit.score for hit in index.search("alpha beta gamma delta", 5, 0.0)}
+    assert scores[1] > 0.8
+    assert scores[2] < 0.5
+
+
+def test_interrogative_words_do_not_create_hits() -> None:
+    """「你能干什么」不能靠一个「什么」命中「你在什么工作区」的条目。"""
+    index = BM25Index()
+    index.build([Doc(id=1, text="你在什么工作区？ ## 工作区：E:\\code\\webpanel")])
+    assert index.search("你能干什么", 5, 0.0) == []
+
+
 def test_first_entry_survives_sixty_writes(tmp_path: Path) -> None:
     """A30：写满 60 条后，第 1 条依旧可召回（修 E-1）。
 

@@ -4,10 +4,11 @@
 等于把分词器搬到写入侧；而 `max_entries=200` 的量级下重建索引 <2ms，
 持久化换来的收益抵不上跨平台差异。
 
-打分用标准 BM25（k1=1.2, b=0.75），再按「同一 query 对理想文档的得分」归一化：
-`norm = min(1, score / ideal)`。归一化不是为了好看 —— 旧的
-`overlap / sqrt(len(query_tokens))` 与文档长度无关，阈值实际是「短条目优先」
-的隐式偏好；归一化后 `min_score` 才真的是「像不像」而不是「短不短」。
+打分用标准 BM25（k1=1.2, b=0.75），再按「同一 query 对理想文档的得分」归一化，
+最后乘查询覆盖率：`score = min(1, raw / ideal) * matched / len(terms)`。
+归一化不是为了好看 —— 旧的 `overlap / sqrt(len(query_tokens))` 与文档长度无关，
+阈值实际是「短条目优先」的隐式偏好；覆盖率则避免「4 个词只命中 1 个」也拿满分
+（线上实测 `你能干什么` 会靠一个「什么」命中工作区条目）。
 
 分词器针对 DevOps 语料补了三类信号：路径切分（`app.py:120`、`a/b`）、
 子词切分（`snake_case`、`readFile`）、数字串（版本号/端口/issue 号）。
@@ -31,6 +32,33 @@ K1: Final = 1.2
 B: Final = 0.75
 #: 条目类型权重：决策比事实更值得被读到（SPEC-0016 §8.3）
 KIND_WEIGHT: Final = {"decision": 1.2, "procedure": 1.1, "fact": 1.0}
+#: 疑问/指代类二元组：只在算「查询覆盖率」时剔除，文档索引仍保留。
+#: 不剔除的话，查询里一个「什么」就能把 4 个词只命中 1 个的文档算成满分。
+_QUERY_STOP: Final = frozenset(
+    {
+        "什么",
+        "怎么",
+        "如何",
+        "为什",
+        "多少",
+        "是否",
+        "哪些",
+        "哪个",
+        "哪里",
+        "在哪",
+        "你能",
+        "我能",
+        "能不",
+        "可以",
+        "这个",
+        "那个",
+        "这些",
+        "那些",
+        "我们",
+        "你们",
+        "他们",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +101,13 @@ def tokenize(text: str) -> list[str]:
             else:
                 tokens.extend(cjk_run[index : index + 2] for index in range(len(cjk_run) - 1))
     return tokens
+
+
+def _query_terms(query: str) -> list[str]:
+    """查询词集合：剔除疑问/指代二元组后再算覆盖率；全被剔除时退回原集合。"""
+    terms = sorted(set(tokenize(query)))
+    content = [term for term in terms if term not in _QUERY_STOP]
+    return content or terms
 
 
 class BM25Index:
@@ -130,10 +165,16 @@ class BM25Index:
         return sum(self._idf(term) for term in terms if term in self._tf)
 
     def search(self, query: str, top_k: int, min_score: float) -> list[Scored]:
-        """按归一化得分取前 `top_k`；低于 `min_score` 的丢弃。"""
+        """按归一化得分取前 `top_k`；低于 `min_score` 的丢弃。
+
+        得分再乘「查询覆盖率」（命中的查询词 / 语料里存在的查询词）。旧实现
+        只按『语料里出现过的查询词』算理想分：查询 4 个词只命中 1 个也能拿
+        1.0，`min_score` 因此形同虚设。覆盖率把没命中的词也算进分母；疑问词
+        先剔除，避免「你能干什么」靠一个「什么」命中无关的工作区条目。
+        """
         if not self._docs:
             return []
-        terms = sorted(set(tokenize(query)))
+        terms = [term for term in _query_terms(query) if term in self._tf]
         if not terms:
             return []
         ideal = self._ideal(terms)
@@ -141,10 +182,14 @@ class BM25Index:
             return []
         scored: list[Scored] = []
         for index, doc in enumerate(self._docs):
+            matched = sum(1 for term in terms if self._tf.get(term, {}).get(index))
+            if not matched:
+                continue
             raw = self._score(index, terms) * KIND_WEIGHT.get(doc.kind, 1.0)
             if raw <= 0:
                 continue
-            score = min(1.0, raw / ideal)
+            coverage = matched / len(terms)
+            score = min(1.0, raw / ideal) * coverage
             if score >= min_score:
                 scored.append(Scored(doc=doc, score=score, raw=raw))
         scored.sort(key=lambda item: item.score, reverse=True)

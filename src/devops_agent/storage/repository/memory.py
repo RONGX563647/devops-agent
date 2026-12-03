@@ -315,6 +315,23 @@ def store_counts(conn: sqlite3.Connection) -> dict[str, int]:
     }
 
 
+def list_all_long_term(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """列出全部长期条目（跨作用域，含过期行）；只给清理/迁移这类全库操作使用。"""
+    rows = conn.execute("SELECT * FROM long_term_memories ORDER BY id").fetchall()
+    return [_long_row(row) for row in rows]
+
+
+def update_long_term_text(
+    conn: sqlite3.Connection, memory_id: int, *, text: str, norm_text: str
+) -> bool:
+    """只改正文与归一化键（清理历史噪音用）；不动 hits / 作用域 / TTL。"""
+    cur = conn.execute(
+        "UPDATE long_term_memories SET text=?, norm_text=? WHERE id=?",
+        (text, norm_text, memory_id),
+    )
+    return cur.rowcount > 0
+
+
 def delete_long_term(conn: sqlite3.Connection, memory_id: int) -> bool:
     cur = conn.execute("DELETE FROM long_term_memories WHERE id=?", (memory_id,))
     return cur.rowcount > 0

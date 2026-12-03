@@ -61,6 +61,7 @@ from .memory import (
     delete_memory_version,
     delete_session_memories,
     latest_version,
+    list_all_long_term,
     list_long_term,
     list_memory_versions,
     merge_long_term,
@@ -68,6 +69,7 @@ from .memory import (
     save_memory_version,
     store_counts,
     touch_long_term,
+    update_long_term_text,
 )
 from .pending import active_run_for_session, bump_asks, get_pending, park_run, unpark_run
 from .runs import (
@@ -205,6 +207,7 @@ __all__ = [
     "list_workspace_session_stats",
     "json",
     "latest_version",
+    "list_all_long_term",
     "list_input_stages",
     "list_long_term",
     "merge_long_term",
@@ -230,6 +233,7 @@ __all__ = [
     "set_session_title",
     "set_session_workspace",
     "touch_long_term",
+    "update_long_term_text",
     "save_long_term",
     "save_memory_version",
     "save_session_model_config",

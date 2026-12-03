@@ -34,6 +34,7 @@ from devops_agent.conversation.adapters.agentscope.bootstrap import (
     describe_runtime,
     load_settings,
     pick_runtime,
+    warn_concurrency,
     warn_memory_backend,
     warn_missing_tools,
     warn_runtime,
@@ -267,6 +268,7 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
     try:
         warn_missing_tools()
         warn_memory_backend()
+        warn_concurrency()
         # runtime 未注入时此刻只是 Echo 占位，真正装配在 lifespan 内，告警也在那里
         if injected is not None:
             warn_runtime(application.state.runtime)

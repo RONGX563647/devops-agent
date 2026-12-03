@@ -5,27 +5,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  deleteAttachment,
-  fetchHealth,
-  fetchModelConfig,
-  switchSessionPermission,
-  uploadAttachment,
-} from '../../api/client';
+import { fetchHealth, fetchModelConfig, switchSessionPermission } from '../../api/client';
 import type {
   Attachment,
   ChatMessage,
   ConfirmScope,
-  PendingAttachment,
   PermissionKey,
+  WorkspaceSummary,
 } from '../../types';
+import { Skeleton } from '../../components/Skeleton';
 import { attachMeta } from './attachments';
 import { ChatEmptyState } from './EmptyState';
 import { ExecutionStatus } from '../ExecutionStatus';
 import { GearIcon, GitHubIcon, GlobeIcon, PaperclipIcon, SendIcon } from './icons';
 import { AssistantMessage } from './Message';
 import { ModelPicker } from './ModelPicker';
-import { newId } from '../id';
 import { extractLinks } from '../links';
 import { PermissionCard } from '../PermissionCard';
 import { PermissionPicker } from '../PermissionPicker';
@@ -35,6 +29,7 @@ import { useSession } from '../store/state';
 import { CompressionTimeline, ContextRing } from '../ContextRing';
 import { TraceRail } from '../TraceRail';
 import { turnsFromMessages } from '../traceData/build';
+import { useAttachments } from './useAttachments';
 
 export { attachMeta, formatSize } from './attachments';
 export { formatClock } from '../time';
@@ -44,6 +39,12 @@ interface Props {
   workspace?: string | null;
   /** 还没有选工作区的草稿：会话必须挂在某个工作区下，先让用户去左栏选一个。 */
   needsWorkspace?: boolean;
+  /** 空态内联的工作区选择：不再只留一句「去左栏选」。 */
+  workspaces?: WorkspaceSummary[];
+  workspacesLoading?: boolean;
+  onPickWorkspace?: (workspaceId: string) => void;
+  /** 刚选完工作区的草稿会话：让输入框直接接住键盘。 */
+  autoFocus?: boolean;
   /** 首次发送时通知外层把「新会话」落到 URL 上。 */
   onFirstSend?: () => void;
   onOpenTrace?: () => void;
@@ -66,6 +67,10 @@ export function ChatTab({
   session,
   workspace = null,
   needsWorkspace = false,
+  workspaces = [],
+  workspacesLoading = false,
+  onPickWorkspace,
+  autoFocus = false,
   onFirstSend,
   onOpenTrace,
 }: Props) {
@@ -93,13 +98,14 @@ export function ChatTab({
   const [webSearch, setWebSearch] = useState(false);
   // 切档结果必须可见：服务端可能没有活跃实例（只改下一轮），也可能拒绝越权档。
   const [permNotice, setPermNotice] = useState('');
-  const [files, setFiles] = useState<PendingAttachment[]>([]);
+  const { files, ready, fileInputRef, addFiles, removeFile, clear } = useAttachments();
   const [activeId, setActiveId] = useState('');
+  // 用户上翻后显示「回到最新」：长对话里不必手动滚回底部。
+  const [atBottom, setAtBottom] = useState(true);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const composingRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const messages = view.messages;
   const turns = useMemo(() => turnsFromMessages(messages), [messages]);
@@ -113,6 +119,7 @@ export function ChatTab({
     const el = scrollRef.current;
     if (!el) return;
     stickRef.current = shouldStickToBottom(el.scrollHeight, el.scrollTop, el.clientHeight);
+    setAtBottom(stickRef.current);
     syncActiveTurn();
   }
 
@@ -136,6 +143,7 @@ export function ChatTab({
     const el = scrollRef.current;
     if (!el || !stickRef.current) return;
     el.scrollTop = el.scrollHeight;
+    setAtBottom(true);
   }, [lastText, messages.length]);
 
   useEffect(() => {
@@ -203,50 +211,11 @@ export function ChatTab({
   }
 
   function submit() {
-    const ready = files.filter((item) => item.status === 'ok');
     if ((!input.trim() && ready.length === 0) || view.running || view.awaiting) return;
     const text = input;
     setInput('');
-    setFiles([]);
+    clear();
     run(text, ready);
-  }
-
-  /** 单个文件上传：成功替换乐观条目，失败把原因留在芯片上。 */
-  async function uploadOne(file: File, key: string) {
-    try {
-      const saved = await uploadAttachment(file);
-      setFiles((prev) => prev.map((item) => (item.key === key ? { ...saved, key } : item)));
-    } catch (error) {
-      const problem = error instanceof Error ? error.message : '上传失败';
-      setFiles((prev) =>
-        prev.map((item) => (item.key === key ? { ...item, status: 'error', problem } : item)),
-      );
-    }
-  }
-
-  /** 选中文件后先占位再上传：上传期间用户能看到「正在处理哪几个文件」。 */
-  function addFiles(picked: FileList | null) {
-    if (!picked || picked.length === 0) return;
-    const chosen = Array.from(picked);
-    const placeholders: PendingAttachment[] = chosen.map((file) => ({
-      key: newId('att'),
-      id: '',
-      name: file.name,
-      size: file.size,
-      suffix: '',
-      chars: 0,
-      truncated: false,
-      status: 'uploading',
-    }));
-    setFiles((prev) => [...prev, ...placeholders]);
-    void Promise.all(chosen.map((file, index) => uploadOne(file, placeholders[index].key)));
-  }
-
-  function removeFile(key: string) {
-    const target = files.find((item) => item.key === key);
-    setFiles((prev) => prev.filter((item) => item.key !== key));
-    // 只删服务端已落盘的那份；上传中的条目没有 id，自然跳过
-    if (target?.id) void deleteAttachment(target.id);
   }
 
   /** 重试：用同一条用户输入再发一轮（保留历史，不重写已发生的内容）。 */
@@ -264,12 +233,19 @@ export function ChatTab({
     setActiveId(turnId);
   }
 
+  function jumpToLatest() {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    stickRef.current = true;
+    setAtBottom(true);
+  }
+
   const empty = messages.length === 0;
-  const readyCount = files.filter((item) => item.status === 'ok').length;
   // 挂起等确认时不让发下一轮：同一会话同时只能有一条未结束的 run
   const canSend =
     !needsWorkspace &&
-    (Boolean(input.trim()) || readyCount > 0) &&
+    (Boolean(input.trim()) || ready.length > 0) &&
     !view.running &&
     !view.awaiting;
 
@@ -290,7 +266,7 @@ export function ChatTab({
         onScroll={handleScroll}
       >
         <div className="chat-thread">
-          {view.loading && <div className="chat-loading mono">正在载入会话历史…</div>}
+          {view.loading && <Skeleton lines={3} />}
           {messages.map((m) => {
             if (m.role === 'user') {
               return (
@@ -320,7 +296,13 @@ export function ChatTab({
             );
           })}
           {empty && !view.loading && (
-            <ChatEmptyState needsWorkspace={needsWorkspace} onAsk={run} />
+            <ChatEmptyState
+              needsWorkspace={needsWorkspace}
+              workspaces={workspaces}
+              workspacesLoading={workspacesLoading}
+              onPickWorkspace={onPickWorkspace}
+              onAsk={run}
+            />
           )}
         </div>
       </div>
@@ -345,6 +327,11 @@ export function ChatTab({
       {/* 压缩过程贴着输入框：它解释的是「为什么接下来的回答变短了」。 */}
       <CompressionTimeline records={view.compressions} />
       <div className="chat-composer">
+        {!atBottom && !empty && (
+          <button type="button" className="chat-jump" onClick={jumpToLatest}>
+            回到最新 ↓
+          </button>
+        )}
         <div className="chat-compose">
           {files.length > 0 && (
             <div className="attach-row">
@@ -402,8 +389,9 @@ export function ChatTab({
                 submit();
               }
             }}
-            placeholder={needsWorkspace ? '先在左栏选择一个工作区…' : '给 DevOps Agent 发消息…'}
+            placeholder={needsWorkspace ? '先选择一个工作区…' : '给 DevOps Agent 发消息…'}
             disabled={needsWorkspace}
+            autoFocus={autoFocus}
             rows={1}
           />
           <div className="composer-bar">

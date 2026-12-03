@@ -132,10 +132,13 @@ def _session_facts(session: str | None) -> dict[str, Any]:
             repo.init_db(conn)
             saved = repo.load_session_state(conn, session)
             active = repo.active_memory(conn, session)
-            scope_id = scope.resolve_scope_id(policy, session)
-            memory["long_term_entries"] = repo.count_long_term(
-                conn, policy.long_term.scope, scope_id
-            )
+            # 绑定工作区的会话共享 workspace scope：统计必须走同一条解析规则，
+            # 否则这里按 session 计数会把工作区记忆报成 0。
+            binding = repo.get_session_binding(conn, session)
+            workspace_id = str(binding["workspace_id"]) if binding else ""
+            scope_name = scope.effective_scope(policy, workspace_id or None)
+            scope_id = scope.resolve_scope_id(policy, session, workspace_id or None)
+            memory["long_term_entries"] = repo.count_long_term(conn, scope_name, scope_id)
     except Exception:  # noqa: BLE001 - 存储故障只让这一块显示为零值
         logger.warning("读取上下文事实失败: %s", session, exc_info=True)
         return {"snapshot": snapshot, "memory": memory}

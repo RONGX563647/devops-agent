@@ -165,13 +165,13 @@ ProviderSpec(
     label="默认网关",
     base_url=os.environ.get("DEVOPS_AGENT_BASE_URL", ""),
     api_key="env:DEVOPS_AGENT_API_KEY",
-    discover="off",
+    discover=os.environ.get("DEVOPS_AGENT_DISCOVER") or "models",
 )
 ```
 
 `_guess_kind()`：显式 env `DEVOPS_AGENT_PROVIDER_KIND` > 由 `base_url` 主机名推断（含 `dashscope`/`aliyuncs` → `dashscope_chat`，含 `anthropic` → `anthropic_chat`，含 `generativelanguage` → `gemini_chat`，含 `11434` → `ollama_chat`，其余 `openai_chat`）。
 
-`discover="off"` 是刻意的：匿名 provider 说明用户没做任何新配置，此时不应因多打一次 `/models` 而引入新的失败面。要自动发现的人会写 `providers.yaml`。
+`discover` 默认 `models`，可用 `DEVOPS_AGENT_DISCOVER` 改成 `off` / `manual`。早期默认是 `off`，理由是「匿名 provider 说明用户没做新配置，不该多打一次 `/models`」——但它的实际后果是选择器回落到离线能力卡：那张表按协议（`openai_chat`）列出十几个 GPT 名字，与网关真正能调的模型无关，选中即 404。既然 OpenAI 兼容网关普遍实现了 `GET /models`，默认打开更诚实；不支持该端点的部署显式设 `DEVOPS_AGENT_DISCOVER=off`。发现失败仍按 §5 记 `code`，选择器照原样显示失败原因并允许手填。
 
 **匿名 provider 下 `context_auto` 默认 `false`**（§6.4 的另一半）。若默认 `true`，未写 `providers.yaml` 的部署会因为「模型名恰好命中内置卡」而突然换掉窗口，等于用一次升级改掉了运行参数 —— 这种「靠匹配不上才不出事」的等价性是巧合，不是设计。所以：**没有 `providers.yaml` = 今天的静态窗口；写了 `providers.yaml` = 能力自动跟随。**
 
@@ -676,7 +676,7 @@ def check_url(url: str) -> None:
 
 1. `catalog.enabled: false` → 关闭能力合并，`context_size` 回静态 yaml 值（等于今天）。
 2. `providers.yaml` 删掉或 `providers: []` → 合成匿名 `default`，回到单网关单模型。
-3. `discover: off` → 保留多 provider 选型，但不打 `/models`（纯离线）。
+3. `discover: off`（或匿名网关设 `DEVOPS_AGENT_DISCOVER=off`）→ 保留选型，但不打 `/models`（纯离线，列表回落到离线能力卡）。
 
 ## 14. 不做的事与后续
 

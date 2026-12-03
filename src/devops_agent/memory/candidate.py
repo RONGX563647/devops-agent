@@ -82,6 +82,10 @@ def _drop_line(line: str) -> bool:
     if body in _JSON_EDGE or _JSON_KEY.match(body):
         return True
     if body[0] in "{[":
+        # Windows 路径里的单反斜杠会让 json.loads 失败；不能因此把整行留下，
+        # 否则 `{"command": "cd /d E:\code"}` 这种最常见的工具入参会进记忆。
+        if body[-1] in "}]":
+            return True
         try:
             parsed = json.loads(body)
         except (ValueError, TypeError):

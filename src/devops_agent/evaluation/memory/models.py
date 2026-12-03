@@ -18,11 +18,16 @@ DEFAULT_TIER = "must_pass"
 
 @dataclass(frozen=True, slots=True)
 class Turn:
-    """一轮用户输入；`remember` 表示按写入策略应落长期，「junk」仅用于统计。"""
+    """一轮用户输入；`assistant` 是这一轮的助手回复（真实工具循环/过程话术）。
+
+    `remember` 表示按写入策略应落长期，「junk」仅用于统计。`assistant` 为空时
+    沿用旧的合成回复「好的，已记录：…」，存量用例无需改一行。
+    """
 
     text: str
     remember: bool = True
     junk: bool = False
+    assistant: str = ""
 
 
 @dataclass(frozen=True, slots=True)

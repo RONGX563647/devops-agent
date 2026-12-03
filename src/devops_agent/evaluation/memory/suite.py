@@ -44,6 +44,7 @@ def _turn(raw: Any, case_id: str) -> Turn:
         text=text,
         remember=bool(raw.get("remember", True)),
         junk=bool(raw.get("junk", False)),
+        assistant=str(raw.get("assistant", "") or ""),
     )
 
 
@@ -178,7 +179,10 @@ def _canonical(case: MemoryCase) -> dict[str, Any]:
         "tier": case.tier,
         "memory_required": case.memory_required,
         "sessions": [
-            {"id": session.id, "turns": [(t.text, t.remember, t.junk) for t in session.turns]}
+            {
+                "id": session.id,
+                "turns": [(t.text, t.remember, t.junk, t.assistant) for t in session.turns],
+            }
             for session in case.sessions
         ],
         "probes": [

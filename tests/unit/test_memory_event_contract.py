@@ -114,3 +114,20 @@ def test_health_exposes_retrieval_and_token_drift() -> None:
     assert "drift" in memory["tokens"]
     assert "family" in memory["tokens"]
     assert {"ok", "overshoot", "history_limit", "note_limit"} <= set(memory["budget"])
+
+
+def test_context_assembled_is_persisted_as_memory_span() -> None:
+    """装配视图要落成 span：否则轨迹里看不到本轮 note 有多大、预算怎么分。"""
+    from devops_agent.telemetry.adapters.sqlite.recorder.memory import memory_span
+
+    event = events.frame(
+        events.CONTEXT_ASSEMBLED,
+        zones={"tail": {"memory_note_chars": 120, "injected": True}},
+        budget={"note_limit": 90, "history_limit": 500},
+        cache={"estimated": True},
+    )
+    span = memory_span(event, run_id=7, seq=0, start_offset_ms=0)
+    assert span is not None
+    assert span.type == "memory"
+    assert span.name == "memory.assemble"
+    assert "memory_note_chars" in (span.output or "")

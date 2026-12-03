@@ -156,8 +156,12 @@ def test_system_prompt_change_restarts_cache(tmp_path: Any) -> None:  # type: ig
     assert cache["history_changed_at"] == 0
 
 
-def test_note_is_appended_at_the_tail_only(tmp_path: Any) -> None:  # type: ignore[no-untyped-def]
-    """V2：注入只能追加在末尾，不得插进历史中段。"""
+def test_note_is_inserted_before_the_last_user_turn(tmp_path: Any) -> None:  # type: ignore[no-untyped-def]
+    """V2：注入插在「最后一条用户输入」之前，真实问题必须保持最后一条。
+
+    追加到末尾时问题不再是最后一条 user 消息，模型会把记忆 note 当成新一轮
+    用户发言；工具循环中途尤其容易被打断。
+    """
     runtime = _runtime(tmp_path)
     runtime.episodic.save(
         "s1", text="目标：修好登录", trigger="t", tokens_before=10, tokens_after=5, budget=8
@@ -168,9 +172,10 @@ def test_note_is_appended_at_the_tail_only(tmp_path: Any) -> None:  # type: igno
     sent = _call(middleware, agent, messages)
 
     assert len(sent) == len(messages) + 1
-    assert sent[: len(messages)] == messages
-    assert getattr(sent[-1], "name", "") == "system"
-    assert "会话记忆" in str(getattr(sent[-1], "content", ""))
+    assert sent[0] == messages[0]
+    assert sent[-1] == messages[-1]  # 问题仍是最后一条
+    assert getattr(sent[-2], "name", "") == "system"
+    assert "会话记忆" in str(getattr(sent[-2], "content", ""))
 
 
 def test_note_is_reused_within_one_turn(tmp_path: Any) -> None:  # type: ignore[no-untyped-def]

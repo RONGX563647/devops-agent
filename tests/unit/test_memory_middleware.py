@@ -85,8 +85,9 @@ def test_injects_episodic_note_once_per_reply(tmp_path) -> None:  # type: ignore
     kinds = [frame["type"] for frame in frames]
     assert events.MEMORY_RETRIEVE_END in kinds
     assert events.CONTEXT_ASSEMBLED in kinds
-    note = _text(captured["messages"][-1])
+    note = _text(captured["messages"][-2])
     assert "会话记忆" in note and "修好登录" in note
+    assert _text(captured["messages"][-1]) == "继续"
 
     # 同一 reply 的第二次模型调用：note 继续带上，但不再重复发检索事件
     asyncio.run(middleware.on_model_call(agent, {"messages": messages, "tools": []}, next_handler))
@@ -116,7 +117,7 @@ def test_reinjects_memory_when_version_unchanged_across_turns(tmp_path) -> None:
     frames = runtime.sink.drain()
     retrieve = [frame for frame in frames if frame["type"] == events.MEMORY_RETRIEVE_END]
     assert retrieve and retrieve[0]["state"] == "hit"
-    assert "修好登录" in _text(captured["messages"][-1])
+    assert "修好登录" in _text(captured["messages"][-2])
 
 
 def test_skips_injection_when_budget_exhausted(tmp_path) -> None:  # type: ignore[no-untyped-def]
@@ -387,6 +388,44 @@ def test_long_term_note_keeps_closing_marker_under_tight_budget() -> None:
     )
     assert len(note) <= 200  # 围栏开销先扣，整体仍在预算内
     assert note.rstrip().endswith("<<<END_UNTRUSTED_MEMORY>>>")
+
+
+def test_long_term_note_keeps_every_hit_under_budget() -> None:
+    """按条分配额度：预算紧时也不能把后几条整条吃掉，top_k 要看得到。"""
+    from devops_agent.memory.context import build_note
+
+    hits = [
+        {"id": index, "text": f"fact-{index} " + "x" * 300, "score": 0.5} for index in range(1, 6)
+    ]
+    note = build_note(
+        None,
+        hits,
+        note_max_chars=600,
+        episodic_ratio=0.0,
+        card_max_chars=0,
+        top_k=5,
+    )
+    for index in range(1, 6):
+        assert f"[{index}]" in note
+    assert len(note) <= 600
+    assert note.rstrip().endswith("<<<END_UNTRUSTED_MEMORY>>>")
+
+
+def test_attach_note_falls_back_to_tail_without_user_turn() -> None:
+    """没有真实用户输入时（极端情况）不能丢 note，退回末尾。"""
+    from agentscope.message import AssistantMsg
+
+    from devops_agent.memory.turns import attach_note
+
+    messages = [
+        SystemMsg(name="system", content="sys"),
+        AssistantMsg(name="a", content="ok"),
+    ]
+    sent = attach_note(messages, "记忆", kind="memory")
+    assert len(sent) == 3
+    assert sent[:2] == messages
+    assert getattr(sent[-1], "name", "") == "system"
+    assert getattr(sent[-1], "metadata", {}).get("injected") == "memory"
 
 
 def test_memory_span_reads_latency_and_query_from_memory_detail(tmp_path) -> None:  # type: ignore[no-untyped-def]

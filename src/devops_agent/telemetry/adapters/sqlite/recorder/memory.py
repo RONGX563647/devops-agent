@@ -16,6 +16,9 @@ MEMORY_SPAN_NAMES = {
     "MEMORY_TRIM": "memory.trim",
     "MEMORY_COMPRESS_END": "memory.compress",
     "MEMORY_WRITE_END": "memory.write",
+    # 装配视图（分区/预算/注入字符数）此前只发 SSE、不落库，排障时看不到
+    # 「模型最终拿到的 note 有多大」；落成 span 后轨迹页可以逐轮回看。
+    "CONTEXT_ASSEMBLED": "memory.assemble",
 }
 
 _MAX_TEXT = 20_000

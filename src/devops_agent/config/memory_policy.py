@@ -97,8 +97,10 @@ class MemoryContextPolicy(BaseModel):
     """上下文装配旋钮：尾部注入与快照体积。"""
 
     enabled: bool = True
-    note_max_chars: int = Field(default=1200, ge=0, le=200_000)
-    episodic_note_ratio: float = Field(default=0.6, ge=0, le=1)
+    # 1200 字时中期卡 3000 字只能注入 720 字、长期只剩 480 字（约 2 条），
+    # 实测注入面过窄；抬高到 3000 并给长期留 60%，top_k 才真正放得下。
+    note_max_chars: int = Field(default=3000, ge=0, le=200_000)
+    episodic_note_ratio: float = Field(default=0.4, ge=0, le=1)
     snapshot_max_chars: int = Field(default=1_500_000, ge=10_000, le=100_000_000)
     snapshot_version: int = Field(default=2, ge=1, le=100)
     assemble_event: bool = True

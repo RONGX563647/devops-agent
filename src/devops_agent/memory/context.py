@@ -86,7 +86,11 @@ def format_long_term(hits: list[dict[str, Any]], *, top_k: int, max_chars: int) 
 
     lines = [_line(index, hit) for index, hit in enumerate(hits, start=1)]
     overhead = len(header) + len(_UNTRUSTED_OPEN) + len(_UNTRUSTED_NOTE) + len(_UNTRUSTED_CLOSE) + 4
-    body = clip("\n".join(lines), max(0, max_chars - overhead))
+    body_budget = max(0, max_chars - overhead)
+    # 按条分配额度，而不是先拼成整段再截：整段截断会把后几条整条吃掉，
+    # top_k=5 实际只能看到 1~2 条；按条截断至少保证每条都出现。
+    per_entry = max(1, body_budget // max(1, len(lines))) if body_budget else 0
+    body = clip("\n".join(clip(line, per_entry) for line in lines), body_budget)
     return "\n".join([header, _UNTRUSTED_OPEN, _UNTRUSTED_NOTE, body, _UNTRUSTED_CLOSE])
 
 

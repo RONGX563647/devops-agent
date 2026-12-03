@@ -23,8 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from devops_agent.conversation.adapters.agentscope.runtime import AgentRuntime
-from devops_agent.conversation.adapters.agentscope.session_store import SessionStore
+from devops_agent.conversation.ports import AgentRuntime
+from devops_agent.conversation.session_store import SessionStore
 from devops_agent.model import settings as model_settings
 
 logger = logging.getLogger(__name__)
@@ -346,24 +346,3 @@ class SessionRegistry:
     @property
     def sessions(self) -> list[str]:
         return list(self._entries)
-
-
-def registry_for(request: Any) -> SessionRegistry:
-    """取请求所属 app 的会话注册表，首次访问时按当前 app.state.runtime 建工厂。
-
-    注册表与「它基于哪个 runtime 实例」一起记住：测试 / 部署替换
-    app.state.runtime 后必须重建，否则会一直用旧实例的工厂。
-    放在本模块而不是 main：模型配置端点也要用同一份注册表，
-    让 main 反向被 import 会绕成环。
-    """
-    from devops_agent.conversation.adapters.agentscope.assembly import (
-        session_runtime_factory,  # 避开循环 import
-    )
-
-    base = getattr(request.app.state, "runtime", None)
-    registry = getattr(request.app.state, "sessions", None)
-    if registry is None or getattr(request.app.state, "sessions_base", None) is not base:
-        registry = SessionRegistry(session_runtime_factory(base))
-        request.app.state.sessions = registry
-        request.app.state.sessions_base = base
-    return registry

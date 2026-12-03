@@ -17,8 +17,8 @@ from devops_agent.config import (
     load_gateway,
     load_policy,
 )
-from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
 from devops_agent.conversation.application.ending import RunLimits
+from devops_agent.conversation.ports import EchoRuntime
 from devops_agent.conversation.settings import DEFAULT_DOMAIN, ENV_DOMAIN, ENV_MODEL, Settings
 
 

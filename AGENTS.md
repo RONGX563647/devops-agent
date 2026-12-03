@@ -110,7 +110,7 @@ git fetch origin && git checkout main && git pull
    的白名单；第三方 pip 依赖 `openjudge`（`py-openjudge`）仍只在 `devops_agent/evaluation/` 内
    import，保持可选依赖隔离——没装 `[openjudge]` extra 时其余功能不受影响。分层依赖仍由
    `.importlinter` + `lint-imports` 强制（`devops_agent.devtools.prompt_lint` / `input` / `telemetry`
-   不直接依赖 `agentscope`，能力模块不反向依赖 `telemetry`）。`conversation/adapters/agentscope/events.py` 仍靠 duck typing 不 import 框架，
+   不直接依赖 `agentscope`，能力模块不反向依赖 `telemetry`）。`conversation/runtime/events.py` 仍靠 duck typing 不 import 框架，
    以保持事件转译可用假事件测试。现有代码不为此规则重构。
 2. **编排与执行分离**：`conversation/application/` 只做编排，`execution/boundary.py` 管沙箱执行面。
 3. **过程态与源码分离**：运行态写 `workspace/`（已 gitignore），源码改动才进 git/PR。

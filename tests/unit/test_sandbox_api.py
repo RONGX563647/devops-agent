@@ -73,7 +73,7 @@ def test_retry_endpoint_returns_status(tmp_path: Path) -> None:
 
 
 def test_execution_meta_maps_isolation_and_code() -> None:
-    from devops_agent.conversation.adapters.http.stream import _execution_meta
+    from devops_agent.conversation.http.stream import _execution_meta
 
     assert _execution_meta(None) is None
     docker = _execution_meta(SimpleNamespace(mode="docker", degraded_reason=""))

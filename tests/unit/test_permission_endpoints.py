@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from devops_agent.app import app
-from devops_agent.conversation.adapters.http.confirm import confirm_run
-from devops_agent.conversation.adapters.http.payloads import ConfirmRequest
+from devops_agent.conversation.http.confirm import confirm_run
+from devops_agent.conversation.http.payloads import ConfirmRequest
 from devops_agent.storage import repository as repo
 
 client = TestClient(app)

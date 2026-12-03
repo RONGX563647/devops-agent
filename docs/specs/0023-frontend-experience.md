@@ -46,7 +46,7 @@
 | E-5 | 共享组件只有 4 个（ErrorBoundary / HealthCharts / MetricCard / StatusBadge），没有 Button、Dialog、Input、Card、Tabs 等基元 | `web/src/components/` |
 | E-6 | 工作区页是固定两栏桌面布局，右栏只展示最近 5 条会话，没有「新建会话」入口 | `web/src/pages/Workspaces.tsx:95-101,162-203` |
 | E-7 | 移动端没有独立壳：无底部导航、无安全区处理，宽表在窄屏靠横向滚动 | `web/src/styles.css`、`web/src/pages/Runs.tsx` |
-| E-8 | 后端没有 `POST /api/sessions`；会话由首次 `/run/stream` 创建，请求体已有可选的 `workspace_id` | `conversation/adapters/http/payloads.py:32`、`stream.py:67` |
+| E-8 | 后端没有 `POST /api/sessions`；会话由首次 `/run/stream` 创建，请求体已有可选的 `workspace_id` | `conversation/http/payloads.py:32`、`stream.py:67` |
 | E-9 | 前端 124 个 `.tsx`、43 个测试文件，全部是 jsdom 单测；没有视口/布局/E2E 测试 | `web/src/**/*.test.tsx`、`.github/workflows/ci.yml:75-98` |
 | E-10 | 草稿会话只存在于内存，首轮发送前刷新会丢；工作区归属也只存在于组件 state，不能深链 | `web/src/workspace/Workspace.tsx:62-67,114-121` |
 

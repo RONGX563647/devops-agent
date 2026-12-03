@@ -55,8 +55,8 @@ tables:
 # 头上。application 应只依赖端口与共享内核；runtime / http 各自度量。
 subpackage_fanout:
   conversation/application: 8
-  conversation/adapters/agentscope: 10
-  conversation/adapters/http: 12
+  conversation/runtime: 10
+  conversation/http: 12
 
 # 跨模块写表例外：必须写原因，修掉后删除；新增例外视为耦合回退。
 table_write_exceptions:

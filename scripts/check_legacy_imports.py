@@ -3,7 +3,7 @@
 门面删除后 import 会自然失败，但代码库仍可能被重新加回同名文件。
 本脚本在 CI 中扫描源码与测试，阻止旧路径复活：
 
-- Python：``devops_agent.main``、``devops_agent.conversation.adapters.agentscope.agent``；
+- Python：``devops_agent.main``、``devops_agent.conversation.runtime.agent``；
 - 前端：``api/useRunStream``、``workspace/store``、``workspace/trace``、
   ``workspace/ModelConfigPopover``、``workspace/TraceList``、
   ``workspace/ChatTab``、``pages/EvalBatches``。
@@ -78,6 +78,18 @@ BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(r"\bdevops_agent\.governance\.(profiles|policy)\b"),
         "governance.profiles/policy 已删除，请改为 governance.{model,presets,compile,decide}",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.conversation\.adapters\b"),
+        "conversation.adapters 已拆分，请改为 conversation.runtime / conversation.http",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.conversation\.runtime\.runtime\b"),
+        "runtime.runtime 已删除，协议请从 conversation.ports 取",
+    ),
+    (
+        re.compile(r"\bdevops_agent\.conversation\.runtime\.(sessions|session_store)\b"),
+        "会话生命周期已迁到 conversation.{sessions,session_store}",
     ),
 )
 

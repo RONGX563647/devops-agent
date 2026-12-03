@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from devops_agent.app import app
-from devops_agent.conversation.adapters.agentscope.bootstrap import (
+from devops_agent.conversation.runtime.bootstrap import (
     concurrency_status,
     warn_concurrency,
 )
@@ -61,7 +61,7 @@ def test_warn_concurrency_logs_only_when_unsafe(
     _clear_workers(monkeypatch)
     with caplog.at_level(
         logging.WARNING,
-        logger="devops_agent.conversation.adapters.agentscope.bootstrap",
+        logger="devops_agent.conversation.runtime.bootstrap",
     ):
         warn_concurrency()
         assert caplog.text == ""

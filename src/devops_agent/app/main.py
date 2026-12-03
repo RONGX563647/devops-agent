@@ -30,7 +30,16 @@ from devops_agent.capability import CapabilityService
 from devops_agent.capability.adapters.http import router as capability_router
 from devops_agent.config import load_env, load_health, load_sandbox, mode
 from devops_agent.config.adapters.http import router as config_router
-from devops_agent.conversation.adapters.agentscope.bootstrap import (
+from devops_agent.conversation.http import (
+    confirm_router,
+    context_router,
+    health_router,
+    model_config_router,
+    session_router,
+    stream_router,
+)
+from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
+from devops_agent.conversation.runtime.bootstrap import (
     describe_runtime,
     load_settings,
     pick_runtime,
@@ -41,17 +50,8 @@ from devops_agent.conversation.adapters.agentscope.bootstrap import (
 )
 
 # 兼容再导出：测试与旧代码从 `gateway.app` 取 `select_runtime`。
-from devops_agent.conversation.adapters.agentscope.bootstrap import select_runtime as select_runtime
-from devops_agent.conversation.adapters.agentscope.prompt import resolve_workdir
-from devops_agent.conversation.adapters.agentscope.runtime import AgentRuntime, EchoRuntime
-from devops_agent.conversation.adapters.http import (
-    confirm_router,
-    context_router,
-    health_router,
-    model_config_router,
-    session_router,
-    stream_router,
-)
+from devops_agent.conversation.runtime.bootstrap import select_runtime as select_runtime
+from devops_agent.conversation.runtime.prompt import resolve_workdir
 from devops_agent.evaluation.adapters.http.edit import router as openjudge_edit_router
 from devops_agent.evaluation.adapters.http.memory import router as memory_eval_router
 from devops_agent.evaluation.adapters.http.read import router as openjudge_router

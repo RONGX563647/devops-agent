@@ -20,7 +20,7 @@ from typing import Any
 
 from agentscope.message import Msg, ToolResultBlock, UserMsg
 
-from devops_agent.conversation.adapters.agentscope.prompt import build_system_prompt
+from devops_agent.conversation.runtime.prompt import build_system_prompt
 from devops_agent.memory import calibration
 from devops_agent.memory.runtime import estimate_prefix_tokens
 from devops_agent.memory.tokens import FAMILIES, Tokenizer, build, count_messages

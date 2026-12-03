@@ -15,8 +15,8 @@ import logging
 from dataclasses import dataclass
 
 from devops_agent.contract import ErrorCode, RunStatus, http_error
-from devops_agent.conversation.adapters.agentscope.sessions import SessionEntry, SessionRegistry
 from devops_agent.conversation.application.ports import RuntimePort
+from devops_agent.conversation.sessions import SessionEntry, SessionRegistry
 from devops_agent.conversation.settings import Settings
 from devops_agent.permission import PermissionProfile
 from devops_agent.ports import RunTracker, RunTrackerFactory

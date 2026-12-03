@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from devops_agent.conversation.adapters.agentscope.compression import (
+from devops_agent.conversation.runtime.compression import (
     CompressionSink,
     context_budget,
 )

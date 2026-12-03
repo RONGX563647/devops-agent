@@ -9,11 +9,11 @@ import logging
 import os
 from typing import Any
 
-from devops_agent.conversation.adapters.agentscope.assembly import (
+from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
+from devops_agent.conversation.runtime.assembly import (
     build_agentscope_runtime,
     resolved_model_values,
 )
-from devops_agent.conversation.adapters.agentscope.runtime import AgentRuntime, EchoRuntime
 from devops_agent.conversation.settings import Settings
 from devops_agent.execution import describe_failure
 from devops_agent.execution import report as subprocess_report

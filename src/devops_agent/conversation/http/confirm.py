@@ -14,9 +14,12 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from devops_agent.contract import PENDING_STATUS, SSE_HEADERS, SSE_MEDIA_TYPE, ErrorCode, http_error
-from devops_agent.conversation.adapters.agentscope.sessions import SessionEntry, SessionRegistry
-from devops_agent.conversation.adapters.http.payloads import ConfirmRequest
-from devops_agent.conversation.adapters.http.request_context import (
+from devops_agent.conversation.application.ending import RunLimits
+from devops_agent.conversation.application.lease import claim_entry, hold
+from devops_agent.conversation.application.orchestrate import resume_turn
+from devops_agent.conversation.application.ports import RuntimePort
+from devops_agent.conversation.http.payloads import ConfirmRequest
+from devops_agent.conversation.http.request_context import (
     execution_for,
     pending_store_of,
     profile_or_403,
@@ -25,10 +28,7 @@ from devops_agent.conversation.adapters.http.request_context import (
     run_tracker_factory_of,
     settings_of,
 )
-from devops_agent.conversation.application.ending import RunLimits
-from devops_agent.conversation.application.lease import claim_entry, hold
-from devops_agent.conversation.application.orchestrate import resume_turn
-from devops_agent.conversation.application.ports import RuntimePort
+from devops_agent.conversation.sessions import SessionEntry, SessionRegistry
 from devops_agent.permission import (
     PermissionProfile,
     UnknownProfile,

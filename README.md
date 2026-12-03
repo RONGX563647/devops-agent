@@ -255,7 +255,7 @@ trace.tool_calls[] = {
 
 ### 档位说明为什么追加在消息末尾
 
-[profile_note.py](file:///e:/code/devops-agent/src/devops_agent/conversation/adapters/agentscope/profile_note.py#L1-L10) 把「本会话权限：…」作为最后一条 user 消息下发，而不是写进系统提示：前缀缓存按字节比对，系统提示改一个字会让后面的工具 schema 与整段历史全部作废。同一段 10 轮历史实测，跨档缓存命中从约 21% 提升到约 96%。这条说明不写入历史快照，因此不会逐轮累积。
+[profile_note.py](file:///e:/code/devops-agent/src/devops_agent/conversation/runtime/profile_note.py#L1-L10) 把「本会话权限：…」作为最后一条 user 消息下发，而不是写进系统提示：前缀缓存按字节比对，系统提示改一个字会让后面的工具 schema 与整段历史全部作废。同一段 10 轮历史实测，跨档缓存命中从约 21% 提升到约 96%。这条说明不写入历史快照，因此不会逐轮累积。
 
 ### 确认挂起与续跑
 
@@ -274,7 +274,7 @@ trace.tool_calls[] = {
 
 ### 会话隔离
 
-[runtime/sessions.py](file:///e:/code/devops-agent/src/devops_agent/conversation/adapters/agentscope/sessions.py) 的 `SessionRegistry`：每 session 一份 Agent，`max_entries=16`。
+[runtime/sessions.py](file:///e:/code/devops-agent/src/devops_agent/conversation/runtime/sessions.py) 的 `SessionRegistry`：每 session 一份 Agent，`max_entries=16`。
 三条独立理由足以说明为什么必须隔离：规则串味（A 会话点「本会话允许」会放行 B）、挂起互斥（两个会话同时 ASKING 无法分辨该答哪个）、历史串味。
 
 - 命中复用；**档位或联网开关变了就重建**；未命中从 `session_states` 快照重建 → 「回收不等于丢失」，不需要粘性会话。
@@ -647,7 +647,7 @@ PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=dev
 | 项目排期 | schedule | 需求拆解、依赖排期、资源/人力、风险预警、进度同步 |
 | Bug 测试定位 | debug | 测试生成、失败定位（证据 `file:line`）、修复建议 |
 
-共用装配入口 [build_agent(name, system_prompt, model, toolkit, middlewares, max_iters, max_retries, context_config, state)](file:///e:/code/devops-agent/src/devops_agent/conversation/adapters/agentscope/assembly.py)。
+共用装配入口 [build_agent(name, system_prompt, model, toolkit, middlewares, max_iters, max_retries, context_config, state)](file:///e:/code/devops-agent/src/devops_agent/conversation/runtime/assembly.py)。
 但**各域的 system_prompt 与真实业务工具函数尚未实现**：目前每次对话用的都是一个通用 Agent，
 `TeamPipeline` / `GoalPipeline` 只被单测调用，没有接到 `app/main.py` 的请求链路上。
 

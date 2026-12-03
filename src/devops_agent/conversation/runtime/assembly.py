@@ -20,24 +20,24 @@ from agentscope.tool import ToolBase, Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import load_memory, load_model
 from devops_agent.contract import SEARCH_TOOL_NAME
-from devops_agent.conversation.adapters.agentscope.chat_model import (
+from devops_agent.conversation.runtime.chat_model import (
     build_chat_model,
     build_context_config,
 )
-from devops_agent.conversation.adapters.agentscope.compression import (
+from devops_agent.conversation.runtime.compression import (
     CompressionMiddleware,
     CompressionSink,
 )
-from devops_agent.conversation.adapters.agentscope.profile_note import ProfileNoteMiddleware
-from devops_agent.conversation.adapters.agentscope.prompt import (
+from devops_agent.conversation.runtime.profile_note import ProfileNoteMiddleware
+from devops_agent.conversation.runtime.prompt import (
     build_system_prompt,
     resolve_workdir,
 )
-from devops_agent.conversation.adapters.agentscope.scope_runtime import (
+from devops_agent.conversation.runtime.scope_runtime import (
     PROFILE_KEY,
     AgentScopeRuntime,
 )
-from devops_agent.conversation.adapters.agentscope.workspace_note import (
+from devops_agent.conversation.runtime.workspace_note import (
     WorkspaceNoteMiddleware,
     workspace_brief,
 )

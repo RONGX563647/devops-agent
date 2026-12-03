@@ -11,13 +11,13 @@ from agentscope.agent import ContextConfig
 from agentscope.message import Msg, SystemMsg, TextBlock, UserMsg
 
 from devops_agent.config import load_memory
-from devops_agent.conversation.adapters.agentscope.assembly import build_agentscope_runtime
-from devops_agent.conversation.adapters.agentscope.compression import (
+from devops_agent.conversation.runtime.assembly import build_agentscope_runtime
+from devops_agent.conversation.runtime.compression import (
     CompressionMiddleware,
     CompressionSink,
 )
-from devops_agent.conversation.adapters.agentscope.events import event_to_dict
-from devops_agent.conversation.adapters.agentscope.scope_runtime import AgentScopeRuntime
+from devops_agent.conversation.runtime.events import event_to_dict
+from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime
 from devops_agent.memory import events
 from devops_agent.memory.observer import MemoryMiddleware
 from devops_agent.memory.runtime import MemoryRuntime

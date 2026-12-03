@@ -7,14 +7,16 @@ from __future__ import annotations
 
 __all__ = [
     "assembly",
+    "bootstrap",
     "chat_model",
     "compression",
+    "confirm_bridge",
     "events",
+    "frames",
     "profile_note",
     "prompt",
-    "runtime",
     "scope_runtime",
-    "sessions",
+    "snapshot_codec",
     "supervisor",
     "workspace_note",
 ]

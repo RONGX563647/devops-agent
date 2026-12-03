@@ -439,7 +439,7 @@ def test_guard_uses_container_path_without_realpath() -> None:
 
 def test_binding_status_reports_counts() -> None:
     """`/health.sandbox.binding` 至少要有开关与计数三件套；不一致只标记不阻塞。"""
-    from devops_agent.conversation.adapters.http.health import binding_status
+    from devops_agent.conversation.http.health import binding_status
 
     payload = binding_status()
     assert isinstance(payload["enabled"], bool)
@@ -463,7 +463,7 @@ def _async_str(value: str) -> Any:
 
 def test_workspace_brief_switches_to_sandbox_paths() -> None:
     """提示词要分开说「沙箱里的仓库」与「你看不到的宿主副本」（E-5 的错法）。"""
-    from devops_agent.conversation.adapters.agentscope.workspace_note import workspace_brief
+    from devops_agent.conversation.runtime.workspace_note import workspace_brief
     from devops_agent.workspace.models import WorkspaceRef
 
     bound = WorkspaceRef(

@@ -405,7 +405,11 @@ def subpackage_fanout(spec: dict[str, object], src: Path = SRC) -> dict[str, int
 
 
 def measure_architecture(
-    apirouter_globs: tuple[str, ...] = ("/adapters/", "/gateway/routes/"),
+    apirouter_globs: tuple[str, ...] = (
+        "/adapters/",
+        "/conversation/http/",
+        "/gateway/routes/",
+    ),
     config: dict | None = None,
 ) -> dict:
     """计算 spec 第 2 节的模块级指标。"""

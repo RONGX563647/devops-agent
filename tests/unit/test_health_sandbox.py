@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from devops_agent.app import app
-from devops_agent.conversation.adapters.agentscope.bootstrap import describe_sandbox
+from devops_agent.conversation.runtime.bootstrap import describe_sandbox
 from devops_agent.execution.manager import SandboxUnavailable
 
 client = TestClient(app)

@@ -15,7 +15,7 @@ from typing import Any, cast
 from fastapi import HTTPException, Request
 
 from devops_agent.contract import ErrorCode, http_error, status_for
-from devops_agent.conversation.adapters.agentscope.sessions import SessionRegistry, registry_for
+from devops_agent.conversation.sessions import SessionRegistry
 from devops_agent.conversation.settings import Settings
 from devops_agent.execution import describe_failure
 from devops_agent.permission import PermissionProfile, UnknownProfile, resolve
@@ -43,8 +43,29 @@ def profile_or_403(name: str | None) -> PermissionProfile:
         raise http_error(ErrorCode.PERMISSION_NOT_AVAILABLE) from None
 
 
+def registry_for(request: Any) -> SessionRegistry:
+    """取请求所属 app 的会话注册表，首次访问时按当前 app.state.runtime 建工厂。
+
+    注册表与「它基于哪个 runtime 实例」一起记住：测试 / 部署替换
+    app.state.runtime 后必须重建，否则会一直用旧实例的工厂。
+    放在 HTTP 适配器而不是 `conversation.sessions`：后者只负责 LRU 与落库，
+    不依赖 AgentScope 装配；把组合逻辑留在请求边界，会话模块保持框架无关。
+    """
+    from devops_agent.conversation.runtime.assembly import (
+        session_runtime_factory,  # 避开循环 import
+    )
+
+    base = getattr(request.app.state, "runtime", None)
+    registry = getattr(request.app.state, "sessions", None)
+    if registry is None or getattr(request.app.state, "sessions_base", None) is not base:
+        registry = SessionRegistry(session_runtime_factory(base))
+        request.app.state.sessions = registry
+        request.app.state.sessions_base = base
+    return registry
+
+
 def registry_of(request: Request) -> SessionRegistry:
-    """取会话注册表（实现见 runtime/sessions.registry_for，模型配置端点共用同一份）。"""
+    """取会话注册表（模型配置端点共用同一份）。"""
     return registry_for(request)
 
 

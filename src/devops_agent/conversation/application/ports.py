@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
-from devops_agent.conversation.adapters.agentscope.runtime import AgentRuntime
+from devops_agent.conversation.ports import AgentRuntime
 from devops_agent.permission import ConfirmDecision
 
 

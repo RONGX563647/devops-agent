@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from devops_agent.conversation.adapters.agentscope import sessions as session_registry
+from devops_agent.conversation.http import request_context as session_registry
 from devops_agent.model import (
     InvalidConfig,
     ProviderError,

@@ -10,8 +10,12 @@ from fastapi import APIRouter, Header, Request
 from fastapi.responses import StreamingResponse
 
 from devops_agent.contract import REQUEST_ID_HEADER, SSE_HEADERS, SSE_MEDIA_TYPE
-from devops_agent.conversation.adapters.http.payloads import RunRequest
-from devops_agent.conversation.adapters.http.request_context import (
+from devops_agent.conversation.application.ending import RunLimits
+from devops_agent.conversation.application.lease import open_lease
+from devops_agent.conversation.application.orchestrate import run_turn
+from devops_agent.conversation.application.ports import RuntimePort
+from devops_agent.conversation.http.payloads import RunRequest
+from devops_agent.conversation.http.request_context import (
     execution_for,
     pending_store_of,
     profile_or_403,
@@ -21,10 +25,6 @@ from devops_agent.conversation.adapters.http.request_context import (
     sandbox_ready,
     settings_of,
 )
-from devops_agent.conversation.application.ending import RunLimits
-from devops_agent.conversation.application.lease import open_lease
-from devops_agent.conversation.application.orchestrate import run_turn
-from devops_agent.conversation.application.ports import RuntimePort
 from devops_agent.execution import isolation_of
 
 router = APIRouter()

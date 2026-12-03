@@ -17,7 +17,7 @@ from agentscope.agent import ContextConfig
 from agentscope.message import SystemMsg, UserMsg
 
 from devops_agent.config import load_memory
-from devops_agent.conversation.adapters.agentscope.prompt import build_system_prompt
+from devops_agent.conversation.runtime.prompt import build_system_prompt
 from devops_agent.memory import events
 from devops_agent.memory.budget import compute_budget
 from devops_agent.memory.observer import MemoryMiddleware

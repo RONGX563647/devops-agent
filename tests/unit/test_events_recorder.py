@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from devops_agent.conversation.adapters.agentscope.events import event_to_dict
+from devops_agent.conversation.runtime.events import event_to_dict
 from devops_agent.storage import repository as repo
 from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder
 from devops_agent.telemetry.adapters.sqlite.recorder.timing import (

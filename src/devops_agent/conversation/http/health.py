@@ -13,7 +13,7 @@ from fastapi import APIRouter, Request
 
 from devops_agent.config import health as config_health
 from devops_agent.config import mode as config_mode
-from devops_agent.conversation.adapters.agentscope.bootstrap import (
+from devops_agent.conversation.runtime.bootstrap import (
     concurrency_status,
     describe_runtime,
     describe_sandbox,

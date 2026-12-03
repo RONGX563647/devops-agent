@@ -20,7 +20,7 @@ from devops_agent.contract import (
     contract_error,
     unknown_event_types,
 )
-from devops_agent.conversation.adapters.agentscope.events import event_to_dict
+from devops_agent.conversation.runtime.events import event_to_dict
 
 _HANDLERS = Path(__file__).resolve().parents[2] / "web" / "src" / "api" / "stream" / "handlers"
 

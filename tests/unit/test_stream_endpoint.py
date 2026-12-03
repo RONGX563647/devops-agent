@@ -11,9 +11,9 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from devops_agent.app import app
-from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
-from devops_agent.conversation.adapters.http.payloads import RunRequest
-from devops_agent.conversation.adapters.http.stream import run_stream
+from devops_agent.conversation.http.payloads import RunRequest
+from devops_agent.conversation.http.stream import run_stream
+from devops_agent.conversation.ports import EchoRuntime
 from devops_agent.storage import repository as repo
 
 client = TestClient(app)

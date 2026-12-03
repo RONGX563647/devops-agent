@@ -10,7 +10,7 @@
 - 范围：`execution/{boundary,manager,target}.py`、`config/schema.py`、
   `config/store/registry.py`、`workspace/{models,service,store,creation,git,sessions}.py`、
   `workspace/adapters/{http,bindings}.py`、`storage/repository/db.py`、
-  `conversation/adapters/agentscope/{assembly,workspace_note}.py`、
+  `conversation/runtime/{assembly,workspace_note}.py`、
   `docker/sandbox.Dockerfile`、`web/src/pages/workspaces/**`、新增测试与文档
 - 触发来源：操作者明确要求「一个工作区对应一个 opensandbox 工作区，工作树独立仓库」。
 

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from devops_agent.app import create_app
 from devops_agent.config import load_memory
 from devops_agent.config.memory_policy import EpisodicPolicy, LongTermPolicy
-from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
+from devops_agent.conversation.ports import EchoRuntime
 from devops_agent.memory.episodic import EpisodicMemory
 from devops_agent.memory.long_term import build_long_term
 

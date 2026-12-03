@@ -45,6 +45,8 @@ interface Props {
   onPickWorkspace?: (workspaceId: string) => void;
   /** 刚选完工作区的草稿会话：让输入框直接接住键盘。 */
   autoFocus?: boolean;
+  /** 从交付页带进来的问题：只填进输入框，不自动发送。 */
+  initialInput?: string;
   /** 首次发送时通知外层把「新会话」落到 URL 上。 */
   onFirstSend?: () => void;
   onOpenTrace?: () => void;
@@ -71,6 +73,7 @@ export function ChatTab({
   workspacesLoading = false,
   onPickWorkspace,
   autoFocus = false,
+  initialInput = '',
   onFirstSend,
   onOpenTrace,
 }: Props) {
@@ -93,7 +96,7 @@ export function ChatTab({
     retry: 1,
   });
   const overrideCount = Object.keys(modelConfig.data?.overrides ?? {}).length;
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialInput);
   // 联网搜索：跟 DeepSeek 一样做成输入框下方的显式开关，默认关，逐轮生效
   const [webSearch, setWebSearch] = useState(false);
   // 切档结果必须可见：服务端可能没有活跃实例（只改下一轮），也可能拒绝越权档。

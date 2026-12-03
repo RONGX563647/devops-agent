@@ -87,6 +87,8 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
   const session = params.get('session') ?? initialSession;
   const rawTab = params.get('tab') ?? initialTab;
   const workspaceId = params.get('workspace');
+  // 交付页的「问助手」把问题带进对话；只作为输入框初值，不自动发送。
+  const initialAsk = params.get('ask') ?? '';
   const mode = modeOf(session, workspaceId, rawTab);
   const tab = parseTab(rawTab, mode);
   // 新会话先用一个草稿 id 承载消息，首次发送时再落到 URL，避免固定 live-1。
@@ -197,7 +199,19 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
 
   /** 首次发送：把草稿 id 写回 URL，让刷新/深链能回到同一会话。 */
   function handleFirstSend() {
-    if (!session) switchSession(draftId);
+    if (!session) {
+      const next = new URLSearchParams(params);
+      next.delete('workspace');
+      next.delete('ask');
+      next.set('session', draftId);
+      next.set('tab', 'chat');
+      setParams(next, { replace: true });
+      setDraftWorkspace(null);
+    } else if (params.has('ask')) {
+      const next = new URLSearchParams(params);
+      next.delete('ask');
+      setParams(next, { replace: true });
+    }
     // 后端刚落下归属，立刻重取分组与详情：新会话要在工作区底下出现，
     // 顶栏也要马上显示它现在跑在哪个目录，而不是等 15s 轮询。
     void queryClient.invalidateQueries({ queryKey: ['workspace-sessions'] });
@@ -320,6 +334,7 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
               workspacesLoading={workspaceChoices.isLoading}
               onPickWorkspace={startNewInWorkspace}
               autoFocus={!session && Boolean(draftWorkspace)}
+              initialInput={initialAsk}
               onFirstSend={handleFirstSend}
               onOpenTrace={() => switchTab('trace')}
             />

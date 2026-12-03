@@ -7,7 +7,7 @@ from typing import Any
 
 from devops_agent.config import EpisodicPolicy
 from devops_agent.memory.context import clip
-from devops_agent.storage import repository as repo
+from devops_agent.memory.store import MemoryStore
 
 
 class EpisodicMemory:
@@ -15,14 +15,12 @@ class EpisodicMemory:
 
     def __init__(self, policy: EpisodicPolicy, db_path: Path | None) -> None:
         self._policy = policy
-        self._db_path = db_path
+        self._store = MemoryStore(db_path)
 
     def active(self, session_id: str) -> dict[str, Any] | None:
         if not self._policy.enabled:
             return None
-        with repo.connect(self._db_path) as conn:
-            repo.init_db(conn)
-            return repo.active_memory(conn, session_id)
+        return self._store.active(session_id)
 
     def save(
         self,
@@ -46,32 +44,23 @@ class EpisodicMemory:
         if not text.strip():
             raise ValueError("中期卡片 text 不能为空")
         text = clip(text, self._policy.max_chars)
-        with repo.connect(self._db_path) as conn:
-            repo.init_db(conn)
-            version = repo.latest_version(conn, session_id) + 1
-            return repo.save_memory_version(
-                conn,
-                session_id=session_id,
-                version=version,
-                trigger=trigger,
-                text=text,
-                artifacts=list(artifacts or []),
-                pending=list(pending or []),
-                errors=list(errors or []),
-                tokens_before=tokens_before,
-                tokens_after=tokens_after,
-                budget=budget,
-                source_run_ids=list(source_run_ids or []),
-                ttl_days=self._policy.ttl_days,
-                max_versions=self._policy.max_versions,
-            )
+        return self._store.save_version(
+            session_id,
+            trigger=trigger,
+            text=text,
+            artifacts=list(artifacts or []),
+            pending=list(pending or []),
+            errors=list(errors or []),
+            tokens_before=tokens_before,
+            tokens_after=tokens_after,
+            budget=budget,
+            source_run_ids=list(source_run_ids or []),
+            ttl_days=self._policy.ttl_days,
+            max_versions=self._policy.max_versions,
+        )
 
     def versions(self, session_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        with repo.connect(self._db_path) as conn:
-            repo.init_db(conn)
-            return repo.list_memory_versions(conn, session_id, limit)
+        return self._store.versions(session_id, limit)
 
     def delete(self, memory_id: int) -> bool:
-        with repo.connect(self._db_path) as conn:
-            repo.init_db(conn)
-            return repo.delete_memory_version(conn, memory_id)
+        return self._store.delete_version(memory_id)

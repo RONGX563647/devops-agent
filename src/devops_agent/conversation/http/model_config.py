@@ -22,16 +22,18 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from devops_agent.conversation.http import request_context as session_registry
+from devops_agent.conversation.session_store import SessionStore
 from devops_agent.model import (
     InvalidConfig,
     ProviderError,
     capability_of,
     catalog_block,
     get_catalog,
+    load_setting,
+    save_setting,
     soft_warnings,
 )
 from devops_agent.model import settings as model_settings
-from devops_agent.storage import repository as repo
 from devops_agent.telemetry import utc_now
 
 logger = logging.getLogger(__name__)
@@ -76,9 +78,7 @@ class PreviewRequest(BaseModel):
 
 def _db_now() -> tuple[dict[str, Any], int]:
     """直接从库里读一份新的 DB 值（不吃 TTL 缓存）：写入前必须看到别人改过的值。"""
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        saved = repo.load_setting(conn, model_settings.SETTING_KEY)
+    saved = load_setting(model_settings.SETTING_KEY)
     return saved if saved is not None else ({}, 0)
 
 
@@ -234,15 +234,12 @@ def _body_payload(
 
 def _db_save(values: dict[str, Any], *, expected: int) -> int | None:
     """写 DB 账本；版本不匹配返回 None（由调用方回滚文件并报 409）。"""
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        return repo.save_setting(
-            conn,
-            model_settings.SETTING_KEY,
-            values,
-            expected_version=expected,
-            updated_at=utc_now(),
-        )
+    return save_setting(
+        model_settings.SETTING_KEY,
+        values,
+        expected_version=expected,
+        updated_at=utc_now(),
+    )
 
 
 def _not_persisted(exc: OSError) -> HTTPException:
@@ -378,15 +375,11 @@ def reset_model_config(req: ResetRequest, request: Request) -> dict[str, Any]:
 
 
 def _session_overrides(session_id: str) -> dict[str, Any]:
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        return repo.load_session_model_config(conn, session_id)
+    return SessionStore().load_model_config(session_id)
 
 
 def _save_overrides(session_id: str, overrides: dict[str, Any]) -> None:
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        repo.save_session_model_config(conn, session_id, overrides, updated_at=utc_now())
+    SessionStore().save_model_config(session_id, overrides, updated_at=utc_now())
 
 
 def _check_session(session_id: str, body_id: str | None) -> None:

@@ -497,6 +497,10 @@ def measure_architecture(
     }
     metrics.update(framework_surface())
     repository_files = repository_import_files()
+    # 拥有持久化适配器的模块（storage / telemetry）本身就是 Store，
+    # 不纳入「一个模块一个入口」的棘轮，否则指标只会惩罚适配器层。
+    for module in (config or {}).get("repository_import_exempt", []):
+        repository_files.pop(str(module), None)
     metrics["max_repository_files"] = max(repository_files.values(), default=0)
     if config:
         for rel, value in subpackage_fanout(config.get("subpackage_fanout", {})).items():

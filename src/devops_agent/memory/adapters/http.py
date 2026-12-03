@@ -13,13 +13,9 @@ from devops_agent.config import load_memory
 from devops_agent.memory.context import clip
 from devops_agent.memory.scope import resolve_scope_id
 from devops_agent.memory.status import memory_status
-from devops_agent.storage import repository as repo
+from devops_agent.memory.store import MemoryStore
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
-
-
-def _db() -> Any:
-    return repo.connect()
 
 
 def _scope_id(scope: str, session_id: str, workspace_id: str = "") -> str:
@@ -43,10 +39,9 @@ def get_session_memory(session_id: str) -> dict[str, Any]:
     """当前 active 卡片 + 版本列表（预览）。"""
     policy = load_memory()
     preview = policy.trace.summary_preview_chars
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        active = repo.active_memory(conn, session_id)
-        versions = repo.list_memory_versions(conn, session_id, policy.episodic.max_versions)
+    store = MemoryStore()
+    active = store.active(session_id)
+    versions = store.versions(session_id, policy.episodic.max_versions)
     return {
         "session_id": session_id,
         "active": _preview(active, preview),
@@ -80,12 +75,9 @@ def get_long_term(
     policy = load_memory()
     scope_id = _scope_id(scope, session_id, workspace_id)
     preview = policy.trace.hit_preview_chars
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        items = repo.list_long_term(
-            conn, scope=scope, scope_id=scope_id, limit=limit, offset=offset
-        )
-        total = repo.count_long_term(conn, scope, scope_id)
+    store = MemoryStore()
+    items = store.list_long_term(scope=scope, scope_id=scope_id, limit=limit, offset=offset)
+    total = store.count_long_term(scope, scope_id)
     return {
         "scope": scope,
         "scope_id": scope_id,
@@ -99,12 +91,11 @@ def get_long_term(
 @router.delete("/{layer}/{memory_id}")
 def delete_memory(layer: str, memory_id: int) -> dict[str, Any]:
     """删除中期版本或长期条目；未知层返回 404。"""
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        if layer in ("episodic", "session"):
-            removed = repo.delete_memory_version(conn, memory_id)
-        elif layer in ("long", "long_term"):
-            removed = repo.delete_long_term(conn, memory_id)
-        else:
-            raise HTTPException(status_code=404, detail=f"未知记忆层: {layer}")
+    store = MemoryStore()
+    if layer in ("episodic", "session"):
+        removed = store.delete_version(memory_id)
+    elif layer in ("long", "long_term"):
+        removed = store.delete_long_term(memory_id)
+    else:
+        raise HTTPException(status_code=404, detail=f"未知记忆层: {layer}")
     return {"layer": layer, "id": memory_id, "deleted": removed}

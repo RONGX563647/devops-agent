@@ -369,6 +369,7 @@ export function SessionSidebar({
           <Link to="/dashboard">总览</Link>
           <Link to="/quality">质量</Link>
           <Link to="/cost">成本</Link>
+          <Link to="/deployments">交付</Link>
         </nav>
 
         {creating ? (

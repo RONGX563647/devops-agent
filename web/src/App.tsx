@@ -6,6 +6,13 @@ import { Toaster } from './components/Toast';
 import { Standalone } from './layout/Standalone';
 import { Cost } from './pages/Cost';
 import { Dashboard } from './pages/Dashboard';
+import { Assistant } from './pages/delivery/Assistant';
+import { Containers } from './pages/delivery/Containers';
+import { Deployments } from './pages/delivery/Deployments';
+import { Notifications } from './pages/delivery/Notifications';
+import { Projects } from './pages/delivery/Projects';
+import { Tasks } from './pages/delivery/Tasks';
+import { Team } from './pages/delivery/Team';
 import { Quality } from './pages/Quality';
 import { RunDetail } from './pages/RunDetail';
 import { Runs } from './pages/Runs';
@@ -35,6 +42,13 @@ export default function App() {
             <Route path="/quality" element={page(<Quality />)} />
             <Route path="/cost" element={page(<Cost />)} />
             <Route path="/dashboard" element={page(<Dashboard />)} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/deployments" element={<Deployments />} />
+            <Route path="/containers" element={<Containers />} />
+            <Route path="/tasks" element={<Tasks />} />
+            <Route path="/team" element={<Team />} />
+            <Route path="/notifications" element={<Notifications />} />
+            <Route path="/assistant" element={<Assistant />} />
           </Routes>
           <Toaster />
         </ErrorBoundary>

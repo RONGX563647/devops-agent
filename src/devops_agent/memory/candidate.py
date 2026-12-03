@@ -4,12 +4,21 @@
 等于把长期层当日志：寒暄、纯确认、"继续" 都会变成一条永远命中的记忆，
 既污染检索（NB 赛道的 junk_rate），也会把一次性的临时信息固化成事实。
 
-这里只做**能不能写**的判断，不做摘要：摘要式写入留给 P6。
+线上库还暴露了第二类噪音：工具调用参数 JSON 与「我先看一下…」进度话术。
+`clean_assistant` / `final_prose` 负责把机器负载与过程话术剔掉，只保留结论段；
+`is_candidate` 再做「值不值得写」的判断。摘要化仍留给 `summarize`。
 """
 
 from __future__ import annotations
 
+import json
 import re
+from typing import Final
+
+#: 约定词：出现即说明「这条要长期记住」，优先于普通事实。
+CONVENTION: Final = ("默认", "以后", "记住", "约定", "必须", "不要", "一律", "不许")
+#: 结论词：说明这句是「想清楚了什么」，不是过程描述。
+CONCLUSION_WORDS: Final = ("因此", "所以", "结论", "根因", "修复方案", "原因是", "改成")
 
 #: 寒暄与纯确认：去掉标点后只剩这些词，说明这一轮没有信息量。
 _COURTESY = frozenset(
@@ -35,17 +44,23 @@ _MIN_CHARS_WITH_SIGNAL = 6
 
 #: 以问号结尾 = 提问。配合「回答正文为空」使用：只有问题的回合没有可记的内容。
 _QUESTION = re.compile(r"[?？]\s*$")
+#: 没有问号但带疑问词：只在「回答正文为空」时用它判提问，避免把问句当事实存。
+_QUESTION_HINT = re.compile(r"(吗|什么|哪|怎么|为什么|是否|多少|谁|如何|干嘛|几)")
 
 #: 「我先看一下工作区里实际的东西」这类元话语：描述下一步要做什么，不是结论。
-#: 只在与「无技术信号」同时成立时拒写 —— 这是零信息量却占掉 note 预算的典型
-#: 形态（SPEC-0019 §7.3），带路径/命令/后缀的回合照常写入。
-_META_OPENER = re.compile(
-    r"^[\s\-*>#]*(?:好的?[，,、]?\s*)?"
+#: 以前只在「无技术信号」时拒写，结果带路径的工具调用过程照样进长期层；
+#: 现在按「整段是不是只有过程」判断，路径/命令不再构成豁免。
+_PROGRESS_LINE = re.compile(
+    r"^[\s\-*>#|]*(?:好的?[，,、]?\s*)?"
     r"(?:我|我们|让我|现在|接下来|首先|先)"
-    r"[^\n]{0,24}"
-    r"(?:看一下?|看看|确认|理解|检查|分析|梳理|读|翻|找|开始|需要|打算|准备)"
+    r"[^\n]{0,40}"
+    r"(?:看一下?|看看|确认|理解|检查|分析|梳理|读|翻|找|开始|需要|打算|准备|"
+    r"继续|定位|通读|逐层|剩下|再读|试|检查)"
 )
-_META_MAX_CHARS = 240
+
+#: 工具入参/结果的单行 JSON 片段：记忆正文里只留人话，不留机器负载。
+_JSON_KEY = re.compile(r'^\s*"[^"]+"\s*:')
+_JSON_EDGE = frozenset({"{", "}", "[", "]", "{},", "[]", "},", "],", "}]", "[{"})
 
 
 def _bare(text: str) -> str:
@@ -57,26 +72,93 @@ def _bare(text: str) -> str:
     return residual.strip()
 
 
+def _drop_line(line: str) -> bool:
+    """这一行是不是机器负载/系统噪音；纯 JSON 与工具文本都不进记忆正文。"""
+    body = line.strip()
+    if not body:
+        return False
+    if body.startswith("<system-info>") or body.startswith('["type='):
+        return True
+    if body in _JSON_EDGE or _JSON_KEY.match(body):
+        return True
+    if body[0] in "{[":
+        try:
+            parsed = json.loads(body)
+        except (ValueError, TypeError):
+            return False
+        return isinstance(parsed, (dict, list))
+    return False
+
+
+def clean_assistant(text: str) -> str:
+    """只留人类正文：剔除工具 JSON、系统信息行，保留段落边界。"""
+    kept = [line.rstrip() for line in text.splitlines() if not _drop_line(line)]
+    return "\n".join(kept).strip()
+
+
+def is_meta_only(text: str) -> bool:
+    """整段是否只有「我先看看/继续读」这类过程话术，没有任何结论。"""
+    cleaned = clean_assistant(text)
+    lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
+    if not lines:
+        return True
+    for line in lines:
+        if any(word in line for word in CONCLUSION_WORDS):
+            return False
+        if not _PROGRESS_LINE.match(line):
+            return False
+    return True
+
+
+def final_prose(text: str) -> str:
+    """取助手回复里最后两段「有结论的正文」；只有过程话术时返回空串。
+
+    工具循环里助手会先输出一段「我先看一下…」，再调工具，最后才给结论。
+    整段一起写会把过程话术和工具参数一起带进长期层；取最后两段能留下结论。
+    """
+    cleaned = clean_assistant(text)
+    if not cleaned:
+        return ""
+    paragraphs = [part.strip() for part in re.split(r"\n\s*\n", cleaned) if part.strip()]
+    useful = [part for part in paragraphs if not is_meta_only(part)]
+    return "\n\n".join(useful[-2:]).strip()
+
+
+def _question_only(user_text: str, cleaned: str) -> bool:
+    """没有正文回答、用户又只是在提问：tool-only 回合不该被存成「事实」。"""
+    if cleaned:
+        return False
+    text = user_text.strip()
+    return bool(_QUESTION.search(text) or _QUESTION_HINT.search(text))
+
+
+def _meta_noise(assistant_text: str, cleaned: str, has_convention: bool) -> bool:
+    """整段只有过程话术（哪怕带路径）就不写；用户明确「记住」时例外。"""
+    return bool(cleaned) and not has_convention and is_meta_only(assistant_text)
+
+
+def _min_chars(raw: str, has_convention: bool) -> int:
+    """长度下限：带路径/命令或用户明确「记住」时放宽。"""
+    if has_convention or _SIGNAL.search(raw):
+        return _MIN_CHARS_WITH_SIGNAL
+    return _MIN_CHARS
+
+
 def is_candidate(user_text: str, assistant_text: str) -> tuple[bool, str]:
     """返回 (是否值得写, 跳过原因)。原因是事件里的 `reason`，不要写成句子。"""
-    raw = f"{user_text.strip()}\n{assistant_text.strip()}".strip()
+    cleaned = clean_assistant(assistant_text)
+    raw = f"{user_text.strip()}\n{cleaned}".strip()
     if not raw:
         return False, "empty"
-    # 只有问句、没有正文回答：tool-only 回合就是这个形态，记下来只有问题没有信息
-    if not assistant_text.strip() and _QUESTION.search(user_text.strip()):
+    if _question_only(user_text, cleaned):
         return False, "question_only"
     # 去掉问候词后只剩一两个字（"谢谢你"→"你"）说明还是寒暄，没有可记的内容
     if len(_bare(user_text)) <= 2:
         return False, "courtesy"
-    has_signal = bool(_SIGNAL.search(raw))
-    floor = _MIN_CHARS_WITH_SIGNAL if has_signal else _MIN_CHARS
-    if len(raw) < floor:
-        return False, "too_short"
-    # 无技术信号 + 元话语开头 + 短：说的是「接下来要看什么」，写进长期层只是噪音
-    if (
-        not has_signal
-        and len(raw) <= _META_MAX_CHARS
-        and _META_OPENER.match(assistant_text.strip())
-    ):
+    # 用户明确说「记住/默认/以后…」时，事实在用户话里，助手只是确认也可以写
+    has_convention = any(word in user_text for word in CONVENTION)
+    if _meta_noise(assistant_text, cleaned, has_convention):
         return False, "meta_preamble"
+    if len(raw) < _min_chars(raw, has_convention):
+        return False, "too_short"
     return True, ""

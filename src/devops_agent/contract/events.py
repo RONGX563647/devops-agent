@@ -52,6 +52,11 @@ EVENT_SCALAR_FIELDS: Final[tuple[str, ...]] = (
     "cache_input_tokens",
     "cache_creation_input_tokens",
     "text",
+    # 权限决策：行为、来源层、工具与命中规则（PERMISSION_DECISION）。
+    "behavior",
+    "layer",
+    "tool",
+    "rule",
 )
 
 # 记忆/上下文事件的结构化字段。投影层原先把未知键全部丢弃，前端只看到空壳。
@@ -128,6 +133,7 @@ EVENT_TYPES: Final[frozenset[str]] = frozenset(
         "MEMORY_WRITE_END",
         "MODEL_CALL_END",
         "MODEL_CALL_START",
+        "PERMISSION_DECISION",
         "REPLY_END",
         "REPLY_START",
         "REQUIRE_EXTERNAL_EXECUTION",

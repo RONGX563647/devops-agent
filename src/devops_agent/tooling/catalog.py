@@ -43,6 +43,7 @@ from agentscope.tool._base import ToolBase
 from devops_agent.contract import READONLY_TOOL_NAMES as READONLY_NAMES
 from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_NAMES
 from devops_agent.contract import shell_name as shell_name
+from devops_agent.permission.decision import DecisionBuffer
 from devops_agent.tooling.guard import build_guard
 
 # 工具名的唯一事实来源是 `contract`（零依赖）：档位按名字选工具、
@@ -90,6 +91,7 @@ def _factories(
     scope: str,
     extra: Mapping[str, ToolBase] | None = None,
     backend_factory: BackendFactory | None = None,
+    decision_sink: DecisionBuffer | None = None,
 ) -> dict[str, Callable[[], ToolBase]]:
     """工具名 → 构造器。用惰性构造避免为没选中的工具白建 backend。
 
@@ -119,7 +121,10 @@ def _factories(
 
     # 守卫在最外层：先判路径，命中就短路，后面的密钥注入与工具执行都不跑。
     # 边界用 `cwd`（docker 模式即 /workspace），不是宿主目录。
-    mws: list[ToolMiddlewareBase] = [build_guard(cwd, scope), *(middlewares or [])]
+    mws: list[ToolMiddlewareBase] = [
+        build_guard(cwd, scope, decision_sink),
+        *(middlewares or []),
+    ]
     factories: dict[str, Callable[[], ToolBase]] = {
         "bash": lambda: Bash(cwd=cwd, middlewares=mws, backend=backend()),
         "read": lambda: Read(middlewares=mws, backend=backend()),
@@ -143,6 +148,7 @@ def build_toolkit_for(
     backend_factory: BackendFactory | None = None,
     tool_cwd: str | None = None,
     skills: Sequence[str] | None = None,
+    decision_sink: DecisionBuffer | None = None,
 ) -> Toolkit:
     """按名字装配工具集（档位切换的唯一入口）。
 
@@ -155,7 +161,7 @@ def build_toolkit_for(
     两者省略时行为与本机模式逐字节一致。
     """
     cwd = tool_cwd or str(Path(workdir).resolve())
-    factories = _factories(cwd, middlewares, scope, extra, backend_factory)
+    factories = _factories(cwd, middlewares, scope, extra, backend_factory, decision_sink)
     unknown = [name for name in names if name not in factories]
     if unknown:
         raise ValueError(f"未知工具: {', '.join(unknown)}")

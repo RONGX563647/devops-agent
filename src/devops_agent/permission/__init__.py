@@ -37,6 +37,12 @@ from devops_agent.permission.confirm import (
 from devops_agent.permission.confirm import (
     rule_content_for as rule_content_for,
 )
+from devops_agent.permission.decision import (
+    Decision as Decision,
+)
+from devops_agent.permission.decision import (
+    DecisionBuffer as DecisionBuffer,
+)
 from devops_agent.permission.model import (
     ALLOW_PREFIXES as ALLOW_PREFIXES,
 )
@@ -65,6 +71,8 @@ from devops_agent.permission.risk import display_limit as display_limit
 __all__ = [
     "ALLOW_PREFIXES",
     "ConfirmDecision",
+    "Decision",
+    "DecisionBuffer",
     "PROFILES",
     "PendingCall",
     "PermissionProfile",

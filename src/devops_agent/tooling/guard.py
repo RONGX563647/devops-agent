@@ -28,6 +28,7 @@ from agentscope.message import TextBlock, ToolResultState
 from agentscope.tool import ToolChunk, ToolMiddlewareBase
 
 from devops_agent.permission import paths
+from devops_agent.permission.decision import ALLOW, DENY, LAYER_GUARD, Decision, DecisionBuffer
 
 # 各工具里承载路径的参数名；Bash 走命令分词，不在这里
 _PATH_PARAM: dict[str, str] = {
@@ -48,12 +49,20 @@ _DENIED = (
 class SensitivePathGuard(ToolMiddlewareBase):
     """在工具执行前做一次路径归一化判定，命中即返回 DENIED 且不调用工具。"""
 
-    def __init__(self, *, workdir: str | Path, scope: str = "workspace") -> None:
+    def __init__(
+        self,
+        *,
+        workdir: str | Path,
+        scope: str = "workspace",
+        sink: DecisionBuffer | None = None,
+    ) -> None:
         self._workdir = Path(os.path.realpath(str(workdir)))
         self._policy = paths.build_policy([self._workdir])
         # 只有只读档把「工作区内」当成硬边界；其余档位的边界由 permission 的
         # working_directories + 兜底动作表达（ask / deny），不必在这里重复。
         self._within_root = scope == "readonly"
+        # 拦截决策的统一出口：运行时 drain 成 PERMISSION_DECISION 事件。
+        self._sink = sink
 
     async def on_tool_call(  # type: ignore[override]
         self,
@@ -63,6 +72,15 @@ class SensitivePathGuard(ToolMiddlewareBase):
     ) -> AsyncGenerator[ToolChunk, None]:
         """判定 → 放行（Grep 顺带注入排除）或直接返回 DENIED。"""
         verdict = self.verdict(tool.name, input_kwargs)
+        if verdict.denied and self._sink is not None:
+            self._sink.record(
+                Decision(
+                    behavior=DENY,
+                    layer=LAYER_GUARD,
+                    tool=tool.name,
+                    reason=verdict.reason,
+                )
+            )
         if verdict.denied:
             yield ToolChunk(
                 content=[TextBlock(text=_DENIED.format(reason=verdict.reason))],
@@ -78,6 +96,16 @@ class SensitivePathGuard(ToolMiddlewareBase):
             )
         async for chunk in next_handler(**input_kwargs):
             yield chunk
+
+    def decision(self, tool_name: str, input_kwargs: dict[str, Any]) -> Decision:
+        """把一次判定转成统一决策形状（放行也返回，便于调用方记录/断言）。"""
+        verdict = self.verdict(tool_name, input_kwargs)
+        return Decision(
+            behavior=DENY if verdict.denied else ALLOW,
+            layer=LAYER_GUARD,
+            tool=tool_name,
+            reason=verdict.reason,
+        )
 
     def verdict(self, tool_name: str, input_kwargs: dict[str, Any]) -> paths.Verdict:
         """对一次工具调用做判定（独立成方法，便于不起完整 toolkit 的单测）。"""
@@ -127,6 +155,10 @@ def tokens(command: str) -> list[str]:
     return [part for part in parts if part and not part.startswith("-")]
 
 
-def build_guard(workdir: str | Path, scope: str) -> SensitivePathGuard:
+def build_guard(
+    workdir: str | Path,
+    scope: str,
+    sink: DecisionBuffer | None = None,
+) -> SensitivePathGuard:
     """装配入口：`build_toolkit_for` 与档案装配共用同一份构造参数。"""
-    return SensitivePathGuard(workdir=workdir, scope=scope)
+    return SensitivePathGuard(workdir=workdir, scope=scope, sink=sink)

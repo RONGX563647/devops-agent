@@ -134,7 +134,10 @@ CREATE TABLE IF NOT EXISTS session_states (
     state_json  TEXT NOT NULL DEFAULT '',
     permission  TEXT NOT NULL DEFAULT '',
     updated_at  TEXT NOT NULL,
-    workspace_id TEXT NOT NULL DEFAULT ''
+    workspace_id TEXT NOT NULL DEFAULT '',
+    -- 乐观并发版本：整份覆盖写必须带旧版本，冲突时影响 0 行。
+    -- 单进程部署下恒为递增；多进程下它是「后写者静默赢」的唯一检测点。
+    version     INTEGER NOT NULL DEFAULT 0
 );
 -- 通用 KV 配置表：当前只放 model_config，以后 health/gates 的旋钮下放也复用它。
 -- 用 KV 而不是建 model_settings 表，是为了不再为每个配置域加一张表。
@@ -361,6 +364,8 @@ _RUN_COLUMNS: tuple[tuple[str, str], ...] = (
 _SESSION_COLUMNS: tuple[tuple[str, str], ...] = (
     ("model_config", "TEXT NOT NULL DEFAULT ''"),
     ("workspace_id", "TEXT NOT NULL DEFAULT ''"),
+    # 乐观并发版本：老库补列时从 0 起算；下一次条件写会递增到 1。
+    ("version", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 # workspace_sessions 上后加的列：改名与归档都挂在绑定行上，

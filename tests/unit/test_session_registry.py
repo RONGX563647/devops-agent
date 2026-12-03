@@ -215,6 +215,43 @@ def test_save_writes_snapshot_with_permission(db: Path) -> None:
     assert saved[1] == "execute"
 
 
+def test_save_advances_state_version(db: Path) -> None:
+    """同一实例连续保存时版本递增，下一次条件写才能继续。"""
+    registry = _registry([])
+    entry = registry.acquire("s1", PROFILES["workspace"])
+    entry.runtime.state = "v1"
+    registry.save("s1")
+    assert entry.state_version == 1
+    entry.runtime.state = "v2"
+    registry.save("s1")
+    assert entry.state_version == 2
+
+
+def test_save_refuses_stale_snapshot(db: Path) -> None:
+    """另一个进程已写过更新版本时，放弃本次写入而不是静默覆盖。"""
+    registry = _registry([])
+    entry = registry.acquire("s1", PROFILES["workspace"])
+    with repo.connect(db) as conn:
+        repo.init_db(conn)
+        repo.save_session_state(
+            conn,
+            "s1",
+            state_json='{"state": "另一个进程"}',
+            permission="workspace",
+            updated_at="now",
+            expected_version=0,
+        )
+    entry.runtime.state = "本地"
+
+    registry.save("s1")
+
+    assert entry.state_version == 0  # 冲突后不假装成功
+    with repo.connect(db) as conn:
+        saved = repo.load_session_state(conn, "s1")
+    assert saved is not None
+    assert json.loads(saved[0])["state"] == "另一个进程"
+
+
 def test_save_skips_runtime_without_snapshot(db: Path) -> None:
     """Echo 之类无状态运行时没有 snapshot，写库应静默跳过。"""
     registry = SessionRegistry(lambda *_args, **_kw: EchoRuntime(), db_path=db)

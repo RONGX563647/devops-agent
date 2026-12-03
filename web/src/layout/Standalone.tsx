@@ -12,6 +12,7 @@ const LINKS = [
   { to: '/dashboard', label: '总览' },
   { to: '/quality', label: '质量' },
   { to: '/cost', label: '成本' },
+  { to: '/deployments', label: '交付' },
 ];
 
 export function Standalone({ children }: { children: ReactNode }) {

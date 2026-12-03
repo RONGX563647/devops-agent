@@ -84,6 +84,35 @@ def test_anonymous_kind_comes_from_env_not_hostname(monkeypatch: pytest.MonkeyPa
     assert registry.load_registry().providers[0].kind == "dashscope_chat"
 
 
+def test_anonymous_discovers_models_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """匿名网关默认打 `GET /models`。
+
+    关掉它不会「更安全」，只会让模型选择器回落到离线能力卡：那张表按协议
+    （openai_chat）列出十几个 GPT 名字，与这个网关真正能调的模型无关，选中即 404。
+    """
+    monkeypatch.delenv(registry.DISCOVER_ENV, raising=False)
+    registry.invalidate()
+    assert registry.load_registry().providers[0].discover == "models"
+
+
+def test_anonymous_discover_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    """不支持 `GET /models` 的网关用 `DEVOPS_AGENT_DISCOVER=off` 显式关掉。
+
+    非法值按默认处理而不是让启动失败：拼错一个环境变量不该让服务起不来。
+    """
+    monkeypatch.setenv(registry.DISCOVER_ENV, "OFF")
+    registry.invalidate()
+    assert registry.load_registry().providers[0].discover == "off"
+
+    monkeypatch.setenv(registry.DISCOVER_ENV, "manual")
+    registry.invalidate()
+    assert registry.load_registry().providers[0].discover == "manual"
+
+    monkeypatch.setenv(registry.DISCOVER_ENV, "sometimes")
+    registry.invalidate()
+    assert registry.load_registry().providers[0].discover == "models"
+
+
 def test_empty_providers_list_is_anonymous(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`providers: []` 与文件缺失等价（§13 的回滚开关 2）。"""
     _write_config(tmp_path, monkeypatch, "providers: []\n")

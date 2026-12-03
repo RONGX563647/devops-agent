@@ -1,8 +1,8 @@
-/** 部署：按项目 / 环境列出部署单，覆盖排队、确认、构建、探活、回滚全状态。 */
+/** 部署：左侧时间线 + 右侧常驻详情。先看队列，再看一张单的完整证据。 */
 import { useState } from 'react';
 import { formatAgo } from '../../workspace/time';
 import { DeployCreateModal } from './components/DeployCreateModal';
-import { DeployDetailModal } from './components/DeployDetailModal';
+import { DeployDetailPanel } from './components/DeployDetailPanel';
 import { DeployBadge } from './components/StatusBadge';
 import { DeliveryShell } from './DeliveryShell';
 import { useDeliveryContext } from './useDeliveryContext';
@@ -20,10 +20,19 @@ const FILTERS: { value: DeployState | 'all'; label: string }[] = [
   { value: 'cancelled', label: '已取消' },
 ];
 
+const ACTIVE_STATES: DeployState[] = [
+  'queued',
+  'awaiting_confirm',
+  'building',
+  'deploying',
+  'verifying',
+  'rolling_back',
+];
+
 export function Deployments() {
   const ctx = useDeliveryContext();
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<DeployState | 'all'>('all');
   const [query, setQuery] = useState('');
 
@@ -46,11 +55,10 @@ export function Deployments() {
   const avgInterrupt = interrupts.length
     ? `${Math.round(interrupts.reduce((sum, value) => sum + value, 0) / interrupts.length)}s`
     : '—';
-  const stats = { currentVersion, today: today.length, rollbacks: rollbacks.length, avgInterrupt };
-
-  const active = selected ? ctx.data.deployments.find((item) => item.id === selected) : undefined;
+  const queued = scoped.filter((item) => ACTIVE_STATES.includes(item.state)).length;
+  const active = rows.find((item) => item.id === selectedId) ?? rows[0];
   const allProjectTasks = ctx.data.tasks.filter((task) => task.projectId === ctx.projectId);
-  const projectTasks = allProjectTasks.filter(
+  const openTasks = allProjectTasks.filter(
     (task) => task.status !== 'done' && task.status !== 'review',
   );
 
@@ -64,114 +72,107 @@ export function Deployments() {
         </button>
       }
     >
-      <div className="delivery-stats">
-        <div className="delivery-stat">
-          <span>当前版本</span>
-          <strong className="mono">{stats.currentVersion}</strong>
-          <small>{ctx.project?.name ?? '未选项目'} · {ctx.env}</small>
+      <div className="deploy-summary">
+        <div className="deploy-summary-main">
+          <span className="deploy-summary-label">当前版本</span>
+          <strong className="deploy-summary-version mono">{currentVersion}</strong>
+          <span className="deploy-summary-meta">
+            {ctx.project?.name ?? '未选项目'} · {ctx.env} · 最近一次成功部署
+          </span>
         </div>
-        <div className="delivery-stat">
-          <span>今日部署</span>
-          <strong className="mono">{stats.today}</strong>
-          <small>当前环境</small>
-        </div>
-        <div className="delivery-stat">
-          <span>自动回滚</span>
-          <strong className="mono">{stats.rollbacks}</strong>
-          <small>探活失败或人工回滚</small>
-        </div>
-        <div className="delivery-stat">
-          <span>平均中断</span>
-          <strong className="mono">{stats.avgInterrupt}</strong>
-          <small>单服务 10–30s</small>
-        </div>
+        <dl className="deploy-summary-metrics">
+          <div>
+            <dt>今日部署</dt>
+            <dd className="mono">{today.length}</dd>
+          </div>
+          <div>
+            <dt>平均中断</dt>
+            <dd className="mono">{avgInterrupt}</dd>
+          </div>
+          <div>
+            <dt>自动回滚</dt>
+            <dd className="mono">{rollbacks.length}</dd>
+          </div>
+          <div>
+            <dt>队列中</dt>
+            <dd className="mono">{queued}</dd>
+          </div>
+        </dl>
       </div>
 
-      <div className="deliver-toolbar">
-        <label>
-          <span className="deliver-muted">状态</span>
-          <select value={filter} onChange={(event) => setFilter(event.target.value as DeployState | 'all')}>
-            {FILTERS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索部署单 / 版本 / commit"
-          aria-label="搜索部署单"
-        />
-        <span className="deliver-muted">
-          共 {rows.length} 条 · 同环境串行，可取消排队单
-        </span>
-      </div>
-
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="部署单列表">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>部署单</th>
-              <th>时间</th>
-              <th>状态</th>
-              <th>触发</th>
-              <th>版本 / commit</th>
-              <th>耗时 / 中断</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((item) => (
-              <tr
-                key={item.id}
-                className={item.state === 'awaiting_confirm' ? 'is-attention' : undefined}
+      <div className="deploy-cockpit">
+        <aside className="deploy-list" aria-label="部署记录">
+          <div className="deploy-list-head">
+            <div className="deploy-list-title">
+              <h2>部署记录</h2>
+              <span className="mono">{rows.length}</span>
+            </div>
+            <div className="deploy-list-filters">
+              <select
+                aria-label="按状态筛选"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value as DeployState | 'all')}
               >
-                <th scope="row" className="mono">
-                  {item.id}
-                  <span className="deliver-row-sub">{item.message}</span>
-                </th>
-                <td>{formatAgo(item.createdAt)}</td>
-                <td>
+                {FILTERS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索单号 / 版本"
+                aria-label="搜索部署单"
+              />
+            </div>
+          </div>
+          <div className="deploy-list-body">
+            {rows.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`deploy-item${active?.id === item.id ? ' is-active' : ''}${item.state === 'awaiting_confirm' ? ' is-attention' : ''}`}
+                aria-current={active?.id === item.id ? 'true' : undefined}
+                onClick={() => setSelectedId(item.id)}
+              >
+                <span className="deploy-item-top">
+                  <span className="deploy-item-version mono">{item.version}</span>
                   <DeployBadge state={item.state} />
-                </td>
-                <td>{item.trigger}</td>
-                <td className="mono">
-                  {item.version}
-                  <span className="deliver-row-sub">{item.commit}</span>
-                </td>
-                <td className="mono">
-                  {item.durationSec ? `${item.durationSec}s` : '—'} /{' '}
-                  {item.interruptSec ? `${item.interruptSec}s` : '—'}
-                </td>
-                <td>
-                  <button type="button" className="d-btn is-sm" onClick={() => setSelected(item.id)}>
-                    查看
-                  </button>
-                </td>
-              </tr>
+                </span>
+                <span className="deploy-item-sub">
+                  {item.trigger} · {formatAgo(item.createdAt)}
+                  {item.durationSec ? ` · ${item.durationSec}s` : ''}
+                </span>
+                <span className="deploy-item-commit mono">{item.commit}</span>
+                <span className="deploy-item-message">{item.message}</span>
+              </button>
             ))}
-          </tbody>
-        </table>
-        {rows.length === 0 && <p className="deliver-empty">当前筛选没有部署单。</p>}
+            {rows.length === 0 && <p className="deliver-empty">当前筛选没有部署单。</p>}
+          </div>
+        </aside>
+
+        {active ? (
+          <DeployDetailPanel
+            deployment={active}
+            tasks={allProjectTasks}
+            versions={succeeded.slice(0, 5)}
+          />
+        ) : (
+          <section className="deploy-detail is-empty">
+            <p>先发起一次部署，或调整筛选条件。</p>
+          </section>
+        )}
       </div>
 
-      {active && (
-        <DeployDetailModal
-          deployment={active}
-          tasks={allProjectTasks}
-          onClose={() => setSelected(null)}
-        />
-      )}
       <DeployCreateModal
         open={creating}
         project={ctx.project}
         env={ctx.env}
-        tasks={projectTasks}
+        tasks={openTasks}
         onClose={() => setCreating(false)}
-        onCreated={(id) => setSelected(id)}
+        onCreated={(id) => setSelectedId(id)}
       />
     </DeliveryShell>
   );

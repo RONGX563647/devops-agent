@@ -62,7 +62,6 @@ export function DeliveryShell({
           回工作台
         </Link>
       </header>
-      {context && <ContextBar ctx={ctx} showEnv={showEnv} />}
       <main className="delivery-body">
         <div className="delivery-page">
           <div className="delivery-head">
@@ -70,11 +69,17 @@ export function DeliveryShell({
               <h1>{title}</h1>
               <p className="subtitle">{subtitle}</p>
             </div>
-            {actions && <div className="delivery-head-actions">{actions}</div>}
+            <div className="delivery-head-tools">
+              {context && <ContextBar ctx={ctx} showEnv={showEnv} />}
+              <span
+                className="delivery-demo-badge"
+                title="接口未接入；字段按 PRD v4.2 构造，操作只在演示 store 内生效"
+              >
+                示例数据
+              </span>
+              {actions}
+            </div>
           </div>
-          <p className="delivery-demo-note" role="note">
-            接口未接入 · 以下为按 PRD v4.2 模型构造的示例数据；操作只在当前页面内演示。
-          </p>
           {children}
         </div>
       </main>

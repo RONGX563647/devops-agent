@@ -118,3 +118,13 @@ def test_final_prose_drops_tool_json_and_progress() -> None:
 
 def test_final_prose_is_empty_when_only_progress() -> None:
     assert final_prose("我先读一下 src/devops_agent/memory/runtime.py") == ""
+
+
+def test_final_prose_drops_invalid_json_with_windows_path() -> None:
+    """Windows 路径的单反斜杠让 JSON 解析失败，也不能把工具入参留在记忆里。"""
+    text = (
+        "我先看一下工作区。\n\n"
+        + r'{"command": "cd /d E:\code && dir"}'
+        + "\n\n结论：工作区在 E:\\code。"
+    )
+    assert final_prose(text) == "结论：工作区在 E:\\code。"

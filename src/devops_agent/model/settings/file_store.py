@@ -150,3 +150,38 @@ def guard() -> Iterator[None]:
     finally:
         os.close(fd)
         path.unlink(missing_ok=True)
+
+
+# --- settings 表账本 -------------------------------------------------------
+# 与文件同属「部署默认的持久化」：文件是可读副本，DB 是版本账本。
+# 门面放在本模块，让 model 模块只有一个直接 import repository 的文件。
+
+
+def load_setting(key: str) -> tuple[dict[str, Any], int] | None:
+    """读一条 settings；不存在返回 None（由调用方映射成默认值）。"""
+    from devops_agent.storage import repository as repo
+
+    with repo.connect() as conn:
+        repo.init_db(conn)
+        return repo.load_setting(conn, key)
+
+
+def save_setting(
+    key: str,
+    values: dict[str, Any],
+    *,
+    expected_version: int,
+    updated_at: str,
+) -> int | None:
+    """乐观并发写；版本不匹配返回 None。"""
+    from devops_agent.storage import repository as repo
+
+    with repo.connect() as conn:
+        repo.init_db(conn)
+        return repo.save_setting(
+            conn,
+            key,
+            values,
+            expected_version=expected_version,
+            updated_at=updated_at,
+        )

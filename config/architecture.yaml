@@ -58,11 +58,11 @@ subpackage_fanout:
   conversation/runtime: 10
   conversation/http: 12
 
+# 拥有持久化适配器的模块：它们本身就是 Store，不纳入 repository 文件数棘轮。
+repository_import_exempt: [storage, telemetry]
+
 # 跨模块写表例外：必须写原因，修掉后删除；新增例外视为耦合回退。
 table_write_exceptions:
-  - source: conversation
-    table: settings
-    reason: "模型配置端点直接写 settings 账本；待 model.settings 提供 save_stored() 后收口"
   - source: workspace
     table: session_states
     reason: "绑定与 workspace_sessions 同事务写入；待归属更新移到 conversation 后移除"

@@ -45,6 +45,18 @@ class SessionStore:
             logger.warning("读取会话参数覆盖失败: %s", session_id, exc_info=True)
             return {}
 
+    def save_model_config(
+        self,
+        session_id: str,
+        overrides: dict[str, Any],
+        *,
+        updated_at: str,
+    ) -> None:
+        """写会话级模型参数覆盖（session_states.model_config，归属 conversation）。"""
+        with repo.connect(self._db_path) as conn:
+            repo.init_db(conn)
+            repo.save_session_model_config(conn, session_id, overrides, updated_at=updated_at)
+
     def save_state(
         self,
         session_id: str,

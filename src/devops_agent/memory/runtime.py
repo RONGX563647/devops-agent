@@ -29,10 +29,10 @@ from devops_agent.memory.scope import effective_scope, resolve_scope_id
 from devops_agent.memory.short_term import TrimReport, trim_context_for_snapshot
 from devops_agent.memory.sink import MemorySink
 from devops_agent.memory.snapshot import stamp_snapshot
+from devops_agent.memory.store import MemoryStore
 from devops_agent.memory.summarize import kind_of, summarize
 from devops_agent.memory.tokens import count_prefix
 from devops_agent.memory.tokens import default as tokenizer
-from devops_agent.storage import repository as repo
 
 # 长期写入的兜底上限：`summarize: off` 时按原文截断，摘要模式有自己的上限
 _MAX_WRITE_CHARS = 1000
@@ -155,9 +155,7 @@ class MemoryRuntime:
         if not self.policy.enabled:
             return
         try:
-            with repo.connect(self.db_path) as conn:
-                repo.init_db(conn)
-                repo.delete_expired(conn)
+            MemoryStore(self.db_path).delete_expired()
         except Exception:  # noqa: BLE001 - 清理失败不该挡住记忆读写，下次创建再试
             pass
 

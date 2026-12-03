@@ -23,6 +23,30 @@ from devops_agent.contract.errors import (
 from devops_agent.contract.errors import (
     workspace_http as workspace_http,
 )
+from devops_agent.contract.events import (
+    EVENT_BASE_FIELDS as EVENT_BASE_FIELDS,
+)
+from devops_agent.contract.events import (
+    EVENT_MEMORY_FIELDS as EVENT_MEMORY_FIELDS,
+)
+from devops_agent.contract.events import (
+    EVENT_SCALAR_FIELDS as EVENT_SCALAR_FIELDS,
+)
+from devops_agent.contract.events import (
+    EVENT_SCHEMA_VERSION as EVENT_SCHEMA_VERSION,
+)
+from devops_agent.contract.events import (
+    EVENT_TYPES as EVENT_TYPES,
+)
+from devops_agent.contract.events import (
+    SPAN_EVENT_TYPES as SPAN_EVENT_TYPES,
+)
+from devops_agent.contract.events import (
+    contract_error as contract_error,
+)
+from devops_agent.contract.events import (
+    unknown_event_types as unknown_event_types,
+)
 from devops_agent.contract.frames import (
     EVENT_DONE as EVENT_DONE,
 )
@@ -102,8 +126,13 @@ def shell_name() -> str:
 
 
 __all__ = [
+    "EVENT_BASE_FIELDS",
     "EVENT_DONE",
+    "EVENT_MEMORY_FIELDS",
     "EVENT_PARKED",
+    "EVENT_SCALAR_FIELDS",
+    "EVENT_SCHEMA_VERSION",
+    "EVENT_TYPES",
     "FRAME_RUN_DONE",
     "FRAME_RUN_ERROR",
     "FRAME_RUN_META",
@@ -115,6 +144,7 @@ __all__ = [
     "READONLY_TOOL_NAMES",
     "REQUEST_ID_HEADER",
     "SEARCH_TOOL_NAME",
+    "SPAN_EVENT_TYPES",
     "SSE_HEADERS",
     "SSE_MEDIA_TYPE",
     "STATUS_OF",
@@ -123,6 +153,7 @@ __all__ = [
     "PendingPayload",
     "RunStatus",
     "TokenUsage",
+    "contract_error",
     "done_frame",
     "error_frame",
     "http_error",
@@ -130,5 +161,6 @@ __all__ = [
     "parked_frame",
     "shell_name",
     "sse_frame",
+    "unknown_event_types",
     "workspace_http",
 ]

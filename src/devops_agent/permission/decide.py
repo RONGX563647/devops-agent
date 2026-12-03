@@ -15,6 +15,7 @@ from agentscope.permission import PermissionEngine
 from agentscope.tool import Bash
 
 from devops_agent.permission.compile import build_engine
+from devops_agent.permission.decision import LAYER_ENGINE, Decision
 from devops_agent.permission.model import PermissionProfile
 
 
@@ -24,10 +25,21 @@ def _engine_for(profile: PermissionProfile, workdir: str) -> PermissionEngine:
     return build_engine(profile, workdir=workdir)
 
 
-def bash_decision(profile: PermissionProfile, command: str, workdir: str | Path) -> str:
-    """该档位对一条 bash 命令的判定：`allow` / `ask` / `deny`。"""
+def bash_decision_detail(profile: PermissionProfile, command: str, workdir: str | Path) -> Decision:
+    """该档位对一条 bash 命令的判定，带上来源层与原因（统一决策形状）。"""
     resolved = str(Path(workdir).expanduser().resolve())
     engine = _engine_for(profile, resolved)
     tool = Bash(cwd=resolved)
-    decision = asyncio.run(engine.check_permission(tool, {"command": command}))
-    return str(decision.behavior.value)
+    verdict = asyncio.run(engine.check_permission(tool, {"command": command}))
+    reason = str(getattr(verdict, "reason", "") or getattr(verdict, "message", "") or "")
+    return Decision(
+        behavior=str(verdict.behavior.value),
+        layer=LAYER_ENGINE,
+        tool="Bash",
+        reason=reason,
+    )
+
+
+def bash_decision(profile: PermissionProfile, command: str, workdir: str | Path) -> str:
+    """该档位对一条 bash 命令的判定：`allow` / `ask` / `deny`。"""
+    return bash_decision_detail(profile, command, workdir).behavior

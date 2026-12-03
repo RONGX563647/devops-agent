@@ -12,7 +12,7 @@ import pytest
 
 from devops_agent.config import load_memory
 from devops_agent.memory import events
-from devops_agent.memory.candidate import is_candidate
+from devops_agent.memory.candidate import final_prose, is_candidate
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink
 
@@ -74,6 +74,47 @@ def test_meta_preamble_is_not_candidate() -> None:
     assert reason == "meta_preamble"
 
 
-def test_meta_opener_with_technical_signal_is_still_stored() -> None:
-    ok, _ = is_candidate("看看这个文件", "我先读一下 src/devops_agent/memory/runtime.py")
+def test_meta_opener_with_path_but_no_conclusion_is_rejected() -> None:
+    """路径不是结论：带路径的「我先读一下」仍只是过程话术。"""
+    ok, reason = is_candidate("看看这个文件", "我先读一下 src/devops_agent/memory/runtime.py")
+    assert ok is False
+    assert reason == "meta_preamble"
+
+
+def test_meta_opener_with_conclusion_is_stored() -> None:
+    """过程话术之后有结论：结论段仍然要写进来。"""
+    ok, _ = is_candidate(
+        "看看这个文件",
+        "我先读一下 src/devops_agent/memory/runtime.py\n\n结论：入口是 build_runtime()。",
+    )
     assert ok is True
+
+
+def test_tool_json_only_reply_is_not_stored() -> None:
+    """只有工具 JSON、没有正文：不能把用户的问句单独存成记忆。"""
+    ok, reason = is_candidate(
+        "工作区根目录到底在哪个路径", '{"command": "cd /d E:\\\\code && dir"}'
+    )
+    assert ok is False
+    assert reason == "question_only"
+
+
+def test_short_remember_fact_is_stored() -> None:
+    """用户明确说「记住」时，短事实也要写：长度下限对它放宽。"""
+    ok, _ = is_candidate("记住：端口是 8080", "好的")
+    assert ok is True
+
+
+def test_final_prose_drops_tool_json_and_progress() -> None:
+    """最终正文只留结论段：过程话术与工具 JSON 都不进长期层。"""
+    text = (
+        "我先看一下工作区。\n\n"
+        '{"command": "cd /d E:\\\\code && dir"}\n\n'
+        "结论：工作区在 E:\\\\code\\\\webpanel，入口是 server.js。"
+    )
+    body = final_prose(text)
+    assert body == "结论：工作区在 E:\\\\code\\\\webpanel，入口是 server.js。"
+
+
+def test_final_prose_is_empty_when_only_progress() -> None:
+    assert final_prose("我先读一下 src/devops_agent/memory/runtime.py") == ""

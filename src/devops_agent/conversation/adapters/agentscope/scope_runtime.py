@@ -6,42 +6,37 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator, Sequence
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from agentscope.agent import Agent
-from agentscope.event import ConfirmResult, UserConfirmResultEvent
+from agentscope.event import UserConfirmResultEvent
 from agentscope.message import Msg, TextBlock, ToolCallBlock
-from agentscope.permission import PermissionBehavior, PermissionContext, PermissionRule
+from agentscope.permission import PermissionContext
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
-from devops_agent.config import load_memory
 from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.conversation.adapters.agentscope.chat_model import (
     MODEL_WIRE_KEYS,
     build_chat_model,
 )
-from devops_agent.conversation.adapters.agentscope.compression import (
-    CompressionSink,
-    context_budget,
-)
+from devops_agent.conversation.adapters.agentscope.compression import CompressionSink
+from devops_agent.conversation.adapters.agentscope.confirm_bridge import ConfirmBridge
 from devops_agent.conversation.adapters.agentscope.events import event_to_dict
+from devops_agent.conversation.adapters.agentscope.frames import FrameDrain
 from devops_agent.conversation.adapters.agentscope.profile_note import ProfileNoteMiddleware
 from devops_agent.conversation.adapters.agentscope.prompt import resolve_workdir
+from devops_agent.conversation.adapters.agentscope.snapshot_codec import SnapshotCodec
 from devops_agent.execution import ExecutionTarget
 from devops_agent.execution import report as subprocess_report
-from devops_agent.memory import MemoryRuntime, stamp_snapshot
+from devops_agent.memory import MemoryRuntime
 from devops_agent.model import ModelParams
 from devops_agent.permission import (
     ConfirmDecision,
+    DecisionBuffer,
     PermissionProfile,
     default_profile,
-    effective_scope,
-    pending_call,
-    rule_content_for,
 )
 from devops_agent.permission import compile as permission_compile
 from devops_agent.tooling import (
@@ -87,6 +82,7 @@ class AgentScopeRuntime:
         note_middleware: ProfileNoteMiddleware | None = None,
         toolkit_middlewares: Sequence[ToolMiddlewareBase] | None = None,
         compression_sink: CompressionSink | None = None,
+        decision_sink: DecisionBuffer | None = None,
         memory: MemoryRuntime | None = None,
         web_search: bool = False,
         search_tool: WebSearchTool | None = None,
@@ -108,11 +104,15 @@ class AgentScopeRuntime:
         # 换档位时末尾的档位说明必须同步改，否则「切了但模型还按旧档写」。
         self._note_middleware = note_middleware
         self._toolkit_middlewares = list(toolkit_middlewares or [])
-        # 压缩钩子没有事件通道，只能由运行时把中间件攒下的帧 drain 进流里。
-        # Echo/测试替身没有 sink 时为 None，事件序列保持原样。
-        self._compression_sink = compression_sink
-        # 记忆帧与压缩帧同路：钩子写队列，这里在每个框架事件后按序转发
-        self._memory = memory
+        # 三类钩子帧走同一条队列；缺省队列为空时事件序列保持原样。
+        self._decision_sink = decision_sink if decision_sink is not None else DecisionBuffer()
+        self._frames = FrameDrain(
+            compression_sink=compression_sink,
+            memory=memory,
+            decisions=self._decision_sink,
+        )
+        self._snapshots = SnapshotCodec(memory)
+        self._confirm = ConfirmBridge(agent)
         self._web_search = web_search
         # 检索工具的预算按 run 计：运行时持有同一个实例才能每轮 reset()。
         # 切档时从「不联网」打开联网，实例可能还没建，由 _ensure_search_tool 补。
@@ -129,6 +129,11 @@ class AgentScopeRuntime:
     def execution(self) -> ExecutionTarget | None:
         """启动期固定的执行面；会话工厂据此复用同一 backend 与工作区。"""
         return self._execution
+
+    @property
+    def frames(self) -> FrameDrain:
+        """钩子帧队列（压缩/记忆/决策），供装配与自检读取。"""
+        return self._frames
 
     @property
     def web_search(self) -> bool:
@@ -212,6 +217,7 @@ class AgentScopeRuntime:
             extra=extra,
             backend_factory=self._backend_factory,
             tool_cwd=self._tool_workdir,
+            decision_sink=self._decision_sink,
         )
         return toolkit, inventory
 
@@ -270,21 +276,9 @@ class AgentScopeRuntime:
             role="user",
         )
 
-    def _drain_compression(self) -> list[dict[str, Any]]:
-        """取走压缩钩子攒下的帧；没有 sink 的运行时返回空列表。"""
-        return self._compression_sink.drain() if self._compression_sink is not None else []
-
-    def _drain_memory(self) -> list[dict[str, Any]]:
-        """取走记忆钩子攒下的帧；Echo/测试替身没有记忆运行时。"""
-        return self._memory.sink.drain() if self._memory is not None else []
-
-    def _budget_frame(self) -> dict[str, Any] | None:
-        """上下文预算帧：只在挂了压缩钩子的真实运行时发。
-
-        阈值由框架配置算出（trigger_ratio × context_size），前端拿它画占用率；
-        Echo/测试替身没有模型窗口概念，发出去只会是假的 128000。
-        """
-        return context_budget(self._agent) if self._compression_sink is not None else None
+    def _drain_frames(self) -> list[dict[str, Any]]:
+        """取走压缩/记忆/决策三类待发帧（顺序在 `FrameDrain` 里固定）。"""
+        return self._frames.drain()
 
     async def stream(self, session_id: str, user_input: str) -> AsyncIterator[dict[str, Any]]:
         """消费 AgentScope reply_stream，逐个转成框架无关的 dict 往外吐。
@@ -296,88 +290,34 @@ class AgentScopeRuntime:
         # 检索预算按 run 归零：一轮用尽就锁死会让整个会话后面都不能再搜。
         if self._search_tool is not None:
             self._search_tool.reset()
-        budget = self._budget_frame()
+        budget = self._frames.budget(self._agent)
         if budget is not None:
             yield budget
         async for event in self._agent.reply_stream(self._make_msg(session_id, user_input)):
             yield event_to_dict(event)
-            for frame in self._drain_compression():
-                yield frame
-            for frame in self._drain_memory():
+            for frame in self._drain_frames():
                 yield frame
         # 回合末的写入帧在 on_reply 的 finally 里产出，而它要等循环取下一个元素
         # 才执行完 —— 只在循环体内 drain 会把这一帧漏掉（或记到下一轮头上）。
-        for frame in self._drain_memory():
+        for frame in self._drain_frames():
             yield frame
 
     # --- 挂起与恢复 ---------------------------------------------------
     def snapshot(self) -> str:
-        """把 AgentState 序列化成 JSON：会话隔离、刷新恢复、跨实例续跑都靠它。
-
-        序列化前先做一次体积保护：历史无上限增长会让 state_json 无限膨胀，
-        且注入内容从不写回 state，快照里只有运行时状态。
-        版本号必须写进 state：`/api/context` 读的就是 `middle_context["snapshot_version"]`，
-        不写它，接口永远报 1，版本迁移逻辑等于空转（SPEC-0013 §18.2 M5）。
-        """
-        if self._memory is not None:
-            self._memory.cap_snapshot(self._agent)
-        stamp_snapshot(self._agent.state, load_memory().context.snapshot_version)
-        return json.dumps(
-            self._agent.state.model_dump(mode="json"), ensure_ascii=False, default=str
-        )
+        """把 AgentState 序列化成 JSON（体积保护与版本戳由 `SnapshotCodec` 负责）。"""
+        return self._snapshots.dump(self._agent)
 
     def awaiting_blocks(self) -> list[ToolCallBlock]:
         """当前仍等待用户确认的 tool_call（权威副本，含原始 input）。"""
-        return list(self._agent.state.get_awaiting_tool_calls(self._agent.name))
+        return self._confirm.awaiting_blocks()
 
     def pending_calls(self) -> list[dict[str, Any]]:
         """给前端展示的精简数组（不含可回传的完整块）。"""
-        return [
-            asdict(pending_call(block.model_dump(mode="json"))) for block in self.awaiting_blocks()
-        ]
-
-    @staticmethod
-    def _rules_for(decision: ConfirmDecision, block: ToolCallBlock) -> list[PermissionRule] | None:
-        """按作用域生成要沉淀的规则；高危命令强制降级为「只这一次」。"""
-        if not decision.confirmed:
-            return None
-        scope = effective_scope(block.name, block.input, decision.scope)
-        content = rule_content_for(scope, block.name, block.input)
-        if content is None:
-            return None
-        return [
-            PermissionRule(
-                tool_name=block.name,
-                rule_content=content,
-                behavior=PermissionBehavior.ALLOW,
-                source="user",
-            )
-        ]
+        return self._confirm.pending_calls()
 
     def confirm_event(self, decisions: Sequence[ConfirmDecision]) -> UserConfirmResultEvent:
-        """把前端的决策组装成框架事件。
-
-        命中的 tool_call 直接从挂起状态里取：客户端只给了 id，
-        命令原文与工具名都以服务端这份为准，改不了。
-        """
-        blocks = {block.id: block for block in self.awaiting_blocks()}
-        results = [
-            ConfirmResult(
-                confirmed=decision.confirmed,
-                tool_call=blocks[decision.tool_call_id],
-                rules=self._rules_for(decision, blocks[decision.tool_call_id]),
-            )
-            for decision in decisions
-            if decision.tool_call_id in blocks
-        ]
-        if not results:
-            raise ValueError("没有匹配的待确认调用")
-        # 框架 2.0.10 移除了 `AgentState.get_reply_message()`，改为直接读 `reply_id`。
-        reply_id = getattr(self._agent.state, "reply_id", "") or ""
-        return UserConfirmResultEvent(
-            reply_id=reply_id,
-            confirm_results=results,
-        )
+        """把前端决策组装成框架事件（规则沉淀在 `ConfirmBridge` 里）。"""
+        return self._confirm.event(decisions)
 
     async def resume(self, decisions: Sequence[ConfirmDecision]) -> AsyncIterator[dict[str, Any]]:
         """带着用户决策从挂起点继续，照常往外吐事件 dict。
@@ -387,9 +327,7 @@ class AgentScopeRuntime:
         """
         async for event in self._agent.reply_stream(self.confirm_event(decisions)):
             yield event_to_dict(event)
-            for frame in self._drain_compression():
+            for frame in self._drain_frames():
                 yield frame
-            for frame in self._drain_memory():
-                yield frame
-        for frame in self._drain_memory():
+        for frame in self._drain_frames():
             yield frame

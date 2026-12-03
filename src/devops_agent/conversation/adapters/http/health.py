@@ -14,6 +14,7 @@ from fastapi import APIRouter, Request
 from devops_agent.config import health as config_health
 from devops_agent.config import mode as config_mode
 from devops_agent.conversation.adapters.agentscope.bootstrap import (
+    concurrency_status,
     describe_runtime,
     describe_sandbox,
     model_status,
@@ -88,6 +89,9 @@ def health(request: Request) -> dict[str, Any]:
     return {
         "status": HEALTH_STATUS_OK,
         "runtime": describe_runtime(request.app.state.runtime),
+        # 会话面：部署是否满足「会话锁在进程内」的单 worker 前提。
+        # 多 worker 时 safe=false，与启动日志说同一句话。
+        "session": concurrency_status(),
         # 模型面：用的是哪个网关的哪个模型、窗口从哪来、哪个网关缺 key。
         # 与 runtime.kind 分开：后者说「真模型还是回显」，这里说「哪张能力卡」。
         "model": model_status(),

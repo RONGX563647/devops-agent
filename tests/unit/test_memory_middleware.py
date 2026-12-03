@@ -278,13 +278,13 @@ def test_build_runtime_wires_memory_only_with_session_id(tmp_path, monkeypatch) 
     monkeypatch.setenv("DEVOPS_AGENT_BASE_URL", "https://example.com/v1")
     monkeypatch.setenv("DEVOPS_AGENT_MODEL", "qwen-test")
     runtime = build_agentscope_runtime(workdir=tmp_path, session_id="s1")
-    assert runtime._memory is not None  # type: ignore[attr-defined]
+    assert runtime.frames.memory is not None
     assert any(
         mw.__class__ is MemoryMiddleware
         for mw in runtime._agent._model_call_middlewares  # type: ignore[attr-defined]
     )
     plain = build_agentscope_runtime(workdir=tmp_path)
-    assert plain._memory is None  # type: ignore[attr-defined]
+    assert plain.frames.memory is None
 
 
 def test_note_body_not_truncated_by_trace_preview(tmp_path) -> None:  # type: ignore[no-untyped-def]

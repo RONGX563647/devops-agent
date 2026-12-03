@@ -219,7 +219,7 @@ def test_build_runtime_wires_compression_middleware(tmp_path, monkeypatch) -> No
     runtime = build_agentscope_runtime(workdir=tmp_path)
     agent: Agent = runtime._agent
     assert any(mw.__class__ is CompressionMiddleware for mw in agent._compress_context_middlewares)
-    assert runtime._compression_sink is not None
+    assert runtime.frames.compression_sink is not None
 
 
 @pytest.mark.parametrize("ratio", [0.5, 0.9])

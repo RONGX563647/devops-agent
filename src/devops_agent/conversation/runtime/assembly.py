@@ -20,10 +20,7 @@ from agentscope.tool import ToolBase, Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import load_memory, load_model
 from devops_agent.contract import SEARCH_TOOL_NAME
-from devops_agent.conversation.runtime.chat_model import (
-    build_chat_model,
-    build_context_config,
-)
+from devops_agent.conversation.runtime.chat_model import ModelPlan, build_chat_model
 from devops_agent.conversation.runtime.compression import (
     CompressionMiddleware,
     CompressionSink,
@@ -330,6 +327,8 @@ def _build_agent(parts: RuntimeParts) -> RuntimeParts:
         extra[SEARCH_TOOL_NAME] = parts.search_tool.as_function()
     for tool in parts.capability_tools:
         extra[tool.name] = tool
+    # 参数、压缩比例与迭代/重试上限必须同源；一次派生，避免三处各取一次。
+    plan = ModelPlan.from_params(parts.params)
     agent = build_agent(
         name="devops",
         system_prompt=parts.system_prompt,
@@ -351,9 +350,9 @@ def _build_agent(parts: RuntimeParts) -> RuntimeParts:
             *memory_mws,
             CompressionMiddleware(sink, parts.memory),
         ],
-        context_config=build_context_config(parts.params),
-        max_iters=parts.params.max_iters,
-        max_retries=parts.params.agent_max_retries,
+        context_config=plan.context_config,
+        max_iters=plan.max_iters,
+        max_retries=plan.max_retries,
         state=parts.state,
     )
     return replace(parts, agent=agent)

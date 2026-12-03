@@ -4,13 +4,19 @@
 `conversation/runtime/`（AgentScope 适配）或 `conversation/http/`（FastAPI 适配）。
 组合根负责把 runtime 实现注入 application。
 
-本模块必须保持框架无关：不 import agentscope / fastapi，测试可在纯环境单测。
+可选能力用 `Protocol` 表达，而不是到处 `getattr(runtime, "...")`：改名/漏实现会
+在类型检查或 `isinstance` 处暴露，而不是静默降级。本模块保持框架无关，不 import
+agentscope / fastapi。
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from typing import Any, Protocol
+from collections.abc import AsyncIterator, Sequence
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+
+if TYPE_CHECKING:  # pragma: no cover - 仅类型标注；运行期保持零业务依赖
+    from devops_agent.model import ModelParams
+    from devops_agent.permission import ConfirmDecision, PermissionProfile
 
 
 class AgentRuntime(Protocol):
@@ -19,6 +25,58 @@ class AgentRuntime(Protocol):
     def stream(self, session_id: str, user_input: str) -> AsyncIterator[dict[str, Any]]:
         """流式执行，逐个吐出可观测事件 dict（普通数据，框架无关）。"""
         ...
+
+
+@runtime_checkable
+class Resumable(Protocol):
+    """能从确认挂起点续跑的运行时。"""
+
+    def resume(self, decisions: Sequence[ConfirmDecision]) -> AsyncIterator[dict[str, Any]]: ...
+
+
+@runtime_checkable
+class PendingCalls(Protocol):
+    """能给出当前挂起 tool_call 的运行时。"""
+
+    def pending_calls(self) -> list[dict[str, Any]]: ...
+
+
+@runtime_checkable
+class Snapshotable(Protocol):
+    """能把 AgentState 序列化成快照的运行时。"""
+
+    def snapshot(self) -> str: ...
+
+
+@runtime_checkable
+class ModelTunable(Protocol):
+    """支持会话内模型参数热替换的运行时。"""
+
+    def apply_model_params(self, params: ModelParams) -> None: ...
+
+
+@runtime_checkable
+class ParamsRecordable(Protocol):
+    """能报出本轮实际下发参数的运行时（只读，不等于支持热替换）。"""
+
+    def model_params_record(self) -> dict[str, Any]: ...
+
+
+@runtime_checkable
+class ProfileSwitchable(Protocol):
+    """支持会话内切档热替换的运行时。"""
+
+    def apply_profile(
+        self, profile: PermissionProfile, *, web_search: bool | None = None
+    ) -> None: ...
+
+
+@runtime_checkable
+class SearchAware(Protocol):
+    """知道本轮实际联网状态的运行时。"""
+
+    @property
+    def web_search(self) -> bool: ...
 
 
 class EchoRuntime:
@@ -34,4 +92,14 @@ class EchoRuntime:
         yield {"type": "REPLY_END", "finished_reason": "completed"}
 
 
-__all__ = ["AgentRuntime", "EchoRuntime"]
+__all__ = [
+    "AgentRuntime",
+    "EchoRuntime",
+    "ModelTunable",
+    "ParamsRecordable",
+    "PendingCalls",
+    "ProfileSwitchable",
+    "Resumable",
+    "SearchAware",
+    "Snapshotable",
+]

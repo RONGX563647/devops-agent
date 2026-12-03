@@ -19,6 +19,7 @@ from agentscope.tool import Toolkit, ToolMiddlewareBase
 from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.conversation.runtime.chat_model import (
     MODEL_WIRE_KEYS,
+    ModelPlan,
     build_chat_model,
 )
 from devops_agent.conversation.runtime.compression import CompressionSink
@@ -251,17 +252,14 @@ class AgentScopeRuntime:
         重建会丢掉已建立的连接与重试计数，为此白付一次代价不值得。
         压缩比例与迭代上限直接写回配置对象，下一轮推理前就会用上。
         """
+        plan = ModelPlan.from_params(params)
         if self._model_changed(params):
             self._agent.model = build_chat_model(enable_search=self._web_search, params=params)
         self._agent.context_config = self._agent.context_config.model_copy(
-            update={
-                "trigger_ratio": params.trigger_ratio,
-                "reserve_ratio": params.reserve_ratio,
-                "context_buffer_ratio": params.context_buffer_ratio,
-            }
+            update=plan.context_update
         )
-        self._agent.react_config.max_iters = params.max_iters
-        self._agent.model_config.max_retries = params.agent_max_retries
+        self._agent.react_config.max_iters = plan.max_iters
+        self._agent.model_config.max_retries = plan.max_retries
         self._params = params
 
     def model_params_record(self) -> dict[str, Any]:

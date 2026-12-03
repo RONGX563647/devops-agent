@@ -45,6 +45,13 @@ BASE_URL_ENV = "DEVOPS_AGENT_BASE_URL"
 API_KEY_ENV = "DEVOPS_AGENT_API_KEY"
 MODEL_ENV = "DEVOPS_AGENT_MODEL"
 
+#: 匿名 provider 的模型发现模式。默认 `models`：OpenAI 兼容网关普遍实现了
+#: `GET /models`，关掉它并不会「更安全」，只会让选择器回落到离线能力卡——
+#: 那是一张按协议猜的通用清单（十几个 GPT 名字），与这个网关真正能调的模型
+#: 无关，选中就 404。不支持该端点的网关用 `off` 显式关掉。
+DISCOVER_ENV = "DEVOPS_AGENT_DISCOVER"
+DEFAULT_ANONYMOUS_DISCOVER = "models"
+
 _LOOPBACK_NAMES = {"localhost", "localhost.localdomain"}
 
 
@@ -216,6 +223,23 @@ class Registry:
         return any(item.configured for item in self.providers)
 
 
+def _anonymous_discover() -> str:
+    """环境变量覆盖，非法值按默认处理并留日志，不让一个拼写错误拖垮启动。"""
+    raw = (os.environ.get(DISCOVER_ENV) or "").strip().lower()
+    if not raw:
+        return DEFAULT_ANONYMOUS_DISCOVER
+    if raw not in DISCOVER_MODES:
+        logger.warning(
+            "%s=%r 不认识（可选 %s），按 %s 处理",
+            DISCOVER_ENV,
+            raw,
+            ", ".join(DISCOVER_MODES),
+            DEFAULT_ANONYMOUS_DISCOVER,
+        )
+        return DEFAULT_ANONYMOUS_DISCOVER
+    return raw
+
+
 def anonymous_provider() -> ProviderSpec:
     """没有 `providers.yaml` 时的单网关：地址与 key 仍来自既有环境变量。"""
     return ProviderSpec(
@@ -224,7 +248,7 @@ def anonymous_provider() -> ProviderSpec:
         label="默认网关",
         base_url=os.environ.get(BASE_URL_ENV, ""),
         api_key=f"env:{API_KEY_ENV}",
-        discover="off",
+        discover=_anonymous_discover(),
     )
 
 

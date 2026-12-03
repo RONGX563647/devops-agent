@@ -2,7 +2,11 @@
 #
 # 本文件默认是空的：不配任何 provider 时合成一个匿名 default，
 # 地址与 key 仍取 DEVOPS_AGENT_BASE_URL / DEVOPS_AGENT_API_KEY，
-# 行为与升级前逐字段相同（验收 A35）。
+# 模型参数与升级前逐字段相同（验收 A35）。
+#
+# 匿名 default 的 discover 默认是 models（环境变量 DEVOPS_AGENT_DISCOVER 可改）。
+# 关掉它，模型选择器就只能列内置能力卡里那张按协议猜的清单，与网关实际能调的
+# 模型无关；只有「网关不支持 GET /models」时才设成 off。
 #
 # 取消下面示例的注释即进入「多网关模式」：context_auto 默认变 true，
 # 换模型时窗口/参数上限会跟随模型能力；capability 合并开始生效。

@@ -164,6 +164,21 @@ class BM25Index:
         """
         return sum(self._idf(term) for term in terms if term in self._tf)
 
+    def _hit(
+        self, index: int, doc: Doc, terms: list[str], ideal: float, min_score: float
+    ) -> Scored | None:
+        """单文档命中：覆盖率打折后低于阈值就丢弃。"""
+        matched = sum(1 for term in terms if self._tf.get(term, {}).get(index))
+        if not matched:
+            return None
+        raw = self._score(index, terms) * KIND_WEIGHT.get(doc.kind, 1.0)
+        if raw <= 0:
+            return None
+        score = min(1.0, raw / ideal) * (matched / len(terms))
+        if score < min_score:
+            return None
+        return Scored(doc=doc, score=score, raw=raw)
+
     def search(self, query: str, top_k: int, min_score: float) -> list[Scored]:
         """按归一化得分取前 `top_k`；低于 `min_score` 的丢弃。
 
@@ -182,15 +197,8 @@ class BM25Index:
             return []
         scored: list[Scored] = []
         for index, doc in enumerate(self._docs):
-            matched = sum(1 for term in terms if self._tf.get(term, {}).get(index))
-            if not matched:
-                continue
-            raw = self._score(index, terms) * KIND_WEIGHT.get(doc.kind, 1.0)
-            if raw <= 0:
-                continue
-            coverage = matched / len(terms)
-            score = min(1.0, raw / ideal) * coverage
-            if score >= min_score:
-                scored.append(Scored(doc=doc, score=score, raw=raw))
+            hit = self._hit(index, doc, terms, ideal, min_score)
+            if hit is not None:
+                scored.append(hit)
         scored.sort(key=lambda item: item.score, reverse=True)
         return scored[: max(0, top_k)]

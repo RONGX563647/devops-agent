@@ -27,8 +27,7 @@ from typing import Any
 from agentscope.message import TextBlock, ToolResultState
 from agentscope.tool import ToolChunk, ToolMiddlewareBase
 
-from devops_agent.permission import paths
-from devops_agent.permission.decision import ALLOW, DENY, LAYER_GUARD, Decision, DecisionBuffer
+from devops_agent.permission import ALLOW, DENY, LAYER_GUARD, Decision, DecisionBuffer, paths
 
 # 各工具里承载路径的参数名；Bash 走命令分词，不在这里
 _PATH_PARAM: dict[str, str] = {

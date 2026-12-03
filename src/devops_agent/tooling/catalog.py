@@ -43,7 +43,7 @@ from agentscope.tool._base import ToolBase
 from devops_agent.contract import READONLY_TOOL_NAMES as READONLY_NAMES
 from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_NAMES
 from devops_agent.contract import shell_name as shell_name
-from devops_agent.permission.decision import DecisionBuffer
+from devops_agent.permission import DecisionBuffer
 from devops_agent.tooling.guard import build_guard
 
 # 工具名的唯一事实来源是 `contract`（零依赖）：档位按名字选工具、

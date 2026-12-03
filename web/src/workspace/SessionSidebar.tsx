@@ -1,7 +1,7 @@
 /** 左侧工作区面板：工作区 → 会话两级，会话只能挂在工作区下。
  *
  * 三条产品约束（都落在这一层，别处不再重复判断）：
- * - 没有任何「新会话」入口：新会话必须先在某个工作区里点 +，避免出现无归属会话；
+ * - 新会话必须挂在工作区下：这里提供每个工作区的 +，顶栏另有全局入口；
  * - 工作区与会话都可重命名 / 归档，归档只是从默认视图收起，数据不动；
  * - 工作区接口不可用（未开启 / 老后端）时整体回落到「按时间分组」的只读列表。
  */
@@ -13,6 +13,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { toast } from '../components/Toast';
 import {
   archiveWorkspace,
   fetchSessionBoard,
@@ -252,15 +254,17 @@ export function SessionSidebar({
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  async function mutate(action: () => Promise<unknown>, sessionId?: string) {
+  async function mutate(action: () => Promise<unknown>, sessionId?: string, success?: string) {
     setNotice(null);
     try {
       await action();
       await queryClient.invalidateQueries({ queryKey: ['workspace-sessions'] });
       await queryClient.invalidateQueries({ queryKey: ['workspaces'] });
       if (sessionId) await queryClient.invalidateQueries({ queryKey: ['session', sessionId] });
+      if (success) toast(success);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '操作失败');
+      toast(error instanceof Error ? error.message : '操作失败', 'error');
     }
   }
 
@@ -388,21 +392,28 @@ export function SessionSidebar({
                 onSelect={onSelect}
                 onRenameWorkspace={(next) => {
                   setEditing(null);
-                  void mutate(() => updateWorkspace(group.id, { name: next }));
+                  void mutate(() => updateWorkspace(group.id, { name: next }), undefined, '工作区已重命名');
                 }}
                 onToggleWorkspaceArchive={() => {
                   setMenu(null);
-                  void mutate(() =>
-                    group.archived ? restoreWorkspace(group.id) : archiveWorkspace(group.id),
+                  void mutate(
+                    () =>
+                      group.archived ? restoreWorkspace(group.id) : archiveWorkspace(group.id),
+                    undefined,
+                    group.archived ? '工作区已恢复' : '工作区已归档',
                   );
                 }}
                 onRenameSession={(id, title) => {
                   setEditing(null);
-                  void mutate(() => updateSession(id, { title }), id);
+                  void mutate(() => updateSession(id, { title }), id, '会话已重命名');
                 }}
                 onToggleSessionArchive={(item) => {
                   setMenu(null);
-                  void mutate(() => updateSession(item.id, { archived: !item.archived }), item.id);
+                  void mutate(
+                    () => updateSession(item.id, { archived: !item.archived }),
+                    item.id,
+                    item.archived ? '会话已恢复' : '会话已归档',
+                  );
                 }}
               />
             ))}
@@ -455,6 +466,15 @@ export function SessionSidebar({
           )}
         </nav>
 
+        {/* 工作台里的全局出口：鼠标用户不必先回工作区再找这些页面 */}
+        <nav className="session-global-nav" aria-label="全局导航">
+          <Link to="/workspaces">工作区管理</Link>
+          <Link to="/runs">运行记录</Link>
+          <Link to="/dashboard">总览</Link>
+          <Link to="/quality">质量</Link>
+          <Link to="/cost">成本</Link>
+        </nav>
+
         {creating ? (
           <NewWorkspaceDialog
             key={createSeq}
@@ -466,6 +486,7 @@ export function SessionSidebar({
               // 新建后立刻进左栏：分组与工作区列表一起失效重取。
               void queryClient.invalidateQueries({ queryKey: ['workspace-sessions'] });
               void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+              toast('工作区已创建，开始新会话');
               onNewInWorkspace(item.id);
             }}
           />

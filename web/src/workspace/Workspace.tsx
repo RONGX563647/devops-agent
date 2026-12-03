@@ -6,11 +6,13 @@
  * 两类视图都是 URL 驱动的页面导航，所以用链接 + `aria-current`，不用 ARIA tabs：
  * 同一个 tablist 会在会话与工作区两套内容间换语义，屏幕阅读器反而更容易迷失。
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { fetchWorkspace, fetchWorkspaceSession } from '../api/client';
+import { fetchWorkspace, fetchWorkspaceSession, fetchWorkspaces } from '../api/client';
 import { SessionSidebar } from './SessionSidebar';
+import { NewSessionMenu } from './NewSessionMenu';
+import { PlusIcon } from './SidebarIcons';
 import { useSessionList } from './sidebar-sessions';
 import { Dashboard } from '../pages/Dashboard';
 import { Quality } from '../pages/Quality';
@@ -112,6 +114,36 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
     retry: 0,
     staleTime: 30_000,
   });
+  // 顶栏「新建会话」菜单与空态内联选择共用同一份工作区列表。
+  const workspaceChoices = useQuery({
+    queryKey: ['workspaces', 'active'],
+    queryFn: () => fetchWorkspaces('active'),
+    retry: 0,
+    staleTime: 30_000,
+  });
+  const activeWorkspaces = workspaceChoices.data?.items ?? [];
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  // 菜单只服务一次选择：点到外面或按 Esc 就收起。
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function onDown(event: MouseEvent) {
+      if (!pickerRef.current?.contains(event.target as Node)) setPickerOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      setPickerOpen(false);
+      // 菜单是普通按钮组：Esc 关闭后把焦点还给触发按钮
+      pickerRef.current?.querySelector<HTMLButtonElement>('.new-session-btn')?.focus();
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pickerOpen]);
   const current = session ? sessions.find((item) => item.id === session) : undefined;
   const title =
     mode === 'workspace'
@@ -231,6 +263,31 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
                 <span className="workspace-cwd-path">{shortCwd(cwdPath)}</span>
               </span>
             ) : null}
+            <div className="new-session" ref={pickerRef}>
+              <button
+                type="button"
+                className="new-session-btn"
+                aria-expanded={pickerOpen}
+                aria-controls={pickerOpen ? 'new-session-menu' : undefined}
+                title="选择一个工作区并新建会话"
+                onClick={() => setPickerOpen((open) => !open)}
+              >
+                <PlusIcon />
+                新建会话
+              </button>
+              {pickerOpen && (
+                <NewSessionMenu
+                  items={activeWorkspaces}
+                  loading={workspaceChoices.isLoading}
+                  failed={workspaceChoices.isError}
+                  onPick={(id) => {
+                    setPickerOpen(false);
+                    startNewInWorkspace(id);
+                  }}
+                  onClose={() => setPickerOpen(false)}
+                />
+              )}
+            </div>
           </div>
           <nav
             className="workspace-tabs"
@@ -259,6 +316,10 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
               session={sessionId}
               workspace={session ? null : draftWorkspace}
               needsWorkspace={!session && !draftWorkspace}
+              workspaces={activeWorkspaces}
+              workspacesLoading={workspaceChoices.isLoading}
+              onPickWorkspace={startNewInWorkspace}
+              autoFocus={!session && Boolean(draftWorkspace)}
               onFirstSend={handleFirstSend}
               onOpenTrace={() => switchTab('trace')}
             />

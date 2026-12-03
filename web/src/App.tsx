@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { Toaster } from './components/Toast';
 import { Standalone } from './layout/Standalone';
 import { Cost } from './pages/Cost';
 import { Dashboard } from './pages/Dashboard';
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/cost" element={page(<Cost />)} />
             <Route path="/dashboard" element={page(<Dashboard />)} />
           </Routes>
+          <Toaster />
         </ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>

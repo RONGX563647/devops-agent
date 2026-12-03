@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchContext, fetchRuns } from '../api/client';
+import { Skeleton } from '../components/Skeleton';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Run, TraceStep, TraceTurn } from '../types';
 import { RunTrace } from './RunTrace';
@@ -321,7 +322,7 @@ function SessionTrace({
         <div className="ws-runs">
           {runsError && <p className="query-error">运行记录加载失败。</p>}
           {runsLoading && runs.length === 0 ? (
-            <p className="query-loading">正在加载运行记录…</p>
+            <Skeleton lines={4} />
           ) : (
             <RunTable items={runs} showSession={false} onSelect={onOpenRun} />
           )}
@@ -428,7 +429,7 @@ export function TraceTab({ session, onAsk }: Props) {
         <p className="subtitle">全部会话 · 点击运行查看轨迹与健康分</p>
         {runs.isError && <p className="query-error">运行记录加载失败。</p>}
         {runs.isLoading && all.length === 0 ? (
-          <p className="query-loading">正在加载运行记录…</p>
+          <Skeleton lines={4} />
         ) : (
           <RunTable items={items} showSession onSelect={setSelected} />
         )}

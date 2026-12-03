@@ -320,9 +320,11 @@ class MemoryRuntime:
         """
         if not self.policy.long_term.enabled or self.policy.long_term.write_on != "turn":
             return {"stored": False, "deduped": False, "skipped": True, "reason": "disabled"}
-        # 只把「最后两段有结论的正文」交给过滤与摘要：过程话术/工具 JSON 不进长期层
+        # 过滤必须看原始回复：final_prose 会把「只有过程话术」清成空串，
+        # 那样 meta_preamble 就失去证据，用户问句反而会被当成事实写进去。
+        ok, reason = is_candidate(user_text, assistant_text)
+        # 写入只用「最后两段有结论的正文」：过程话术/工具 JSON 不进长期层
         assistant = final_prose(assistant_text)
-        ok, reason = is_candidate(user_text, assistant)
         if not ok:
             # 发事件而不是静默跳过：否则「为什么这句没记住」只能靠猜
             self.sink.emit(

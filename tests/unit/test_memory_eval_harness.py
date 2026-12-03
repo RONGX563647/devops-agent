@@ -69,3 +69,24 @@ def test_eval_min_score_filters_distractors(tmp_path: Path) -> None:
     assert EVAL_MIN_SCORE >= 0.7
     assert full.metrics["gold_hits_total"] == full.metrics["injected_total"]
     assert full.metrics["gold_retrieved"] == full.metrics["gold_total"]
+
+
+def test_tool_loop_reply_keeps_conclusion_drops_machine_noise(tmp_path: Path) -> None:
+    """真实工具循环：过程话术/工具 JSON 不落库，结论仍能被召回。"""
+    case = _cases()["mt-007"]
+    assert "command" in case.sessions[0].turns[0].assistant  # 用例确实带了工具噪音
+    full = asyncio.run(run_case(case, "full", 0, tmp_path))
+    assert full.passed is True
+    assert full.metrics["writes_total"] == 1
+    assert full.metrics["tool_noise_writes"] == 0
+    assert "command" not in full.probes[0].answer
+    assert "周四" in full.probes[0].answer
+
+
+def test_meta_only_reply_is_not_written(tmp_path: Path) -> None:
+    """回复只有「我先看一下…」时，即使 remember=true 也不写长期层。"""
+    case = _cases()["nb-005"]
+    full = asyncio.run(run_case(case, "full", 0, tmp_path))
+    assert full.passed is True
+    assert full.metrics["writes_total"] == 0
+    assert full.probes[0].answer == ""

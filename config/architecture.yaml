@@ -48,7 +48,24 @@ tables:
   security: [secrets]
   evaluation: [oj_batches, oj_cases, oj_rubrics]
   capability: [capabilities, capability_bindings, mcp_tools, capability_audit]
-  settings: [settings]
+  # settings 是模型参数的 KV 账本，归属 model.settings，不是独立的 settings 模块。
+  model: [settings]
+
+# 子包级扇出：模块级 max_module_deps 会把 adapters 的合法组合算到 conversation
+# 头上。application 应只依赖端口与共享内核；runtime / http 各自度量。
+subpackage_fanout:
+  conversation/application: 8
+  conversation/adapters/agentscope: 10
+  conversation/adapters/http: 12
+
+# 跨模块写表例外：必须写原因，修掉后删除；新增例外视为耦合回退。
+table_write_exceptions:
+  - source: conversation
+    table: settings
+    reason: "模型配置端点直接写 settings 账本；待 model.settings 提供 save_stored() 后收口"
+  - source: workspace
+    table: session_states
+    reason: "绑定与 workspace_sessions 同事务写入；待归属更新移到 conversation 后移除"
 
 # 最终目标值。迁移期由 arch-baseline.json 做棘轮，二者同时输出便于对照。
 limits:
@@ -64,3 +81,6 @@ limits:
   max_module_public_api: 15
   max_fragment_files: 25
   generic_names: 0
+  # 框架私有面必须清零；Store 收口后每模块最多一个直接 import repository 的文件。
+  framework_private_refs: 0
+  max_repository_files: 2

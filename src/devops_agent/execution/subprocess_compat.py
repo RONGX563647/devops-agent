@@ -24,12 +24,27 @@ import asyncio
 import logging
 import subprocess
 import sys
+from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 _SUBPROCESS_HINT = "doesn't support subprocesses"
 _installed = False
+
+
+@dataclass(slots=True)
+class ExecResult:
+    """与框架 `ExecResult` 同形的返回值（exit_code / stdout / stderr）。
+
+    刻意不 import 框架的私有类：`agentscope.tool._builtin._backend.ExecResult`
+    在小版本升级时可能改名。工具层只按这三个字段消费，本地同形对象足以满足
+    鸭子类型，且把「私有面」缩到只剩 patch 的类本身。
+    """
+
+    exit_code: int
+    stdout: bytes
+    stderr: bytes
 
 
 def supports_subprocess() -> bool:
@@ -56,8 +71,6 @@ async def _run_via_thread(command: list[str], cwd: str | None, timeout: float | 
 
     只在没有子进程支持的循环上用。`asyncio.to_thread` 依赖线程池，任何循环都有。
     """
-    from agentscope.tool._builtin._backend import ExecResult  # noqa: PLC0415 - 依赖可选
-
     extra: dict[str, Any] = {}
     if sys.platform == "win32":
         extra["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -88,10 +101,15 @@ async def _run_via_thread(command: list[str], cwd: str | None, timeout: float | 
 
 
 def _backend_module() -> Any:
-    """惰性导入 agentscope 的私有执行面；单独成函数以便测试替换导入结果。"""
-    from agentscope.tool._builtin import _backend  # noqa: PLC0415 - 依赖可选
+    """惰性导入公开的 `LocalBackend`；单独成函数以便测试替换导入结果。
 
-    return _backend
+    不再走 `agentscope.tool._builtin._backend`：那是私有模块，改名后兼容层会
+    静默失效。`agentscope.tool.LocalBackend` 与私有模块里的是同一个类对象，
+    所以 patch 行为不变，但依赖面从未公开 API 收回到公开 API。
+    """
+    from agentscope.tool import LocalBackend  # noqa: PLC0415 - 依赖可选
+
+    return LocalBackend
 
 
 def install() -> bool:
@@ -100,7 +118,7 @@ def install() -> bool:
     if _installed:
         return True
     try:
-        backend = _backend_module()
+        backend_cls = _backend_module()
     except ModuleNotFoundError as exc:
         if (exc.name or "") == "agentscope":
             # 没装 agentscope：本仓库之外的调用方，无需兼容也不该刷 warning
@@ -117,7 +135,7 @@ def install() -> bool:
         logger.warning("agentscope 本地执行面结构变化，子进程兼容未安装", exc_info=True)
         return False
 
-    original = backend.LocalBackend.exec_shell
+    original = backend_cls.exec_shell
 
     async def exec_shell(
         self: Any,
@@ -130,7 +148,7 @@ def install() -> bool:
             return await original(self, command, cwd=cwd, timeout=timeout)
         return await _run_via_thread(command, cwd, timeout)
 
-    backend.LocalBackend.exec_shell = exec_shell
+    backend_cls.exec_shell = exec_shell
     _installed = True
     return True
 

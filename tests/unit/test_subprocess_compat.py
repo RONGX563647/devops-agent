@@ -135,3 +135,24 @@ def test_exec_shell_uses_native_path_when_supported(restored_backend: None) -> N
     )
     assert result.exit_code == 0
     assert b"native" in result.stdout
+
+
+def test_exec_result_shape_matches_framework() -> None:
+    """本地同形对象必须覆盖框架私有 ExecResult 的全部字段。
+
+    这是升级探针：上游增删字段时这条先红，而不是等工具在 Selector 循环里
+    读到缺失属性才报错。
+    """
+    from dataclasses import fields
+
+    from agentscope.tool._builtin._backend import ExecResult as FrameworkResult
+
+    assert {field.name for field in fields(compat.ExecResult)} == set(FrameworkResult.__slots__)
+
+
+def test_public_and_private_local_backend_are_same_class() -> None:
+    """patch 公开入口必须等价于 patch 私有模块里的类，否则兼容层静默失效。"""
+    from agentscope.tool import LocalBackend
+    from agentscope.tool._builtin import _backend
+
+    assert LocalBackend is _backend.LocalBackend

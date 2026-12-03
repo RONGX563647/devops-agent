@@ -24,8 +24,8 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.conversation.adapters.agentscope.runtime import AgentRuntime
+from devops_agent.conversation.adapters.agentscope.session_store import SessionStore
 from devops_agent.model import settings as model_settings
-from devops_agent.storage import repository as repo
 
 logger = logging.getLogger(__name__)
 
@@ -88,23 +88,11 @@ class SessionRegistry:
         max_entries: int = 16,
     ) -> None:
         self._factory = factory
-        self._db_path = db_path
+        self._store = SessionStore(db_path)
         self._max = max(1, max_entries)
         self._entries: OrderedDict[str, SessionEntry] = OrderedDict()
 
     # --- 内部 ---------------------------------------------------------
-    def _load_state(self, session_id: str) -> tuple[str | None, int]:
-        """从库里取会话快照与版本；库不可用就当新会话，不让存储故障挡住对话。"""
-        try:
-            with repo.connect(self._db_path) as conn:
-                repo.init_db(conn)
-                saved = repo.load_session_state_versioned(conn, session_id)
-        except Exception:  # noqa: BLE001 - 存储故障不该阻断对话
-            logger.warning("读取会话快照失败: %s", session_id, exc_info=True)
-            return None, 0
-        if not saved or not saved[0]:
-            return None, 0
-        return saved[0], saved[2]
 
     def _evict(self) -> None:
         """超上限时淘汰最久未用且不在运行中的会话。"""
@@ -118,16 +106,6 @@ class SessionRegistry:
             self._entries.pop(victim, None)
             logger.debug("会话实例被回收: %s", victim)
 
-    def _load_model_config(self, session_id: str) -> dict[str, Any]:
-        """从库里取该会话的参数覆盖；库不可用当作无覆盖（回落部署默认）。"""
-        try:
-            with repo.connect(self._db_path) as conn:
-                repo.init_db(conn)
-                return repo.load_session_model_config(conn, session_id)
-        except Exception:  # noqa: BLE001 - 存储故障不该挡住对话
-            logger.warning("读取会话参数覆盖失败: %s", session_id, exc_info=True)
-            return {}
-
     def _build(
         self,
         session_id: str,
@@ -136,8 +114,8 @@ class SessionRegistry:
         workspace: Any | None = None,
         execution: Any | None = None,
     ) -> SessionEntry:
-        state_json, state_version = self._load_state(session_id)
-        overrides = self._load_model_config(session_id)
+        state_json, state_version = self._store.load_state(session_id)
+        overrides = self._store.load_model_config(session_id)
         extra: dict[str, Any] = {}
         # 未绑定工作区、也没有专属执行面：保持旧工厂签名，Echo / 测试替身无需感知新参数
         if workspace is not None:
@@ -340,16 +318,13 @@ class SessionRegistry:
             logger.warning("序列化会话状态失败: %s", session_id, exc_info=True)
             return
         try:
-            with repo.connect(self._db_path) as conn:
-                repo.init_db(conn)
-                new_version = repo.save_session_state(
-                    conn,
-                    session_id,
-                    state_json=payload,
-                    permission=entry.profile,
-                    updated_at=_now().isoformat(),
-                    expected_version=entry.state_version,
-                )
+            new_version = self._store.save_state(
+                session_id,
+                state_json=payload,
+                permission=entry.profile,
+                updated_at=_now().isoformat(),
+                expected_version=entry.state_version,
+            )
         except Exception:  # noqa: BLE001
             logger.warning("写入会话快照失败: %s", session_id, exc_info=True)
             return

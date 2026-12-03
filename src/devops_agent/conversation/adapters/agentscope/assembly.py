@@ -51,7 +51,7 @@ from devops_agent.model import (
     stored_defaults,
     values_of,
 )
-from devops_agent.permission import PermissionProfile, default_profile
+from devops_agent.permission import DecisionBuffer, PermissionProfile, default_profile
 from devops_agent.permission import compile as permission_compile
 from devops_agent.security import middleware as security_middleware
 from devops_agent.tooling import (
@@ -169,6 +169,8 @@ class RuntimeParts:
     # 联网检索工具实例：预算要跨轮 reset，所以必须由运行时与 toolkit 共用同一个对象。
     search_tool: WebSearchTool | None = None
     toolkit_mws: list[ToolMiddlewareBase] = field(default_factory=list)
+    # 拦截决策队列：守卫写入，运行时在流里 drain 成 PERMISSION_DECISION 帧。
+    decision_sink: DecisionBuffer = field(default_factory=DecisionBuffer)
     # 能力域解析后的 MCP 工具与技能目录：未开启的能力不会出现在这里
     capability_tools: list[ToolBase] = field(default_factory=list)
     skill_paths: list[str] = field(default_factory=list)
@@ -282,6 +284,7 @@ def _build_middlewares(
         workspace_mw=WorkspaceNoteMiddleware(parts.workspace_brief),
         toolkit_mws=[security_middleware.build_secret_middleware()],
         compression_sink=CompressionSink(),
+        decision_sink=DecisionBuffer(session_id),
         memory=memory,
         inventory=inventory,
     )
@@ -340,6 +343,7 @@ def _build_agent(parts: RuntimeParts) -> RuntimeParts:
             backend_factory=parts.backend_factory,
             tool_cwd=parts.tool_workdir or None,
             skills=parts.skill_paths or None,
+            decision_sink=parts.decision_sink,
         ),
         middlewares=[
             note_mw,
@@ -366,6 +370,7 @@ def _wrap_runtime(parts: RuntimeParts) -> AgentScopeRuntime:
         note_middleware=parts.note_mw,
         toolkit_middlewares=parts.toolkit_mws,
         compression_sink=parts.compression_sink,
+        decision_sink=parts.decision_sink,
         memory=parts.memory,
         web_search=parts.web_search,
         search_tool=parts.search_tool,

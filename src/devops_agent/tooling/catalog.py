@@ -33,12 +33,12 @@ from agentscope.tool import (
     Grep,
     LocalBackend,
     Read,
+    ToolBase,
     ToolGroup,
     Toolkit,
     ToolMiddlewareBase,
     Write,
 )
-from agentscope.tool._base import ToolBase
 
 from devops_agent.contract import READONLY_TOOL_NAMES as READONLY_NAMES
 from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_NAMES

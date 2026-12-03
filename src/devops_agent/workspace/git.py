@@ -247,11 +247,20 @@ def diff(root: Path, *, timeout: int = 20) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def artifacts_dir(workspace_id: str) -> Path:
+    """该工作区的补丁目录（已 gitignore）；删除补丁与沙箱回灌共用同一处。
+
+    目录放在仓库根的 `workspace/artifacts/` 而不是工作区内部：工作区删掉时
+    这些 patch 就是留证，不能跟着被 rmtree。
+    """
+    path = Path(__file__).resolve().parents[3] / "workspace" / "artifacts" / workspace_id
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def write_delete_patch(root: Path, workspace_id: str, *, timeout: int = 20) -> Path:
     """把脏克隆的改动落成 patch，再允许删除目录（§8.2）。"""
-    artifacts = Path(__file__).resolve().parents[3] / "workspace" / "artifacts" / workspace_id
-    artifacts.mkdir(parents=True, exist_ok=True)
-    target = artifacts / f"delete-{int(time.time())}.patch"
+    target = artifacts_dir(workspace_id) / f"delete-{int(time.time())}.patch"
     target.write_text(diff(root, timeout=timeout), encoding="utf-8")
     return target
 
@@ -282,6 +291,7 @@ def remove_managed_dir(root: Path) -> None:
 
 
 __all__ = [
+    "artifacts_dir",
     "clone",
     "detect",
     "diff",

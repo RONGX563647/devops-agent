@@ -34,6 +34,12 @@
 
 8. **不引入沙箱与 Docker**。本 spec 的执行面仍是 `LocalWorkspace`（`executor/boundary.py:14-19`），`DockerWorkspace`（`README.md:657`）继续不接线。由此带来的残余风险（进程级宿主访问）在第 12 章显式写明，不用「以后上容器」来掩盖。
 
+> **修订（SPEC-0026）**：第 5 条的「执行目录由工作区决定」在 `mode=opensandbox` 下**不成立** ——
+> 沙箱没有 bind mount，宿主目录不在沙箱里。修订为：**执行面由工作区决定；执行目录随执行面**
+> （local = 宿主路径，docker = 容器内 `/workspace`，opensandbox = seed 后的 `/workspace/repo`，
+> 有会话时是 `/workspace/sessions/wt-<hash8>` 这棵会话工作树）。第 8 条的「不引入沙箱」已被
+> SPEC-0019/0026 取代，但仍保留其结论的**理由**：沙箱不是隔离的替代品，宿主仍是权威副本。
+
 ## 2. 目标与非目标
 
 ### 2.1 目标
@@ -281,6 +287,11 @@ create ──> active ──> archived
 
 ### 8.2 脏目录处理
 
+> **修订（SPEC-0026 §7.3）**：`mode=opensandbox` 时删除多出两道闸门，顺序不可交换 ——
+> ①先把沙箱里的改动回灌成 patch（失败 → 409 `sandbox_sync_conflict`，宿主目录不动）；
+> ②再销毁远端实例（先 `close()` 让句柄失效，再按 `sandbox_id` 重新定位销毁）。
+> 理由很简单：销毁之后沙箱里的改动再也取不回来，而「patch 没生成」比「删不掉」贵得多。
+
 仅对 `managed=true`（Git 导入）有意义；本地引用目录永远不删。
 
 - `git status --porcelain` 为空：直接删除受管目录。
@@ -460,6 +471,9 @@ class WorkspacePolicy(BaseModel):
 | 跨工作区记忆泄漏 | I3 + 查询固定 scope；A9 断言 0 命中 |
 | 误删用户目录 | `managed=false` 不删目录；`managed=true` 才处理，脏则先出 patch；`source=worktree` 只 `git worktree remove`，主仓库与用户 checkout 永不删除 |
 | 无容器隔离的残余风险 | 显式声明：安全边界在 OS 用户与权限档；readonly/execute 档仍生效；不对不可信用户开放 |
+| **seed 把宿主代码送进远端沙箱**（SPEC-0026 新增） | `.gitignore` 只挡未跟踪文件，**已提交**的 `.env` 会被 bundle 原样送到远端且事后不可清理。因此 seed 前用 `git ls-files` × `workspace.seed_exclude`（整路径 + basename 双口径）过闸，命中即 400 `sandbox_seed_contains_secret` 并返回命中的 `paths`，**不生成 bundle** |
+| 沙箱回收后宿主成为唯一副本 | 宿主是权威（`authority=host` 是唯一允许值）：沙箱 `lost` 只触发 `epoch+1` + 重播，不把沙箱当存储 |
+| 已绑定工作区被静默降级到 local | 红线：`state` 非 `none` 时任何回落 local 的路径都 503 `workspace_sandbox_required`（含「解析成 opensandbox 但启动失败」的回落分支），`required=false` 也不能覆盖 |
 
 ## 13. 可观测
 

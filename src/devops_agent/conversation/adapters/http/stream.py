@@ -65,7 +65,7 @@ async def run_stream(
     settings = settings_of(request)
     # 1.5) 工作区解析：绑定/显式 id 决定执行目录与记忆作用域；未启用时为 None
     workspace = resolve_workspace(request, req.session_id, req.workspace_id)
-    execution = await execution_for(request, workspace)
+    execution = await execution_for(request, workspace, req.session_id)
     meta = _execution_meta(execution or getattr(request.app.state, "execution", None))
     # 2) 会话租约：返回之后才开始吐流，所以并发错误还能用 4xx 表达
     lease = await open_lease(

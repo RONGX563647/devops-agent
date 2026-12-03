@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from devops_agent.config import load_sandbox
 from devops_agent.workspace import WorkspaceError, WorkspaceService
+from devops_agent.workspace.adapters import sandbox_runtime
 from devops_agent.workspace.adapters.bindings import workspace_service_of
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,18 @@ class UpdateSessionRequest(BaseModel):
     archived: bool | None = None
 
 
+class SandboxSyncRequest(BaseModel):
+    """手动同步的入参：会话决定取哪棵树，reason 决定 patch 文件名。"""
+
+    session_id: str = ""
+    reason: Literal["manual", "run_end", "session_archive", "delete", "pre_reap"] = "manual"
+
+
+# 需要结构化 `detail` 的字段：前端要直接渲染这些内容，一句错误码做不到。
+# 其余错误仍回「错误码字符串」—— 那是既有契约，改形状会打坏已上线的客户端。
+_STRUCTURED_KEYS = frozenset({"changed_files", "sessions", "paths"})
+
+
 def _service(request: Request) -> WorkspaceService:
     service = workspace_service_of(request)
     if not service.policy.enabled:
@@ -89,14 +102,15 @@ def _service(request: Request) -> WorkspaceService:
 def _fail(exc: WorkspaceError) -> HTTPException:
     """把领域错误翻成 HTTP。
 
-    默认 `detail` 保持既有契约的「错误码字符串」；只有需要给出结构化细节
-    （脏文件列表、占用会话）时才改成对象——那两类信息前端必须能直接展示。
+    默认 `detail` 保持既有契约的「错误码字符串」；需要给出结构化细节
+    （脏文件列表、占用会话、命中的密钥文件）时改成对象——那几类信息前端
+    必须能直接展示，而一句错误码做不到。
     """
     from devops_agent.contract import workspace_http  # noqa: PLC0415
 
     status = workspace_http(exc.code).status_code
     detail: Any = exc.code
-    if "changed_files" in exc.extra or "sessions" in exc.extra:
+    if _STRUCTURED_KEYS & set(exc.extra):
         detail = {"code": exc.code, "message": exc.message, **exc.extra}
     return HTTPException(status_code=status, detail=detail)
 
@@ -226,12 +240,22 @@ def update_session(session_id: str, req: UpdateSessionRequest, request: Request)
 
 @router.get(_BASE + "/{workspace_id}")
 def get_workspace(workspace_id: str, request: Request) -> dict[str, Any]:
-    """工作区详情：仓库元信息、绑定会话数、长期记忆条数。"""
+    """工作区详情：仓库元信息、绑定会话数、长期记忆条数、沙箱绑定与执行面。
+
+    `execution` 由这里补而不是 service：后者不认识部署配置（`load_sandbox()`），
+    混进去会让「详情」在单测里依赖环境变量。前端拿它决定「代码位置」怎么说，
+    以及要不要显示执行沙箱卡片 —— 少这一段，界面只能猜。
+    """
     service = _service(request)
     try:
-        return service.detail(workspace_id)
+        payload = service.detail(workspace_id)
     except WorkspaceError as exc:
         raise _fail(exc) from None
+    payload["execution"] = {
+        "mode": load_sandbox().mode,
+        "binding": bool(service.policy.sandbox_binding),
+    }
+    return payload
 
 
 @router.patch(_BASE + "/{workspace_id}")
@@ -270,13 +294,53 @@ def restore_workspace(workspace_id: str, request: Request) -> dict[str, Any]:
 
 
 @router.delete(_BASE + "/{workspace_id}")
-def delete_workspace(
+async def delete_workspace(
     workspace_id: str, request: Request, force: bool = Query(default=False)
 ) -> dict[str, Any]:
-    """删除：本地引用只注销；受管克隆按脏状态出 patch 或 409。"""
+    """删除：先回灌沙箱改动并销毁实例，再按来源清理宿主产物。
+
+    顺序不可反：`destroy` 之后沙箱里的改动再也取不回来。回灌失败即 409，
+    宿主目录保持不动（SPEC-0026 §7.3）。
+    """
     service = _service(request)
     try:
+        await sandbox_runtime.pre_delete(request, workspace_id)
         return service.delete(workspace_id, force=force)
+    except WorkspaceError as exc:
+        raise _fail(exc) from None
+
+
+@router.post(_BASE + "/{workspace_id}/sandbox/rebuild")
+async def rebuild_sandbox(workspace_id: str, request: Request) -> dict[str, Any]:
+    """销毁 + 重建 + 重播 seed（`epoch+1`）；幂等，用于「沙箱坏了」的出口。"""
+    _service(request)
+    try:
+        return await sandbox_runtime.rebuild(request, workspace_id)
+    except WorkspaceError as exc:
+        raise _fail(exc) from None
+
+
+@router.post(_BASE + "/{workspace_id}/sandbox/sync")
+async def sync_sandbox(
+    workspace_id: str, req: SandboxSyncRequest, request: Request
+) -> dict[str, Any]:
+    """立即把沙箱改动落成 patch，返回路径与时间；非沙箱模式返回空结果。"""
+    _service(request)
+    try:
+        result = await sandbox_runtime.sync_workspace(
+            request, workspace_id, session_id=req.session_id, reason=req.reason
+        )
+        return dict(result)
+    except WorkspaceError as exc:
+        raise _fail(exc) from None
+
+
+@router.post(_BASE + "/{workspace_id}/sandbox/suspend")
+async def suspend_sandbox(workspace_id: str, request: Request) -> dict[str, Any]:
+    """pause 沙箱（诊断用）；下次对话会自动 resume 回 ready。"""
+    _service(request)
+    try:
+        return await sandbox_runtime.suspend(request, workspace_id)
     except WorkspaceError as exc:
         raise _fail(exc) from None
 

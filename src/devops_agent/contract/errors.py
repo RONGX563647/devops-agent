@@ -54,6 +54,18 @@ class ErrorCode(StrEnum):
     WORKSPACE_SOURCE_INVALID = "workspace_source_invalid"
     # 登记还在、目录没了：409 而不是 400——请求没错，是工作区的状态坏了
     WORKSPACE_ROOT_MISSING = "workspace_root_missing"
+    # 工作区已绑定沙箱但拿不到沙箱：503 且**不允许**回落宿主（SPEC-0026 §9.2）
+    WORKSPACE_SANDBOX_REQUIRED = "workspace_sandbox_required"
+    # seed 触发密钥闸：bundle 会把已提交的密钥送进远端沙箱，先处理文件再重试
+    SANDBOX_SEED_CONTAINS_SECRET = "sandbox_seed_contains_secret"
+    SANDBOX_SEED_TOO_LARGE = "sandbox_seed_too_large"
+    SANDBOX_SEED_FAILED = "sandbox_seed_failed"
+    SANDBOX_SEED_TIMEOUT = "sandbox_seed_timeout"
+    # 删除前回灌失败：409，宿主目录保持不动
+    SANDBOX_SYNC_CONFLICT = "sandbox_sync_conflict"
+    SANDBOX_LOST = "sandbox_lost"
+    # 非 git 工作区只能单向快照，没有 diff 可导出
+    SANDBOX_HISTORY_UNAVAILABLE = "sandbox_history_unavailable"
 
     # --- 执行面 ---------------------------------------------------------
     # required=true 时 Docker 执行面不可用：拒绝服务，不悄悄在宿主执行
@@ -90,12 +102,32 @@ STATUS_OF: Final[dict[ErrorCode, int]] = {
     ErrorCode.WORKSPACE_GIT_FAILED: 400,
     ErrorCode.WORKSPACE_SOURCE_INVALID: 400,
     ErrorCode.WORKSPACE_ROOT_MISSING: 409,
+    ErrorCode.WORKSPACE_SANDBOX_REQUIRED: 503,
+    ErrorCode.SANDBOX_SEED_CONTAINS_SECRET: 400,
+    ErrorCode.SANDBOX_SEED_TOO_LARGE: 400,
+    ErrorCode.SANDBOX_SEED_FAILED: 503,
+    ErrorCode.SANDBOX_SEED_TIMEOUT: 503,
+    ErrorCode.SANDBOX_SYNC_CONFLICT: 409,
+    ErrorCode.SANDBOX_LOST: 503,
+    ErrorCode.SANDBOX_HISTORY_UNAVAILABLE: 400,
 }
 
 
 def http_error(code: ErrorCode) -> HTTPException:
     """按错误码构造 HTTPException（业务代码不再出现裸数字状态码）。"""
     return HTTPException(status_code=STATUS_OF[code], detail=code.value)
+
+
+def status_for(code: str) -> int | None:
+    """查询错误码对应的状态码；未登记的码返回 None，由调用方决定兜底语义。
+
+    用于「错误从领域层冒到 HTTP 层」的翻译点：那里拿到的只是字符串，
+    但 400 / 409 / 503 的区别决定前端是「改配置」「别删」还是「等一下重试」。
+    """
+    try:
+        return STATUS_OF[ErrorCode(code)]
+    except (ValueError, KeyError):
+        return None
 
 
 def workspace_http(code: str) -> HTTPException:

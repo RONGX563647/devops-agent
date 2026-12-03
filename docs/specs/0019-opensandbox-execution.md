@@ -336,6 +336,9 @@ docker run --rm devops-agent-sandbox:<ver> sh -c \
 | 进程退出后 | 宿主文件仍在 | 沙箱暂停，平台按 `timeout_seconds` 回收 |
 | 审计字段 | `host_workdir` | `workspace_id` / `sandbox_id` |
 | 文件导出 | 直接读宿主 | 需显式 upload/download（本期不做） |
+| 代码进入 | bind mount 天然带上 | **seed**：宿主 git bundle → 沙箱 `/workspace/repo`（SPEC-0026 §6.1） |
+| 改动回来 | 直接读宿主 | **回灌**：沙箱 `git diff` → 宿主 `workspace/artifacts/<ws>/<reason>-<sid>-<ts>.patch`（SPEC-0026 §6.3） |
+| 复用键 | 目录（缓存键） | `workspace_sandboxes.bind_key`（`ws_xxx`；老记录保留 `devops-agent-<sha256(realpath)[:16]>`） |
 
 约束：
 
@@ -355,6 +358,17 @@ docker run --rm devops-agent-sandbox:<ver> sh -c \
 
 - **O-1（阻塞 PR-3）**：AgentScope 2.0.10 的 workspace 只暴露 `close()`（=pause），
   没有 `destroy()`/`kill()`。评测 case 若只 pause，会在平台上累积暂停沙箱。
+
+> **修订（SPEC-0026 落地后）**
+>
+> - 工作区侧已实现 `workspace/sandbox_lifecycle.destroy()`：`Sandbox.connect(id)` 后依次
+>   试 `kill()` / `delete()`，成功 → `destroyed`，SDK 无此能力 → `unsupported`，
+>   连不回来 → `failed`。三种结果都写进绑定行（`deleting` + 原因码），`/health.sandbox`
+>   以 `orphan_risk` 暴露「可能有还在计费的实例」。**评测 case 的销毁仍不在本范围的实现内**
+>   （见 SPEC-0026 §17）。
+> - O-1 在本机仍未验证：当前依赖里没有装 `[opensandbox]` extra（`find_spec("opensandbox")
+>   is None`），所以 `kill()/delete()` 是否存在只能等装了 extra 的环境确认。验证前，
+>   删除工作区会退化为「pause + `deleting` + 平台 TTL」，而不是假装删掉了。
   方案：向上游提交「`destroy()` 或 `close(delete=True)`」能力；在落地前，评测路径暂不切换
   opensandbox（保持 local，或由平台 TTL 兜底）。禁止读私有字段直接调 SDK 绕过。
 - **O-2**：`template_id` / `snapshot_id` 未在构造签名中暴露（E-5）。上游 PR-4 增加后，

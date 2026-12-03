@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import posixpath
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,11 +85,16 @@ class Verdict:
 ALLOW = Verdict(denied=False)
 
 
-def normalize(raw: str, base: Path) -> Path:
+def normalize(raw: str, base: Path, *, real: bool = True) -> Path:
     """把用户/模型给的路径字符串归一化成绝对真实路径。
 
     realpath 会吃掉 `..`、符号链接与 Windows 的 junction；文件不存在时 Python 仍
     返回归一化后的路径（3.6+），所以「写一个还没创建的文件」同样能判定。
+
+    `real=False` 用于**容器路径**（docker 的 `/workspace`、沙箱的 `/workspace/repo`）：
+    那些路径在宿主上不存在，`os.path.realpath("/workspace/repo")` 在 Windows 上会
+    变成 `\\workspace\\repo`（丢掉前导斜杠、还带上当前盘符语义），权限层就再也
+    认不出它是容器路径。此时只做 POSIX 归一化，不碰宿主文件系统。
     """
     text = os.path.expanduser(raw.strip().strip("'\" "))
     if not text:
@@ -96,6 +102,9 @@ def normalize(raw: str, base: Path) -> Path:
     # 反斜杠统一当分隔符：Windows 路径在 POSIX 上被当成一个巨型文件名时，
     # `.git\\config` 会漏判成「未知文件」。安全判定宁可跨平台一致。
     text = text.replace("\\", "/")
+    if not real:
+        joined = text if text.startswith("/") else f"{str(base).replace(chr(92), '/')}/{text}"
+        return Path(posixpath.normpath(joined))
     candidate = Path(text)
     if not candidate.is_absolute():
         candidate = base / candidate
@@ -127,8 +136,15 @@ def _dir_hit(parts: tuple[str, ...], *, write: bool) -> str | None:
     return None
 
 
-def build_policy(roots: Iterable[str | Path] = ()) -> Policy:
-    """构造判定策略；roots 会先归一化，避免 `C:\\x` 与 `c:/x` 判成两个根。"""
+def build_policy(roots: Iterable[str | Path] = (), *, real: bool = True) -> Policy:
+    """构造判定策略；roots 会先归一化，避免 `C:\\x` 与 `c:/x` 判成两个根。
+
+    `real=False` 用于容器路径：`realpath` 在宿主上会把 `/workspace` 变成
+    `\\workspace`，之后任何「是否在工作区内」的比较都对不上。
+    """
+    if not real:
+        cleaned = (Path(posixpath.normpath(str(root).replace("\\", "/"))) for root in roots)
+        return Policy(roots=tuple(cleaned))
     resolved = tuple(Path(os.path.realpath(str(root))) for root in roots)
     return Policy(roots=resolved)
 
@@ -140,9 +156,10 @@ def check(
     policy: Policy,
     write: bool = False,
     within_root: bool = False,
+    real: bool = True,
 ) -> Verdict:
     """判定一个路径是否可被访问（`write` 区分读写，`within_root` 用于 readonly 档）。"""
-    path = normalize(raw, base)
+    path = normalize(raw, base, real=real)
     parts = _parts(path)
     if not parts:  # 极端输入（空串 / 只有分隔符）：交给工具自己报错，不在这里拦
         return ALLOW

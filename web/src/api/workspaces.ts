@@ -3,7 +3,10 @@
 import type {
   BrowseResult,
   CreateWorkspaceRequest,
+  SandboxSyncRequest,
+  SandboxSyncResult,
   WorkspaceControl,
+  WorkspaceDetail,
   WorkspaceList,
   WorkspaceMemoryPage,
   WorkspaceSessionBoard,
@@ -25,8 +28,40 @@ export function fetchWorkspaceControl(): Promise<WorkspaceControl> {
   return getJson<WorkspaceControl>('/api/workspaces/control');
 }
 
-export function fetchWorkspace(id: string): Promise<WorkspaceSummary> {
-  return getJson<WorkspaceSummary>(`/api/workspaces/${encodeURIComponent(id)}`);
+export function fetchWorkspace(id: string): Promise<WorkspaceDetail> {
+  return getJson<WorkspaceDetail>(`/api/workspaces/${encodeURIComponent(id)}`);
+}
+
+/** 把沙箱里这一轮的改动取回宿主 `artifacts`（不自动 apply）；无改动时 `path` 为空。 */
+export function syncWorkspaceSandbox(
+  id: string,
+  req: SandboxSyncRequest = {},
+): Promise<SandboxSyncResult> {
+  return sendJson<SandboxSyncResult>(
+    `/api/workspaces/${encodeURIComponent(id)}/sandbox/sync`,
+    'POST',
+    { session_id: req.session_id ?? '', reason: req.reason ?? 'manual' },
+  );
+}
+
+/** 销毁 + 重建 + 重播 seed；沙箱坏了（`lost` / 镜像换了）时的唯一出口。 */
+export function rebuildWorkspaceSandbox(
+  id: string,
+): Promise<{ rebuilt: boolean; sandbox_id: string; state: string }> {
+  return sendJson<{ rebuilt: boolean; sandbox_id: string; state: string }>(
+    `/api/workspaces/${encodeURIComponent(id)}/sandbox/rebuild`,
+    'POST',
+  );
+}
+
+/** 挂起（pause）：诊断用，下一次对话会 resume 回同一台沙箱。 */
+export function suspendWorkspaceSandbox(
+  id: string,
+): Promise<{ state: string; sandbox_id: string }> {
+  return sendJson<{ state: string; sandbox_id: string }>(
+    `/api/workspaces/${encodeURIComponent(id)}/sandbox/suspend`,
+    'POST',
+  );
 }
 
 /** 工作区固定 scope 的长期记忆（跨会话共享的那一份）。 */

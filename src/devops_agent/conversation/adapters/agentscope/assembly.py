@@ -471,7 +471,7 @@ def session_runtime_factory(base: object) -> Callable[..., Any]:
             session_id=session_id,
             workspace_id=workspace_id,
             execution=target,
-            workspace_brief=workspace_brief(workspace, str(workdir or "")),
+            workspace_brief=workspace_brief(workspace, str(workdir or ""), target),
         )
 
     return make

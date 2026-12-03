@@ -4,7 +4,7 @@
 - 日期：2026-11-29
 - 基线：`main a295c83`
 - 关系：SPEC-0010（权限单一事实源）、SPEC-0019（OpenSandbox 执行面）、SPEC-0021（工作区）、SPEC-0011/0012（联网与外部内容）、SPEC-0013（记忆）、ADR-0006（模块化单体）、ADR-0007（内聚与文件行数）
-- 范围：新增 `src/devops_agent/capability/**`；改 `ports/`、`tooling/`、`conversation/adapters/agentscope/`、`execution/`、`config/`、`storage/`、`app/main.py`、`config/architecture.yaml`、`web/src/workspace/**`、`web/src/pages/**`、`web/src/api/**`
+- 范围：新增 `src/devops_agent/capability/**`；改 `ports/`、`tooling/`、`conversation/runtime/`、`execution/`、`config/`、`storage/`、`app/main.py`、`config/architecture.yaml`、`web/src/workspace/**`、`web/src/pages/**`、`web/src/api/**`
 - 触发来源：Agent 目前只有代码内置工具，没有 MCP / Skill 的注册、启停与执行位置选择；用户要求新增「能力」Tab，统一管理 tool / MCP / skill，并支持选择在 OpenSandbox 上运行，且**只有开启的能力才暴露给模型**。
 
 ## 1. 结论
@@ -38,7 +38,7 @@ expose(capability, session) =
 |---|---|---|
 | E-1 | 源码中没有任何 MCP server 注册或 Skill 管理概念；`mcp` 只出现在 OpenSandbox 的 gateway 说明里 | `src/` 全局检索（`grep -rni "mcp" src`） |
 | E-2 | 工具清单由代码常量与档位决定，端点只按 `profile` 过滤，没有「启停」维度 | `tooling/adapters/http.py:19`、`tooling/catalog.py` |
-| E-3 | 工具集在装配期一次写死：只读四件套 + 写入两件套 | `conversation/adapters/agentscope/assembly.py:263`、`contract/__init__.py:91` |
+| E-3 | 工具集在装配期一次写死：只读四件套 + 写入两件套 | `conversation/runtime/assembly.py:263`、`contract/__init__.py:91` |
 | E-4 | 权限档位是代码常量，且 `scope/net` 与工具集同源 | `permission/model.py:79-121` |
 | E-5 | 本机执行面已支持 `skill_paths`，AgentScope 把 `<workdir>/skills` 当技能分区 | `execution/boundary.py:28-31`、`AGENTS.md:152-156` |
 | E-6 | 执行目标只描述「六个内置工具用哪个 backend」，没有长驻进程/双向通道概念 | `execution/target.py:40-66`、`execution/manager.py` |
@@ -530,7 +530,7 @@ P0 不包含「沙箱内长驻 stdio MCP」；若 O-2 的 spike 通过，再并�
 
 | 编号 | 问题 | 处理 |
 |---|---|---|
-| O-1 | AgentScope 2.0.10 是否自带可用的 MCP 客户端（toolkit） | 实施首日验证；无则引入官方 `mcp` SDK 并在 `conversation/adapters` 内适配，能力域仍只依赖端口 |
+| O-1 | AgentScope 2.0.10 是否自带可用的 MCP 客户端（toolkit） | 实施首日验证；无则引入官方 `mcp` SDK 并在 `conversation/runtime` 内适配，能力域仍只依赖端口 |
 | O-2 | OpenSandbox 是否支持长驻进程的双向 stdio | 时间盒 spike：优先 `exec` + stdin 通道；不行则沙箱内跑 `mcp-proxy` 暴露 SSE + 端口映射；仍不行则 P1 只支持 Skill 放置，stdio MCP 明确报 `capability_transport_unsupported` |
 | O-3 | Skill frontmatter 字段与 AgentScope 版本绑定 | 以钉死的 AgentScope 2.0.10 加载器为准，PRD 不自定义解析 |
 | O-4 | SQLite 老库迁移失败 | 建表使用 `IF NOT EXISTS`；启动时缺失表按空能力集运行，不让平台起不来 |

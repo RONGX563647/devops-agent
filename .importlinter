@@ -62,6 +62,24 @@ source_modules = devops_agent.conversation.application
 forbidden_modules = fastapi
 allow_indirect_imports = True
 
+# application 只依赖 ports 与共享内核；runtime/http 是组合根注入的适配器。
+[importlinter:contract:conversation-application-no-adapters]
+name = conversation.application 不得依赖 runtime / http 适配器
+type = forbidden
+source_modules = devops_agent.conversation.application
+forbidden_modules =
+    devops_agent.conversation.runtime
+    devops_agent.conversation.http
+allow_indirect_imports = True
+
+[importlinter:contract:conversation-ports-framework-free]
+name = conversation.ports 不得依赖 AgentScope / FastAPI
+type = forbidden
+source_modules = devops_agent.conversation.ports
+forbidden_modules =
+    agentscope
+    fastapi
+
 # ── 叶子与反向依赖 ─────────────────────────────────────────────────────────
 [importlinter:contract:ports-is-leaf]
 name = ports 只依赖 contract/records，不依赖任何业务模块

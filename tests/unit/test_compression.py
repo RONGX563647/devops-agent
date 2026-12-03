@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from agentscope.agent import Agent, ContextConfig
 
-from devops_agent.conversation.adapters.agentscope.assembly import build_agentscope_runtime
-from devops_agent.conversation.adapters.agentscope.compression import (
+from devops_agent.conversation.runtime.assembly import build_agentscope_runtime
+from devops_agent.conversation.runtime.compression import (
     CONTEXT_BUDGET,
     CONTEXT_COMPRESSION_END,
     CONTEXT_COMPRESSION_START,
@@ -21,7 +21,7 @@ from devops_agent.conversation.adapters.agentscope.compression import (
     context_budget,
     count_context_tokens,
 )
-from devops_agent.conversation.adapters.agentscope.scope_runtime import AgentScopeRuntime
+from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime
 
 
 class FakeModel:

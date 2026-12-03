@@ -10,8 +10,8 @@ from typing import Any
 from fastapi import APIRouter, Request
 
 from devops_agent.contract import ErrorCode, http_error
-from devops_agent.conversation.adapters.http.payloads import SessionPermissionRequest
-from devops_agent.conversation.adapters.http.request_context import profile_or_403, registry_of
+from devops_agent.conversation.http.payloads import SessionPermissionRequest
+from devops_agent.conversation.http.request_context import profile_or_403, registry_of
 from devops_agent.permission import available, default_profile
 
 router = APIRouter()

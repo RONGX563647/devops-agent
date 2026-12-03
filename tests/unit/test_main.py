@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from devops_agent.app import app, runtime_status, select_runtime
-from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
+from devops_agent.conversation.ports import EchoRuntime
 
 client = TestClient(app)
 

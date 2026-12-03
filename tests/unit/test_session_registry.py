@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from devops_agent.conversation.adapters.agentscope.runtime import EchoRuntime
-from devops_agent.conversation.adapters.agentscope.sessions import SessionRegistry
+from devops_agent.conversation.ports import EchoRuntime
+from devops_agent.conversation.sessions import SessionRegistry
 from devops_agent.permission.model import PROFILES
 from devops_agent.storage import repository as repo
 

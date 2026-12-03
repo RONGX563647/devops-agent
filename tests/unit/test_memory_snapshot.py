@@ -13,8 +13,8 @@ from agentscope.message import UserMsg
 from agentscope.state import AgentState
 
 from devops_agent.config import load_memory
-from devops_agent.conversation.adapters.agentscope.assembly import _restore_state
-from devops_agent.conversation.adapters.agentscope.scope_runtime import AgentScopeRuntime
+from devops_agent.conversation.runtime.assembly import _restore_state
+from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime
 from devops_agent.memory import events
 from devops_agent.memory.runtime import MemoryRuntime
 from devops_agent.memory.sink import MemorySink

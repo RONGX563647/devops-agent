@@ -17,17 +17,17 @@ from agentscope.permission import PermissionContext
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
 from devops_agent.contract import SEARCH_TOOL_NAME
-from devops_agent.conversation.adapters.agentscope.chat_model import (
+from devops_agent.conversation.runtime.chat_model import (
     MODEL_WIRE_KEYS,
     build_chat_model,
 )
-from devops_agent.conversation.adapters.agentscope.compression import CompressionSink
-from devops_agent.conversation.adapters.agentscope.confirm_bridge import ConfirmBridge
-from devops_agent.conversation.adapters.agentscope.events import event_to_dict
-from devops_agent.conversation.adapters.agentscope.frames import FrameDrain
-from devops_agent.conversation.adapters.agentscope.profile_note import ProfileNoteMiddleware
-from devops_agent.conversation.adapters.agentscope.prompt import resolve_workdir
-from devops_agent.conversation.adapters.agentscope.snapshot_codec import SnapshotCodec
+from devops_agent.conversation.runtime.compression import CompressionSink
+from devops_agent.conversation.runtime.confirm_bridge import ConfirmBridge
+from devops_agent.conversation.runtime.events import event_to_dict
+from devops_agent.conversation.runtime.frames import FrameDrain
+from devops_agent.conversation.runtime.profile_note import ProfileNoteMiddleware
+from devops_agent.conversation.runtime.prompt import resolve_workdir
+from devops_agent.conversation.runtime.snapshot_codec import SnapshotCodec
 from devops_agent.execution import ExecutionTarget
 from devops_agent.execution import report as subprocess_report
 from devops_agent.memory import MemoryRuntime

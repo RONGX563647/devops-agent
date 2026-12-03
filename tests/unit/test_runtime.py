@@ -9,23 +9,23 @@ import pytest
 from agentscope.agent import Agent
 from agentscope.pipeline import GoalPipeline, TeamMember, TeamPipeline
 
-from devops_agent.conversation.adapters.agentscope.assembly import (
+from devops_agent.conversation.runtime.assembly import (
     _state_for,
     build_agent,
     build_agentscope_runtime,
 )
-from devops_agent.conversation.adapters.agentscope.chat_model import (
+from devops_agent.conversation.runtime.chat_model import (
     SEARCH_MODE_ENV,
     build_chat_model,
 )
-from devops_agent.conversation.adapters.agentscope.prompt import (
+from devops_agent.conversation.runtime.prompt import (
     WORKDIR_ENV,
     build_system_prompt,
     prompt_fingerprint,
     resolve_workdir,
 )
-from devops_agent.conversation.adapters.agentscope.scope_runtime import PROFILE_KEY
-from devops_agent.conversation.adapters.agentscope.supervisor import (
+from devops_agent.conversation.runtime.scope_runtime import PROFILE_KEY
+from devops_agent.conversation.runtime.supervisor import (
     as_member,
     build_goal_pipeline,
     build_team_pipeline,
@@ -278,7 +278,7 @@ def test_prompt_fingerprint_ignores_workdir(
 
 def test_system_prompt_is_profile_independent(tmp_path: Path) -> None:
     """系统提示必须与档位无关：那里改一个字，工具 schema 与整段历史全部缓存失效。"""
-    from devops_agent.conversation.adapters.agentscope.profile_note import policy_note
+    from devops_agent.conversation.runtime.profile_note import policy_note
     from devops_agent.permission.presets import resolve
 
     prompt = build_system_prompt(tmp_path)
@@ -298,7 +298,7 @@ def test_profile_note_middleware_appends_trailing_message(tmp_path: Path) -> Non
 
     from agentscope.message import UserMsg
 
-    from devops_agent.conversation.adapters.agentscope.profile_note import ProfileNoteMiddleware
+    from devops_agent.conversation.runtime.profile_note import ProfileNoteMiddleware
     from devops_agent.permission.presets import resolve
 
     mw = ProfileNoteMiddleware(resolve("readonly"))
@@ -452,7 +452,7 @@ def test_search_note_only_appended_when_enabled(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv(SEARCH_MODE_ENV, "provider")
     from agentscope.message import UserMsg
 
-    from devops_agent.conversation.adapters.agentscope.profile_note import (
+    from devops_agent.conversation.runtime.profile_note import (
         ProfileNoteMiddleware,
         search_note,
     )
@@ -478,7 +478,7 @@ def test_search_note_does_not_assert_results_arrived(monkeypatch: pytest.MonkeyP
     一次真实会话因此跑了 21 步工具调用，最后仍回答「我没收到检索结果」。
     """
     monkeypatch.setenv(SEARCH_MODE_ENV, "provider")
-    from devops_agent.conversation.adapters.agentscope.profile_note import search_note
+    from devops_agent.conversation.runtime.profile_note import search_note
 
     note = search_note(True)
     assert "若检索结果存在" in note
@@ -494,7 +494,7 @@ def test_search_note_hot_swaps_with_toggle(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv(SEARCH_MODE_ENV, "provider")
     from agentscope.message import UserMsg
 
-    from devops_agent.conversation.adapters.agentscope.profile_note import ProfileNoteMiddleware
+    from devops_agent.conversation.runtime.profile_note import ProfileNoteMiddleware
     from devops_agent.permission.presets import resolve
 
     mw = ProfileNoteMiddleware(resolve("readonly"))
@@ -514,7 +514,7 @@ def test_search_note_absent_in_tool_mode(monkeypatch: pytest.MonkeyPatch) -> Non
     多一条尾部消息只会让每轮请求末尾都不同，前缀缓存只能命中到倒数第二条。
     """
     monkeypatch.delenv(SEARCH_MODE_ENV, raising=False)
-    from devops_agent.conversation.adapters.agentscope.profile_note import search_note
+    from devops_agent.conversation.runtime.profile_note import search_note
 
     assert search_note(True) == ""
 

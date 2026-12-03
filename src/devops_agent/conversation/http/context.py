@@ -24,7 +24,7 @@ from fastapi import APIRouter, Request
 
 from devops_agent.config import load_memory, load_model
 from devops_agent.contract import SEARCH_TOOL_NAME
-from devops_agent.conversation.adapters.agentscope import profile_note, prompt
+from devops_agent.conversation.runtime import profile_note, prompt
 from devops_agent.execution import report as subprocess_report
 from devops_agent.memory import budget, scope, tokens
 from devops_agent.permission import PermissionProfile, UnknownProfile, default_profile, resolve

@@ -468,7 +468,7 @@ describe('概览', () => {
   it('加载中显式占位，不先渲染「还没有批次」', () => {
     mockSeries.mockReturnValue(new Promise(() => {}));
     renderQuality('/?view=overview');
-    expect(screen.getByText('正在加载质量趋势…')).toBeTruthy();
+    expect(screen.getByLabelText('正在加载')).toBeTruthy();
     expect(screen.queryByText(/还没有批次/)).toBeNull();
   });
 

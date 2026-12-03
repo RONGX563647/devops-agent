@@ -176,6 +176,7 @@ function mockApi(payload: ApiPayload = {}) {
     const url = String(input);
     let body: unknown = { items: payload.runs ?? [], total: 0, limit: 200, offset: 0 };
     if (url.includes('/api/workspaces/control')) body = payload.control ?? CONTROL;
+    else if (url.includes('/api/workspaces?status=')) body = { items: [defaultWorkspace()] };
     else if (/\/api\/workspaces\/sessions\/[^?]+/.test(url)) {
       body = payload.session ?? sessionItem('s-one', '会话一的第一个问题');
     } else if (url.endsWith('/api/workspaces/ws_a')) body = defaultWorkspace();
@@ -464,6 +465,28 @@ describe('左侧工作区面板', () => {
     expect(await screen.findByRole('button', { name: /^会话一的第一个问题/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '新建工作区' })).toBeNull();
     expect(screen.getByText(/只读会话列表/)).toBeTruthy();
+  });
+});
+
+describe('新建会话入口', () => {
+  it('顶栏「新建会话」选择工作区后进入草稿并启用输入框', async () => {
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole('button', { name: '新建会话' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: '在「webpanel」开始新会话' }),
+    );
+
+    expect(sidebar().getByRole('button', { name: /^新会话/ })).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: '用户输入' }) as HTMLTextAreaElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it('空态直接列出可选工作区，点一下就开始', async () => {
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole('button', { name: /开始 →/ }));
+
+    expect(sidebar().getByText('未发送')).toBeTruthy();
   });
 });
 

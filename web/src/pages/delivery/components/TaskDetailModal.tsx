@@ -2,7 +2,7 @@
  *
  * 状态推进由部署托管：人只在 todo ↔ doing 之间操作，review / done 由 test / prod 部署成功推进。
  */
-import { moveTask } from '../store';
+import { moveTask } from '../demoStore';
 import type { Deployment, Task } from '../types';
 import { DeployBadge, PriorityBadge, TaskBadge } from './StatusBadge';
 import { Modal } from './Modal';

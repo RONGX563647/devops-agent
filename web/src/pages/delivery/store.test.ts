@@ -8,7 +8,7 @@ import {
   restartContainer,
   resetDeliveryDemo,
   runTestAgent,
-} from './store';
+} from './demoStore';
 
 beforeEach(() => {
   vi.useFakeTimers();

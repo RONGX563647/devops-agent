@@ -8,7 +8,7 @@ import { Containers } from './Containers';
 import { Deployments } from './Deployments';
 import { Notifications } from './Notifications';
 import { Projects } from './Projects';
-import { resetDeliveryDemo } from './store';
+import { resetDeliveryDemo } from './demoStore';
 import { Tasks } from './Tasks';
 import { Team } from './Team';
 

@@ -1,6 +1,6 @@
 /** 部署单详情：状态机、构建日志、探活结果、配置快照与回滚入口。 */
 import { formatAgo, formatDateTime } from '../../../workspace/time';
-import { cancelDeployment, confirmDeployment, rollbackDeployment } from '../store';
+import { cancelDeployment, confirmDeployment, rollbackDeployment } from '../demoStore';
 import type { Deployment, Task } from '../types';
 import { Modal } from './Modal';
 import { DeployBadge } from './StatusBadge';

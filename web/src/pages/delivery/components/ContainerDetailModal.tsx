@@ -1,7 +1,7 @@
 /** 容器详情：状态 / 镜像 / 日志 / 资源 / 环境变量，以及重启与删除的确认路径。 */
 import { useMemo, useState } from 'react';
 import { formatDateTime } from '../../../workspace/time';
-import { deleteContainer, restartContainer } from '../store';
+import { deleteContainer, restartContainer } from '../demoStore';
 import type { Container, EnvVar } from '../types';
 import { ContainerBadge } from './StatusBadge';
 import { Modal } from './Modal';

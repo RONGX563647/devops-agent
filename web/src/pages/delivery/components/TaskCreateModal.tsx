@@ -1,6 +1,6 @@
 /** 手工建单：建单者是人，来源记为 manual；其余字段与 Agent 建单一致。 */
 import { useState } from 'react';
-import { createTask } from '../store';
+import { createTask } from '../demoStore';
 import type { Priority } from '../types';
 import { Modal } from './Modal';
 

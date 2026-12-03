@@ -34,6 +34,8 @@ REASON_EPISODIC_UNAVAILABLE = "episodic_unavailable"
 REASON_LONG_TERM_UNAVAILABLE = "long_term_unavailable"
 REASON_WRITE_FAILED = "write_failed"
 REASON_TURN_WRITE_FAILED = "turn_write_failed"
+#: 回复没有正常结束（异常 / 客户端断开）：不写长期层，避免把过程话术固化成记忆
+REASON_REPLY_INCOMPLETE = "reply_incomplete"
 REASON_REQUEST_TRIM = "request_trim"
 #: 摘要降级：抽取式没抽出可用句子（退回原文前缀）、或 `model` 模式尚未接入
 REASON_SUMMARY_DEGRADED = "summary_degraded"

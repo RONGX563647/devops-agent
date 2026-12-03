@@ -83,10 +83,13 @@ class _Factory:
     def __init__(self, fail: str = "") -> None:
         self.fail = fail
         self.calls: list[str] = []
+        self.keys: list[str] = []
         self.made: list[object] = []
 
-    def __call__(self, mode: str, host: Path, policy: SandboxPolicy):
+    def __call__(self, mode: str, host: Path, policy: SandboxPolicy, bind_key: str = "") -> object:
+        del policy
         self.calls.append(mode)
+        self.keys.append(bind_key)
         if mode == "docker":
             workspace = _FakeDocker(self.fail)
         elif mode == "opensandbox":

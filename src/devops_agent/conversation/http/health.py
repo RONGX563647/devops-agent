@@ -78,6 +78,28 @@ def capability_status(request: Request) -> dict[str, Any]:
         return {"capabilities": {"error": "unavailable"}}
 
 
+def binding_status() -> dict[str, Any]:
+    """沙箱绑定自述：开关、计数、以及「关了绑定却还在 opensandbox」的不一致。
+
+    不一致标记不阻塞启动（回滚时人正需要这个组合能跑起来把开关关掉），
+    但探针与设置页必须看得见 —— 否则 E-1 的「空沙箱」会静默复发。
+    计数走 `workspace` 的公开入口：conversation 不深导入它的子模块（规则 D3）。
+    """
+    try:
+        from devops_agent.config import load_sandbox, load_workspace  # noqa: PLC0415
+
+        policy = load_workspace()
+        mode = load_sandbox().mode
+    except Exception:  # noqa: BLE001 - 配置坏了只影响这一段
+        return {"enabled": False, "config_inconsistent": False}
+    from devops_agent.workspace import sandbox_health  # noqa: PLC0415
+
+    return {
+        "config_inconsistent": mode == "opensandbox" and not policy.sandbox_binding,
+        **sandbox_health(policy.sandbox_binding, mode),
+    }
+
+
 @router.get("/health")
 def health(request: Request) -> dict[str, Any]:
     """存活 + 运行时模式 + 外部依赖。
@@ -86,6 +108,8 @@ def health(request: Request) -> dict[str, Any]:
     「模型答非所问」；`tools` 段说明哪些外部依赖缺失（缺失时对应工具会持续失败）。
     """
     status = memory_status()
+    sandbox = describe_sandbox(request.app.state)
+    sandbox["binding"] = binding_status()
     return {
         "status": HEALTH_STATUS_OK,
         "runtime": describe_runtime(request.app.state.runtime),
@@ -96,7 +120,7 @@ def health(request: Request) -> dict[str, Any]:
         # 与 runtime.kind 分开：后者说「真模型还是回显」，这里说「哪张能力卡」。
         "model": model_status(),
         # 执行面：模式 / 实际生效 / 降级原因；Docker 不可用或回落本机时这里可见
-        "sandbox": describe_sandbox(request.app.state),
+        "sandbox": sandbox,
         "config": config_status(),
         "memory": {
             "short_term": status["short_term"],

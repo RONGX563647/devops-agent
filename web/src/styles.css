@@ -6834,6 +6834,15 @@ a.workspace-chip:hover {
   color: var(--accent-ink);
   background: var(--accent-faint);
 }
+/* 沙箱状态：就绪用成功色、回收/挂起用警告色 —— 状态不是装饰，颜色要能一眼区分 */
+.wsp-card-tag.is-ok {
+  color: var(--ok-ink);
+  background: var(--ok-soft);
+}
+.wsp-card-tag.is-warn {
+  color: var(--warn-ink);
+  background: var(--warn-soft);
+}
 .wsp-path {
   display: flex;
   gap: var(--sp-3);

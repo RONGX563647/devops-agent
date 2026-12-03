@@ -13,7 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.storage import repository as repo
-from devops_agent.workspace.models import Repository, Workspace, WorkspaceSession
+from devops_agent.workspace.models import (
+    Repository,
+    Workspace,
+    WorkspaceSandbox,
+    WorkspaceSession,
+)
 
 
 @contextmanager
@@ -128,6 +133,59 @@ def delete(conn: Any, workspace_id: str) -> bool:
     return repo.delete_workspace(conn, workspace_id)
 
 
+def _sandbox(row: dict[str, Any]) -> WorkspaceSandbox:
+    return WorkspaceSandbox(
+        workspace_id=str(row["workspace_id"]),
+        sandbox_id=str(row["sandbox_id"]),
+        bind_key=str(row["bind_key"]),
+        state=str(row["state"]),
+        image=str(row["image"]),
+        epoch=int(row["epoch"]),
+        seed_digest=str(row["seed_digest"]),
+        seeded_at=row.get("seeded_at"),
+        last_sync_at=row.get("last_sync_at"),
+        error_code=str(row["error_code"]),
+        updated_at=str(row["updated_at"]),
+    )
+
+
+def get_sandbox(conn: Any, workspace_id: str) -> WorkspaceSandbox | None:
+    row = repo.get_workspace_sandbox(conn, workspace_id)
+    return _sandbox(row) if row is not None else None
+
+
+def insert_sandbox(conn: Any, sandbox: WorkspaceSandbox) -> None:
+    repo.insert_workspace_sandbox(
+        conn,
+        {
+            "workspace_id": sandbox.workspace_id,
+            "sandbox_id": sandbox.sandbox_id,
+            "bind_key": sandbox.bind_key,
+            "state": sandbox.state,
+            "image": sandbox.image,
+            "epoch": sandbox.epoch,
+            "seed_digest": sandbox.seed_digest,
+            "seeded_at": sandbox.seeded_at,
+            "last_sync_at": sandbox.last_sync_at,
+            "error_code": sandbox.error_code,
+            "updated_at": sandbox.updated_at,
+        },
+    )
+
+
+def update_sandbox(conn: Any, workspace_id: str, **fields: Any) -> WorkspaceSandbox:
+    """按字段更新并回读；绑定行不存在时由调用方先插，不做「写即创建」。"""
+    repo.update_workspace_sandbox(conn, workspace_id, **fields)
+    row = repo.get_workspace_sandbox(conn, workspace_id)
+    if row is None:
+        raise LookupError(f"workspace_sandboxes 无此工作区: {workspace_id}")
+    return _sandbox(row)
+
+
+def list_sandboxes(conn: Any, *, states: tuple[str, ...] = ()) -> list[WorkspaceSandbox]:
+    return [_sandbox(row) for row in repo.list_workspace_sandboxes(conn, states=states)]
+
+
 def bind_session(conn: Any, session: WorkspaceSession) -> None:
     repo.bind_session(
         conn,
@@ -225,11 +283,14 @@ __all__ = [
     "archive_session",
     "find_active_by_root",
     "get_repository",
+    "get_sandbox",
     "get_session",
     "get_session_binding",
     "get_workspace",
     "insert",
+    "insert_sandbox",
     "list_long_term",
+    "list_sandboxes",
     "list_sessions",
     "list_workspaces",
     "rename_session",
@@ -238,4 +299,5 @@ __all__ = [
     "set_session_workspace",
     "unbound_session_stats",
     "update",
+    "update_sandbox",
 ]

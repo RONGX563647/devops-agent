@@ -18,8 +18,10 @@ from devops_agent.workspace.models import (
     Repository,
     Workspace,
     WorkspaceRef,
+    WorkspaceSandbox,
     WorkspaceSession,
 )
+from devops_agent.workspace.sandbox import health as sandbox_health
 from devops_agent.workspace.service import WorkspaceService
 
 __all__ = [
@@ -28,9 +30,11 @@ __all__ = [
     "Workspace",
     "WorkspaceError",
     "WorkspaceRef",
+    "WorkspaceSandbox",
     "WorkspaceService",
     "WorkspaceSession",
     "execution_for",
     "resolve_workspace",
+    "sandbox_health",
     "workspace_service_of",
 ]

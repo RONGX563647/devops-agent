@@ -268,6 +268,31 @@ CREATE INDEX IF NOT EXISTS idx_workspace_sessions_ws ON workspace_sessions(works
 _WORKSPACE_SQL = _WORKSPACE_DDL.replace("{_WORKSPACE_REPO_SQL}", _WORKSPACE_REPO_SQL)
 _SCHEMA = _SCHEMA + _WORKSPACE_SQL
 
+# 工作区 ↔ 沙箱（SPEC-0026）：1:1 由主键保证，不靠代码自觉。
+# `sandbox_id` 与 `bind_key` 分开：前者是「找回来的那个是谁」，后者是「凭什么找回」。
+# `state` 用 CHECK 而不是布尔：lost 要重建、paused 可直接 resume，处置完全不同。
+_WORKSPACE_SANDBOX_SQL = """
+CREATE TABLE IF NOT EXISTS workspace_sandboxes (
+    workspace_id   TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    sandbox_id     TEXT NOT NULL DEFAULT '',
+    bind_key       TEXT NOT NULL DEFAULT '',
+    state          TEXT NOT NULL DEFAULT 'none'
+                   CHECK (state IN ('none','provisioning','ready','paused','lost','deleting')),
+    image          TEXT NOT NULL DEFAULT '',
+    epoch          INTEGER NOT NULL DEFAULT 0,
+    seed_digest    TEXT NOT NULL DEFAULT '',
+    seeded_at      TEXT,
+    last_sync_at   TEXT,
+    error_code     TEXT NOT NULL DEFAULT '',
+    updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_sandboxes_sid
+    ON workspace_sandboxes(sandbox_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_sandboxes_bind
+    ON workspace_sandboxes(bind_key) WHERE bind_key <> '';
+"""
+_SCHEMA = _SCHEMA + _WORKSPACE_SANDBOX_SQL
+
 # 能力中心（SPEC-0024）：四张表。软删除由 deleted_at 承担，审计不随删除消失。
 # 绑定行只存差异（scope + scope_id + enabled），不复制能力正文。
 _CAPABILITY_SQL = """

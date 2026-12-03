@@ -258,6 +258,13 @@ class SandboxOpensandboxPolicy(BaseModel):
     resource: dict[str, str] = Field(default_factory=dict)
     network_policy: dict[str, object] = Field(default_factory=dict)
     entrypoint: list[str] = Field(default_factory=list)
+    # seed / worktree 都要在沙箱里调 git；黄金镜像没装 git 时 seed 必失败（SPEC-0026 E-6）。
+    # 默认 true：宁可启动时明确报「镜像缺 git」，也不要静默拿到一个空仓库。
+    require_git: bool = True
+    # 每会话一棵工作树；关掉则退回「一个工作区一棵树」，两会话共用文件（不推荐）
+    per_session_worktree: bool = True
+    # 同一工作区最多保留几棵会话工作树；超出时复用最久未用的那棵并保留 patch 兜底
+    max_session_worktrees: int = Field(default=8, ge=1, le=64)
 
 
 class SandboxPolicy(BaseModel):
@@ -476,6 +483,32 @@ class WorkspacePolicy(BaseModel):
     max_workspaces: int = Field(default=10, ge=1, le=200)
     require_clean_on_delete: bool = True
     default_profile: str = "workspace"
+    # --- 沙箱绑定（SPEC-0026）------------------------------------------
+    # 总开关。false = 旧行为（opensandbox 下工作区不 seed，沙箱只当执行目录）。
+    # 回滚时必须同时把 sandbox.mode 改回 local/docker，否则 E-1 的「空沙箱」会复发。
+    sandbox_binding: bool = True
+    # 只允许 host：沙箱为家会在平台 TTL 回收时丢代码（SPEC-0026 §2.1）。
+    # 保留字段是为了未来扩展与显式声明；写 sandbox 直接 400，不做「看起来支持」的开关。
+    authority: Literal["host"] = "host"
+    seed_max_bytes: int = Field(default=64 * 1024 * 1024, ge=1024)
+    seed_timeout_sec: int = Field(default=300, ge=10, le=1800)
+    sync_timeout_sec: int = Field(default=120, ge=5, le=900)
+    patch_max_bytes: int = Field(default=16 * 1024 * 1024, ge=1024)
+    # 宿主有新提交时把 seed 同步进沙箱：ff-only 不做静默 reset，避免抹掉沙箱里的工作
+    seed_strategy: Literal["ff-only", "reset"] = "ff-only"
+    # seed 的额外排除模式（在 .gitignore 之上）。bundle 会把**已提交**的密钥原样
+    # 送进远端沙箱，而沙箱在远端，事后清理不可验证 —— 所以这里是一道强闸。
+    seed_exclude: list[str] = Field(
+        default_factory=lambda: [
+            ".env",
+            ".env.*",
+            "*.pem",
+            "*.key",
+            "*.p12",
+            "secrets/**",
+            "**/credentials*",
+        ]
+    )
 
 
 # --- 能力中心（capability.yaml 的 capability 段）------------------------

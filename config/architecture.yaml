@@ -44,7 +44,7 @@ tables:
   conversation: [session_states]
   telemetry: [runs, spans, input_stages, eval_scores]
   memory: [memory_short, memory_mid, memory_long, memory_observations]
-  workspace: [workspaces]
+  workspace: [workspaces, workspace_sandboxes]
   security: [secrets]
   evaluation: [oj_batches, oj_cases, oj_rubrics]
   capability: [capabilities, capability_bindings, mcp_tools, capability_audit]

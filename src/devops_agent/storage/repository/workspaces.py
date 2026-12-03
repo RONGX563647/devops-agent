@@ -13,6 +13,21 @@ from typing import Any
 _UPDATABLE = ("name", "default_profile", "status", "archived_at", "updated_at")
 
 
+# 沙箱绑定可被 UPDATE 的字段白名单（同样绝不拼接外部输入）
+_SANDBOX_UPDATABLE = (
+    "sandbox_id",
+    "bind_key",
+    "state",
+    "image",
+    "epoch",
+    "seed_digest",
+    "seeded_at",
+    "last_sync_at",
+    "error_code",
+    "updated_at",
+)
+
+
 def _workspace_row(row: sqlite3.Row) -> dict[str, Any]:
     return {
         "id": str(row["id"]),
@@ -150,6 +165,80 @@ def delete_workspace(conn: sqlite3.Connection, workspace_id: str) -> bool:
     """删除工作区登记；外键级联清理仓库来源与绑定。"""
     cur = conn.execute("DELETE FROM workspaces WHERE id=?", (workspace_id,))
     return cur.rowcount > 0
+
+
+def _sandbox_row(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "workspace_id": str(row["workspace_id"]),
+        "sandbox_id": str(row["sandbox_id"]),
+        "bind_key": str(row["bind_key"]),
+        "state": str(row["state"]),
+        "image": str(row["image"]),
+        "epoch": int(row["epoch"]),
+        "seed_digest": str(row["seed_digest"]),
+        "seeded_at": row["seeded_at"],
+        "last_sync_at": row["last_sync_at"],
+        "error_code": str(row["error_code"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def get_workspace_sandbox(conn: sqlite3.Connection, workspace_id: str) -> dict[str, Any] | None:
+    """取工作区的沙箱绑定；没有绑定行返回 None（惰性创建，不是错误）。"""
+    row = conn.execute(
+        "SELECT * FROM workspace_sandboxes WHERE workspace_id=?", (workspace_id,)
+    ).fetchone()
+    return _sandbox_row(row) if row is not None else None
+
+
+def insert_workspace_sandbox(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """插入绑定行；主键冲突即「同一工作区第二行」，由 1:1 约束挡住。"""
+    conn.execute(
+        """INSERT INTO workspace_sandboxes
+           (workspace_id, sandbox_id, bind_key, state, image, epoch,
+            seed_digest, seeded_at, last_sync_at, error_code, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            row["workspace_id"],
+            row.get("sandbox_id", ""),
+            row.get("bind_key", ""),
+            row.get("state", "none"),
+            row.get("image", ""),
+            int(row.get("epoch", 0)),
+            row.get("seed_digest", ""),
+            row.get("seeded_at"),
+            row.get("last_sync_at"),
+            row.get("error_code", ""),
+            row["updated_at"],
+        ),
+    )
+
+
+def update_workspace_sandbox(conn: sqlite3.Connection, workspace_id: str, **fields: Any) -> None:
+    """按白名单列更新绑定行；空更新是 no-op。"""
+    clean = {key: value for key, value in fields.items() if key in _SANDBOX_UPDATABLE}
+    if not clean:
+        return
+    assignments = ", ".join(f"{key}=?" for key in clean)
+    conn.execute(
+        f"UPDATE workspace_sandboxes SET {assignments} WHERE workspace_id=?",  # noqa: S608
+        (*clean.values(), workspace_id),
+    )
+
+
+def list_workspace_sandboxes(
+    conn: sqlite3.Connection, *, states: tuple[str, ...] = ()
+) -> list[dict[str, Any]]:
+    """按状态列绑定行；`states` 为空表示全部。供孤儿收敛与 `/health` 计数使用。"""
+    if states:
+        marks = ", ".join("?" for _ in states)
+        rows = conn.execute(
+            f"SELECT * FROM workspace_sandboxes WHERE state IN ({marks})",  # noqa: S608
+            states,
+        ).fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM workspace_sandboxes").fetchall()
+    return [_sandbox_row(row) for row in rows]
 
 
 def bind_session(
@@ -415,9 +504,12 @@ __all__ = [
     "get_repository",
     "get_session_binding",
     "get_workspace",
+    "get_workspace_sandbox",
     "get_workspace_session",
     "insert_workspace",
+    "insert_workspace_sandbox",
     "list_unbound_session_stats",
+    "list_workspace_sandboxes",
     "list_workspace_session_stats",
     "list_workspace_sessions",
     "list_workspaces",
@@ -426,4 +518,5 @@ __all__ = [
     "set_session_title",
     "set_session_workspace",
     "update_workspace",
+    "update_workspace_sandbox",
 ]

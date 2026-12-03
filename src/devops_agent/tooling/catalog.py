@@ -92,6 +92,8 @@ def _factories(
     extra: Mapping[str, ToolBase] | None = None,
     backend_factory: BackendFactory | None = None,
     decision_sink: DecisionBuffer | None = None,
+    *,
+    container: bool = False,
 ) -> dict[str, Callable[[], ToolBase]]:
     """工具名 → 构造器。用惰性构造避免为没选中的工具白建 backend。
 
@@ -121,8 +123,10 @@ def _factories(
 
     # 守卫在最外层：先判路径，命中就短路，后面的密钥注入与工具执行都不跑。
     # 边界用 `cwd`（docker 模式即 /workspace），不是宿主目录。
+    # `container` 只在显式覆盖了 tool_cwd 时为真：那时 cwd 是容器内路径，
+    # realpath 会把它变成 `\workspace`（Windows），边界判定就此失效。
     mws: list[ToolMiddlewareBase] = [
-        build_guard(cwd, scope, decision_sink),
+        build_guard(cwd, scope, decision_sink, container=container),
         *(middlewares or []),
     ]
     factories: dict[str, Callable[[], ToolBase]] = {
@@ -161,7 +165,15 @@ def build_toolkit_for(
     两者省略时行为与本机模式逐字节一致。
     """
     cwd = tool_cwd or str(Path(workdir).resolve())
-    factories = _factories(cwd, middlewares, scope, extra, backend_factory, decision_sink)
+    factories = _factories(
+        cwd,
+        middlewares,
+        scope,
+        extra,
+        backend_factory,
+        decision_sink,
+        container=bool(tool_cwd),
+    )
     unknown = [name for name in names if name not in factories]
     if unknown:
         raise ValueError(f"未知工具: {', '.join(unknown)}")

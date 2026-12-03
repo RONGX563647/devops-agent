@@ -64,6 +64,32 @@ class WorkspaceSession:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceSandbox:
+    """工作区与远端沙箱的 1:1 绑定（SPEC-0026 §4.1）。
+
+    与 `Workspace` 分开是刻意的：工作区是长期资产，沙箱是随时会被平台回收的执行
+    副本。「绑定」本身有独立状态机，混进工作区登记会让删除语义再次分叉。
+    """
+
+    workspace_id: str
+    sandbox_id: str = ""
+    bind_key: str = ""
+    state: str = "none"
+    image: str = ""
+    epoch: int = 0
+    seed_digest: str = ""
+    seeded_at: str | None = None
+    last_sync_at: str | None = None
+    error_code: str = ""
+    updated_at: str = ""
+
+    @property
+    def bounded(self) -> bool:
+        """是否已经建立过沙箱（`none` = 从未创建，宿主就是唯一副本）。"""
+        return self.state not in ("", "none")
+
+
+@dataclass(frozen=True, slots=True)
 class WorkspaceRef:
     """运行期最小投影：执行目录 + 让模型知道自己「在哪个工作区」的身份字段。
 
@@ -78,6 +104,11 @@ class WorkspaceRef:
     source: str = ""
     remote_url: str = ""
     branch: str = ""
+    # 沙箱投影（SPEC-0026）：空串表示未绑定沙箱（local / docker 或功能关闭）。
+    # `repo_path` 是沙箱内的仓库根 —— 提示词说的是模型真正看得见的那条路径。
+    sandbox_state: str = ""
+    sandbox_id: str = ""
+    repo_path: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +137,7 @@ __all__ = [
     "Workspace",
     "WorkspaceDetail",
     "WorkspaceRef",
+    "WorkspaceSandbox",
     "WorkspaceSession",
     "new_id",
     "now_iso",

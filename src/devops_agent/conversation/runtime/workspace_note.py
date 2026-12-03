@@ -39,6 +39,15 @@ _BOUND = """本轮工作区：{name}（{source_label}）。
 {branch_line}{remote_line}shell 的工作目录与文件工具的路径基准都是这个目录；相对路径都基于它。
 回答「你在哪 / 代码放在哪」时直接用上面的路径，不要凭印象换成别的目录，也不要说自己没有工作区。"""
 
+# 远端沙箱：宿主路径对模型不可见，必须把「我执行的地方」与「用户打开的地方」分开说。
+# 最后一行不是冗余 —— 用户会问「我的文件在哪」，模型把宿主路径当成 cwd 正是 E-5 的错法。
+_SANDBOX = """本轮工作区：{name}（{source_label}，远端沙箱）。
+仓库位置（沙箱内）：{repo}
+{tree_line}{branch_line}{remote_line}宿主副本（你看不到，只在同步时用）：{root}
+你的 shell 工作目录与文件工具路径基准是{exec_line}；相对于它的路径都基于它。
+这是远端沙箱里的副本：宿主那份不在你的可写范围内，改动要经过一次回灌才出现在宿主。
+回答「你在哪 / 代码放在哪」时区分这两者，不要拿宿主路径当成自己的工作目录。"""
+
 
 def _text(workspace: Any, name: str) -> str:
     """取字段的字符串形态：缺失、None、空串都归一成空串。"""
@@ -55,17 +64,54 @@ def _line(label: str, value: str) -> str:
     return f"{label}：{value}\n"
 
 
-def workspace_brief(workspace: Any | None, workdir: str = "") -> str:
-    """把工作区摊成一句说明；未绑定时也给出「没有工作区」这个事实。"""
+def workspace_brief(workspace: Any | None, workdir: str = "", execution: Any | None = None) -> str:
+    """把工作区摊成一句说明；未绑定时也给出「没有工作区」这个事实。
+
+    `execution` 是本次装配的执行面：远端模式下 `tool_workdir` 才是模型看得见的
+    路径（`/workspace/repo` 或会话工作树），宿主 `root_path` 只作审计标签。
+    省略 `execution` 时按工作区投影里的 `repo_path` 描述（设计期调用 / 单测）。
+    """
     if workspace is None:
         return _UNBOUND.format(workdir=workdir or "未知") if workdir else ""
     source = _text(workspace, "source")
+    label = _SOURCE_LABEL.get(source) or source or "未登记来源"
+    if _in_sandbox(workspace, execution):
+        return _sandbox_brief(workspace, workdir, execution, label)
     return _BOUND.format(
         name=_text(workspace, "name") or _text(workspace, "id"),
-        source_label=_SOURCE_LABEL.get(source) or source or "未登记来源",
+        source_label=label,
         root=_text(workspace, "root_path") or workdir or "未知",
         branch_line=_line("分支", _text(workspace, "branch")),
         remote_line=_line("远端", _text(workspace, "remote_url")),
+    )
+
+
+def _in_sandbox(workspace: Any, execution: Any | None) -> bool:
+    """这一轮模型看到的是不是沙箱里的那份代码（而不是宿主目录）。"""
+    if not _text(workspace, "repo_path"):
+        return False
+    if _text(workspace, "sandbox_state") in ("", "none"):
+        return False
+    return str(getattr(execution, "mode", "") or "") in ("", "opensandbox")
+
+
+def _sandbox_brief(workspace: Any, workdir: str, execution: Any | None, label: str) -> str:
+    """远端沙箱版：宿主路径只作「你看不到的那份」，执行基准是沙箱内的路径。"""
+    repo = _text(workspace, "repo_path")
+    # 有执行面就用它的 `tool_workdir`；设计期 / 单测没有执行面时退回调用方传进来的
+    # workdir —— 否则「本会话工作树」这一行会静默消失，模型会把仓库根当成自己的
+    # 工作目录（多会话同时改一棵树就是这么来的）。
+    cwd = (_text(execution, "tool_workdir") if execution is not None else "") or workdir
+    tree = cwd if cwd and cwd != repo else ""
+    return _SANDBOX.format(
+        name=_text(workspace, "name") or _text(workspace, "id"),
+        source_label=label,
+        repo=repo,
+        tree_line=_line("本会话工作树", tree),
+        branch_line=_line("分支", _text(workspace, "branch")),
+        remote_line=_line("远端", _text(workspace, "remote_url")),
+        root=_text(workspace, "root_path") or "未知",
+        exec_line=cwd or repo,
     )
 
 

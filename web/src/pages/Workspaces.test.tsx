@@ -23,6 +23,8 @@ const restore = vi.fn();
 const remove = vi.fn();
 const browse = vi.fn();
 const loadMemory = vi.fn();
+const syncSandbox = vi.fn();
+const rebuildSandbox = vi.fn();
 
 vi.mock('../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/client')>();
@@ -37,6 +39,8 @@ vi.mock('../api/client', async (importOriginal) => {
     deleteWorkspace: (...args: unknown[]) => remove(...args),
     browseWorkspaceDirs: (...args: unknown[]) => browse(...args),
     fetchWorkspaceMemory: (...args: unknown[]) => loadMemory(...args),
+    syncWorkspaceSandbox: (...args: unknown[]) => syncSandbox(...args),
+    rebuildWorkspaceSandbox: (...args: unknown[]) => rebuildSandbox(...args),
   };
 });
 
@@ -138,6 +142,8 @@ beforeEach(() => {
     limit: 5,
     offset: 0,
   });
+  syncSandbox.mockResolvedValue({ path: '/artifacts/manual.patch', bytes: 10, truncated: false, committed: true });
+  rebuildSandbox.mockResolvedValue({ rebuilt: true, sandbox_id: 'sbx-2', state: 'lost' });
   archive.mockResolvedValue({ ...LOCAL, status: 'archived' });
   restore.mockResolvedValue(LOCAL);
   remove.mockResolvedValue(undefined);
@@ -251,5 +257,85 @@ describe('工作区页', () => {
     fireEvent.click(screen.getByText('归档'));
     await waitFor(() => expect(archive).toHaveBeenCalledWith(LOCAL.id));
     await waitFor(() => expect(screen.queryByText('webpanel')).toBeNull());
+  });
+
+  it('远端沙箱：显示执行沙箱卡片与沙箱内仓库路径，而不是宿主路径当执行目录', async () => {
+    loadWorkspace.mockResolvedValue({
+      ...LOCAL,
+      execution: { mode: 'opensandbox', binding: true },
+      sandbox: {
+        state: 'ready',
+        bound: true,
+        sandbox_id: 'sbx-1',
+        image: 'devops/sandbox:1',
+        epoch: 1,
+        bind_key: LOCAL.id,
+        repo_path: '/workspace/repo',
+        seeded_at: '2026-11-20T08:00:00Z',
+        last_sync_at: null,
+        error_code: '',
+      },
+    });
+    renderPage();
+    expect(await screen.findByRole('heading', { name: '执行沙箱' })).toBeTruthy();
+    expect(screen.getByText('/workspace/repo')).toBeTruthy();
+    expect(screen.getByText('就绪')).toBeTruthy();
+    // 文案必须说清「模型看不到这个宿主目录」，否则用户会以为改的是这里
+    expect(screen.getByText(/远端沙箱里执行/)).toBeTruthy();
+    expect(screen.getByText(/宿主目录只在 seed 与回灌时用到/)).toBeTruthy();
+  });
+
+  it('远端沙箱：同步改动只发一个带 reason 的请求，成功后刷新详情', async () => {
+    loadWorkspace.mockResolvedValue({
+      ...LOCAL,
+      execution: { mode: 'opensandbox', binding: true },
+      sandbox: {
+        state: 'ready',
+        bound: true,
+        sandbox_id: 'sbx-1',
+        image: 'devops/sandbox:1',
+        epoch: 0,
+        bind_key: LOCAL.id,
+        repo_path: '/workspace/repo',
+        seeded_at: null,
+        last_sync_at: null,
+        error_code: '',
+      },
+    });
+    renderPage();
+    fireEvent.click(await screen.findByText('同步改动'));
+    await waitFor(() =>
+      expect(syncSandbox).toHaveBeenCalledWith(LOCAL.id, { reason: 'manual' }),
+    );
+  });
+
+  it('本地部署不显示执行沙箱卡片：那不是「没建好」，而是这个部署没有沙箱', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: /webpanel/ });
+    expect(screen.queryByRole('heading', { name: '执行沙箱' })).toBeNull();
+  });
+
+  it('沙箱进入 lost 时卡片显示「已回收」，并给出重建入口', async () => {
+    loadWorkspace.mockResolvedValue({
+      ...LOCAL,
+      execution: { mode: 'opensandbox', binding: true },
+      sandbox: {
+        state: 'lost',
+        bound: true,
+        sandbox_id: '',
+        image: 'devops/sandbox:1',
+        epoch: 2,
+        bind_key: LOCAL.id,
+        repo_path: '/workspace/repo',
+        seeded_at: null,
+        last_sync_at: null,
+        error_code: 'sandbox_lost',
+      },
+    });
+    renderPage();
+    expect(await screen.findByText('已回收')).toBeTruthy();
+    expect(screen.getByText(/上一次操作失败：sandbox_lost/)).toBeTruthy();
+    fireEvent.click(screen.getByText('重建沙箱'));
+    await waitFor(() => expect(rebuildSandbox).toHaveBeenCalledWith(LOCAL.id));
   });
 });

@@ -21,6 +21,9 @@ from devops_agent.contract.errors import (
     http_error as http_error,
 )
 from devops_agent.contract.errors import (
+    status_for as status_for,
+)
+from devops_agent.contract.errors import (
     workspace_http as workspace_http,
 )
 from devops_agent.contract.events import (
@@ -163,4 +166,5 @@ __all__ = [
     "sse_frame",
     "unknown_event_types",
     "workspace_http",
+    "status_for",
 ]

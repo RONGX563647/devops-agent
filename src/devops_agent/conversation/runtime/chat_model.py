@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from dataclasses import dataclass
 from typing import Any
 
 from agentscope.agent import ContextConfig
@@ -239,3 +240,38 @@ def build_chat_model(
     model = KINDS[spec.kind].model_cls(**_kwargs(active, spec, enable_search))
     _remember(key, model)
     return model
+
+
+@dataclass(frozen=True, slots=True)
+class ModelPlan:
+    """一次参数变更对应的完整运行时配置（参数、压缩比例、迭代/重试同源）。
+
+    为什么需要它：装配期与 `apply_model_params` 都要同时写 `ContextConfig`、
+    `ReActConfig.max_iters`、`ModelConfig.max_retries`。分散写时漏一项不会报错，
+    只会在下一轮表现为「窗口是新值、压缩阈值还是旧值」。
+    """
+
+    params: ModelParams
+    context_config: ContextConfig
+    max_iters: int
+    max_retries: int
+
+    @classmethod
+    def from_params(cls, params: ModelParams) -> ModelPlan:
+        """从同一份 `ModelParams` 派生全部相关字段。"""
+        return cls(
+            params=params,
+            context_config=build_context_config(params),
+            max_iters=params.max_iters,
+            max_retries=params.agent_max_retries,
+        )
+
+    @property
+    def context_update(self) -> dict[str, float]:
+        """原地更新 `ContextConfig` 用的三个比例（保留框架的其它字段）。"""
+        config = self.context_config
+        return {
+            "trigger_ratio": config.trigger_ratio,
+            "reserve_ratio": config.reserve_ratio,
+            "context_buffer_ratio": config.context_buffer_ratio,
+        }

@@ -79,6 +79,8 @@ source_modules = devops_agent.conversation.ports
 forbidden_modules =
     agentscope
     fastapi
+# contract.errors 等共享内核会间接 import fastapi；这里只约束 ports 自身。
+allow_indirect_imports = True
 
 # ── 叶子与反向依赖 ─────────────────────────────────────────────────────────
 [importlinter:contract:ports-is-leaf]

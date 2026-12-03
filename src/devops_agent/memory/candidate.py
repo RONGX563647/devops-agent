@@ -58,6 +58,17 @@ _PROGRESS_LINE = re.compile(
     r"继续|定位|通读|逐层|剩下|再读|试|检查)"
 )
 
+#: 完成时态/结论句：即使以「我…」开头也说明有信息，不能当过程话术丢掉。
+#: 只放明确的完成词，不放「定位到/读到」这类既可能完成也可能只是进度的词。
+_RESULT_LINE = re.compile(
+    r"(确认了|检查了|找到了|发现了|完成了|修复了|通过了|改成了|"
+    r"结论是|结果是|根因是|端口是|地址是|版本是|默认是|就是)"
+)
+#: 明确表示「接下来还要做」的引导词：优先判为过程话术。
+_PROGRESS_LEAD = re.compile(
+    r"(继续|接着|再读|再看|再找|先看|先读|先确认|让我|接下来|现在|准备|打算|开始)"
+)
+
 #: 工具入参/结果的单行 JSON 片段：记忆正文里只留人话，不留机器负载。
 _JSON_KEY = re.compile(r'^\s*"[^"]+"\s*:')
 _JSON_EDGE = frozenset({"{", "}", "[", "]", "{},", "[]", "},", "],", "}]", "[{"})
@@ -100,18 +111,23 @@ def clean_assistant(text: str) -> str:
     return "\n".join(kept).strip()
 
 
+def _line_is_meta(line: str) -> bool:
+    """单行是否只是过程话术；「我确认了端口」这类完成句不算。"""
+    if any(word in line for word in CONCLUSION_WORDS):
+        return False
+    # 「我继续读完」「我已经定位到」首先是过程；别被完成词误判成结论
+    if _PROGRESS_LEAD.search(line) and _PROGRESS_LINE.match(line):
+        return True
+    if _RESULT_LINE.search(line):
+        return False
+    return bool(_PROGRESS_LINE.match(line))
+
+
 def is_meta_only(text: str) -> bool:
     """整段是否只有「我先看看/继续读」这类过程话术，没有任何结论。"""
     cleaned = clean_assistant(text)
     lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
-    if not lines:
-        return True
-    for line in lines:
-        if any(word in line for word in CONCLUSION_WORDS):
-            return False
-        if not _PROGRESS_LINE.match(line):
-            return False
-    return True
+    return all(_line_is_meta(line) for line in lines) if lines else True
 
 
 def final_prose(text: str) -> str:

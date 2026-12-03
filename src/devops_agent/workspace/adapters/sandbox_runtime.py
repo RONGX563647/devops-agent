@@ -1,0 +1,483 @@
+"""工作区执行面编排：绑定 → 建沙箱 → seed → 会话工作树 → 回灌（SPEC-0026）。
+
+分层：`execution` 不认识工作区，`workspace` 不认识 agentscope。桥只能架在适配层，
+也就是这里 —— 它拿到 `app.state.sandbox_manager`（duck-typed）与工作区服务，
+把「哪台沙箱 / 哪棵树 / 要不要重播」翻译成执行面参数。
+
+三条必须在同一处收口的顺序：
+
+1. **先 initialize 再回读 `sandbox_id`**：`initialize()` 之前 property 恒为 None，
+   任何「上次记的 ready 所以现在一定 ready」的短路都会在平台已回收时骗过自己。
+2. **seed 在 worktree 之前**：仓库不存在时 `git worktree add` 无从谈起。
+3. **删除要先把改动取回来**：`sync_out` 失败就不许销毁（`sandbox_sync_conflict`），
+   否则沙箱里那轮改动连 patch 都不留。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+from devops_agent.config import load_sandbox, load_workspace
+from devops_agent.workspace import (
+    errors,
+    git,
+    sandbox,
+    sandbox_lifecycle,
+    sandbox_seed,
+    sandbox_sync,
+    store,
+)
+from devops_agent.workspace.models import Repository, Workspace, WorkspaceRef, WorkspaceSandbox
+from devops_agent.workspace.service import WorkspaceService
+
+logger = logging.getLogger(__name__)
+
+# 每工作区一把锁：并发会话同时首轮时，只允许一个去 seed
+_LOCKS: dict[str, asyncio.Lock] = {}
+
+# 孤儿收敛的节流：它是后台语义，不该每轮请求都扫一遍表
+_REAP_EVERY_S = 600.0
+_last_reap = 0.0
+
+
+def _lock(workspace_id: str) -> asyncio.Lock:
+    return _LOCKS.setdefault(workspace_id, asyncio.Lock())
+
+
+def manager_of(request: Any) -> Any | None:
+    return getattr(request.app.state, "sandbox_manager", None)
+
+
+def _service(request: Any) -> WorkspaceService:
+    """取工作区服务；延迟导入，避免与 `bindings` 互相 import（它要用 `prepare`）。"""
+    from devops_agent.workspace.adapters.bindings import workspace_service_of  # noqa: PLC0415
+
+    return workspace_service_of(request)
+
+
+def binding_active(service: WorkspaceService, manager: Any | None) -> bool:
+    """是否走「一工作区一沙箱」：功能开关 + 请求模式可能是远端。
+
+    只看 `policy.mode` 不看实际生效模式：`auto` 在探测前不知道会落到哪，
+    但绑定行必须先读出来才能把 `bind_key` 带进 `ensure()`。实际是不是沙箱，
+    由 `target.mode` 二次确认。
+    """
+    policy = getattr(service, "policy", None)
+    if policy is None or not getattr(policy, "sandbox_binding", False):
+        return False
+    mode = getattr(getattr(manager, "policy", None), "mode", "local")
+    return mode in ("opensandbox", "auto")
+
+
+def _image() -> str:
+    return load_sandbox().opensandbox.image
+
+
+def _per_session_worktree() -> bool:
+    return bool(load_sandbox().opensandbox.per_session_worktree)
+
+
+def workspace_of(service: WorkspaceService, workspace_id: str) -> Workspace:
+    with store.connect(service.db_path) as conn:
+        workspace = store.get_workspace(conn, workspace_id)
+    if workspace is None:
+        raise errors.WorkspaceError(errors.NOT_FOUND, "工作区不存在")
+    return workspace
+
+
+def repository_of(service: WorkspaceService, workspace_id: str) -> Repository | None:
+    with store.connect(service.db_path) as conn:
+        return store.get_repository(conn, workspace_id)
+
+
+def binding_of(service: WorkspaceService, workspace: Workspace) -> WorkspaceSandbox:
+    """读绑定行；没有就惰性插一条 `state=none`（首次真正要跑时才建沙箱）。"""
+    with store.connect(service.db_path) as conn:
+        return sandbox.ensure_row(conn, workspace, image=_image())
+
+
+def ref_of(service: WorkspaceService, workspace: Workspace) -> WorkspaceRef:
+    """把登记行拼成运行期投影（含沙箱状态，供提示词使用）。"""
+    with store.connect(service.db_path) as conn:
+        repository = store.get_repository(conn, workspace.id)
+        row = store.get_sandbox(conn, workspace.id)
+    return WorkspaceRef(
+        id=workspace.id,
+        root_path=workspace.root_path,
+        name=workspace.name,
+        source=repository.source if repository is not None else "",
+        remote_url=repository.remote_url if repository is not None else "",
+        branch=repository.branch if repository is not None else "",
+        sandbox_state=row.state if row is not None else "",
+        sandbox_id=row.sandbox_id if row is not None else "",
+        repo_path=sandbox.repo_path_of(row),
+    )
+
+
+async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | None:
+    """把工作区换成可执行的执行面；远端模式下顺带完成 seed 与会话工作树。"""
+    manager = manager_of(request)
+    if manager is None or workspace is None:
+        return None
+    service = _service(request)
+    root = Path(workspace.root_path)
+    if not root.is_dir():
+        from devops_agent.contract import workspace_http  # noqa: PLC0415 - 避免环依赖
+
+        raise workspace_http(errors.ROOT_MISSING)
+    if not binding_active(service, manager):
+        return await manager.ensure(root)
+
+    entry = _entry(service, workspace if isinstance(workspace, Workspace) else None, root)
+    cwd = _tool_workdir(service, entry, session_id)
+    target = await manager.ensure(
+        root,
+        bind_key=entry.bind_key,
+        tool_workdir=cwd,
+        sandbox_state=entry.state,
+        binding=True,
+    )
+    if getattr(target, "mode", "") != "opensandbox":
+        return target
+    async with _lock(entry.workspace_id):
+        await _converge(service, entry, target, session_id)
+    return target
+
+
+def _entry(service: WorkspaceService, workspace: Workspace | None, root: Path) -> WorkspaceSandbox:
+    """绑定行；`workspace` 为空（调用方只给了 ref）时按 root 反查id。"""
+    if workspace is not None:
+        return binding_of(service, workspace)
+    with store.connect(service.db_path) as conn:
+        found = store.find_active_by_root(conn, str(root))
+        if found is None:
+            raise errors.WorkspaceError(errors.NOT_FOUND, "工作区不存在")
+        return sandbox.ensure_row(conn, found, image=_image())
+
+
+def _tool_workdir(service: WorkspaceService, entry: WorkspaceSandbox, session_id: str) -> str:
+    """会话工作树路径；没有会话 id 或未开启每会话树时是仓库根。
+
+    非 git 工作区没有 worktree 可言：seed 过去的是快照，只能直接在 `/workspace/repo`
+    里改（`history=false`，不产出 patch）。
+    """
+    if not session_id or not _per_session_worktree():
+        return sandbox.REPO_PATH
+    repository = repository_of(service, entry.workspace_id)
+    if repository is None or not repository.detected_git:
+        return sandbox.REPO_PATH
+    return sandbox.worktree_path(session_id)
+
+
+async def _converge(
+    service: WorkspaceService,
+    entry: WorkspaceSandbox,
+    target: Any,
+    session_id: str,
+) -> None:
+    """把「沙箱的真实状态」写回库，并按需 seed / 建工作树。"""
+    row = _refresh(service, entry.workspace_id)
+    if row.sandbox_id and row.sandbox_id != target.sandbox_id:
+        # 平台换了实例（回收后重建 / 换镜像）：旧 seed 随旧沙箱消失
+        row = _write(service, sandbox.mark_lost, entry.workspace_id, reason="sandbox_replaced")
+    if _needs_seed(service, entry.workspace_id, row):
+        row = await _seed(service, entry.workspace_id, target, row)
+    _write(
+        service,
+        sandbox.record_state,
+        entry.workspace_id,
+        sandbox.STATE_READY,
+        sandbox_id=target.sandbox_id,
+        image=_image(),
+        epoch=row.epoch,
+    )
+    if session_id:
+        await _ensure_worktree(service, entry.workspace_id, target, session_id)
+    _maybe_reap(service)
+
+
+def _needs_seed(service: WorkspaceService, workspace_id: str, row: WorkspaceSandbox) -> bool:
+    """要不要重播 seed —— 判据是宿主指纹，不是「有没有指纹」。
+
+    四种情况分开处置（合在一起就会退化成每轮重推或永不更新）：
+
+    * 没指纹：首次建沙箱 / 平台回收后（`mark_lost` 已清空）→ 必须播。
+    * 空仓哨兵：宿主还没有第一个提交 → 等它有了再播，别每轮 `git init`。
+    * 非 git：快照没有增量语义，播过一次就够，否则每轮重推整棵树。
+    * git：宿主 `HEAD`/脏文件数变了就按 `ff-only` 追一次 —— 这正是
+      「不静默 reset」的落点：追不上就留着沙箱现状，等 patch 回灌。
+    """
+    if not row.seed_digest:
+        return True
+    workspace = workspace_of(service, workspace_id)
+    root = Path(workspace.root_path)
+    if row.seed_digest == sandbox_seed.NO_COMMITS:
+        return sandbox_seed.has_commits(root)
+    repository = repository_of(service, workspace_id)
+    if repository is None or not repository.detected_git:
+        return False
+    return sandbox_seed.digest_of(root) != row.seed_digest
+
+
+async def _seed(
+    service: WorkspaceService, workspace_id: str, target: Any, row: WorkspaceSandbox
+) -> WorkspaceSandbox:
+    """把宿主代码推成沙箱仓库；失败写 `error_code` 并按错误码拒绝本轮。"""
+    workspace = workspace_of(service, workspace_id)
+    root = Path(workspace.root_path)
+    repository = repository_of(service, workspace_id)
+    policy = load_workspace()
+    backend = target.backend
+    try:
+        digest, history = await asyncio.wait_for(
+            _seed_once(backend, root, repository, policy),
+            timeout=policy.seed_timeout_sec,
+        )
+    except TimeoutError as exc:
+        _write(
+            service,
+            sandbox.record_state,
+            workspace_id,
+            sandbox.STATE_LOST,
+            error_code="sandbox_seed_timeout",
+            seed_digest="",
+        )
+        raise errors.WorkspaceError("sandbox_seed_timeout", "seed 超时，沙箱已标记可重建") from exc
+    except sandbox_seed.SeedError as exc:
+        # 沙箱本身是好的，只是代码没进去：状态记 `ready` + 原因码，让界面能同时
+        # 显示「实例在」和「seed 失败」，并在下一次对话按空指纹自动重试。
+        _write(
+            service,
+            sandbox.record_state,
+            workspace_id,
+            sandbox.STATE_READY,
+            error_code=exc.code,
+        )
+        raise errors.WorkspaceError(exc.code, exc.message, **exc.extra) from exc
+    if not history:
+        logger.info("工作区 %s 只有单向 seed（空仓或非 git）：不产出 patch 回灌", workspace_id)
+    # 指纹必须落库：否则下一轮又判定「还没 seed」，`_clone` 的 rm -rf 会清掉
+    # 沙箱里的改动 —— 这是本轮最贵的一个 bug，用 mark_seeded 钉住。
+    return _write(
+        service,
+        sandbox.mark_seeded,
+        workspace_id,
+        digest=digest,
+        sandbox_id=target.sandbox_id,
+        epoch=row.epoch,
+    )
+
+
+async def _seed_once(
+    backend: Any, root: Path, repository: Repository | None, policy: Any
+) -> tuple[str, bool]:
+    is_git = (repository is not None and repository.detected_git) or sandbox_seed.is_git_repo(root)
+    if is_git:
+        return await sandbox_seed.seed_git(
+            backend,
+            root,
+            repo_path=sandbox.REPO_PATH,
+            patterns=list(policy.seed_exclude),
+            max_bytes=policy.seed_max_bytes,
+            timeout=float(policy.seed_timeout_sec),
+            strategy=policy.seed_strategy,
+        )
+    return await sandbox_seed.seed_snapshot(
+        backend,
+        root,
+        repo_path=sandbox.REPO_PATH,
+        max_bytes=policy.seed_max_bytes,
+        timeout=float(policy.seed_timeout_sec),
+    )
+
+
+async def _ensure_worktree(
+    service: WorkspaceService, workspace_id: str, target: Any, session_id: str
+) -> None:
+    repository = repository_of(service, workspace_id)
+    if repository is None or not repository.detected_git:
+        return
+    await sandbox_seed.ensure_worktree(
+        target.backend,
+        sandbox.REPO_PATH,
+        path=sandbox.worktree_path(session_id),
+        branch=sandbox.branch_name(workspace_id, session_id),
+    )
+
+
+def _refresh(service: WorkspaceService, workspace_id: str) -> WorkspaceSandbox:
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace_id)
+    if row is None:
+        raise errors.WorkspaceError(errors.NOT_FOUND, "工作区绑定不存在")
+    return row
+
+
+def _write(
+    service: WorkspaceService, fn: Any, workspace_id: str, *args: Any, **kwargs: Any
+) -> WorkspaceSandbox:
+    with store.connect(service.db_path) as conn:
+        return fn(conn, workspace_id, *args, **kwargs)  # type: ignore[no-any-return]
+
+
+def _maybe_reap(service: WorkspaceService) -> None:
+    global _last_reap
+    now = time.monotonic()
+    if now - _last_reap < _REAP_EVERY_S:
+        return
+    _last_reap = now
+    try:
+        with store.connect(service.db_path) as conn:
+            sandbox_lifecycle.reap_orphans(conn)
+    except Exception:  # noqa: BLE001 - 收敛失败不该影响本轮对话
+        logger.warning("孤儿沙箱收敛失败", exc_info=True)
+
+
+async def sync_workspace(
+    request: Any, workspace_id: str, *, session_id: str = "", reason: str = "manual"
+) -> dict[str, object]:
+    """把沙箱里的改动落成宿主 artifacts；非沙箱模式返回空结果。"""
+    service = _service(request)
+    workspace = workspace_of(service, workspace_id)
+    target = await prepare(request, workspace, session_id)
+    if target is None or getattr(target, "mode", "") != "opensandbox":
+        return {"path": "", "bytes": 0, "truncated": False, "committed": False}
+    repository = repository_of(service, workspace_id)
+    if repository is None or not repository.detected_git:
+        raise errors.WorkspaceError(
+            "sandbox_history_unavailable", "该工作区不是 git 仓库，无法导出 patch"
+        )
+    policy = load_workspace()
+    workdir = target.tool_workdir or sandbox.REPO_PATH
+    result = await asyncio.wait_for(
+        sandbox_sync.sync_out(
+            target.backend,
+            workdir=workdir,
+            artifacts=git.artifacts_dir(workspace_id),
+            reason=reason,
+            session_id=session_id,
+            max_bytes=policy.patch_max_bytes,
+            timeout=float(policy.sync_timeout_sec),
+        ),
+        timeout=policy.sync_timeout_sec + 30,
+    )
+    code = str(result.get("code") or "")
+    if code:
+        # 沙箱里的仓库没有 HEAD（空仓 / 非 git）：导不出 patch 是事实，但不能
+        # 当成「同步成功但内容为空」—— `pre_delete` 靠这个码放行销毁。
+        raise errors.WorkspaceError(code, "沙箱里没有可导出的 git 历史")
+    _write(service, sandbox.touch_sync, workspace_id)
+    return result
+
+
+async def rebuild(request: Any, workspace_id: str) -> dict[str, object]:
+    """销毁 + 重建 + 重播 seed（`epoch+1`）；幂等。"""
+    service = _service(request)
+    workspace = workspace_of(service, workspace_id)
+    await _destroy_remote(request, service, workspace)
+    with store.connect(service.db_path) as conn:
+        sandbox.mark_lost(conn, workspace_id, reason="sandbox_rebuilt")
+    target = await prepare(request, workspace, "")
+    return {
+        "rebuilt": True,
+        "sandbox_id": getattr(target, "sandbox_id", "") if target is not None else "",
+        "state": _refresh(service, workspace_id).state,
+    }
+
+
+async def suspend(request: Any, workspace_id: str) -> dict[str, object]:
+    """pause 并记 `paused`；诊断用，下一次对话会 resume 回 ready。"""
+    service = _service(request)
+    workspace = workspace_of(service, workspace_id)
+    manager = manager_of(request)
+    if manager is not None:
+        await manager.close(workspace.root_path)
+    with store.connect(service.db_path) as conn:
+        row = sandbox.record_state(conn, workspace_id, sandbox.STATE_PAUSED)
+    return {"state": row.state, "sandbox_id": row.sandbox_id}
+
+
+async def pre_delete(request: Any, workspace_id: str) -> dict[str, object]:
+    """删除工作区前的两道闸门：先把改动回灌，再销毁远端实例。
+
+    顺序不能反：`destroy` 之后沙箱里的改动就再也取不回来了。`sync_out` 失败
+    一律 409 `sandbox_sync_conflict`，宿主目录保持不动 —— 这是「删了才发现
+    改动没取回来」的唯一防线。
+    """
+    service = _service(request)
+    workspace = workspace_of(service, workspace_id)
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace_id)
+    if row is None or not row.bounded:
+        return {"synced": None, "destroyed": "none"}
+    try:
+        synced = await sync_workspace(request, workspace_id, reason="delete")
+    except errors.WorkspaceError as exc:
+        if exc.code == "sandbox_history_unavailable":
+            synced = {"path": ""}
+        else:
+            raise errors.WorkspaceError(
+                "sandbox_sync_conflict",
+                "沙箱里还有未回灌的改动，先同步再删除",
+                cause=exc.code,
+            ) from exc
+    outcome = await _destroy_remote(request, service, workspace, sandbox_id=row.sandbox_id)
+    return {"synced": synced.get("path"), "destroyed": outcome}
+
+
+async def _destroy_remote(
+    request: Any,
+    service: WorkspaceService,
+    workspace: Workspace,
+    *,
+    sandbox_id: str | None = None,
+) -> str:
+    """先 close（pause + 置空句柄）再按 id 重新定位销毁 —— 顺序反了拿不到对象。"""
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace.id)
+    target_id = sandbox_id if sandbox_id is not None else (row.sandbox_id if row else "")
+    manager = manager_of(request)
+    if manager is not None:
+        await manager.close(workspace.root_path)
+    if not target_id:
+        return "none"
+    osb = load_sandbox().opensandbox
+    config = sandbox_lifecycle.connection_config(
+        domain=osb.domain,
+        protocol=osb.protocol,
+        api_key=_api_key(),
+        request_timeout_seconds=osb.request_timeout_seconds,
+    )
+    outcome = await sandbox_lifecycle.destroy(target_id, config=config)
+    with store.connect(service.db_path) as conn:
+        sandbox.mark_deleting(conn, workspace.id, reason=f"sandbox_{outcome}")
+    return outcome
+
+
+def _api_key() -> str:
+    """凭据只从环境变量读（与 `execution.boundary.OSB_API_KEY_ENV` 同名）。
+
+    不 import 那个常量：`workspace` 不允许依赖 `execution`（architecture.yaml D1）。
+    同名关系由 `test_osb_env_name_matches_execution` 钉住，改名时两边一起改。
+    """
+    return os.environ.get("DEVOPS_AGENT_SANDBOX_OSB_API_KEY", "")
+
+
+__all__ = [
+    "binding_active",
+    "binding_of",
+    "manager_of",
+    "pre_delete",
+    "prepare",
+    "rebuild",
+    "ref_of",
+    "repository_of",
+    "suspend",
+    "sync_workspace",
+    "workspace_of",
+]

@@ -54,9 +54,13 @@ class SensitivePathGuard(ToolMiddlewareBase):
         workdir: str | Path,
         scope: str = "workspace",
         sink: DecisionBuffer | None = None,
+        container: bool = False,
     ) -> None:
-        self._workdir = Path(os.path.realpath(str(workdir)))
-        self._policy = paths.build_policy([self._workdir])
+        # 容器路径在宿主上不存在：`realpath("/workspace/repo")` 在 Windows 上会
+        # 变成 `\workspace\repo`，之后任何「在工作区内」的比较都对不上。
+        self._real = not container
+        self._workdir = Path(str(workdir)) if container else Path(os.path.realpath(str(workdir)))
+        self._policy = paths.build_policy([self._workdir], real=self._real)
         # 只有只读档把「工作区内」当成硬边界；其余档位的边界由 permission 的
         # working_directories + 兜底动作表达（ask / deny），不必在这里重复。
         self._within_root = scope == "readonly"
@@ -120,6 +124,7 @@ class SensitivePathGuard(ToolMiddlewareBase):
             policy=self._policy,
             write=tool_name in _WRITE_TOOLS,
             within_root=self._within_root,
+            real=self._real,
         )
 
     def _bash_verdict(self, command: str) -> paths.Verdict:
@@ -135,6 +140,7 @@ class SensitivePathGuard(ToolMiddlewareBase):
                 base=self._workdir,
                 policy=self._policy,
                 write=False,
+                real=self._real,
             )
             if verdict.denied:
                 return verdict
@@ -158,6 +164,12 @@ def build_guard(
     workdir: str | Path,
     scope: str,
     sink: DecisionBuffer | None = None,
+    *,
+    container: bool = False,
 ) -> SensitivePathGuard:
-    """装配入口：`build_toolkit_for` 与档案装配共用同一份构造参数。"""
-    return SensitivePathGuard(workdir=workdir, scope=scope, sink=sink)
+    """装配入口：`build_toolkit_for` 与档案装配共用同一份构造参数。
+
+    `container=True` 表示 `workdir` 是容器/沙箱内路径（`/workspace`、
+    `/workspace/repo`），不做 realpath —— 见 `SensitivePathGuard.__init__`。
+    """
+    return SensitivePathGuard(workdir=workdir, scope=scope, sink=sink, container=container)

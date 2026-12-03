@@ -11,7 +11,10 @@ import {
   fetchWorkspace,
   fetchWorkspaceMemory,
   fetchWorkspaceSessions,
+  rebuildWorkspaceSandbox,
   restoreWorkspace,
+  suspendWorkspaceSandbox,
+  syncWorkspaceSandbox,
 } from '../../api/client';
 import { WorkspaceDetail } from './WorkspaceDetail';
 
@@ -65,6 +68,22 @@ export function WorkspacePane({ workspaceId, onRemoved }: Props) {
     onRemoved();
   }
 
+  /** 沙箱三个动作都只改绑定行与 artifacts，刷新详情就够（不必动左栏分组）。 */
+  async function onSync() {
+    await syncWorkspaceSandbox(workspaceId, { reason: 'manual' });
+    await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] });
+  }
+
+  async function onRebuild() {
+    await rebuildWorkspaceSandbox(workspaceId);
+    await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] });
+  }
+
+  async function onSuspend() {
+    await suspendWorkspaceSandbox(workspaceId);
+    await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] });
+  }
+
   return (
     <WorkspaceDetail
       key={workspaceId}
@@ -77,6 +96,9 @@ export function WorkspacePane({ workspaceId, onRemoved }: Props) {
       onArchive={onArchive}
       onRestore={onRestore}
       onDelete={onDelete}
+      onSync={onSync}
+      onRebuild={onRebuild}
+      onSuspend={onSuspend}
     />
   );
 }

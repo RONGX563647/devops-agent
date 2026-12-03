@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { fetchWorkspaceControl, fetchWorkspaces } from '../api/client';
+import { toast } from '../components/Toast';
 import type { WorkspaceStatus, WorkspaceSummary } from '../types';
 import { NewWorkspaceDialog, type SourceKind } from './workspaces/NewWorkspaceDialog';
 import { WorkspaceList } from './workspaces/WorkspaceList';
@@ -203,6 +204,7 @@ export function Workspaces() {
             setFilter(item.status);
             queryClient.setQueryData(['workspace', item.id], item);
             void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+            toast('工作区已创建');
           }}
         />
       ) : null}

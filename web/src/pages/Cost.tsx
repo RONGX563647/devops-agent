@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { fetchCostMetrics, fetchRuns, fetchSummary, fetchTimeseries } from '../api/client';
 import { MetricCard } from '../components/MetricCard';
+import { Skeleton } from '../components/Skeleton';
 import { formatDuration } from '../workspace/time';
 
 /** 毫秒 → 可读；没有样本时给「—」，不把缺失显示成 0。 */
@@ -124,7 +125,7 @@ export function Cost({ workspaceId = null }: Props = {}) {
           单价写在 <code>config/model_prices.yaml</code>（元 / {num(c?.unit_tokens ?? 1_000_000)} token）：
           输入与输出分别计价，未配置的模型只统计用量、不计成本。
         </p>
-        {cost.isLoading && !c && <p className="query-loading">正在加载模型用量…</p>}
+        {cost.isLoading && !c && <Skeleton lines={4} />}
         {c && c.models.length === 0 && <p className="muted">还没有模型调用记录。</p>}
         {c && c.models.length > 0 && (
           <table className="data-table">
@@ -169,7 +170,7 @@ export function Cost({ workspaceId = null }: Props = {}) {
           <h2>每日运行量（近 14 天）</h2>
           {timeseries.isError && <p className="query-error">趋势数据加载失败。</p>}
           {timeseries.isLoading && (timeseries.data ?? []).length === 0 && (
-            <p className="query-loading">正在加载趋势…</p>
+            <Skeleton lines={4} />
           )}
           {!timeseries.isLoading && !timeseries.isError && (timeseries.data ?? []).length === 0 && (
             <p className="muted">近 14 天还没有运行记录。</p>

@@ -16,6 +16,7 @@ import {
   fetchOpenJudgeSuites,
 } from '../../api/client';
 import type { OjSeriesPoint, OjSuites } from '../../types';
+import { Skeleton } from '../../components/Skeleton';
 import { TrendChart, type TrendPoint } from './charts';
 import { formatPercent, formatTime, precisionLimit, signedDelta } from './format';
 import { GateMatrix } from './GateMatrix';
@@ -66,7 +67,7 @@ export function Overview() {
   const suites = useQuery({ queryKey: ['oj-suites'], queryFn: fetchOpenJudgeSuites });
 
   if (latest.isLoading || series.isLoading) {
-    return <p className="query-loading">正在加载质量趋势…</p>;
+    return <Skeleton lines={4} />;
   }
   if (latest.isError || series.isError) {
     return <p className="query-error">概览加载失败，稍后自动重试。</p>;

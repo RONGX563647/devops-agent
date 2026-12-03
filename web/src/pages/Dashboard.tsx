@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { fetchBreakdown, fetchMetricsHealth, fetchRuns, fetchSummary, fetchTimeseries } from '../api/client';
 import { MetricCard } from '../components/MetricCard';
+import { Skeleton } from '../components/Skeleton';
 import { AverageRadar, DeficitChart, ScoreHistogram } from '../components/HealthCharts';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatDateTime, formatDuration } from '../workspace/time';
@@ -91,7 +92,7 @@ export function Dashboard({ workspaceId = null }: Props = {}) {
         <section className="panel">
           <h2>健康度趋势（近 7 天运行量）</h2>
           {timeseries.isError && <p className="query-error">趋势数据加载失败。</p>}
-          {timeseries.isLoading && points.length === 0 && <p className="query-loading">正在加载趋势…</p>}
+          {timeseries.isLoading && points.length === 0 && <Skeleton lines={4} />}
           {!timeseries.isLoading && !timeseries.isError && points.length === 0 && (
             <p className="muted">近 7 天还没有运行记录。</p>
           )}
@@ -245,7 +246,7 @@ export function Dashboard({ workspaceId = null }: Props = {}) {
         <h2>最近运行</h2>
         {recent.isError && <p className="query-error">最近运行加载失败。</p>}
         {recent.isLoading && recentItems.length === 0 && (
-          <p className="query-loading">正在加载最近运行…</p>
+          <Skeleton lines={4} />
         )}
         {!recent.isLoading && !recent.isError && recentItems.length === 0 && (
           <p className="muted">暂无运行记录，先去「对话」tab 跑一次。</p>

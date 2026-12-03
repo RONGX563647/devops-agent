@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from '../../components/Toast';
 import type { WorkspaceMemoryItem, WorkspaceSessionItem, WorkspaceSummary } from '../../types';
 import { formatAgo, formatDateTime } from '../../workspace/time';
 import { ArchiveIcon, CheckIcon, CopyIcon, GitIcon, FolderIcon, RestoreIcon, TrashIcon } from './icons';
@@ -59,13 +60,15 @@ export function WorkspaceDetail({
   const sessions = item.session_count ?? 0;
   const memoryCount = item.long_term_count ?? 0;
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, success?: string) {
     setBusy(true);
     setNotice('');
     try {
       await action();
+      if (success) toast(success);
     } catch (exc) {
       setNotice(errorText(exc));
+      toast(errorText(exc), 'error');
     } finally {
       setBusy(false);
     }
@@ -75,9 +78,11 @@ export function WorkspaceDetail({
     try {
       await navigator.clipboard.writeText(item?.root_path ?? '');
       setCopied(true);
+      toast('代码路径已复制');
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setNotice('复制失败：浏览器拒绝访问剪贴板，请手动选中路径');
+      toast('复制失败：浏览器拒绝访问剪贴板', 'error');
     }
   }
 
@@ -105,7 +110,7 @@ export function WorkspaceDetail({
               type="button"
               className="wsp-btn"
               disabled={busy}
-              onClick={() => void run(onRestore)}
+              onClick={() => void run(onRestore, '工作区已恢复')}
             >
               <RestoreIcon />
               恢复
@@ -115,7 +120,7 @@ export function WorkspaceDetail({
               type="button"
               className="wsp-btn"
               disabled={busy}
-              onClick={() => void run(onArchive)}
+              onClick={() => void run(onArchive, '工作区已归档')}
             >
               <ArchiveIcon />
               归档
@@ -303,7 +308,7 @@ export function WorkspaceDetail({
               onClick={() => void run(async () => {
                 await onDelete(force);
                 setConfirming(false);
-              })}
+              }, '工作区已删除')}
             >
               {busy ? '删除中…' : '确认删除'}
             </button>

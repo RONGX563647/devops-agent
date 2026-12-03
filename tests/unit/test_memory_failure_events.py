@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from agentscope.agent import ContextConfig
-from agentscope.message import SystemMsg, UserMsg
+from agentscope.message import AssistantMsg, SystemMsg, UserMsg
 
 from devops_agent.config import load_memory
 from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime
@@ -129,6 +129,74 @@ def test_turn_write_failure_emits_event(tmp_path: Any) -> None:
     assert end["reason"] == events.REASON_TURN_WRITE_FAILED
     assert end["memory"]["exc_type"] == "RuntimeError"
     assert health.snapshot()["degraded"] is True
+
+
+def _long_term_rows(tmp_path: Any) -> list[dict[str, Any]]:
+    from devops_agent.storage import repository as repo
+
+    with repo.connect(tmp_path / "obs.db") as conn:
+        repo.init_db(conn)
+        return repo.list_long_term(conn, scope="session", scope_id="session:s1")
+
+
+def _substantive_agent() -> FakeAgent:
+    agent = FakeAgent()
+    agent.state.context = [AssistantMsg(name="devops", content="结论：发布窗口是每周四 20:00。")]
+    return agent
+
+
+def test_incomplete_reply_does_not_write(tmp_path: Any) -> None:
+    """回复异常中断时不能把半截过程话术写成长期记忆。"""
+    runtime = _runtime(tmp_path)
+    middleware = MemoryMiddleware(runtime)
+    agent = _substantive_agent()
+
+    async def broken_source():  # type: ignore[no-untyped-def]
+        yield {"type": "REPLY_END"}
+        raise RuntimeError("client disconnected")
+
+    async def collect() -> list[dict[str, Any]]:
+        return [
+            event
+            async for event in middleware.on_reply(
+                agent,
+                {"inputs": UserMsg(name="s1", content="请记住：发布窗口是每周四 20:00。")},
+                broken_source,  # type: ignore[arg-type]
+            )
+        ]
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(collect())
+    assert _long_term_rows(tmp_path) == []
+    end = _events(runtime, events.MEMORY_WRITE_END)[0]
+    assert end["state"] == "skipped"
+    assert end["reason"] == events.REASON_REPLY_INCOMPLETE
+
+
+def test_early_closed_reply_does_not_write(tmp_path: Any) -> None:
+    """客户端断开/消费方提前关闭生成器时同样不写。"""
+    runtime = _runtime(tmp_path)
+    middleware = MemoryMiddleware(runtime)
+    agent = _substantive_agent()
+
+    async def source():  # type: ignore[no-untyped-def]
+        yield {"type": "REPLY_END"}
+        yield {"type": "MORE"}
+
+    async def scenario() -> None:
+        stream = middleware.on_reply(
+            agent,
+            {"inputs": UserMsg(name="s1", content="请记住：发布窗口是每周四 20:00。")},
+            source,  # type: ignore[arg-type]
+        )
+        await stream.__anext__()
+        await stream.aclose()
+
+    asyncio.run(scenario())
+    assert _long_term_rows(tmp_path) == []
+    end = _events(runtime, events.MEMORY_WRITE_END)[0]
+    assert end["state"] == "skipped"
+    assert end["reason"] == events.REASON_REPLY_INCOMPLETE
 
 
 def test_status_exposes_health(tmp_path: Any) -> None:

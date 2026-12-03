@@ -450,29 +450,45 @@ class MemoryMiddleware(MiddlewareBase):
         input_kwargs: dict[str, Any],
         next_handler: Callable[..., AsyncGenerator[Any, None]],
     ) -> AsyncGenerator[Any, None]:
-        """透传回复事件；结束后写长期候选并清掉本轮 note 缓存。"""
+        """透传回复事件；正常结束后写长期候选，并清掉本轮 note 缓存。
+
+        只在 `next_handler()` 正常走完时写：异常、客户端断开、生成器被提前关闭时
+        不写长期层。否则「我先看一下…」这类半截回复会被固化成记忆。
+        """
+        completed = False
         try:
             async for event in next_handler():
                 yield event
+            completed = True
         finally:
             # 整轮清空而不是按 reply 删：`reply_id` 可能为空，按它删会留下脏缓存
             self._note_cache.clear()
             self._assembled_turn = ""
             self._audited_turn = ""
-            try:
-                await self._runtime.write_turn(
-                    _input_text(input_kwargs.get("inputs")), _last_assistant_text(agent)
-                )
-            except Exception as exc:  # noqa: BLE001 - 写入失败只影响记忆
-                # 降级是设计，静默不是：写失败必须留一帧，否则记忆停摆没人看得见
-                health.note_failure("turn", events.REASON_TURN_WRITE_FAILED)
+            if not completed:
                 self._runtime.sink.emit(
                     events.frame(
                         events.MEMORY_WRITE_END,
                         layer="turn",
-                        state="error",
-                        reason=events.REASON_TURN_WRITE_FAILED,
-                        exc_type=type(exc).__name__,
-                        exc_msg=str(exc)[:200],
+                        state="skipped",
+                        reason=events.REASON_REPLY_INCOMPLETE,
                     )
                 )
+            else:
+                try:
+                    await self._runtime.write_turn(
+                        _input_text(input_kwargs.get("inputs")), _last_assistant_text(agent)
+                    )
+                except Exception as exc:  # noqa: BLE001 - 写入失败只影响记忆
+                    # 降级是设计，静默不是：写失败必须留一帧，否则记忆停摆没人看得见
+                    health.note_failure("turn", events.REASON_TURN_WRITE_FAILED)
+                    self._runtime.sink.emit(
+                        events.frame(
+                            events.MEMORY_WRITE_END,
+                            layer="turn",
+                            state="error",
+                            reason=events.REASON_TURN_WRITE_FAILED,
+                            exc_type=type(exc).__name__,
+                            exc_msg=str(exc)[:200],
+                        )
+                    )

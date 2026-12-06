@@ -93,10 +93,24 @@ def _evidence(meta: dict[str, Any], scope: dict[str, Any], level: str) -> dict[s
     return {
         "judge_level": level,
         "judge_model": str(meta.get("judge_model", "")),
+        "judge_same_as_model": bool(meta.get("judge_same_as_model")),
         "calibration_checked": bool(calibration.get("checked")),
         "calibration_n": calibration.get("n"),
         "calibration_spearman": calibration.get("spearman"),
         "measured_tracks": len(scope["measured_tracks"]),
+    }
+
+
+def _same_source_cause(meta: dict[str, Any]) -> dict[str, Any] | None:
+    """同源裁判是配置事实，不是模型质量；作为 advisory 展示，不改变 verdict。"""
+    if not bool(meta.get("judge_same_as_model")):
+        return None
+    model = str(meta.get("judge_model", "") or meta.get("model", ""))
+    return {
+        "code": "judge_same_as_model",
+        "message": f"裁判与被测模型同源（{model}），分数可能系统性偏松",
+        "severity": "advisory",
+        "track": "",
     }
 
 
@@ -137,10 +151,14 @@ def summarize(
         "level": "off",
         "missing": [],
     }
+    causes = causes_of(reasons)
+    same_source = _same_source_cause(meta)
+    if same_source is not None:
+        causes.append(same_source)
     return {
         "verdict": overall_verdict(verdicts, violations, scope["mode"]),
         "scope": scope,
-        "causes": causes_of(reasons),
+        "causes": causes,
         "evidence": _evidence(meta, scope, level),
         "meta": meta,
         "calibration": calibration,

@@ -327,6 +327,39 @@ class SandboxManager:
             self._stage("ready")
             return target
 
+    async def ensure_local(
+        self, host_workdir: str | Path, *, reapable: bool = False
+    ) -> ExecutionTarget:
+        """强制本机执行面，不受 `policy.mode` 影响。
+
+        用于「本地目录工作区」与全局沙箱并存的场景：宿主目录里的文件沙箱看不到，
+        把它塞进远端只会得到一个空副本。缓存键与 `ensure(mode=local)` 相同，
+        因此同一个目录不会同时留下两份本机目标。
+        """
+        host = Path(host_workdir).expanduser().resolve()
+        key = self._key("local", host)
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            entry = self._entries.get(key)
+            if entry is not None and entry.target.host_workdir == host:
+                entry.last_used = self._clock()
+                entry.reapable = entry.reapable and reapable
+                self._clear_failure(host)
+                self._stage("ready")
+                return entry.target
+            self._stage("initializing")
+            try:
+                target = await self._create("local", host, "")
+            except SandboxUnavailable as exc:
+                self._failures[str(host)] = exc
+                self._failed_hosts.add(str(host))
+                self._stage("failed")
+                raise
+            self._entries[key] = _Entry(target, self._clock(), reapable)
+            self._clear_failure(host)
+            self._stage("ready")
+            return target
+
     async def _resolve_mode(self, *, bound: bool = False) -> tuple[Mode, str]:
         """解析实际生效模式：远程后端先探测，失败按 required/auto 回落。
 

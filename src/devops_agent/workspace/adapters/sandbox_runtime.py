@@ -95,6 +95,12 @@ def repository_of(service: WorkspaceService, workspace_id: str) -> Repository | 
         return store.get_repository(conn, workspace_id)
 
 
+def execution_mode_for(service: WorkspaceService, workspace_id: str, global_mode: str) -> str:
+    """该工作区实际该走哪种执行面：本地来源固定 local，Git 来源跟随部署模式。"""
+    repository = repository_of(service, workspace_id)
+    return sandbox.execution_mode(repository.source if repository else "", global_mode)
+
+
 def binding_of(service: WorkspaceService, workspace: Workspace) -> WorkspaceSandbox:
     """读绑定行；没有就惰性插一条 `state=none`（首次真正要跑时才建沙箱）。"""
     with store.connect(service.db_path) as conn:
@@ -102,10 +108,15 @@ def binding_of(service: WorkspaceService, workspace: Workspace) -> WorkspaceSand
 
 
 def ref_of(service: WorkspaceService, workspace: Workspace) -> WorkspaceRef:
-    """把登记行拼成运行期投影（含沙箱状态，供提示词使用）。"""
+    """把登记行拼成运行期投影（含沙箱状态，供提示词使用）。
+
+    本地来源不投影沙箱字段：即使库里还留着上一次远端模式的绑定行，提示词也
+    不能声称「代码在 /workspace/repo」—— 那会让模型去一个不存在的路径找文件。
+    """
     with store.connect(service.db_path) as conn:
         repository = store.get_repository(conn, workspace.id)
         row = store.get_sandbox(conn, workspace.id)
+    local = repository is not None and repository.source in sandbox.LOCAL_SOURCES
     return WorkspaceRef(
         id=workspace.id,
         root_path=workspace.root_path,
@@ -113,14 +124,19 @@ def ref_of(service: WorkspaceService, workspace: Workspace) -> WorkspaceRef:
         source=repository.source if repository is not None else "",
         remote_url=repository.remote_url if repository is not None else "",
         branch=repository.branch if repository is not None else "",
-        sandbox_state=row.state if row is not None else "",
-        sandbox_id=row.sandbox_id if row is not None else "",
-        repo_path=sandbox.repo_path_of(row),
+        sandbox_state="" if local or row is None else row.state,
+        sandbox_id="" if local or row is None else row.sandbox_id,
+        repo_path="" if local else sandbox.repo_path_of(row),
     )
 
 
 async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | None:
-    """把工作区换成可执行的执行面；远端模式下顺带完成 seed 与会话工作树。"""
+    """把工作区换成可执行的执行面；远端模式下顺带完成 seed 与会话工作树。
+
+    执行面按**工作区来源**决定：本地目录 / 工作树固定走本机（沙箱看不到宿主
+    文件，回灌也没有意义）；Git 克隆才跟随部署的沙箱模式。这样同一进程里
+    「沙箱工作区」与「本地目录工作区」可以并存。
+    """
     manager = manager_of(request)
     if manager is None or workspace is None:
         return None
@@ -130,6 +146,15 @@ async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | N
         from devops_agent.contract import workspace_http  # noqa: PLC0415 - 避免环依赖
 
         raise workspace_http(errors.ROOT_MISSING)
+    workspace_id = _workspace_id(service, workspace, root)
+    global_mode = getattr(getattr(manager, "policy", None), "mode", "local")
+    if execution_mode_for(service, workspace_id, global_mode) == "local":
+        # 部署侧注入的自定义 manager 可能还没有 ensure_local（duck typing 兼容）；
+        # 有就强制本机，没有则退回它自己的 ensure，不在这里制造 AttributeError。
+        ensure_local = getattr(manager, "ensure_local", None)
+        if callable(ensure_local):
+            return await ensure_local(root)
+        return await manager.ensure(root)
     if not binding_active(service, manager):
         return await manager.ensure(root)
 
@@ -147,6 +172,18 @@ async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | N
     async with _lock(entry.workspace_id):
         await _converge(service, entry, target, session_id)
     return target
+
+
+def _workspace_id(service: WorkspaceService, workspace: Any, root: Path) -> str:
+    """取工作区 id：调用方可能给 `Workspace` 或运行期 `WorkspaceRef`。"""
+    found = str(getattr(workspace, "id", "") or "")
+    if found:
+        return found
+    with store.connect(service.db_path) as conn:
+        active = store.find_active_by_root(conn, str(root))
+    if active is None:
+        raise errors.WorkspaceError(errors.NOT_FOUND, "工作区不存在")
+    return active.id
 
 
 def _entry(service: WorkspaceService, workspace: Workspace | None, root: Path) -> WorkspaceSandbox:

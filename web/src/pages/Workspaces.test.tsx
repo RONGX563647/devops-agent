@@ -264,6 +264,16 @@ describe('工作区页', () => {
     expect(document.querySelector('#wsp-url')).toBeNull();
   });
 
+  it('本地与 Git 来源同时可用：不再因为部署是远端沙箱就禁用本地目录', async () => {
+    renderPage();
+    await screen.findByText('原地引用 · 4 个会话');
+    fireEvent.click(screen.getByTitle('新建工作区'));
+    const [localRadio, gitRadio] = screen.getAllByRole('radio') as HTMLInputElement[];
+    expect(localRadio.disabled).toBe(false);
+    expect(gitRadio.disabled).toBe(false);
+    expect(screen.getByText(/两者可同时使用/)).toBeTruthy();
+  });
+
   it('白名单为空：对话框里说清为什么不能选本地，并给出去处', async () => {
     loadControl.mockResolvedValue({ ...CONTROL, allowed_local_roots: [] });
     renderPage();

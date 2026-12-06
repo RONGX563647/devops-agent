@@ -54,9 +54,33 @@ def test_detail_exposes_sandbox_block(tmp_path: Path) -> None:
     assert body["sandbox"]["state"] == sandbox.STATE_NONE
     assert body["sandbox"]["bound"] is False
     assert body["sandbox"]["repo_path"] == ""
-    # 前端靠 `execution` 决定「代码位置」怎么说、要不要显示沙箱卡片
-    assert body["execution"]["mode"] in ("local", "docker", "opensandbox", "auto")
-    assert body["execution"]["binding"] is True
+    # 前端靠 `execution` 决定「代码位置」怎么说、要不要显示沙箱卡片。
+    # 本地来源固定 local，不参与沙箱绑定。
+    assert body["execution"]["mode"] == "local"
+    assert body["execution"]["binding"] is False
+
+
+def test_detail_execution_is_per_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一部署里：本地目录 → local，Git 来源 → 部署的沙箱模式。"""
+    from devops_agent.config import SandboxPolicy
+
+    client, service = _client(tmp_path)
+    local_id = _workspace(service, tmp_path, "local-one")
+    git_id = _workspace(service, tmp_path, "git-one")
+    with store.connect(service.db_path) as conn:
+        conn.execute(
+            "UPDATE workspace_repositories SET source='git' WHERE workspace_id=?",
+            (git_id,),
+        )
+    monkeypatch.setattr(
+        "devops_agent.workspace.adapters.http.load_sandbox",
+        lambda: SandboxPolicy(mode="opensandbox"),
+    )
+
+    local_body = client.get(f"/api/workspaces/{local_id}").json()
+    git_body = client.get(f"/api/workspaces/{git_id}").json()
+    assert local_body["execution"] == {"mode": "local", "binding": False}
+    assert git_body["execution"] == {"mode": "opensandbox", "binding": True}
 
 
 def test_sync_endpoint_is_noop_without_sandbox(tmp_path: Path) -> None:

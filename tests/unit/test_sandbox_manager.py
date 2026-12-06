@@ -125,6 +125,20 @@ def test_local_target_is_cached(tmp_path: Path) -> None:
     assert factory.calls == ["local"]
 
 
+def test_ensure_local_ignores_remote_policy(tmp_path: Path) -> None:
+    """本地目录工作区：全局是 opensandbox 也必须拿本机执行面，且缓存复用。"""
+    factory = _Factory()
+    sandbox = SandboxManager(SandboxPolicy(mode="opensandbox"), workspace_factory=factory)
+
+    async def scenario():
+        return await sandbox.ensure_local(tmp_path), await sandbox.ensure_local(tmp_path)
+
+    first, second = _run(scenario())
+    assert first is second
+    assert first.mode == "local"
+    assert factory.calls == ["local"]
+
+
 def test_docker_target_when_daemon_available(tmp_path: Path) -> None:
     factory = _Factory()
     sandbox = SandboxManager(

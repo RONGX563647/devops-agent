@@ -26,6 +26,23 @@ from devops_agent.workspace.models import Workspace, WorkspaceSandbox, now_iso
 # sessions/，而 `git clone` 要求目标目录为空；放子目录还顺带把这些系统目录
 # 排除在 git 之外（SPEC-0026 §8.1）。
 REPO_PATH = "/workspace/repo"
+
+# 本地来源（原地引用 / 工作树）的文件只存在于宿主：远端沙箱看不到它们，
+# 改动也不会自动回传。因此这两类工作区固定走本机执行面；只有 Git 克隆
+# 才跟随部署的沙箱 / Docker 模式。这样同一进程里可以同时存在「沙箱工作区」
+# 与「本地目录工作区」，不需要为本地目录单独起一个进程。
+LOCAL_SOURCES = ("local", "worktree")
+
+
+def execution_mode(source: str, global_mode: str) -> str:
+    """按仓库来源决定该工作区的执行面。
+
+    本地来源永远 local；Git 来源跟随部署的全局模式（local/docker/auto/opensandbox）。
+    `auto` 保留原样，由 `SandboxManager` 探测后决定实际后端。
+    """
+    return "local" if source in LOCAL_SOURCES else global_mode
+
+
 # 会话工作树的父目录：框架自己的 sessions/ 也在这个前缀下，但我们的目录名带
 # `wt-` 前缀，不会与它写入的上下文文件同名。
 SESSION_WORKTREE_ROOT = "/workspace/sessions"
@@ -281,6 +298,7 @@ def health(enabled: bool, mode: str) -> dict[str, object]:
 
 __all__ = [
     "ATTACHABLE",
+    "LOCAL_SOURCES",
     "REPO_PATH",
     "SESSION_WORKTREE_ROOT",
     "STATES",
@@ -294,6 +312,7 @@ __all__ = [
     "branch_name",
     "counts",
     "ensure_row",
+    "execution_mode",
     "health",
     "legacy_bind_key",
     "mark_deleting",

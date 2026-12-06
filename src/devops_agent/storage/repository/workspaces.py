@@ -388,6 +388,23 @@ def count_sandbox_orphans(conn: sqlite3.Connection) -> int:
     return int(row[0]) if row is not None else 0
 
 
+def count_leased_sandboxes(conn: sqlite3.Connection, *, now: str) -> int:
+    """当前仍被持有的收敛租约数；过期租约不算（进程崩溃后会自动归零）。"""
+    row = conn.execute(
+        "SELECT COUNT(*) FROM workspace_sandboxes WHERE lease_until <> '' AND lease_until >= ?",
+        (now,),
+    ).fetchone()
+    return int(row[0]) if row is not None else 0
+
+
+def count_active_worktrees(conn: sqlite3.Connection) -> int:
+    """所有工作区里仍在使用的工作树总数。"""
+    row = conn.execute(
+        "SELECT COUNT(*) FROM workspace_worktrees WHERE removed_at IS NULL"
+    ).fetchone()
+    return int(row[0]) if row is not None else 0
+
+
 def bind_session(
     conn: sqlite3.Connection,
     *,

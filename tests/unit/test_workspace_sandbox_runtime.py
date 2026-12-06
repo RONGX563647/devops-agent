@@ -575,7 +575,15 @@ def test_binding_status_reports_counts() -> None:
     payload = binding_status()
     assert isinstance(payload["enabled"], bool)
     assert isinstance(payload["config_inconsistent"], bool)
-    for key in ("bound_workspaces", "lost_workspaces", "orphan_risk"):
+    for key in (
+        "bound_workspaces",
+        "lost_workspaces",
+        "behind_workspaces",
+        "dirty_workspaces",
+        "leased_workspaces",
+        "worktrees_active",
+        "orphan_risk",
+    ):
         assert key in payload
 
 

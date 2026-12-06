@@ -118,9 +118,7 @@ class ExecutionLifecycle:
             if target.degraded_reason:
                 logger.warning("沙箱降级为 %s：%s", target.mode, target.degraded_reason)
             else:
-                logger.info(
-                    "执行面就绪：mode=%s tool_workdir=%s", target.mode, target.tool_workdir
-                )
+                logger.info("执行面就绪：mode=%s tool_workdir=%s", target.mode, target.tool_workdir)
             warn_runtime(self.state.runtime)
 
     def _fail(self, exc: SandboxUnavailable) -> None:

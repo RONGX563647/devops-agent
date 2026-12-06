@@ -26,7 +26,7 @@ from devops_agent.app.container import ApplicationContainer, AppState, build_sta
 from devops_agent.app.lifecycle import build_lifespan
 from devops_agent.app.routes import install_routes
 from devops_agent.capability import CapabilityService
-from devops_agent.config import load_env, load_health, mode
+from devops_agent.config import load_env, mode
 from devops_agent.conversation.ports import AgentRuntime
 from devops_agent.conversation.runtime.bootstrap import (
     describe_runtime,
@@ -46,30 +46,14 @@ logger = logging.getLogger(__name__)
 
 
 def _machine_samples() -> list[tuple[float, float]]:
-    """最新一批 OpenJudge 各赛道通过率，供健康分质量维度的机器侧样本。
+    """懒加载评测域提供的机器样本读取器（评测库只在第一次打分时打开）。
 
-    评测库属于 evaluation 模块，telemetry 的 domain 不能反向 import；装配根把
-    这个读取函数注入容器。读不到评测库时返回空。
+    `telemetry` 的 domain 不能反向 import `evaluation`；装配根把 provider 注入容器，
+    真正「怎么读评测库」留在 `evaluation/store.py`。
     """
-    from devops_agent.evaluation import store
+    from devops_agent.evaluation.store import machine_samples  # noqa: PLC0415 - 保持启动轻量
 
-    weight = load_health().source_weights.get("openjudge", 0.7)
-    if weight <= 0:
-        return []
-    try:
-        with store.connect() as conn:
-            store.init_db(conn)
-            batches = store.list_batches(conn, limit=1)
-    except Exception:  # noqa: BLE001 - 评测库损坏只影响该维度，不能拖垮健康分
-        return []
-    if not batches:
-        return []
-    tracks = (batches[0].get("summary") or {}).get("tracks") or {}
-    return [
-        (float(stats["pass_rate"]), weight)
-        for stats in tracks.values()
-        if isinstance(stats, dict) and stats.get("pass_rate") is not None
-    ]
+    return machine_samples()
 
 
 def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:

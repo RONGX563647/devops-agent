@@ -426,3 +426,31 @@ def latest_track_stats(
                 "verdict": str(stats.get("verdict", row["verdict"])),
             }
     return None
+
+
+def machine_samples() -> list[tuple[float, float]]:
+    """最新一批各赛道通过率 × openjudge 权重，供健康分的质量维度。
+
+    评测库属于本模块，`telemetry` 的 domain 不能反向 import；由组合根把这个函数
+    注册进容器（`ports.QualitySamples`）。库缺失、损坏或没有批次都返回空，让健康分
+    退回只用在线 `eval_scores`——一条坏库不应拖垮整个探针。
+    """
+    from devops_agent.config import load_health  # noqa: PLC0415 - 配置按需读
+
+    weight = load_health().source_weights.get("openjudge", 0.7)
+    if weight <= 0:
+        return []
+    try:
+        with connect() as conn:
+            init_db(conn)
+            batches = list_batches(conn, limit=1)
+    except Exception:  # noqa: BLE001 - 评测库损坏只影响该维度
+        return []
+    if not batches:
+        return []
+    tracks = (batches[0].get("summary") or {}).get("tracks") or {}
+    return [
+        (float(stats["pass_rate"]), weight)
+        for stats in tracks.values()
+        if isinstance(stats, dict) and stats.get("pass_rate") is not None
+    ]

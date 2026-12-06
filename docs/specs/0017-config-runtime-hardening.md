@@ -141,3 +141,23 @@ pytest -q                             # 覆盖率门禁 80%
 - **`PatchRequest.by` 仍由客户端自报**（审计可伪造）。要改需先定「谁算操作者」：本机单人场景下 IP / 头都可以伪造，意义有限；多用户部署时应从会话推导。留给「配置中心多用户」这一需求出现时一起做。
 - **`db_path` 绝对路径回给前端**：本地工具面板需要它显示「写到哪里」，暂不改；若将来做远程部署，应改为相对路径或只回文件名。
 - **`connect()` 仍每次 `executescript` 建表**：`index()` 已从 6 次降到 1 次，剩余频率由 `resolved` 的 2s TTL 决定，实测开销可忽略。若将来读路径进入高频循环，再加「路径 + mtime」的 DDL 缓存。
+
+## 9. 补记：默认路径必须按仓库标记定位（#163 回归）
+
+`schema.db_path()` 原来用 `Path(__file__).resolve().parents[3] / "workspace" / "config.db"`。
+`config_store/` 重构成 `config/store/` 后文件深了一层，下标没跟着改，默认路径变成
+`src/workspace/config.db`：
+
+- 读：`db_ready()` 只看文件是否存在，那个路径下没有库 → 静默返回空覆盖层，
+  **界面上存过的每一条配置都像没存过**。实际踩到的是「本地目录白名单配了却
+  不生效，新建工作区时『本地目录』卡片被禁用」——症状离原因隔了三层。
+- 写：`connect()` 会 `mkdir -p` 并 `init_db`，新值落进 `src/workspace/`。
+  该目录被 `.gitignore` 的 `*.db` 与 `workspace/` 双重忽略，没有任何一次
+  `git status` 会提醒，也不会被别处读回。
+
+修法：`config/files.py:repo_root()` 向上找含 `pyproject.toml` 的目录，`config_dir()`
+与 `db_path()` 都用它。`storage/repository/db.py:_repo_root` 早就是这么做的，注释里
+写的正是这条教训 —— 配置层当时没跟上。回归用例 `tests/unit/test_config_default_paths.py`
+断言默认路径落在仓库根下、且与观测库同目录，**不复用实现里的求根函数**，否则实现错了
+断言跟着错。同目录下其余 `parents[N]` 用法已逐一核对（都在深度 1–2，当前正确），
+但新增或移动文件后仍应重新核对。

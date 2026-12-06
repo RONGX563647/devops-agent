@@ -249,6 +249,40 @@ describe('工作区页', () => {
     expect(link?.getAttribute('href')).toBe('/?tab=settings&domain=workspace');
   });
 
+  it('对话框里来源可以来回切：Git 仓库 → 本地目录', async () => {
+    renderPage();
+    await screen.findByText('原地引用 · 4 个会话');
+    fireEvent.click(screen.getByTitle('新建工作区'));
+    // 白名单已配置，默认就落在本地
+    expect(document.querySelector('#wsp-path')).toBeTruthy();
+    fireEvent.click(screen.getByText('Git 仓库', { selector: '.wsp-kind-title' }));
+    expect(document.querySelector('#wsp-path')).toBeNull();
+    expect(screen.getByLabelText('Git 地址')).toBeTruthy();
+    // 切回来：这条是「选了 Git 之后还想选本地」的唯一出路
+    fireEvent.click(screen.getByText('本地目录', { selector: '.wsp-kind-title' }));
+    expect(document.querySelector('#wsp-path')).toBeTruthy();
+    expect(document.querySelector('#wsp-url')).toBeNull();
+  });
+
+  it('白名单为空：对话框里说清为什么不能选本地，并给出去处', async () => {
+    loadControl.mockResolvedValue({ ...CONTROL, allowed_local_roots: [] });
+    renderPage();
+    await screen.findByText('原地引用 · 4 个会话');
+    fireEvent.click(screen.getByTitle('新建工作区'));
+    const [localRadio, gitRadio] = screen.getAllByRole('radio') as HTMLInputElement[];
+    expect(localRadio.disabled).toBe(true);
+    // 禁用时默认落到 Git，用户至少还能用另一种来源
+    expect(gitRadio.checked).toBe(true);
+    // 原因必须当场可见：说明原先挂在「已选本地」的分支里，而那是进不去的分支
+    const notice = document.getElementById('wsp-source-blocked');
+    expect(notice?.textContent).toContain('还没有配置本地目录白名单');
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(localRadio.closest('fieldset')?.getAttribute('aria-describedby')).toBe('wsp-source-blocked');
+    expect(screen.getByText('去「设置 · 工作区」添加').closest('a')?.getAttribute('href')).toBe(
+      '/?tab=settings&domain=workspace',
+    );
+  });
+
   it('归档调用后从活跃列表消失', async () => {
     renderPage();
     await screen.findByText('原地引用 · 4 个会话');

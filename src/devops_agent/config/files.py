@@ -16,12 +16,26 @@ import yaml
 CONFIG_DIR_ENV = "DEVOPS_AGENT_CONFIG_DIR"
 
 
+def repo_root() -> Path:
+    """向上找到含 `pyproject.toml` 的仓库根。
+
+    不要用 `parents[N]` 数层级：文件一挪（`config_store/` → `config/store/` 就是这么
+    发生的一次），下标就静默偏一位，默认路径落进 `src/` 而不报错 —— 配置库从此读不到
+    旧值、新值又写进一个被 `workspace/` 通配忽略掉的目录。用仓库标记定位，迁移不再影响
+    运行期路径。
+    """
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").is_file():
+            return parent
+    return Path.cwd()
+
+
 def config_dir() -> Path:
     """返回配置文件目录，环境变量优先（测试 / 部署可整目录隔离）。"""
     override = os.environ.get(CONFIG_DIR_ENV)
     if override:
         return Path(override).expanduser().resolve()
-    return Path(__file__).resolve().parents[3] / "config"
+    return repo_root() / "config"
 
 
 def read_yaml(name: str) -> dict[str, Any]:
@@ -40,4 +54,4 @@ def read_yaml(name: str) -> dict[str, Any]:
     return cast(dict[str, Any], raw)
 
 
-__all__ = ["CONFIG_DIR_ENV", "config_dir", "read_yaml"]
+__all__ = ["CONFIG_DIR_ENV", "config_dir", "read_yaml", "repo_root"]

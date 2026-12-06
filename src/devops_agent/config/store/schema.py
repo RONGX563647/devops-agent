@@ -17,6 +17,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from devops_agent.config.files import repo_root
+
 CONFIG_DB_ENV = "DEVOPS_AGENT_CONFIG_DB"
 MODE_ENV = "DEVOPS_AGENT_CONFIG_MODE"
 
@@ -71,11 +73,17 @@ def db_ready() -> bool:
 
 
 def db_path() -> Path:
-    """配置库路径：环境变量优先，默认 `workspace/config.db`（与运行态同目录）。"""
+    """配置库路径：环境变量优先，默认 `<仓库根>/workspace/config.db`（与运行态同目录）。
+
+    仓库根必须用标记定位，不能用 `parents[N]`：本文件从 `config_store/` 挪到
+    `config/store/` 后下标偏了一位，默认路径变成 `src/workspace/config.db`，
+    于是「界面里存过的白名单」在升级后整份读不到（表现为本地目录卡片被禁用），
+    而新写的值又落进一个被 `workspace/` 通配忽略的目录 —— 静默、且很难联想到路径。
+    """
     override = os.environ.get(CONFIG_DB_ENV)
     if override:
         return Path(override).expanduser().resolve()
-    return Path(__file__).resolve().parents[3] / "workspace" / "config.db"
+    return repo_root() / "workspace" / "config.db"
 
 
 @contextmanager

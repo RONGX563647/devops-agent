@@ -7199,6 +7199,10 @@ a.workspace-chip:hover {
 }
 .wsp-dlg::backdrop {
   background: rgb(15 23 42 / 34%);
+  /* ::backdrop 默认不是滚动容器，overscroll-behavior 会被忽略：
+     背景上滚动会连带把背后的页面滚走。两条都要写。 */
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .wsp-dlg:modal {
   overscroll-behavior: contain;
@@ -11642,4 +11646,39 @@ a.workspace-chip:hover {
   margin: 0;
   padding-left: var(--sp-5);
   font-size: var(--text-sm);
+}
+
+/* 回灌补丁：一行一个文件，右边是「应用」。文件名可能很长，中间省略而不是换行 */
+.wsp-artifacts {
+  padding: 0;
+  margin: var(--sp-5) 0 0;
+  list-style: none;
+}
+.wsp-artifact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--sp-4);
+  align-items: center;
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--line-soft);
+}
+.wsp-artifact:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.wsp-artifact-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wsp-artifact-name {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wsp-artifact-meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-faint);
 }

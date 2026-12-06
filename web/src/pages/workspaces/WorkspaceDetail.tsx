@@ -8,11 +8,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from '../../components/Toast';
 import type {
+  WorkspaceArtifact,
   WorkspaceDetail as WorkspaceDetailData,
   WorkspaceMemoryItem,
   WorkspaceSessionItem,
 } from '../../types';
 import { formatAgo, formatDateTime } from '../../workspace/time';
+import { ArtifactPanel } from './ArtifactPanel';
 import { ArchiveIcon, CheckIcon, CopyIcon, GitIcon, FolderIcon, RestoreIcon, TrashIcon } from './icons';
 import { MEMORY_KIND_LABEL, errorText, isGit, shortPath, sourceLabel } from './meta';
 
@@ -34,6 +36,11 @@ interface Props {
   onRebuild: () => Promise<void>;
   /** 挂起沙箱（诊断用，下一次对话会 resume）。 */
   onSuspend: () => Promise<void>;
+  /** 回灌补丁列表（沙箱改动取回后落成的 patch）。 */
+  artifacts: WorkspaceArtifact[];
+  artifactsLoading: boolean;
+  /** 把补丁应用到宿主工作树。 */
+  onApplyArtifact: (name: string) => Promise<void>;
 }
 
 const SANDBOX_STATE_LABEL: Record<string, string> = {
@@ -96,6 +103,9 @@ export function WorkspaceDetail({
   onSync,
   onRebuild,
   onSuspend,
+  artifacts,
+  artifactsLoading,
+  onApplyArtifact,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -321,6 +331,12 @@ export function WorkspaceDetail({
           </div>
         </section>
       ) : null}
+
+      <ArtifactPanel
+        items={artifacts}
+        loading={artifactsLoading}
+        onApply={onApplyArtifact}
+      />
 
       <div className="wsp-stats">
         <div className="wsp-stat">

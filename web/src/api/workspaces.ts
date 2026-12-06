@@ -5,6 +5,7 @@ import type {
   CreateWorkspaceRequest,
   SandboxSyncRequest,
   SandboxSyncResult,
+  WorkspaceArtifactList,
   WorkspaceControl,
   WorkspaceDetail,
   WorkspaceList,
@@ -61,6 +62,33 @@ export function suspendWorkspaceSandbox(
   return sendJson<{ state: string; sandbox_id: string }>(
     `/api/workspaces/${encodeURIComponent(id)}/sandbox/suspend`,
     'POST',
+  );
+}
+
+/** 列出回灌 patch；`partial` 的文件前端要禁用「应用」。 */
+export function fetchWorkspaceArtifacts(id: string): Promise<WorkspaceArtifactList> {
+  return getJson<WorkspaceArtifactList>(`/api/workspaces/${encodeURIComponent(id)}/artifacts`);
+}
+
+/** 把 patch 应用到宿主工作树；后端先 `git apply --check`，冲突返回 409。 */
+export function applyWorkspaceArtifact(
+  id: string,
+  name: string,
+): Promise<{ name: string; applied: boolean; bytes: number }> {
+  return sendJson<{ name: string; applied: boolean; bytes: number }>(
+    `/api/workspaces/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}/apply`,
+    'POST',
+  );
+}
+
+/** 清理超过保留期的 patch；返回被删文件名。 */
+export function pruneWorkspaceArtifacts(
+  id: string,
+  olderThanDays = 30,
+): Promise<{ removed: string[] }> {
+  return sendJson<{ removed: string[] }>(
+    `/api/workspaces/${encodeURIComponent(id)}/artifacts?older_than_days=${olderThanDays}`,
+    'DELETE',
   );
 }
 

@@ -5,11 +5,9 @@
  * 表单挂载即新实例（父级按打开次数重挂），所以不需要「重置」逻辑。
  */
 
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { createWorkspace } from '../../api/client';
-import { fetchSandboxStatus } from '../../api/sandbox';
 import type {
   CreateWorkspaceRequest,
   LocalLanding,
@@ -21,7 +19,6 @@ import { FolderIcon, GitIcon } from './icons';
 import { basename, errorText, repoName } from './meta';
 
 const SETTINGS_LINK = '/?tab=settings&domain=workspace';
-const SANDBOX_SETTINGS_LINK = '/?tab=settings&domain=sandbox';
 // 禁用原因与来源单选组绑定：读屏落到禁用选项时也能听到「为什么不能用」
 const BLOCKED_ID = 'wsp-source-blocked';
 
@@ -53,40 +50,18 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // 执行环境只读状态：远端沙箱下本地目录语义不成立，必须在选来源时就拦下
-  const sandbox = useQuery({
-    queryKey: ['sandbox-status'],
-    queryFn: async () => {
-      try {
-        return await fetchSandboxStatus();
-      } catch {
-        return null;
-      }
-    },
-    retry: 0,
-    staleTime: 15000,
-  });
-  const remoteOnly = sandbox.data?.effective === 'opensandbox';
-  // 远端沙箱下本地来源不成立：派生来源而不是用 effect 改 state，避免级联渲染
-  const kind: SourceKind = remoteOnly && selectedKind === 'local' ? 'git' : selectedKind;
+  // 本地与 Git 可以并存：本地目录在本机执行，Git 工作区跟随部署的沙箱模式。
+  // 对话框只按「能力开关」禁用来源，不再因为全局是远端沙箱就把本地目录挡掉。
+  const kind: SourceKind = selectedKind;
 
   const localBlocked = Boolean(
     control && (!control.allow_local_import || control.allowed_local_roots.length === 0),
-  ) || remoteOnly;
+  );
   const gitBlocked = Boolean(control && (!control.allow_git_import || control.git_available === false));
 
   // 本地来源不可用的原因。必须与「禁用」同时出现，不能只在选中后才说明 ——
   // 选不中就没有「选中之后」，说明会永远看不到。
   const blockedReason = (() => {
-    if (remoteOnly) {
-      return (
-        <>
-          当前部署使用 OpenSandbox（远端沙箱），本地目录与它不兼容：沙箱看不到本地文件，
-          改动也不会回传。请改用 Git 来源，或切换到 Docker / 本机执行。
-          <Link to={SANDBOX_SETTINGS_LINK}>去「设置 · 执行环境」</Link>
-        </>
-      );
-    }
     if (!localBlocked || !control) return null;
     return (
       <>
@@ -135,11 +110,12 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
       setError('给工作区起个名字');
       return;
     }
+    // 执行面由后端按 source 推导（本地 → 本机，Git → 部署的沙箱模式），
+    // 不再由对话框用全局 sandbox.status 猜测；两者可以同时存在。
     const request: CreateWorkspaceRequest =
       kind === 'local'
         ? {
             name: clean,
-            execution: remoteOnly ? 'opensandbox' : undefined,
             source: {
               kind: 'local',
               path: path.trim(),
@@ -149,7 +125,6 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
           }
         : {
             name: clean,
-            execution: remoteOnly ? 'opensandbox' : undefined,
             source: {
               kind: 'git',
               url: url.trim(),
@@ -254,7 +229,11 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
             <p className="wsp-notice" id={BLOCKED_ID} role="status">
               {blockedReason}
             </p>
-          ) : null}
+          ) : (
+            <p className="wsp-field-hint">
+              本地目录在本机执行（无隔离）；Git 工作区跟随部署的沙箱模式，两者可同时使用。
+            </p>
+          )}
 
           {kind === 'local' ? (
             <div className="wsp-field">

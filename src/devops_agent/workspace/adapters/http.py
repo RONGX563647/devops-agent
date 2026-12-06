@@ -126,18 +126,19 @@ def list_workspaces(request: Request, status: str | None = None) -> dict[str, An
 
 
 def _reject_incompatible(source: LocalSource | GitSource, execution: str | None) -> None:
-    """本地目录 + OpenSandbox 在创建前就拒绝：远端看不到本地文件，改动也不回传。
+    """本地目录只在宿主上有文件：显式要求远端后端才是非法组合。
 
-    必须在落盘前拦下 —— 创建成功后再报错，用户会先得到一个空工作区。
+    部署默认的沙箱模式**不再**拒绝本地目录 —— 本地来源固定走本机执行
+    （`sandbox_runtime.prepare`），与 Git 来源的沙箱工作区可以同时存在。
+    只有调用方明确要求 `execution=opensandbox/docker` 时才拦。
     """
-    effective = execution or load_sandbox().mode
-    if isinstance(source, LocalSource) and effective == "opensandbox":
+    if isinstance(source, LocalSource) and execution in ("docker", "opensandbox"):
         raise HTTPException(
             status_code=422,
             detail={
                 "code": "sandbox_incompatible",
-                "message": "本地目录与 OpenSandbox 不兼容",
-                "hint": "改用 Docker / 本机，或使用 Git 来源",
+                "message": "本地目录只能在本机执行",
+                "hint": "本地目录看不到沙箱文件系统；需要沙箱请用 Git 来源",
             },
         )
 
@@ -251,9 +252,12 @@ def get_workspace(workspace_id: str, request: Request) -> dict[str, Any]:
         payload = service.detail(workspace_id)
     except WorkspaceError as exc:
         raise _fail(exc) from None
+    # 执行面是**每个工作区**的事实：本地来源固定 local，Git 来源才跟随部署模式。
+    # 详情页据此决定「代码位置」怎么说、要不要显示沙箱卡片，不能再用全局 mode 冒充。
+    mode = sandbox_runtime.execution_mode_for(service, workspace_id, load_sandbox().mode)
     payload["execution"] = {
-        "mode": load_sandbox().mode,
-        "binding": bool(service.policy.sandbox_binding),
+        "mode": mode,
+        "binding": bool(service.policy.sandbox_binding) and mode != "local",
     }
     return payload
 

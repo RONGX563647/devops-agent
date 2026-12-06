@@ -1171,6 +1171,24 @@ def test_destroy_prefers_kill(monkeypatch: pytest.MonkeyPatch) -> None:
     assert calls == ["kill"]
 
 
+def test_destroy_prefers_destroy_when_sdk_provides_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SDK 1.3.0 提供 `destroy()`（= kill + close）：优先用它，一次调用收尾。"""
+    calls: list[str] = []
+
+    class _Handle:
+        async def destroy(self) -> None:
+            calls.append("destroy")
+
+        async def kill(self) -> None:
+            calls.append("kill")
+
+    _fake_opensandbox(monkeypatch, _Handle)
+    assert asyncio.run(sandbox_lifecycle.destroy("sbx-1", config=None)) == "destroyed"
+    assert calls == ["destroy"]
+
+
 def test_destroy_falls_back_to_delete(monkeypatch: pytest.MonkeyPatch) -> None:
     """`kill()` 不存在 / 失败就试 `delete()`。"""
     calls: list[str] = []

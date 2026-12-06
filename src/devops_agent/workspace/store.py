@@ -382,10 +382,20 @@ def count_orphans(conn: Any) -> int:
     return repo.count_sandbox_orphans(conn)
 
 
+def count_leased(conn: Any, *, now: str) -> int:
+    return repo.count_leased_sandboxes(conn, now=now)
+
+
+def count_active_worktrees(conn: Any) -> int:
+    return repo.count_active_worktrees(conn)
+
+
 __all__ = [
     "bind_session",
     "claim_sandbox",
     "connect",
+    "count_active_worktrees",
+    "count_leased",
     "count_long_term",
     "count_orphans",
     "count_sessions",

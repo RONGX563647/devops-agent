@@ -52,6 +52,9 @@ class ExecutionLifecycle:
         self.injected = injected_runtime
         self.manager: SandboxManager | None = None
         self._bootstrap: asyncio.Task[None] | None = None
+        self._primary: str = ""
+        # 把自己注册成恢复入口：`execution` 的重试端点按端口调用，不反向 import 组合根。
+        self.state.sandbox_recovery = self
 
     async def start(self) -> None:
         """启动执行面。
@@ -71,6 +74,7 @@ class ExecutionLifecycle:
         self.manager = manager
         self.state.sandbox_manager = manager
         primary = resolve_workdir()
+        self._primary = str(primary)
         manager.set_primary(primary)
         manager.start_reaper()
         self.state.readiness = Readiness.INITIALIZING
@@ -78,6 +82,19 @@ class ExecutionLifecycle:
             await self._ensure(primary)
         else:
             self._bootstrap = asyncio.create_task(self._ensure(primary))
+
+    async def recover(self) -> None:
+        """重试执行面初始化，并把结果写回应用状态（`SandboxRecovery` 端口）。
+
+        为什么必须有这一步：启动失败时 `sandbox_error` 会留在应用状态里，此后
+        **每个对话端点都 503**，即使沙箱后来自己好了。只清 manager 缓存不够 ——
+        错误标记与 runtime 都要一起翻新，否则「重试」按钮点了跟没点一样。
+        """
+        if self.manager is None or not self._primary:
+            # 显式注入 runtime 的部署没有沙箱可恢复；状态保持原样。
+            return
+        await self.manager.retry()
+        await self._ensure(Path(self._primary))
 
     async def stop(self) -> None:
         """先取消后台引导，再停 reaper，最后关闭全部工作区。"""

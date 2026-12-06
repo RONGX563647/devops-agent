@@ -18,11 +18,16 @@ import subprocess
 from datetime import datetime
 from typing import Any
 
+import httpx
+
 from devops_agent.config import SandboxPolicy
 from devops_agent.execution.manager import docker_available
 
 # 镜像检查超时：只做本地 inspect，不联网拉取
 _INSPECT_TIMEOUT_S = 5.0
+
+# OpenSandbox 健康检查超时：诊断是用户主动触发的，但不能挂住页面
+_HEALTH_TIMEOUT_S = 3.0
 
 
 def _item(
@@ -100,6 +105,39 @@ def _opensandbox_domain(policy: SandboxPolicy) -> dict[str, str]:
     return _item("osb_domain", "OpenSandbox domain", "pass", domain)
 
 
+def _opensandbox_endpoint(policy: SandboxPolicy) -> dict[str, str]:
+    """OpenSandbox 服务端是否真的在跑（`/health`）。
+
+    这是「配了 domain 但服务端没起」的唯一直接证据：探测与启动路径都不发网络
+    请求（启动期等远端会把「服务慢」变成「进程起不来」），所以这项由用户主动
+    点「查看诊断」时才跑。只读健康检查：不建沙箱、不碰业务数据。
+    """
+    domain = policy.opensandbox.domain
+    if not domain:
+        return _item("osb_endpoint", "OpenSandbox 服务端", "skip", "未配置 domain")
+    url = f"{policy.opensandbox.protocol}://{domain.rstrip('/')}/health"
+    try:
+        with httpx.Client(timeout=_HEALTH_TIMEOUT_S) as client:
+            response = client.get(url)
+    except httpx.HTTPError as exc:
+        return _item(
+            "osb_endpoint",
+            "OpenSandbox 服务端",
+            "fail",
+            f"{type(exc).__name__}: {exc}",
+            "启动 OpenSandbox 服务端（opensandbox-server），或检查 domain 配置",
+        )
+    if response.status_code >= 500:
+        return _item(
+            "osb_endpoint",
+            "OpenSandbox 服务端",
+            "fail",
+            f"HTTP {response.status_code}",
+            "查看 OpenSandbox 服务端日志",
+        )
+    return _item("osb_endpoint", "OpenSandbox 服务端", "pass", url)
+
+
 def _detail(reason: str) -> str:
     """从 `code: detail` 里取人话部分（没有冒号就原样返回）。"""
     return reason.split(":", 1)[1].strip() if ":" in reason else reason
@@ -115,6 +153,7 @@ def run_checks(policy: SandboxPolicy) -> dict[str, Any]:
         _docker_image(policy.docker.base_image, daemon["status"] == "pass"),
         _opensandbox_package(),
         _opensandbox_domain(policy),
+        _opensandbox_endpoint(policy),
     ]
     return {
         "checked_at": datetime.now().astimezone().isoformat(timespec="seconds"),

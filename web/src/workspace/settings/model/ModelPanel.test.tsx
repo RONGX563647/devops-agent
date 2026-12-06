@@ -123,8 +123,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('三栏与说明', () => {
-  it('左栏五组、中栏表单、右栏默认讲上下文窗口', async () => {
+describe('分组条与说明', () => {
+  it('分组条五组、中栏表单、右栏默认讲上下文窗口', async () => {
     renderPanel();
     await screen.findByLabelText('上下文窗口');
     for (const label of ['连接', '采样', '执行', '上下文压缩', '高级与只读']) {
@@ -163,6 +163,23 @@ describe('三栏与说明', () => {
     await screen.findByLabelText('上下文窗口');
     fireEvent.click(screen.getByRole('button', { name: '迭代上限 的来源' }));
     expect(screen.getByLabelText('参数说明').textContent).toContain('迭代上限');
+  });
+
+  it('聚焦一行也会把右栏切到这一项，不用先点来源徽标', async () => {
+    renderPanel();
+    const input = await screen.findByLabelText('迭代上限');
+    fireEvent.focus(input);
+    expect(screen.getByLabelText('参数说明').textContent).toContain('迭代上限');
+  });
+
+  it('说明栏可以收起再展开，收起的节点仍保留 aria-controls 目标', async () => {
+    renderPanel();
+    await screen.findByLabelText('上下文窗口');
+    fireEvent.click(screen.getByRole('button', { name: '收起说明' }));
+    const doc = document.getElementById('mp-doc-panel');
+    expect(doc?.hidden).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '展开说明' }));
+    expect(doc?.hidden).toBe(false);
   });
 });
 

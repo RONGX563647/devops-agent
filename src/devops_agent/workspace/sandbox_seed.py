@@ -192,6 +192,7 @@ async def seed_git(
     max_bytes: int,
     timeout: float,
     strategy: str = "ff-only",
+    check_git: bool = True,
 ) -> tuple[str, bool, bool]:
     """把宿主仓库推成沙箱里的 `repo_path`；返回 `(digest, history, advanced)`。
 
@@ -199,7 +200,8 @@ async def seed_git(
     `advanced=False` 表示沙箱已存在但 ff-only 没追上宿主（有未回灌改动），
     上层必须记 `SEED_BEHIND`，不能把宿主指纹当成已同步。
     """
-    await require_git(backend)
+    if check_git:
+        await require_git(backend)
     leaks = await asyncio.to_thread(leak_paths, root, patterns)
     if leaks:
         raise SeedError(
@@ -351,6 +353,7 @@ async def seed_shallow(
     patterns: list[str],
     max_bytes: int,
     timeout: float,
+    check_git: bool = True,
 ) -> tuple[str, bool, bool]:
     """浅克隆：快照 + 沙箱内合成一个提交，保留 worktree / patch 能力。
 
@@ -360,7 +363,8 @@ async def seed_shallow(
     上层不会每轮重播（重播会 `rm -rf` 掉沙箱改动），宿主有新提交时由显式
     rebuild 重新播种。
     """
-    await require_git(backend)
+    if check_git:
+        await require_git(backend)
     leaks = await asyncio.to_thread(leak_paths, root, patterns)
     if leaks:
         raise SeedError(

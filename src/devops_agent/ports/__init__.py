@@ -35,6 +35,7 @@ from devops_agent.ports.container import CapabilityHealth as CapabilityHealth
 from devops_agent.ports.container import Container as Container
 from devops_agent.ports.container import QualitySamples as QualitySamples
 from devops_agent.ports.container import Readiness as Readiness
+from devops_agent.ports.container import SandboxRecovery as SandboxRecovery
 from devops_agent.ports.container import ServiceMissing as ServiceMissing
 from devops_agent.ports.container import container_of as container_of
 
@@ -175,6 +176,7 @@ __all__ = [
     "ProbeResult",
     "QualitySamples",
     "Readiness",
+    "SandboxRecovery",
     "ServiceMissing",
     "SkillFiles",
     "IdGenerator",

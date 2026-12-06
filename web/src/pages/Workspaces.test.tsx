@@ -8,7 +8,7 @@
  * - 白名单为空时本地入口直接禁用，而不是让人填完表单才收到 400。
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceControl, WorkspaceSummary } from '../types';
@@ -25,6 +25,8 @@ const browse = vi.fn();
 const loadMemory = vi.fn();
 const syncSandbox = vi.fn();
 const rebuildSandbox = vi.fn();
+const loadArtifacts = vi.fn();
+const applyArtifact = vi.fn();
 
 vi.mock('../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/client')>();
@@ -41,6 +43,8 @@ vi.mock('../api/client', async (importOriginal) => {
     fetchWorkspaceMemory: (...args: unknown[]) => loadMemory(...args),
     syncWorkspaceSandbox: (...args: unknown[]) => syncSandbox(...args),
     rebuildWorkspaceSandbox: (...args: unknown[]) => rebuildSandbox(...args),
+    fetchWorkspaceArtifacts: (...args: unknown[]) => loadArtifacts(...args),
+    applyWorkspaceArtifact: (...args: unknown[]) => applyArtifact(...args),
   };
 });
 
@@ -144,6 +148,8 @@ beforeEach(() => {
   });
   syncSandbox.mockResolvedValue({ path: '/artifacts/manual.patch', bytes: 10, truncated: false, committed: true });
   rebuildSandbox.mockResolvedValue({ rebuilt: true, sandbox_id: 'sbx-2', state: 'lost' });
+  loadArtifacts.mockResolvedValue({ items: [] });
+  applyArtifact.mockResolvedValue({ name: 'manual.patch', applied: true, bytes: 10 });
   archive.mockResolvedValue({ ...LOCAL, status: 'archived' });
   restore.mockResolvedValue(LOCAL);
   remove.mockResolvedValue(undefined);
@@ -327,6 +333,56 @@ describe('工作区页', () => {
     // 文案必须说清「模型看不到这个宿主目录」，否则用户会以为改的是这里
     expect(screen.getByText(/远端沙箱里执行/)).toBeTruthy();
     expect(screen.getByText(/宿主目录只在 seed 与回灌时用到/)).toBeTruthy();
+  });
+
+  it('回灌补丁：列出补丁并可应用，截断的补丁禁用应用', async () => {
+    loadArtifacts.mockResolvedValue({
+      items: [
+        {
+          name: 'manual-s1-20260101.patch',
+          bytes: 2048,
+          modified_at: '2026-11-20T08:00:00Z',
+          partial: false,
+        },
+        {
+          name: 'run_end-s2-20260102.patch.partial',
+          bytes: 512,
+          modified_at: '2026-11-21T08:00:00Z',
+          partial: true,
+        },
+      ],
+    });
+    renderPage();
+    expect(await screen.findByRole('heading', { name: '回灌补丁' })).toBeTruthy();
+    expect(await screen.findByText('manual-s1-20260101.patch')).toBeTruthy();
+    expect(screen.getByText('已截断')).toBeTruthy();
+    // 只有完整补丁有「应用」按钮：截断的 apply 必然失败，不该给用户一个会失败的入口
+    const applyButtons = screen.getAllByRole('button', { name: '应用' });
+    expect(applyButtons).toHaveLength(1);
+  });
+
+  it('回灌补丁：应用前先确认，确认后调后端并提示结果', async () => {
+    loadArtifacts.mockResolvedValue({
+      items: [
+        {
+          name: 'manual-s1-20260101.patch',
+          bytes: 2048,
+          modified_at: '2026-11-20T08:00:00Z',
+          partial: false,
+        },
+      ],
+    });
+    renderPage();
+    await screen.findByRole('heading', { name: '回灌补丁' });
+    fireEvent.click((await screen.findAllByRole('button', { name: '应用' }))[0]);
+    // 确认框：应用会改用户工作树，必须先问
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByRole('heading', { name: '把这个补丁应用到工作区？' }),
+    ).toBeTruthy();
+    expect(applyArtifact).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '应用' }));
+    await waitFor(() => expect(applyArtifact).toHaveBeenCalledWith(LOCAL.id, 'manual-s1-20260101.patch'));
   });
 
   it('远端沙箱：同步改动只发一个带 reason 的请求，成功后刷新详情', async () => {

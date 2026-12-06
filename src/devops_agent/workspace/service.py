@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -282,6 +282,25 @@ class WorkspaceService:
             else:
                 git.remove_managed_dir(root)
         return patch, True
+
+    # --- 回灌 patch 取用闭环（SPEC-0026 §6.3）---------------------------
+    def list_patches(self, workspace_id: str) -> Sequence[dict[str, object]]:
+        """列出 artifacts 里的 patch；工作区不存在照常 404。"""
+        self._require_enabled()
+        self.detail(workspace_id)
+        return git.list_artifacts(workspace_id)
+
+    def apply_patch(self, workspace_id: str, name: str) -> dict[str, object]:
+        """把 patch 应用到宿主工作树；先 `--check`，冲突不落盘。"""
+        self._require_enabled()
+        detail = self.detail(workspace_id)
+        return git.apply_artifact(workspace_id, name, Path(str(detail["root_path"])))
+
+    def prune_patches(self, workspace_id: str, *, older_than_days: int) -> Sequence[str]:
+        """删除超过保留期的 patch；返回被删文件名。"""
+        self._require_enabled()
+        self.detail(workspace_id)
+        return git.prune_artifacts(workspace_id, older_than_days=older_than_days)
 
     # --- 会话归属与分组 -----------------------------------------------
     def bind_session(self, session_id: str, workspace_id: str) -> WorkspaceSession:

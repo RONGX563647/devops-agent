@@ -39,6 +39,7 @@ from devops_agent.ports import (
     QualitySamples,
     Readiness,
     RunTrackerFactory,
+    SandboxRecovery,
     ServiceMissing,
 )
 from devops_agent.telemetry import PendingStore, RunRecorder
@@ -66,6 +67,9 @@ class AppState:
     execution: ExecutionTarget | None = None
     sandbox_manager: SandboxManager | None = None
     sandbox_error: SandboxUnavailable | None = None
+    # 执行面恢复入口（由生命周期注册）：重试要连应用级状态一起翻新，
+    # 那是 `app` 的职责，别的模块只能按端口调用。
+    sandbox_recovery: SandboxRecovery | None = None
     # 懒建缓存：注册表与它基于哪个 runtime 一起记，替换 runtime 后自动重建
     sessions: SessionRegistry | None = None
     sessions_base: object | None = None
@@ -126,6 +130,7 @@ class ApplicationContainer:
             QualitySamples: lambda: self.state.machine_samples,
             WorkspaceService: self._workspace_service,
             SandboxManager: lambda: self.state.sandbox_manager,
+            SandboxRecovery: lambda: self.state.sandbox_recovery,
             CapabilityServiceFactory: lambda: self.state.capability_service_factory,
             # 返回 probe 本身（可调用对象），而不是立即求值：消费方决定何时读库
             CapabilityHealth: lambda: self._capability_probe,

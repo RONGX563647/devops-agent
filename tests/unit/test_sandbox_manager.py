@@ -422,6 +422,28 @@ def test_opensandbox_auth_failure_classified(tmp_path: Path) -> None:
     assert info.value.code == "sandbox_auth_failed"
 
 
+def test_opensandbox_unreachable_server_classified(tmp_path: Path) -> None:
+    """服务端没起时必须说「不可达」，而不是笼统的「启动失败」。
+
+    SDK 把 httpx 的连接错误包成「Network connectivity error: All connection
+    attempts failed」；不单独识别的话会落进通用的 sandbox_start_failed，提示语
+    说「检查端口占用、内存与镜像入口」—— 而实际要做的是把服务端起起来。
+    """
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="opensandbox", required=True),
+        workspace_factory=_Factory(
+            fail="Network connectivity error: All connection attempts failed"
+        ),
+        opensandbox_probe=_osb_probe(True),
+    )
+    with pytest.raises(SandboxUnavailable) as info:
+        _run(sandbox.ensure(tmp_path))
+    assert info.value.code == "sandbox_endpoint_unreachable"
+    hint, retryable = manager_mod._FAILURE_HINTS["sandbox_endpoint_unreachable"]
+    assert "服务端" in hint
+    assert retryable is True
+
+
 def test_opensandbox_bootstrap_failure_falls_back(tmp_path: Path) -> None:
     factory = _Factory(fail="bootstrap failed")
     sandbox = SandboxManager(

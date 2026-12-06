@@ -57,6 +57,14 @@ Middlewares = Sequence[ToolMiddlewareBase] | None
 BackendFactory = Callable[[], BackendBase]
 
 
+# 远端 backend 里的 Glob helper 路径。与框架
+# `agentscope.workspace._opensandbox._constants.GATEWAY_HOME` +
+# `agentscope.workspace._utils.DEFAULT_GLOB_HELPER_SCRIPT` 同源。
+# 不 import 这两个私有模块：架构棘轮禁止新增 framework_private_refs（基线 0）；
+# 路径由 `docker/sandbox.Dockerfile` 烘焙，并由镜像 smoke 验证脚本存在。
+_REMOTE_GLOB_HELPER_PATH = "/root/.agentscope/_glob_helper.py"
+
+
 def _constant(tool: ToolBase) -> Callable[[], ToolBase]:
     """把「已构造好的实例」包成工厂。用闭包而不是 lambda 默认参数：
     mypy 在循环里推断 `lambda tool=tool:` 的参数类型会失败。"""
@@ -129,10 +137,13 @@ def _factories(
         build_guard(cwd, scope, decision_sink, container=container),
         *(middlewares or []),
     ]
+    # 远端 backend 不能用宿主路径解析 Glob helper（会拼成 /workspace/E:\...）。
+    # backend_factory 为空才是本机模式；容器模式一定由工厂注入远端 backend。
+    glob_helper = _REMOTE_GLOB_HELPER_PATH if backend_factory is not None else None
     factories: dict[str, Callable[[], ToolBase]] = {
         "bash": lambda: Bash(cwd=cwd, middlewares=mws, backend=backend()),
         "read": lambda: Read(middlewares=mws, backend=backend()),
-        "glob": lambda: Glob(middlewares=mws, backend=backend()),
+        "glob": lambda: Glob(middlewares=mws, backend=backend(), glob_helper_path=glob_helper),
         "grep": lambda: Grep(middlewares=mws, backend=backend()),
         "write": lambda: Write(middlewares=mws, backend=backend()),
         "edit": lambda: Edit(middlewares=mws, backend=backend()),

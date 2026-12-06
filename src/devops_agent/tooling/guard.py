@@ -19,6 +19,7 @@ realpath 归一化的位置。两层叠加才是完整防线，缺任何一层�
 from __future__ import annotations
 
 import os
+import re
 import shlex
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
@@ -133,8 +134,15 @@ class SensitivePathGuard(ToolMiddlewareBase):
         只做敏感路径判定，不做工作区边界：`/bin/sh`、`/usr/bin/env` 这类绝对路径
         是正常执行的一部分，按根边界判会把只读档直接打废。真正的边界靠容器/沙箱，
         这在 `governance/model.py` 的产品定位里已经写清。
+
+        `find ... -delete/-exec` 是破坏性命令：退回「所有非选项 token 都当路径」
+        的保守口径。否则 `find . -path '*/.git/*' -delete` 会因为模式参数被跳过
+        而漏拦；非破坏性的 `find -name/-path` 仍然只查真实路径。
         """
-        for token in tokens(command):
+        check = (
+            _conservative_find_tokens(command) if _destructive_find(command) else tokens(command)
+        )
+        for token in check:
             verdict = paths.check(
                 token,
                 base=self._workdir,
@@ -147,17 +155,264 @@ class SensitivePathGuard(ToolMiddlewareBase):
         return paths.ALLOW
 
 
-def tokens(command: str) -> list[str]:
-    """命令分词：优先 shlex（正确处理引号），引号不闭合时退回朴素切分。
+_SHELL_SEPARATORS = frozenset({";", "&&", "||", "|", "&", "\n"})
+# find 的逻辑运算符不消费下一个 token；`-a` / `-o` 同时也是 grep 的 flag。
+_OPERATOR_OPTIONS = frozenset({"-not", "-o", "-a", "!"})
+# 第一个位置参数是「模式」而不是路径的命令（sed/awk 的脚本同理）。
+_PATTERN_COMMANDS = frozenset({"grep", "egrep", "fgrep", "rg", "sed", "awk"})
+# 位置参数是纯文本、不是路径的命令；重定向目标仍单独检查。
+_TEXT_COMMANDS = frozenset({"echo", "printf"})
+# 选项值不是路径，跳过即可（不改变「模式是否已出现」的状态）。
+_VALUE_OPTIONS = frozenset(
+    {
+        "-g",
+        "--glob",
+        "--iglob",
+        "--exclude",
+        "--exclude-dir",
+        "--include",
+        "-A",
+        "-B",
+        "-C",
+        "--context",
+        "-m",
+        "--max-count",
+        "-t",
+        "--type",
+        "-name",
+        "-iname",
+        "-regex",
+        "-iregex",
+        "-lname",
+        "-ilname",
+        "-size",
+        "-type",
+        "-xtype",
+        "-maxdepth",
+        "-mindepth",
+        "-mtime",
+        "-mmin",
+        "-user",
+        "-group",
+        "-perm",
+        "-links",
+    }
+)
+# 选项值本身是「模式」：消费掉它，并标记模式已出现。
+_PATTERN_OPTIONS = frozenset({"-e", "--regexp", "--expression"})
+# 选项值是一个真实文件路径：既要检查，也要标记模式已出现（grep -f / sed -f）。
+_FILE_PATTERN_OPTIONS = frozenset({"-f", "--file"})
+# 选项值可能是路径也可能是 glob：没有通配符时才按路径检查。
+_GLOB_PATH_OPTIONS = frozenset({"-path", "-ipath", "-wholename"})
+# 选项值是真实路径，但不是模式文件（-newer 的参照文件）。
+_FILE_VALUE_OPTIONS = frozenset({"-newer", "-anewer", "-cnewer"})
+_REDIRECT_OPS = frozenset({">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>", "<"})
+_REDIRECT_RE = re.compile(r"^&?\d*(?:>>?|<)(.+)$")
 
-    AST 级分析（`$(...)`、 subshell、重定向链）由框架的 Bash 工具负责，这里只要
-    「能被当成路径字面量的词」——`shlex` 已经把它们原样切出来了。
+
+def tokens(command: str) -> list[str]:
+    """从 shell 命令里挑出**可能被当成路径**的 token。
+
+    旧实现把所有非 `-` token 都当路径，于是：
+    - `grep -v '^./.git'` 的**模式** `^./.git` 被判成 `.git` 目录；
+    - `find . -not -path '*/.git/*'` 的**排除模式** `*/.git/*` 被判成 `.git` 目录；
+    - `find . -name '*.pem'` 的搜索模式也被当成敏感文件。
+
+    这些都是「命令里提到敏感路径」而不是「访问敏感路径」。这里按命令结构跳过
+    模式参数、非路径选项值、echo/printf 的文本参数，只保留真正的路径位置；
+    重定向目标仍然检查（`echo x > .env` 不能漏）。AST 级分析仍由框架负责。
     """
+    parts = _split(command)
+    out: list[str] = []
+    current = ""
+    pattern_seen = False
+    redirect_next = False
+    index = 0
+    while index < len(parts):
+        token = parts[index]
+        if token in _SHELL_SEPARATORS:
+            current, pattern_seen, redirect_next = "", False, False
+            index += 1
+            continue
+        if not current:
+            current = _command_name(token)
+            index += 1
+            continue
+        handled, index, redirect_next = _redirect_step(
+            token, parts, index, out, redirect_next=redirect_next
+        )
+        if handled:
+            continue
+        handled, index, pattern_seen = _option_step(
+            token, current, parts, index, out, pattern_seen=pattern_seen
+        )
+        if handled:
+            continue
+        index, pattern_seen = _argument_step(token, current, index, out, pattern_seen=pattern_seen)
+    return out
+
+
+def _redirect_step(
+    token: str,
+    parts: list[str],
+    index: int,
+    out: list[str],
+    *,
+    redirect_next: bool,
+) -> tuple[bool, int, bool]:
+    """处理重定向；返回 `(是否消费, 新下标, 下一个 token 是否是重定向目标)`。"""
+    if redirect_next:
+        out.append(token)
+        return True, index + 1, False
+    # `2>&1` 被 punctuation_chars 拆成 `2>` `&` `1`：不是文件重定向。
+    if token in {"1>", "2>", "2>>"} and index + 1 < len(parts) and parts[index + 1] == "&":
+        return True, index + 3, False
+    if token in _REDIRECT_OPS:
+        return True, index + 1, True
+    target = _redirect_target(token)
+    if target is None:
+        return False, index, False
+    if target:
+        out.append(target)
+    return True, index + 1, False
+
+
+def _option_step(
+    token: str,
+    current: str,
+    parts: list[str],
+    index: int,
+    out: list[str],
+    *,
+    pattern_seen: bool,
+) -> tuple[bool, int, bool]:
+    """处理选项；返回 `(是否消费, 新下标, 模式是否已出现)`。"""
+    handled, new_index, supplied = _consume_option(token, current, parts, index, out)
+    return handled, new_index, pattern_seen or supplied
+
+
+def _argument_step(
+    token: str,
+    current: str,
+    index: int,
+    out: list[str],
+    *,
+    pattern_seen: bool,
+) -> tuple[int, bool]:
+    """处理位置参数；只保留真正的路径，跳过文本/模式参数。"""
+    if current in _TEXT_COMMANDS:
+        return index + 1, pattern_seen
+    if current in _PATTERN_COMMANDS and not pattern_seen:
+        return index + 1, True
+    out.append(token)
+    return index + 1, pattern_seen
+
+
+_DESTRUCTIVE_FIND_ACTIONS = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir"})
+
+
+def _destructive_find(command: str) -> bool:
+    parts = _split(command)
+    return "find" in parts and any(item in _DESTRUCTIVE_FIND_ACTIONS for item in parts)
+
+
+def _conservative_find_tokens(command: str) -> list[str]:
+    """破坏性 find：所有非选项 token 都按路径检查，宁可误杀不可漏拦。"""
+    return [item for item in _split(command) if item and not item.startswith("-")]
+
+
+def _split(command: str) -> list[str]:
+    """按 shell 元字符切词；引号不闭合时退回朴素切分。"""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
     try:
-        parts = shlex.split(command, posix=True)
+        return list(lexer)
     except ValueError:
-        parts = command.split()
-    return [part for part in parts if part and not part.startswith("-")]
+        return command.split()
+
+
+def _command_name(token: str) -> str:
+    return token.replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
+def _redirect_target(token: str) -> str | None:
+    """`2>/dev/null` → `/dev/null`；纯 fd 复制（`&` 开头）不返回目标。"""
+    if token in _REDIRECT_OPS:
+        return None
+    match = _REDIRECT_RE.match(token)
+    if match is None:
+        return None
+    target = match.group(1)
+    return "" if target.startswith("&") else target
+
+
+def _is_glob(value: str) -> bool:
+    return any(char in value for char in "*?[")
+
+
+_AWK_VALUE_OPTIONS = frozenset({"-F", "--field-separator", "-v", "--assign"})
+
+
+def _consume_option(
+    token: str, current: str, parts: list[str], index: int, out: list[str]
+) -> tuple[bool, int, bool]:
+    """处理选项 token；返回 `(是否消费, 新下标, 是否已提供模式)`。"""
+    if not token.startswith("-") or token == "-":
+        return False, index, False
+    if token in _OPERATOR_OPTIONS:
+        return True, index + 1, False
+    if current == "awk" and token in _AWK_VALUE_OPTIONS:
+        return True, index + 2, False
+    name, sep, attached = token.partition("=")
+    if sep:
+        return _consume_attached(name, attached, index, out)
+    value = parts[index + 1] if index + 1 < len(parts) else ""
+    return _consume_separated(token, value, index, out)
+
+
+def _consume_attached(
+    name: str, attached: str, index: int, out: list[str]
+) -> tuple[bool, int, bool]:
+    """`--opt=value`：value 已跟在选项里，不需要消费下一个 token。"""
+    supplied = name in _PATTERN_OPTIONS or name in _FILE_PATTERN_OPTIONS
+    if attached and _option_value_is_path(name, attached):
+        out.append(attached)
+    return True, index + 1, supplied
+
+
+def _consume_separated(
+    token: str, value: str, index: int, out: list[str]
+) -> tuple[bool, int, bool]:
+    """`--opt value`：按选项类型决定是否把 value 当路径检查。"""
+    if token in _PATTERN_OPTIONS:
+        return True, index + 2, True
+    if token in _FILE_PATTERN_OPTIONS:
+        return _append_value(value, index, out, supplied=True)
+    if token in _GLOB_PATH_OPTIONS:
+        if value and not _is_glob(value):
+            out.append(value)
+        return True, index + 2, False
+    if token in _FILE_VALUE_OPTIONS:
+        return _append_value(value, index, out, supplied=False)
+    if token in _VALUE_OPTIONS:
+        return True, index + 2, False
+    return True, index + 1, False
+
+
+def _append_value(
+    value: str, index: int, out: list[str], *, supplied: bool
+) -> tuple[bool, int, bool]:
+    if value:
+        out.append(value)
+    return True, index + 2, supplied
+
+
+def _option_value_is_path(name: str, value: str) -> bool:
+    """`--opt=value` 里的 value 是否应当按路径检查。"""
+    if name in _FILE_PATTERN_OPTIONS or name in _FILE_VALUE_OPTIONS:
+        return True
+    return name in _GLOB_PATH_OPTIONS and not _is_glob(value)
 
 
 def build_guard(

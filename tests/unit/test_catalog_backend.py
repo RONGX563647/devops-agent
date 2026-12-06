@@ -42,6 +42,22 @@ def test_tool_cwd_anchors_bash(tmp_path: Path) -> None:
     assert shell._cwd == "/workspace"
 
 
+def test_remote_glob_helper_uses_container_path(tmp_path: Path) -> None:
+    """远端 backend 不能用宿主安装路径：否则会变成 /workspace/E:/..._glob_helper.py。"""
+    shared = LocalBackend()
+    toolkit = build_toolkit_for(
+        ["glob"], tmp_path, backend_factory=lambda: shared, tool_cwd="/workspace"
+    )
+    glob = asyncio.run(toolkit.get_tool("Glob"))
+    assert glob is not None
+    assert glob._glob_helper_path == "/root/.agentscope/_glob_helper.py"
+
+    local = build_toolkit_for(["glob"], tmp_path)
+    local_glob = asyncio.run(local.get_tool("Glob"))
+    assert local_glob is not None
+    assert local_glob._glob_helper_path != "/root/.agentscope/_glob_helper.py"
+
+
 def test_default_backends_stay_local_and_distinct(tmp_path: Path) -> None:
     """不注入时保持既有语义：每个工具独占一个锚在工作目录的 backend。"""
     toolkit = build_toolkit_for(["grep", "glob"], tmp_path)

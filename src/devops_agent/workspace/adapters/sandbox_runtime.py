@@ -23,7 +23,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from devops_agent.config import load_sandbox, load_workspace
+from devops_agent.config import env_str, load_sandbox, load_workspace
 from devops_agent.ports import AppStatus, container_of
 from devops_agent.workspace import (
     errors,
@@ -847,7 +847,7 @@ def _api_key() -> str:
     不 import 那个常量：`workspace` 不允许依赖 `execution`（architecture.yaml D1）。
     同名关系由 `test_osb_env_name_matches_execution` 钉住，改名时两边一起改。
     """
-    return os.environ.get("DEVOPS_AGENT_SANDBOX_OSB_API_KEY", "")
+    return env_str("DEVOPS_AGENT_SANDBOX_OSB_API_KEY", "")
 
 
 __all__ = [

@@ -18,7 +18,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 import urllib.error
 from collections.abc import Sequence
@@ -27,7 +26,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from devops_agent.config import InputPolicy, load_input
+from devops_agent.config import InputPolicy, env_str, load_input
 from devops_agent.input.attachments import Attachment
 
 from .egress import fetch_text as _fetch_text
@@ -78,7 +77,7 @@ class Resolution:
 def _remote_fetch_enabled(flag: bool | None) -> bool:
     if flag is not None:
         return flag
-    return os.environ.get("DEVOPS_AGENT_ALLOW_REMOTE_FETCH", "").strip() in {"1", "true", "yes"}
+    return env_str("DEVOPS_AGENT_ALLOW_REMOTE_FETCH", "").strip() in {"1", "true", "yes"}
 
 
 def _clip(text: str, limit: int = REASON_LIMIT) -> str:

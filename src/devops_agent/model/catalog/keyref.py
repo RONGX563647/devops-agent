@@ -15,10 +15,10 @@
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 
+from devops_agent.config import env_dynamic
 from devops_agent.config import read_var as read_env_var
 from devops_agent.config import set_var as write_env_var
 
@@ -143,7 +143,7 @@ def preview(key: KeyInput, *, provider_id: str) -> str:
         return "none"
     if not key.is_env:
         return key.value
-    resolved = os.environ.get(key.value) or read_env_var(key.value)
+    resolved = env_dynamic(key.value) or read_env_var(key.value)
     return resolved or f"env:{key.value}"
 
 

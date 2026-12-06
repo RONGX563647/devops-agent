@@ -15,13 +15,13 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from typing import Any
 
+from devops_agent.config import env_dynamic
 from devops_agent.evaluation import store
 
 # 与 service.MAX_CONCURRENCY 保持一致；放在这里会形成 settings <-> service 环。
@@ -159,7 +159,7 @@ def resolved(target_model: str = "", judge_model: str = "") -> dict[str, str]:
 
 
 def _env(name: str) -> str:
-    return os.environ.get(name, "").strip()
+    return env_dynamic(name, "").strip()
 
 
 def _global_model() -> str:

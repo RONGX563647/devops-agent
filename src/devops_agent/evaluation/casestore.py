@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from devops_agent.config import env_str
 from devops_agent.evaluation import benchmark
 
 # openjudge/casestore.py -> openjudge -> devops_agent -> src -> 仓库根
@@ -39,7 +40,7 @@ class CaseError(ValueError):
 
 
 def overlay_dir() -> Path:
-    override = os.environ.get(OVERLAY_ENV, "").strip()
+    override = env_str(OVERLAY_ENV, "").strip()
     return Path(override).expanduser() if override else DEFAULT_OVERLAY
 
 

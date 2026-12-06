@@ -18,7 +18,7 @@ from agentscope.model import ChatModelBase
 from agentscope.state import AgentState
 from agentscope.tool import ToolBase, Toolkit, ToolMiddlewareBase
 
-from devops_agent.config import load_memory, load_model
+from devops_agent.config import env_str, load_memory, load_model
 from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.conversation.runtime.chat_model import ModelPlan, build_chat_model
 from devops_agent.conversation.runtime.compression import (
@@ -215,7 +215,7 @@ def _resolve_runtime_inputs(
     elif resolved.net is not None:
         effective_search = resolved.net
     else:
-        effective_search = os.environ.get("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
+        effective_search = env_str("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
     return RuntimeParts(
         profile=resolved,
         workdir=base,

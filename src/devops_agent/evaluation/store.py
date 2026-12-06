@@ -10,12 +10,12 @@ rubric_sha 决定可比性）与生产 run 无关，混表会让「删旧批次�
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from devops_agent.config import env_str
 from devops_agent.evaluation import compare as compare_lib
 from devops_agent.evaluation import explain, grade, migrations
 from devops_agent.evaluation.calibration import (
@@ -45,7 +45,7 @@ def now_iso() -> str:
 
 
 def db_path() -> Path:
-    override = os.environ.get("DEVOPS_AGENT_OPENJUDGE_DB_PATH", "").strip()
+    override = env_str("DEVOPS_AGENT_OPENJUDGE_DB_PATH", "").strip()
     return Path(override).expanduser() if override else DEFAULT_DB
 
 

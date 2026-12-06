@@ -11,10 +11,9 @@ env 名集中在这里，改名只改一处。
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 
-from devops_agent.config import GatewayPolicy, GatewayStreamPolicy, load_gateway
+from devops_agent.config import GatewayPolicy, GatewayStreamPolicy, env_str, load_gateway
 
 # 模型凭据：配了才走真实模型，否则回退 Echo（自检 / 测试用）
 ENV_API_KEY = "DEVOPS_AGENT_API_KEY"
@@ -44,11 +43,11 @@ class Settings:
 
     def domain(self) -> str:
         """观测域标签：环境变量优先，空串按缺省处理（空域会让健康分分桶失真）。"""
-        return os.environ.get(ENV_DOMAIN) or DEFAULT_DOMAIN
+        return env_str(ENV_DOMAIN) or DEFAULT_DOMAIN
 
     def model(self) -> str:
         """模型名（空串 = 未配置，界面上显示为「未记录」而不是猜一个）。"""
-        return os.environ.get(ENV_MODEL, "")
+        return env_str(ENV_MODEL, "")
 
     def has_credentials(self) -> bool:
         """是否配了模型凭据；决定装配真实运行时还是 Echo。
@@ -57,7 +56,7 @@ class Settings:
         写了 `providers.yaml` 时任一 provider 有 key 即可 —— 否则「配了三个网关
         却全部回退 Echo」会变成一次没人能解释的升级事故。
         """
-        if os.environ.get(ENV_API_KEY):
+        if env_str(ENV_API_KEY):
             return True
         try:
             from devops_agent.model import load_registry

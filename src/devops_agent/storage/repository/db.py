@@ -9,12 +9,12 @@
 from __future__ import annotations
 
 import logging
-import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from devops_agent.config import env_str
 from devops_agent.contract import RunStatus
 from devops_agent.records import EvalDimension
 
@@ -478,7 +478,7 @@ def _repo_root(start: Path) -> Path:
 
 def default_db_path() -> Path:
     """数据库路径：环境变量优先，默认 <仓库根>/workspace/observability.db。"""
-    override = os.environ.get(DB_PATH_ENV)
+    override = env_str(DB_PATH_ENV)
     if override:
         return Path(override).expanduser().resolve()
     return _repo_root(Path(__file__).resolve()) / "workspace" / "observability.db"

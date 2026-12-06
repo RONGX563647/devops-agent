@@ -14,6 +14,7 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from devops_agent.config import env_str
 from devops_agent.tooling.catalog import build_readonly_toolkit, build_toolkit_for
 
 # 工具 schema 与运行时共用同一个工作目录：Bash/Read 的相对路径基准取决于它，
@@ -23,7 +24,7 @@ WORKDIR_ENV = "DEVOPS_AGENT_WORKDIR"
 
 def schemas_workdir() -> str:
     """工具 schema 使用的工作目录，缺省为当前目录。"""
-    return os.environ.get(WORKDIR_ENV, ".")
+    return env_str(WORKDIR_ENV, ".")
 
 
 async def tool_schemas(

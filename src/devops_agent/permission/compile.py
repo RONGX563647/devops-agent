@@ -22,6 +22,7 @@ from agentscope.permission import (
     PermissionRule,
 )
 
+from devops_agent.config import env_str
 from devops_agent.permission.model import (
     ALLOW_PREFIXES,
     BUILTIN_DENY,
@@ -135,7 +136,7 @@ def _working_dirs(workdir: str | Path | None) -> dict[str, AdditionalWorkingDire
     工具在容器里报的路径就是 `/workspace/...`。
     """
     dirs: dict[str, AdditionalWorkingDirectory] = {}
-    for raw in os.environ.get(WORKDIRS_ENV, "").split(os.pathsep):
+    for raw in env_str(WORKDIRS_ENV, "").split(os.pathsep):
         if not raw.strip():
             continue
         path, entry = _registered(raw, "env")

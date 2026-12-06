@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 import hashlib
-import os
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit, urlunsplit
+
+from devops_agent.config import env_dynamic
 
 #: 无任何来源可查时的兜底窗口。与 `ModelSettings.context_size` 默认值同源，
 #: 但刻意不复用那个字段：那是「用户填的」，这是「谁都没说话时的最后一个数」。
@@ -91,7 +92,7 @@ class ProviderSpec:
         if self.api_key == "none":
             return ""
         if self.api_key.startswith("env:"):
-            return os.environ.get(self.api_key[4:]) or None
+            return env_dynamic(self.api_key[4:]) or None
         return self.api_key or None
 
     @property

@@ -17,7 +17,6 @@ from __future__ import annotations
 import importlib
 import io
 import json
-import os
 import re
 import shutil
 import time
@@ -26,6 +25,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
+
+from devops_agent.config import env_str
 
 # 单文件 10MB：再大就不是「贴一份材料」的场景，而且要防把磁盘当仓库镜像用
 MAX_UPLOAD_BYTES: Final = 10 * 1024 * 1024
@@ -205,7 +206,7 @@ def extract_text(name: str, data: bytes) -> tuple[str, str]:
 
 def default_root() -> Path:
     """附件目录：DEVOPS_AGENT_ATTACHMENT_DIR 优先，否则落在 gitignore 的 workspace/。"""
-    override = os.environ.get(ATTACHMENT_DIR_ENV, "").strip()
+    override = env_str(ATTACHMENT_DIR_ENV, "").strip()
     if override:
         return Path(override).expanduser()
     return Path(__file__).resolve().parents[3] / "workspace" / "attachments"

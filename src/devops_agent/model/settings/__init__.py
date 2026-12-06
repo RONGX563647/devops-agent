@@ -78,6 +78,7 @@ from devops_agent.model.settings.resolve import (
     stored_db,
     stored_defaults,
     stored_version,
+    to_store_values,
     values_of,
 )
 
@@ -118,6 +119,7 @@ __all__ = [
     "stored_db",
     "stored_defaults",
     "stored_version",
+    "to_store_values",
     "validate",
     "values_of",
 ]

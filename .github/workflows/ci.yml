@@ -54,6 +54,9 @@ jobs:
       - name: cohesion ratchet
         # 单文件公开符号 / 导入边 / 碎片文件 / 泛化命名；只允许指标下降（ADR-0007）。
         run: python scripts/check_cohesion.py
+      - name: env read gate
+        # 业务模块不得直读 os.environ；统一走 config.environment（SPEC-0027）。
+        run: python scripts/check_env_reads.py
       - name: type check
         run: mypy src
       - name: quality gates (config/gates.yaml)

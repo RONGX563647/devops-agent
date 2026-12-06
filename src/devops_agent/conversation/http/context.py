@@ -17,12 +17,11 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 from typing import Any
 
 from fastapi import APIRouter, Request
 
-from devops_agent.config import load_memory, load_model
+from devops_agent.config import env_str, load_memory, load_model
 from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.conversation.runtime import profile_note, prompt
 from devops_agent.execution import report as subprocess_report
@@ -67,7 +66,7 @@ def _search_enabled(profile: PermissionProfile) -> bool:
     """联网开关：档位声明 > 部署默认环境变量（与装配同源）。"""
     if profile.net is not None:
         return profile.net
-    return os.environ.get("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
+    return env_str("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
 
 
 def _search_tool(profile: PermissionProfile) -> WebSearchTool | None:

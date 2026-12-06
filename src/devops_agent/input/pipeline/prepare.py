@@ -7,12 +7,12 @@
 
 from __future__ import annotations
 
-import os
 import re
 import time
 from collections.abc import Sequence
 from pathlib import Path
 
+from devops_agent.config import env_str
 from devops_agent.input.attachments import Attachment
 
 from .budget import BudgetPolicy, _budget
@@ -67,7 +67,7 @@ def _build_policy() -> BudgetPolicy:
 
 def default_workspace_root() -> Path | None:
     """本地引用解析的根目录：DEVOPS_AGENT_WORKSPACE 优先，否则当前工作目录。"""
-    override = os.environ.get("DEVOPS_AGENT_WORKSPACE", "").strip()
+    override = env_str("DEVOPS_AGENT_WORKSPACE", "").strip()
     if override:
         return Path(override).expanduser()
     return Path.cwd()

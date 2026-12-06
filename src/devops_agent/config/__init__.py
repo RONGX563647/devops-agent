@@ -22,6 +22,21 @@ from devops_agent.config.env import load_env as load_env
 from devops_agent.config.envfile import EnvWriteError as EnvWriteError
 from devops_agent.config.envfile import read_var as read_var
 from devops_agent.config.envfile import set_var as set_var
+
+# 配置统一层：环境变量 Broker 与注册表（ADR-0009 / SPEC-0027）。
+from devops_agent.config.environment import UnknownEnv as UnknownEnv
+from devops_agent.config.environment import env_bool as env_bool
+from devops_agent.config.environment import env_dynamic as env_dynamic
+from devops_agent.config.environment import env_float as env_float
+from devops_agent.config.environment import env_int as env_int
+from devops_agent.config.environment import env_list as env_list
+from devops_agent.config.environment import env_optional as env_optional
+from devops_agent.config.environment import env_paths as env_paths
+from devops_agent.config.environment import env_secret as env_secret
+from devops_agent.config.environment import env_str as env_str
+from devops_agent.config.environment import invalid_values as env_invalid_values
+from devops_agent.config.environment import process_env as env_process
+from devops_agent.config.environment import snapshot as env_snapshot
 from devops_agent.config.files import CONFIG_DIR_ENV as CONFIG_DIR_ENV
 from devops_agent.config.files import config_dir as config_dir
 from devops_agent.config.files import read_yaml
@@ -32,6 +47,12 @@ from devops_agent.config.memory_policy import MemoryContextPolicy as MemoryConte
 from devops_agent.config.memory_policy import MemoryPolicy as MemoryPolicy
 from devops_agent.config.memory_policy import MemoryTracePolicy as MemoryTracePolicy
 from devops_agent.config.memory_policy import ShortTermPolicy as ShortTermPolicy
+from devops_agent.config.registry import REGISTRY as CONFIG_REGISTRY
+from devops_agent.config.registry import ConfigClass as ConfigClass
+from devops_agent.config.registry import ConfigSpec as ConfigSpec
+from devops_agent.config.registry import domain_classes as config_domain_classes
+from devops_agent.config.registry import spec_of as config_spec_of
+from devops_agent.config.registry import specs_for_domain as config_specs_for
 from devops_agent.config.schema import CapabilityPolicy as CapabilityPolicy
 from devops_agent.config.schema import ConfirmPolicy as ConfirmPolicy
 from devops_agent.config.schema import GatewayPolicy as GatewayPolicy
@@ -51,12 +72,33 @@ from devops_agent.config.schema import SandboxPolicy as SandboxPolicy
 from devops_agent.config.schema import TokenizerSettings as TokenizerSettings
 from devops_agent.config.schema import WorkspacePolicy as WorkspacePolicy
 from devops_agent.config.store import health as health
+from devops_agent.config.store import invalidate as invalidate_config
 from devops_agent.config.store import mode as mode
+from devops_agent.config.store import patch_managed as patch_managed
+from devops_agent.config.store import raw_overrides as raw_overrides
+from devops_agent.config.store import raw_version as raw_version
+from devops_agent.config.store import replace_managed as replace_managed
 from devops_agent.config.store import store as _store
+from devops_agent.config.store.errors import ConfigConflict as ConfigConflict
+from devops_agent.config.store.errors import ConfigUnavailable as ConfigUnavailable
+from devops_agent.config.store.errors import InvalidConfig as InvalidConfig
+from devops_agent.config.store.errors import UnknownDomain as UnknownDomain
+from devops_agent.config.store.schema import CONFIG_DB_ENV as CONFIG_DB_ENV
+from devops_agent.config.store.schema import MODE_ENV as MODE_ENV
 
 __all__ = [
+    "CONFIG_DB_ENV",
     "CONFIG_DIR_ENV",
+    "CONFIG_REGISTRY",
+    "MODE_ENV",
     "CapabilityPolicy",
+    "ConfigClass",
+    "ConfigConflict",
+    "ConfigUnavailable",
+    "ConfigSpec",
+    "InvalidConfig",
+    "UnknownDomain",
+    "UnknownEnv",
     "ConfirmPolicy",
     "EnvWriteError",
     "GatewayPolicy",
@@ -84,7 +126,23 @@ __all__ = [
     "WorkspacePolicy",
     "clear_cache",
     "config_dir",
+    "config_domain_classes",
+    "config_spec_of",
+    "config_specs_for",
+    "env_bool",
+    "env_dynamic",
+    "env_float",
+    "env_int",
+    "env_invalid_values",
+    "env_list",
+    "env_optional",
+    "env_paths",
+    "env_process",
+    "env_secret",
+    "env_snapshot",
+    "env_str",
     "health",
+    "invalidate_config",
     "load_capability",
     "load_env",
     "load_gates",
@@ -97,8 +155,12 @@ __all__ = [
     "load_sandbox",
     "load_workspace",
     "mode",
+    "patch_managed",
+    "raw_overrides",
+    "raw_version",
     "read_var",
     "read_yaml",
+    "replace_managed",
     "set_var",
 ]
 
@@ -132,12 +194,17 @@ def load_health() -> HealthPolicy:
     return HealthPolicy.model_validate(_store.effective("health"))
 
 
-@cache
 def load_model() -> ModelSettings:
-    """加载并缓存模型参数默认值（model.yaml 的 model 段）。
+    """模型参数的**基线**（model.yaml）。
 
-    文件缺失时返回内置默认（与 `load_policy` 同样的降级策略）：
-    写错配置不该让服务起不来，只是全部回落到默认值。
+    不含 config.db，也不含 `model.local.yaml`：这两层分别由
+    `model.settings.resolve` 以 `stored` / `file` 两个独立来源叠加，
+    这样来源徽标能说清「这个值是 yaml 写的、文件写的、数据库写的还是框架默认」。
+
+    刻意**不**走 `_store.baseline`：那一层会把默认值一并灌进模型，
+    `model_fields_set` 就变成「所有键」，来源标注随之全变成 yaml。
+
+    不缓存：model.yaml 改完要重启才生效是既有约定（ADR-0003）。
     """
     data = _load_yaml("model.yaml")
     return ModelSettings.model_validate(data.get("model", data))
@@ -204,7 +271,6 @@ def clear_cache() -> None:
     """测试中切换配置目录 / 库路径后调用。"""
     load_policy.cache_clear()
     load_gates.cache_clear()
-    load_model.cache_clear()
     load_gateway.cache_clear()
     load_capability.cache_clear()
     load_sandbox.cache_clear()

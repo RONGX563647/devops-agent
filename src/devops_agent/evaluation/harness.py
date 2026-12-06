@@ -10,12 +10,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import os
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from devops_agent.config import env_str
 from devops_agent.conversation import evaluation_api
 from devops_agent.evaluation import sandbox
 from devops_agent.evaluation.benchmark import Case
@@ -301,7 +301,7 @@ def _configured_model() -> str:
 
         return str(effective_params().name or "")
     except Exception:  # pragma: no cover - 配置层不可用不该让采集失败
-        return os.environ.get("DEVOPS_AGENT_MODEL", "")
+        return env_str("DEVOPS_AGENT_MODEL", "")
 
 
 def _default_runtime(workdir: Path, case: Case, target_model: str = "") -> Any:

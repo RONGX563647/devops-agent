@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from dataclasses import dataclass
 from typing import Any
 
 from agentscope.agent import ContextConfig
 
+from devops_agent.config import env_str
 from devops_agent.model import (
     BASE_URL_ENV,
     DEFAULT_ID,
@@ -82,7 +82,7 @@ def _search_extra_body(enable_search: bool | None) -> dict[str, Any] | None:
     `enable_search` 显式传入时优先于环境变量：前端逐请求的「联网」开关走这条路。
     """
     if enable_search is None:
-        enable_search = os.environ.get("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
+        enable_search = env_str("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
     if not enable_search:
         return None
     # 默认的 tool 模式由工具承担检索，请求体保持原样。
@@ -179,7 +179,7 @@ def _search_signature(enable_search: bool | None) -> tuple[bool | None, bool, st
     """
     return (
         enable_search,
-        os.environ.get("DEVOPS_AGENT_ENABLE_SEARCH") == "1",
+        env_str("DEVOPS_AGENT_ENABLE_SEARCH") == "1",
         search_mode(),
         forced_on(),
     )

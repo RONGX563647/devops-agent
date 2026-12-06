@@ -9,6 +9,7 @@ import hashlib
 import os
 from pathlib import Path
 
+from devops_agent.config import env_str
 from devops_agent.contract import shell_name
 from devops_agent.model import ModelParams, effective_params
 
@@ -43,7 +44,7 @@ def resolve_workdir(workdir: str | os.PathLike[str] | None = None) -> Path:
     """确定 Agent 的工作目录：显式参数 > 环境变量 > 进程当前目录。"""
     if workdir is not None:
         return Path(workdir).expanduser().resolve()
-    return Path(os.environ.get(WORKDIR_ENV) or os.getcwd()).expanduser().resolve()
+    return Path(env_str(WORKDIR_ENV) or os.getcwd()).expanduser().resolve()
 
 
 # 提示词版本：改动系统提示或档位说明时手动递增，评测批次会记录它，

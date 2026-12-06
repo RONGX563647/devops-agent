@@ -516,6 +516,7 @@ async def _seed(
 async def _seed_once(
     backend: Any, root: Path, repository: Repository | None, policy: Any
 ) -> tuple[str, bool, bool]:
+    check_git = bool(load_sandbox().opensandbox.require_git)
     is_git = (repository is not None and repository.detected_git) or await asyncio.to_thread(
         sandbox_seed.is_git_repo, root
     )
@@ -531,6 +532,7 @@ async def _seed_once(
                 patterns=list(policy.seed_exclude),
                 max_bytes=policy.seed_max_bytes,
                 timeout=float(policy.seed_timeout_sec),
+                check_git=check_git,
             )
         return await sandbox_seed.seed_git(
             backend,
@@ -540,6 +542,7 @@ async def _seed_once(
             max_bytes=policy.seed_max_bytes,
             timeout=float(policy.seed_timeout_sec),
             strategy=policy.seed_strategy,
+            check_git=check_git,
         )
     return await sandbox_seed.seed_snapshot(
         backend,

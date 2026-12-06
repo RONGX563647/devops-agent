@@ -194,3 +194,17 @@ export interface SandboxSyncRequest {
   session_id?: string;
   reason?: 'manual' | 'run_end' | 'session_archive' | 'delete' | 'pre_reap';
 }
+
+/** 一份回灌 patch 的元信息。`partial=true` 表示内容被截断，不能直接应用。 */
+export interface WorkspaceArtifact {
+  name: string;
+  bytes: number;
+  modified_at: string;
+  /** 截断文件：只可读，不能 apply —— 应用必然失败。 */
+  partial: boolean;
+}
+
+/** patch 列表响应；与后端 `git.list_artifacts()` 一一对应。 */
+export interface WorkspaceArtifactList {
+  items: WorkspaceArtifact[];
+}

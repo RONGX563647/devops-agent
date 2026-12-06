@@ -188,7 +188,7 @@ async def update_capability(request: Request, capability_id: str, body: McpBody)
 
 @router.delete(_BASE + "/{capability_id}", status_code=204)
 def delete_capability(request: Request, capability_id: str) -> None:
-    """软删除；仍有绑定返回 409。"""
+    """软删除；仍在启用（全局或某会话覆盖开着）返回 409，先停用再删。"""
     try:
         _service(request).delete(capability_id)
     except CapabilityError as exc:
@@ -241,6 +241,20 @@ async def set_binding(request: Request, capability_id: str, body: BindingBody) -
             scope_id=body.scope_id,
             enabled=body.enabled,
         )
+    except CapabilityError as exc:
+        raise _fail(exc) from None
+
+
+@router.delete(_BASE + "/{capability_id}/binding")
+def clear_binding(
+    request: Request,
+    capability_id: str,
+    scope: Literal["workspace", "session"] = Query(...),
+    scope_id: str = Query(..., min_length=1),
+) -> dict[str, Any]:
+    """撤销会话 / 工作区级覆盖，回到全局意图（幂等）。"""
+    try:
+        return _service(request).clear_binding(capability_id, scope=scope, scope_id=scope_id)
     except CapabilityError as exc:
         raise _fail(exc) from None
 

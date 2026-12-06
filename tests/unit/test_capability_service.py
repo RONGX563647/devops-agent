@@ -190,6 +190,48 @@ def test_name_conflict_and_delete_guard(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
+def test_clear_binding_falls_back_to_global(tmp_path: Path) -> None:
+    """撤销会话覆盖后回落到全局；global 不走这个接口。"""
+
+    async def scenario() -> None:
+        service = _service(tmp_path)
+        created = await _create(service)
+        await service.enable(created["id"])
+        await service.set_binding(created["id"], scope="session", scope_id="sess-a", enabled=False)
+        assert service.effective("sess-a").mcp_servers == ()
+
+        cleared = service.clear_binding(created["id"], scope="session", scope_id="sess-a")
+        assert [entry for entry in cleared["bindings"] if entry["scope"] == "session"] == []
+        assert len(service.effective("sess-a").mcp_servers) == 1
+        # 幂等：再撤销一次也不报错
+        service.clear_binding(created["id"], scope="session", scope_id="sess-a")
+
+        with pytest.raises(CapabilityError) as excinfo:
+            service.clear_binding(created["id"], scope="global", scope_id="")
+        assert excinfo.value.code == "capability_invalid"
+
+    asyncio.run(scenario())
+
+
+def test_delete_purges_inactive_bindings(tmp_path: Path) -> None:
+    """停用后可以删：显式关闭留下的绑定行不该永久挡住删除。"""
+
+    async def scenario() -> None:
+        service = _service(tmp_path)
+        created = await _create(service)
+        await service.enable(created["id"])
+        # 会话级停用写的是 enabled=0 的行，不是删除
+        await service.disable(created["id"], scope="session", scope_id="sess-a")
+        assert service.get(created["id"])["bindings"]
+
+        await service.disable(created["id"])
+        service.delete(created["id"])
+        with pytest.raises(CapabilityError):
+            service.get(created["id"])
+
+    asyncio.run(scenario())
+
+
 def test_limits_and_local_exec_default_off(tmp_path: Path) -> None:
     """数量上限与宿主 stdio 开关都生效。"""
 

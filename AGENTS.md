@@ -62,6 +62,12 @@ PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=dev
 ```
 
 > 注 3：CI 在 Ubuntu + Python 3.11 上跑，本地 3.13 通过不等价于 CI 必过，因此**以 CI 结果为准**。
+>
+> 注 4（远端沙箱）：黄金镜像（`docker/sandbox.Dockerfile`）已把
+> `pytest`/`ruff`/`mypy`/`vulture`/`radon`/`lint-imports` 与 Node 24 装进
+> gateway venv。沙箱里没有 Windows 的 `.venv/Scripts`，用 `python3 -m ...` 并在
+> 仓库根加 `PYTHONPATH=src`；项目源码不装进 venv。沙箱内 git 的 `origin` 是本地
+> seed bundle，不是真实远端，**不要 push**；改动通过回灌 patch 交付。
 
 覆盖率门槛：任何新增源码分支都要有测试，`--cov-fail-under=80` 不得放宽。
 

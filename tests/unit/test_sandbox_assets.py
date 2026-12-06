@@ -52,3 +52,29 @@ def test_gateway_requirements_matches_framework_base() -> None:
         if line.strip() and not line.startswith("#")
     }
     assert {"mcp<2.0.0", "uvicorn", "fastapi", "httpx"} <= pins
+
+
+def test_dockerfile_ships_repo_dev_toolchain() -> None:
+    """沙箱内必须能跑仓库门禁，且 pip 与 python3 指向同一个 venv。"""
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    for needle in (
+        "uv pip install --python $GATEWAY_HOME/.venv/bin/python pip",
+        "python3 -m pip --version",
+        '"pytest>=8.0"',
+        '"ruff>=0.4"',
+        '"mypy>=1.9"',
+        '"vulture>=2.11"',
+        '"radon>=6.0"',
+        '"import-linter>=2.0"',
+        '"py-openjudge==0.2.5"',
+        "node:24",
+        "npm-cli.js",
+        "sqlite3",
+        "jq",
+        "make",
+        "fd-find",
+    ):
+        assert needle in text
+    # 沙箱不装 Docker：opensandbox 路径零 Docker 依赖，沙箱内也没有 daemon。
+    assert "docker.io" not in text
+    assert "docker-ce" not in text

@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from devops_agent.config import environment as env
@@ -29,7 +31,8 @@ def test_unset_bool_uses_declared_default(monkeypatch: pytest.MonkeyPatch) -> No
 def test_list_and_path_split(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEVOPS_AGENT_WORKSPACE_LOCAL_ROOTS", " /a , /b ")
     assert env.env_list("DEVOPS_AGENT_WORKSPACE_LOCAL_ROOTS") == ["/a", "/b"]
-    monkeypatch.setenv("DEVOPS_AGENT_WORKDIRS", "/x;/y")
+    # 路径列表按平台分隔符拆：Windows 是 `;`，POSIX 是 `:`（与 permission.compile 一致）
+    monkeypatch.setenv("DEVOPS_AGENT_WORKDIRS", f"/x{os.pathsep}/y")
     assert env.env_paths("DEVOPS_AGENT_WORKDIRS") == ["/x", "/y"]
 
 

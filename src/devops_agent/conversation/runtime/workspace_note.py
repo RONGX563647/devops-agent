@@ -28,6 +28,14 @@ _SOURCE_LABEL = {
     "local": "本地目录（原地引用）",
 }
 
+# 沙箱与宿主不一致的两种事实：都必须写进提示词，否则模型会拿旧代码当当前代码。
+_STATE_NOTES = {
+    "workspace_dirty": "宿主工作树有未提交改动，沙箱里只有已提交内容；"
+    "回答代码状态时不要假设这些改动已经在沙箱里。",
+    "sandbox_seed_behind": "沙箱没有追上宿主的新提交（有未回灌改动）；"
+    "以沙箱当前内容为准，并提醒用户先同步。",
+}
+
 _UNBOUND = (
     "本轮没有绑定工作区，执行目录是部署默认目录 {workdir}。"
     "用户问「你在哪个工作区」时按这个事实回答：没有工作区绑定，"
@@ -43,7 +51,7 @@ _BOUND = """本轮工作区：{name}（{source_label}）。
 # 最后一行不是冗余 —— 用户会问「我的文件在哪」，模型把宿主路径当成 cwd 正是 E-5 的错法。
 _SANDBOX = """本轮工作区：{name}（{source_label}，远端沙箱）。
 仓库位置（沙箱内）：{repo}
-{tree_line}{branch_line}{remote_line}宿主副本（你看不到，只在同步时用）：{root}
+{tree_line}{state_line}{branch_line}{remote_line}宿主副本（你看不到，只在同步时用）：{root}
 你的 shell 工作目录与文件工具路径基准是{exec_line}；相对于它的路径都基于它。
 这是远端沙箱里的副本：宿主那份不在你的可写范围内，改动要经过一次回灌才出现在宿主。
 沙箱内 git 的 origin 是本地 seed bundle，不是真实远端；不要尝试 push，改动通过回灌 patch 交付。
@@ -104,11 +112,13 @@ def _sandbox_brief(workspace: Any, workdir: str, execution: Any | None, label: s
     # 工作目录（多会话同时改一棵树就是这么来的）。
     cwd = (_text(execution, "tool_workdir") if execution is not None else "") or workdir
     tree = cwd if cwd and cwd != repo else ""
+    note = _STATE_NOTES.get(_text(workspace, "sandbox_error"), "")
     return _SANDBOX.format(
         name=_text(workspace, "name") or _text(workspace, "id"),
         source_label=label,
         repo=repo,
         tree_line=_line("本会话工作树", tree),
+        state_line=f"注意：{note}\n" if note else "",
         branch_line=_line("分支", _text(workspace, "branch")),
         remote_line=_line("远端", _text(workspace, "remote_url")),
         root=_text(workspace, "root_path") or "未知",

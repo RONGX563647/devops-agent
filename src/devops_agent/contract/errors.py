@@ -70,6 +70,10 @@ class ErrorCode(StrEnum):
     SANDBOX_HISTORY_UNAVAILABLE = "sandbox_history_unavailable"
     # 会话工作树达到上限，且没有可安全回收的空闲树
     SANDBOX_WORKTREE_LIMIT = "sandbox_worktree_limit"
+    # 回灌 patch 的取用闭环
+    SANDBOX_PATCH_NOT_FOUND = "sandbox_patch_not_found"
+    SANDBOX_PATCH_PARTIAL = "sandbox_patch_partial"
+    SANDBOX_PATCH_CONFLICT = "sandbox_patch_conflict"
 
     # --- 执行面 ---------------------------------------------------------
     # required=true 时 Docker 执行面不可用：拒绝服务，不悄悄在宿主执行
@@ -116,6 +120,9 @@ STATUS_OF: Final[dict[ErrorCode, int]] = {
     ErrorCode.SANDBOX_LOST: 503,
     ErrorCode.SANDBOX_HISTORY_UNAVAILABLE: 400,
     ErrorCode.SANDBOX_WORKTREE_LIMIT: 429,
+    ErrorCode.SANDBOX_PATCH_NOT_FOUND: 404,
+    ErrorCode.SANDBOX_PATCH_PARTIAL: 409,
+    ErrorCode.SANDBOX_PATCH_CONFLICT: 409,
 }
 
 

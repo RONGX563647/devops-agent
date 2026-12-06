@@ -346,6 +346,41 @@ async def sync_sandbox(
         raise _fail(exc) from None
 
 
+@router.get(_BASE + "/{workspace_id}/artifacts")
+def list_artifacts(workspace_id: str, request: Request) -> dict[str, Any]:
+    """列出回灌 patch；`partial=true` 的文件前端禁用「应用」。"""
+    service = _service(request)
+    try:
+        return {"items": service.list_patches(workspace_id)}
+    except WorkspaceError as exc:
+        raise _fail(exc) from None
+
+
+@router.post(_BASE + "/{workspace_id}/artifacts/{name}/apply")
+def apply_artifact(workspace_id: str, name: str, request: Request) -> dict[str, Any]:
+    """把 patch 应用到宿主工作树；先 `git apply --check`，冲突返回 409。"""
+    service = _service(request)
+    try:
+        return service.apply_patch(workspace_id, name)
+    except WorkspaceError as exc:
+        raise _fail(exc) from None
+
+
+@router.delete(_BASE + "/{workspace_id}/artifacts")
+def prune_artifacts(
+    workspace_id: str,
+    request: Request,
+    older_than_days: int = Query(default=30, ge=1, le=3650),
+) -> dict[str, Any]:
+    """删除超过保留期的 patch（含截断文件）。"""
+    service = _service(request)
+    try:
+        removed = service.prune_patches(workspace_id, older_than_days=older_than_days)
+        return {"removed": removed}
+    except WorkspaceError as exc:
+        raise _fail(exc) from None
+
+
 @router.post(_BASE + "/{workspace_id}/sandbox/suspend")
 async def suspend_sandbox(workspace_id: str, request: Request) -> dict[str, Any]:
     """pause 沙箱（诊断用）；下次对话会自动 resume 回 ready。"""

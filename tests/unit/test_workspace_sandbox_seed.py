@@ -504,6 +504,7 @@ def test_sync_out_truncates_with_stat(tmp_path: Path) -> None:
         )
     )
     assert result["truncated"] is True
+    assert str(result["path"]).endswith(".patch.partial")
     body = Path(str(result["path"])).read_text(encoding="utf-8")
     assert body.startswith("# truncated: stat follows")
     assert "big.txt" in body

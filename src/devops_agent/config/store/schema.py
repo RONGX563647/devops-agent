@@ -79,6 +79,10 @@ def db_path() -> Path:
     `config/store/` 后下标偏了一位，默认路径变成 `src/workspace/config.db`，
     于是「界面里存过的白名单」在升级后整份读不到（表现为本地目录卡片被禁用），
     而新写的值又落进一个被 `workspace/` 通配忽略的目录 —— 静默、且很难联想到路径。
+
+    刻意**不**跟着观测库走：`storage` 依赖 `config`（ring 1），反向依赖会成环，
+    架构门禁会直接判失败。两者同在 `workspace/` 下，需要分别隔离时用
+    `DEVOPS_AGENT_CONFIG_DB` 指到 tmp。
     """
     override = os.environ.get(CONFIG_DB_ENV)
     if override:

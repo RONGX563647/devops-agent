@@ -41,9 +41,24 @@ from devops_agent.config.store.layers import (
     floor_flat,
     read_layer,
 )
+from devops_agent.config.store.layers import (
+    baseline as baseline,
+)
 from devops_agent.config.store.layers import effective as effective
 from devops_agent.config.store.layers import invalidate as invalidate
+from devops_agent.config.store.layers import (
+    overrides as overrides,
+)
+from devops_agent.config.store.layers import (
+    raw_overrides as raw_overrides,
+)
+from devops_agent.config.store.layers import (
+    raw_version as raw_version,
+)
 from devops_agent.config.store.layers import resolved as resolved
+from devops_agent.config.store.layers import (
+    version as version,
+)
 from devops_agent.config.store.registry import (
     BY_KEY,
     DomainSpec,
@@ -320,6 +335,69 @@ def reset(
     return replace(snapshot, persisted=bool(state.get("persisted")))
 
 
+def _write_layer(
+    domain: str,
+    incoming: dict[str, Any],
+    *,
+    expected: int | None,
+    by: str,
+    merge_existing: bool,
+    writable_required: bool,
+) -> Snapshot:
+    """owner 模块的写入口：`merge_existing=False` 表示整份替换（reset 语义）。
+
+    `model` 域在面板里只读（写入口是模型抽屉），但底层与其它运行期域共用
+    config.db；`writable_required=False` 让 owner 可以绕过“面板是否可写”这一层，
+    仍然走同一张表、同一份校验与审计。
+    """
+    spec = spec_of(domain)
+    if writable_required and not spec.writable:
+        raise InvalidConfig(f"{spec.title} 在本接口只读")
+    _check_keys(spec, incoming)
+    _reject_env_locked(spec, incoming)
+    _require_db()
+
+    state: dict[str, Any] = {}
+
+    def work(conn: sqlite3.Connection) -> None:
+        layer = read_layer(conn, domain)
+        if expected is not None and expected != layer.version:
+            raise ConfigConflict(layer.version, _payload(build(spec, layer)))
+        if merge_existing:
+            candidate = dict(layer.overrides)
+            for key, value in incoming.items():
+                if value is None:
+                    candidate.pop(key, None)
+                else:
+                    candidate[key] = value
+        else:
+            candidate = {key: value for key, value in incoming.items() if value is not None}
+        normalized = _normalize(floor_flat(spec), candidate)
+        build(spec, DbLayer(normalized, layer.at_write, layer.version))
+        state["persisted"] = _write(conn, spec, layer, normalized, by=by)[1]
+
+    snapshot = _transactional(domain, work)
+    return replace(snapshot, persisted=bool(state.get("persisted")))
+
+
+def patch_managed(
+    domain: str, incoming: dict[str, Any], *, expected: int | None = None, by: str = "app"
+) -> Snapshot:
+    """owner 模块的增量写：合并当前覆盖，`None` 删除该键。"""
+    return _write_layer(
+        domain, incoming, expected=expected, by=by, merge_existing=True, writable_required=False
+    )
+
+
+def replace_managed(
+    domain: str, values: dict[str, Any], *, expected: int | None = None, by: str = "app"
+) -> Snapshot:
+    """owner 模块的整份替换：不在 `values` 里的覆盖键会被删除（reset 语义）。"""
+    return _write_layer(
+        domain, values, expected=expected, by=by, merge_existing=False, writable_required=False
+    )
+
+
 def export_yaml(domain: str) -> str:
     """把该域的覆盖项导出成 yaml：可进 PR 评审，也可当另一台机器的导入源。
 
@@ -367,6 +445,7 @@ __all__ = [
     "TTL_S",
     "UnknownDomain",
     "audit",
+    "baseline",
     "bounds",
     "effective",
     "export_yaml",
@@ -374,8 +453,14 @@ __all__ = [
     "index",
     "invalidate",
     "iter_domains",
+    "overrides",
     "patch",
+    "patch_managed",
+    "raw_overrides",
+    "raw_version",
+    "replace_managed",
     "reset",
     "resolved",
     "unflatten",
+    "version",
 ]

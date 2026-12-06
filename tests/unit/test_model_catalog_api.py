@@ -75,6 +75,9 @@ def gateways(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     (config_copy / "providers.yaml").write_text(PROVIDERS, encoding="utf-8")
 
     monkeypatch.setenv(cfg.CONFIG_DIR_ENV, str(config_copy))
+    # 模型部署默认现在写 config.db（与其它运行期域同表）：必须隔离，
+    # 否则 PATCH 会落到仓库的 workspace/config.db，既污染开发机也让用例互相串味。
+    monkeypatch.setenv(cfg.CONFIG_DB_ENV, str(tmp_path / "config.db"))
     monkeypatch.setenv(repo.DB_PATH_ENV, str(tmp_path / "catalog.db"))
     monkeypatch.setenv("TEST_DASHSCOPE_KEY", DASHSCOPE_KEY)
     monkeypatch.setenv("TEST_GEMINI_KEY", GEMINI_KEY)

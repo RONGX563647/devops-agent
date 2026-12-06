@@ -216,6 +216,36 @@ def effective(domain: str) -> dict[str, Any]:
     return resolved(domain).values
 
 
+def baseline(domain: str) -> dict[str, Any]:
+    """不含 config.db 的基线（默认 ← yaml ← env），用于来源归因与模型解析。"""
+    spec = spec_of(domain)
+    merged = merge(defaults_of(spec), yaml_layer(spec))
+    merged = merge(merged, unflatten(env_overlay(spec.key)))
+    return model_for(spec).model_validate(merged).model_dump()
+
+
+def overrides(domain: str) -> dict[str, Any]:
+    """只取 config.db 那一层实际生效的键（来源 == db）。"""
+    snapshot = resolved(domain)
+    flat = flatten(snapshot.values)
+    return {key: value for key, value in flat.items() if snapshot.sources.get(key) == "db"}
+
+
+def version(domain: str) -> int:
+    """该域覆盖表的版本号；无库/无覆盖时为 0。"""
+    return resolved(domain).version
+
+
+def raw_overrides(domain: str) -> dict[str, Any]:
+    """只读覆盖行、**不做模型校验**：reset / 迁移要能看到并处理历史非法值。"""
+    return flatten(db_layer(domain).overrides)
+
+
+def raw_version(domain: str) -> int:
+    """只读版本号，不触发模型校验（与 `raw_overrides` 配套）。"""
+    return db_layer(domain).version
+
+
 def invalidate(domain: str | None = None) -> None:
     """写后失效；测试切换配置目录 / 库路径时也用它。"""
     if domain is None:
@@ -228,6 +258,7 @@ __all__ = [
     "TTL_S",
     "DbLayer",
     "Snapshot",
+    "baseline",
     "build",
     "db_layer",
     "db_layers",
@@ -235,7 +266,11 @@ __all__ = [
     "effective",
     "floor_flat",
     "invalidate",
+    "overrides",
+    "raw_overrides",
+    "raw_version",
     "read_layer",
     "resolved",
+    "version",
     "yaml_layer",
 ]

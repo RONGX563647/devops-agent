@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from devops_agent import config as cfg
 from devops_agent.app import app
+from devops_agent.config.store import schema as config_schema
 from devops_agent.conversation.runtime.assembly import session_runtime_factory
 from devops_agent.conversation.sessions import SessionRegistry
 from devops_agent.model import settings as ms
@@ -24,6 +25,29 @@ from devops_agent.storage import repository as repo
 from devops_agent.telemetry.adapters.sqlite.recorder import RunRecorder
 
 client = TestClient(app)
+
+
+def _external_model_write(values: dict[str, object]) -> int:
+    """模拟「另一个进程」直接写 config.db：绕过本进程缓存，版本号 +1。"""
+    import json
+
+    with config_schema.transaction() as conn:
+        row = conn.execute("SELECT version FROM config_domains WHERE domain='model'").fetchone()
+        version = (int(row["version"]) if row else 0) + 1
+        for key, value in values.items():
+            conn.execute(
+                """INSERT INTO config_entries(domain, key, value, default_at_write, updated_at)
+                   VALUES ('model', ?, ?, '', '2026-12-06T00:00:00+00:00')
+                   ON CONFLICT(domain, key) DO UPDATE SET value=excluded.value""",
+                (key, json.dumps(value)),
+            )
+        conn.execute(
+            """INSERT INTO config_domains(domain, version, updated_at)
+               VALUES ('model', ?, '2026-12-06T00:00:00+00:00')
+               ON CONFLICT(domain) DO UPDATE SET version=excluded.version""",
+            (version,),
+        )
+    return version
 
 
 class HotRuntime:
@@ -45,7 +69,9 @@ def hot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[HotRuntime]
     runtime = HotRuntime()
     app.state.runtime = runtime
     monkeypatch.setenv(repo.DB_PATH_ENV, str(tmp_path / "model.db"))
-    # 全局默认会写 config/model.local.yaml：整目录拷到 tmp，别污染仓库的 config/
+    # 模型默认写 config.db：必须隔离，否则测试会污染仓库的 workspace/config.db
+    monkeypatch.setenv(cfg.CONFIG_DB_ENV, str(tmp_path / "config.db"))
+    # 整目录拷到 tmp，别污染仓库的 config/
     config_copy = tmp_path / "config"
     shutil.copytree(cfg.config_dir(), config_copy)
     (config_copy / "model.local.yaml").unlink(missing_ok=True)
@@ -212,16 +238,8 @@ def test_conflict_invalidates_local_cache(hot: HotRuntime) -> None:
     """409 后本进程必须立刻看到最新版本，不能继续吃 TTL 内的旧缓存。"""
     client.patch("/api/model-config", json={"patch": {"temperature": 0.3}})
     assert ms.stored_version() == 1
-    # 模拟另一个进程写库：本进程缓存仍停在 v1
-    with repo.connect() as conn:
-        saved = repo.save_setting(
-            conn,
-            ms.SETTING_KEY,
-            {"temperature": 0.5},
-            expected_version=1,
-            updated_at="2026-11-25T00:00:00+00:00",
-        )
-    assert saved == 2
+    # 模拟另一个进程写 config.db：本进程缓存仍停在 v1
+    assert _external_model_write({"temperature": 0.5}) == 2
     resp = client.patch("/api/model-config", json={"patch": {"temperature": 0.4}, "version": 1})
     assert resp.status_code == 409
     assert resp.json()["detail"]["version"] == 2
@@ -231,16 +249,8 @@ def test_conflict_invalidates_local_cache(hot: HotRuntime) -> None:
 
 def test_reset_rejects_invalid_stored_values(hot: HotRuntime) -> None:
     """reset 也是写路径：库里的非法值不能被原样放行（服务端是唯一裁判）。"""
-    with repo.connect() as conn:
-        repo.init_db(conn)
-        # 模拟运维手工改库 / 旧版本遗留：塞一个越界值
-        repo.save_setting(
-            conn,
-            ms.SETTING_KEY,
-            {"temperature": 9, "max_iters": 30},
-            expected_version=None,
-            updated_at="2026-11-25T00:00:00+00:00",
-        )
+    # 模拟运维手工改库 / 旧版本遗留：塞一个越界值
+    _external_model_write({"temperature": 9, "max_iters": 30})
     ms.invalidate()
     resp = client.post("/api/model-config/reset", json={"keys": ["max_iters"]})
     assert resp.status_code == 400

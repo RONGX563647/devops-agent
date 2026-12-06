@@ -63,7 +63,7 @@ PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=dev
 | lint | `ruff check .` | |
 | type check | `mypy src` | |
 | 质量门禁 | `python scripts/check_gates.py` | 读 [config/gates.yaml](../../config/gates.yaml)，实际执行覆盖率 / 死代码 / 复杂度（`--with-mutation` 才加变异测试） |
-| 题库校验 | `python -m devops_agent.openjudge validate --strict` | 校验用例结构，并比对 `coverage.json` 覆盖率基线（只许涨） |
+| 题库校验 | `python -m devops_agent.evaluation validate --strict` | 校验用例结构，并比对 `coverage.json` 覆盖率基线（只许涨） |
 | 契约 lint | `python -m devops_agent.prompt_lint --known-issues eval/lint-baseline.json` | P1–P4；存量违规显式记账，修好后不删清单项会以 `[error] baseline` 失败 |
 
 ### 4.2 `frontend`

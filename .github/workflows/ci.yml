@@ -63,7 +63,22 @@ jobs:
         # 停在 insufficient，评测一直跑但从不给结论。
         # 同时比对 eval/openjudge/coverage.json：validate 只管「每条用例是否合法」，
         # 删掉半个题库它依然全绿；基线把覆盖钉成可 diff 的事实，回退必须先改基线。
+        # review-baseline.json 是审核债务棘轮：legacy-import 只能下降。
         run: python -m devops_agent.evaluation validate --strict
+      - name: openjudge D-track smoke (no model)
+        # 真跑离线输入管线用例：不调模型，但能拦住「redact 阶段悄悄失效」这类
+        # 规则断言抓不到、必须执行才能发现的问题。单赛道整体是 partial，
+        # 所以用 --gate-track D 做组件门禁。
+        run: |
+          python -m devops_agent.evaluation run \
+            --track D --no-judge --gate-track D \
+            --out-dir workspace/evals/pr-d
+      - name: memory eval (deterministic)
+        # SPEC-0014 的确定性切片：不依赖模型 Key，直接驱动 MemoryRuntime。
+        run: |
+          python -m devops_agent.evaluation memory run \
+            --plan eval/memory/plan.yaml \
+            --db workspace/evals/memory-ci.db
       # 静态契约检查：工具名闭包 / 占位符机器无关 / 文案承诺=能力矩阵 / 题库提示词重复。
       # 不跑模型，纯静态，几毫秒。
       # `--known-issues` 列出已接受的存量违规（eval/lint-baseline.json）：

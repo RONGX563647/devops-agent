@@ -94,7 +94,10 @@ def active_calibration(
 
 
 def _meets(row: dict[str, Any] | None, n: int, rho: float) -> bool:
-    return row is not None and int(row["n"]) >= n and float(row["spearman"]) >= rho
+    """一条校准记录要被采信，必须有人签字：n 与 ρ 是自报的，reviewer 是审计锚点。"""
+    if row is None or not str(row.get("reviewer", "")).strip():
+        return False
+    return int(row["n"]) >= n and float(row["spearman"]) >= rho
 
 
 def _level_of(values: list[dict[str, Any] | None]) -> str:

@@ -15,8 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from devops_agent.evaluation import benchmark, grade, report, settings, store
-from devops_agent.evaluation.trace import TraceRecord, prompt_sha
+from devops_agent.evaluation import benchmark, grade, report, sandbox, settings, store
+from devops_agent.evaluation.trace import TraceRecord
 
 DEFAULT_OUT_DIR = Path("workspace/evals/openjudge/latest")
 #: 单条用例最多重复几次。上限 3 是成本闸门：trials 让模型调用次数线性翻倍。
@@ -200,22 +200,45 @@ def meta_of(
         "calibration_ids": [],
     }
     ids = status.get("calibration_ids") or []
+    prompt_meta = _prompt_meta()
     return {
         "suite_sha": suite,
         "plan": plan.name,
         "plan_sha": grade.plan_sha(plan),
         "rubric_sha": grade.rubric_sha(plan),
+        "rubric": grade.rubric_gate(plan),
         "calibration": status,
         "calibration_id": ids[0] if ids else None,
         "trials": trials,
-        "refs_sha": "",
-        "prompt_sha": prompt_sha(""),
+        "refs_sha": benchmark.refs_sha(cases),
+        "fixtures_sha": sandbox.fixtures_sha(),
+        "prompt_sha": prompt_meta["prompt_sha"],
+        "params_sha": prompt_meta["params_sha"],
         "model": active["target_model"],
         "judge_model": active["judge_model"],
         "oj_version": oj_version,
         "config_id": cases[0].config_id if cases else "",
         "case_count": len(cases),
     }
+
+
+def _prompt_meta() -> dict[str, str]:
+    """记录「语义提示词」与「模型参数」指纹，而不是空字符串的哈希。
+
+    失败时返回空串而不是伪造一个值：compare 会把「都为空」当成同值，
+    但至少不会把一次真实的提示词变更记录成稳定常量。
+    """
+    from devops_agent.conversation import evaluation_api
+
+    try:
+        prompt = str(evaluation_api.prompt_fingerprint())
+    except Exception:  # noqa: BLE001 - 提示词指纹不可用时只能记空
+        prompt = ""
+    try:
+        params = str(evaluation_api.prompt_factors().get("params_sha", ""))
+    except Exception:  # noqa: BLE001 - 模型参数不可用不应拖垮采集
+        params = ""
+    return {"prompt_sha": prompt, "params_sha": params}
 
 
 def write_artifacts(out_dir: Path, traces: list[TraceRecord], summary: dict[str, Any]) -> None:
@@ -255,6 +278,7 @@ def persist(
             plan_sha=str(summary["meta"].get("plan_sha", "")),
             rubric_sha=str(summary["meta"].get("rubric_sha", "")),
             prompt_sha=str(summary["meta"].get("prompt_sha", "")),
+            refs_sha=str(summary["meta"].get("refs_sha", "")),
             model=str(summary["meta"].get("model", "")),
             oj_version=str(summary["meta"].get("oj_version", "")),
             config_id=str(summary["meta"].get("config_id", "")),

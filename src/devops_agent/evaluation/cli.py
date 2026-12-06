@@ -32,6 +32,7 @@ from devops_agent.evaluation.trace import load_traces
 MAX_TRIALS = run.MAX_TRIALS
 
 DEFAULT_BASELINE = casestore.REPO_CASES.parent / "coverage.json"
+DEFAULT_REVIEW_BASELINE = casestore.REPO_CASES.parent / "review-baseline.json"
 
 
 def _case_paths(target: str) -> list[Path]:
@@ -115,8 +116,31 @@ async def _run(args: argparse.Namespace) -> int:
     )
     for track, stats in sorted(summary["tracks"].items()):
         print(f"  {track}: {stats['passed']}/{stats['total']} {stats['verdict']}")
-    # step3: 非 pass 返回非零阻断 CI
+    # step3: 组件门禁优先；否则按默认「非 pass 即 1」或 nightly 的「仅 fail 即 1」
+    required = _tracks(args.gate_track)
+    if required:
+        return _gate_exit_code(summary, required)
+    if args.exit_on == "fail":
+        return 0 if summary["verdict"] != "fail" else 1
     return 0 if summary["verdict"] == "pass" else 1
+
+
+def _tracks(raw: str) -> list[str]:
+    return [item.strip().upper() for item in raw.split(",") if item.strip()]
+
+
+def _gate_exit_code(summary: dict[str, Any], required: list[str]) -> int:
+    """组件门禁：指定赛道全部 pass 才算通过，忽略整体 scope。
+
+    用于 PR 里的离线 D 赛道 smoke：单赛道批次整体只会是 partial，
+    但「输入管线全过」本身是可判定的组件门禁。
+    """
+    tracks = summary.get("tracks") or {}
+    bad = [track for track in required if (tracks.get(track) or {}).get("verdict") != "pass"]
+    if bad:
+        print(f"组件门禁未通过：{', '.join(bad)}", file=sys.stderr)
+        return 1
+    return 0
 
 
 async def _grade(args: argparse.Namespace) -> int:
@@ -162,6 +186,22 @@ async def _grade(args: argparse.Namespace) -> int:
     return 0 if summary["verdict"] == "pass" else 1
 
 
+def _review_ratchet(
+    args: argparse.Namespace, cases: list[benchmark.Case]
+) -> tuple[dict[str, int], list[str]]:
+    """审核债务只对仓库题库生效；临时题库不参与，避免测试被本地基线卡住。"""
+    review = {"legacy_import": benchmark.review_debt(cases)}
+    if args.cases:
+        return review, []
+    path = Path(args.review_baseline) if args.review_baseline else DEFAULT_REVIEW_BASELINE
+    if args.update_review_baseline:
+        path.write_text(json.dumps(review, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return review, []
+    if not path.exists():
+        return review, [f"缺少审核债务基线 {path}（用 --update-review-baseline 生成）"]
+    return review, benchmark.compare_review_debt(cases, json.loads(path.read_text()))
+
+
 def _validate(args: argparse.Namespace) -> int:
     """校验题库并比对覆盖基线；有问题返回 1。
 
@@ -191,9 +231,12 @@ def _validate(args: argparse.Namespace) -> int:
         problems.extend(benchmark.compare_coverage(coverage, declared))
     else:
         problems.append(f"缺少覆盖基线 {baseline}（用 --update-baseline 生成）")
+    # step5: 审核债务棘轮只对仓库题库生效；临时题库不参与
+    review, review_problems = _review_ratchet(args, cases)
+    problems.extend(review_problems)
     print(
         json.dumps(
-            {"cases": len(cases), "coverage": coverage, "problems": problems},
+            {"cases": len(cases), "coverage": coverage, "review": review, "problems": problems},
             ensure_ascii=False,
             indent=2,
         )
@@ -215,6 +258,15 @@ def _compare(args: argparse.Namespace) -> int:
 def _calibration(args: argparse.Namespace) -> int:
     payload = json.loads(Path(args.file).read_text(encoding="utf-8"))
     items = payload if isinstance(payload, list) else [payload]
+    # 自报的 n / Spearman 必须有签字人；否则「导入一条 100/0.8」就能让门禁变绿。
+    missing = [
+        str(item.get("metric", "?"))
+        for item in items
+        if bool(item.get("active", True)) and not str(item.get("reviewer", "")).strip()
+    ]
+    if missing:
+        print(f"校准记录缺少 reviewer：{', '.join(missing)}", file=sys.stderr)
+        return 2
     with store.connect() as conn:
         store.init_db(conn)
         for item in items:
@@ -320,6 +372,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="按当前题库重写覆盖基线（只应随 PR 显式提升）",
     )
+    validate.add_argument(
+        "--review-baseline",
+        help="审核债务基线 JSON，默认 eval/openjudge/review-baseline.json",
+    )
+    validate.add_argument(
+        "--update-review-baseline",
+        action="store_true",
+        help="按当前题库重写审核债务基线（只应随审核进度下降）",
+    )
     validate.set_defaults(func=_validate)
 
     run = sub.add_parser("run", help="采集轨迹并判分")
@@ -349,6 +410,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--judge-model",
         default="",
         help="裁判模型（默认取界面里的值，再退到 DEVOPS_AGENT_JUDGE_MODEL / DEVOPS_AGENT_MODEL）",
+    )
+    run.add_argument(
+        "--gate-track",
+        default="",
+        help="组件门禁：这些赛道（逗号分隔）全部 pass 才退出 0，忽略整体 scope",
+    )
+    run.add_argument(
+        "--exit-on",
+        choices=["non-pass", "fail"],
+        default="non-pass",
+        help="退出码口径：non-pass（默认，任何非 pass 即 1）或 fail（仅 fail 即 1，供 nightly 用）",
     )
     run.set_defaults(func=lambda args: asyncio.run(_run(args)))
 

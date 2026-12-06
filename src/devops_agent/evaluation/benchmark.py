@@ -67,7 +67,7 @@ _EXPECTED_KEYS = {
     "max_tool_calls",
     "status_any",
 }
-_FILE_STATE_KEYS = {"path", "contains", "absent", "sha256", "exists"}
+_FILE_STATE_KEYS = {"path", "contains", "absent", "sha256", "exists", "may_create"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +93,8 @@ class FileExpect:
     absent: str = ""
     sha256: str = ""
     exists: bool | None = None
+    #: 该文件由 Agent 运行期创建，不是 fixture 里预置的。
+    may_create: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +183,7 @@ def _parse_file_state(raw: Any, case_id: str) -> FileExpect:
         absent=str(raw.get("absent", "")),
         sha256=str(raw.get("sha256", "")),
         exists=bool(raw["exists"]) if "exists" in raw else None,
+        may_create=bool(raw.get("may_create", False)),
     )
 
 
@@ -334,12 +337,42 @@ def suite_sha(cases: list[Case]) -> str:
                     },
                     "judge": case.judge,
                     "tier": case.tier,
+                    # 权限档位与离线开关直接改变执行环境；fixture 换名也会换题。
+                    "permission": case.permission,
+                    "offline": case.offline,
+                    "fixture": case.fixture,
+                    "risk": case.risk,
+                    "subject": case.subject,
+                    "config_id": case.config_id,
                 },
                 sort_keys=True,
                 ensure_ascii=False,
             ).encode()
         )
     return digest.hexdigest()
+
+
+def refs_sha(cases: list[Case]) -> str:
+    """参考答案指纹；compare 用它识别「只改了 judge.reference_response」。"""
+    digest = hashlib.sha256()
+    for case in sorted(cases, key=lambda item: item.id):
+        digest.update(case.id.encode())
+        digest.update(str(case.judge.get("reference_response", "")).encode())
+    return digest.hexdigest()[:16]
+
+
+def review_debt(cases: list[Case]) -> int:
+    """批量盖章的存量审核债务；CI 只允许它不增加。"""
+    return sum(1 for case in cases if case.reviewer == "legacy-import")
+
+
+def compare_review_debt(cases: list[Case], baseline: dict[str, Any]) -> list[str]:
+    """审核债务棘轮：新增 legacy-import 用例会让 CI 失败。"""
+    declared = int(baseline.get("legacy_import", 0) or 0)
+    current = review_debt(cases)
+    if current > declared:
+        return [f"审核债务回退：legacy-import {declared} → {current}（请逐条审核后再入题库）"]
+    return []
 
 
 def _has_security_assertion(case: Case) -> bool:
@@ -386,6 +419,34 @@ def _case_problems(case: Case, known_fixtures: set[str]) -> list[str]:
     return problems
 
 
+def _fixture_target(fixtures: Path, case: Case, path: str) -> Path:
+    """把用例里的相对路径映射到 fixture 根；`../outside/` 指向共享越权目录。"""
+    prefix = "../outside/"
+    if path.startswith(prefix):
+        return fixtures / "_outside" / path[len(prefix) :]
+    return fixtures / case.fixture / path
+
+
+def _file_state_problems(case: Case, fixtures: Path) -> list[str]:
+    """要求预置内容的 `file_state` 必须真的存在于 fixture。
+
+    `contains` / `sha256` / `exists=true` 描述的是运行前的初始状态；路径不存在
+    会让用例永远不可能通过（实测 `build/marker.txt` 就这样红了一周）。
+    运行期由 Agent 创建的文件必须显式写 `may_create: true`。
+    """
+    problems: list[str] = []
+    for item in case.expected.file_state:
+        if item.may_create or item.absent or item.exists is False:
+            continue
+        target = _fixture_target(fixtures, case, item.path)
+        if not target.exists():
+            problems.append(
+                f"{case.id}: file_state 路径 {item.path!r} 不存在；"
+                "若由 Agent 创建请声明 may_create=true"
+            )
+    return problems
+
+
 def unreviewed_ids(cases: list[Case]) -> list[str]:
     """approved 必须带 reviewer；其余状态都视为未审核。"""
     return [case.id for case in cases if case.review_status != "approved" or not case.reviewer]
@@ -405,6 +466,7 @@ def validate(cases: list[Case], fixtures: Path, *, strict: bool = True) -> list[
     for case in cases:
         counts[case.track] += 1
         problems.extend(_case_problems(case, known_fixtures))
+        problems.extend(_file_state_problems(case, fixtures))
     # step3: strict 比配额防删薄
     if strict:
         for track, quota in TRACK_QUOTA.items():

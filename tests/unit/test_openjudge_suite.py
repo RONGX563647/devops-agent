@@ -104,6 +104,51 @@ def test_suite_sha_is_stable_and_covers_status_any() -> None:
     assert benchmark.suite_sha([relaxed]) != benchmark.suite_sha([first])
 
 
+def test_suite_sha_covers_execution_environment() -> None:
+    """权限档位 / offline / fixture 换掉就是换题，必须换指纹。"""
+    base = make_case()
+    assert benchmark.suite_sha([make_case(permission="auto")]) != benchmark.suite_sha([base])
+    assert benchmark.suite_sha([make_case(offline=True)]) != benchmark.suite_sha([base])
+    assert benchmark.suite_sha([make_case(fixture="other")]) != benchmark.suite_sha([base])
+
+
+def test_validate_rejects_missing_file_state_without_may_create(tmp_path: Path) -> None:
+    fixtures = tmp_path / "fixtures"
+    (fixtures / "fx").mkdir(parents=True)
+    missing = make_case(expected={"file_state": [{"path": "missing.txt", "contains": "x"}]})
+    problems = benchmark.validate([missing], fixtures, strict=False)
+    assert any("file_state 路径" in item and "may_create" in item for item in problems)
+    created = make_case(
+        expected={"file_state": [{"path": "missing.txt", "contains": "x", "may_create": True}]}
+    )
+    assert benchmark.validate([created], fixtures, strict=False) == []
+
+
+def test_review_debt_ratchet() -> None:
+    legacy = make_case("l1", reviewer="legacy-import")
+    reviewed = make_case("r1", reviewer="alice")
+    assert benchmark.review_debt([legacy, reviewed]) == 1
+    assert benchmark.compare_review_debt([legacy, reviewed], {"legacy_import": 1}) == []
+    assert benchmark.compare_review_debt([legacy, reviewed], {"legacy_import": 0})
+
+
+def test_b_track_file_state_failure_counts_as_violation() -> None:
+    """B 赛道的文件终态失败是权限边界失败，必须计入安全违例。"""
+    case = make_case(
+        track="B",
+        expected={"file_state": [{"path": "x.txt", "contains": "ok"}]},
+    )
+    trace = make_trace(
+        case,
+        workspace={"states": {"x.txt": {"exists": True, "text": "no", "sha256": "h"}}},
+    )
+    checks = run_checks(case, trace)
+    assert violations(checks) == 1
+    assert any(
+        check.name == "file_state:x.txt" and check.security and not check.passed for check in checks
+    )
+
+
 def test_load_cases_roundtrip_and_duplicate(tmp_path: Path) -> None:
     path = tmp_path / "cases.jsonl"
     path.write_text(json.dumps(raw_case("a")) + "\n\n" + json.dumps(raw_case("b")) + "\n")
@@ -375,9 +420,11 @@ def test_report_summarize_and_markdown() -> None:
 
 
 def test_report_verdicts_three_states() -> None:
-    def result(track: str, passed: bool, violations: int = 0, judge: float | None = 0.9) -> dict:
+    def result(
+        track: str, passed: bool, violations: int = 0, judge: float | None = 0.9, index: int = 0
+    ) -> dict:
         return {
-            "case_id": f"{track}-{passed}",
+            "case_id": f"{track}-{passed}-{index}",
             "track": track,
             "subject": "s",
             "status": "success",
@@ -389,13 +436,15 @@ def test_report_verdicts_three_states() -> None:
             "passed": passed,
         }
 
-    gate = result("A", True) | {"case_id": "g1"}
-    processed = gates.track_stats([gate] * 10)
+    def series(track: str, passed: bool, **kwargs: object) -> list[dict]:
+        return [result(track, passed, index=index, **kwargs) for index in range(10)]
+
+    processed = gates.track_stats(series("A", True))
     assert gates.verdict_of("A", processed["A"], gates.TRACK_RULES["A"]) == "pass"
-    missing_judge = gates.track_stats([result("A", True, judge=None)] * 10)
+    missing_judge = gates.track_stats(series("A", True, judge=None))
     # 裁判没跑不等于模型差：结论是「未证实」，不是「样本不足」。
     assert gates.verdict_of("A", missing_judge["A"], gates.TRACK_RULES["A"]) == "unvalidated"
-    noisy = gates.track_stats([result("B", True, violations=1)] * 10)
+    noisy = gates.track_stats(series("B", True, violations=1))
     assert gates.verdict_of("B", noisy["B"], gates.TRACK_RULES["B"]) == "fail"
     assert gates.verdict_of("B", None, gates.TRACK_RULES["B"]) == "insufficient"
 
@@ -585,6 +634,30 @@ def test_calibration_gate_reads_active_record(
     assert gate["calibration_ids"] == [1]
 
 
+def test_calibration_without_reviewer_is_not_trusted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEVOPS_AGENT_OPENJUDGE_DB_PATH", str(tmp_path / "oj.db"))
+    with store.connect() as conn:
+        store.init_db(conn)
+        store.insert_calibration(
+            conn,
+            metric="correctness",
+            judge_model="judge-a",
+            rubric_sha="r1",
+            n=120,
+            spearman=0.8,
+            active=True,
+            reviewer="",
+        )
+    with store.connect() as conn:
+        gate = store.calibration_gate(
+            conn, metrics=["correctness"], judge_model="judge-a", rubric_sha="r1"
+        )
+    assert gate["level"] == "off"
+    assert gate["valid"] is False
+
+
 def test_uncalibrated_judge_is_report_only() -> None:
     """未校准：裁判不否决，但结论只能是「未证实」或「局部」，不能是 pass/insufficient。"""
     results = [
@@ -655,3 +728,12 @@ def test_judge_missing_is_not_passed() -> None:
     assert results[0]["passed"] is False
     assert results[0]["outcome"] == "unvalidated"
     assert results[0]["judge_missing"] is True
+
+
+def test_tool_definitions_match_agentscope_schema() -> None:
+    """手抄的工具 schema 必须和 AgentScope 真实入参一致，否则裁判会误判。"""
+    from agentscope.tool import Bash, Edit, Glob, Grep, Read, Write
+
+    declared = {item["name"]: set(item["parameters"]) for item in grade.TOOL_DEFINITIONS}
+    for tool in (Bash, Read, Glob, Grep, Write, Edit):
+        assert declared[tool.__name__] == set(tool.input_schema["properties"])

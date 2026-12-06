@@ -76,27 +76,31 @@ observability/api.py + openjudge/api.py ──► React（/runs、/dashboard、/
 
 ## 4. 评测：`openjudge` CLI 五子命令
 
-仓库里只有一套评测实现：`devops_agent.openjudge`（旧 `devops_agent.eval` 已整体删除，
+仓库里只有一套评测实现：`devops_agent.evaluation`（旧 `devops_agent.eval` 已整体删除，
 题库从 150 例收敛为五赛道 90 例）。
 
 ```
-python -m devops_agent.openjudge validate [--strict] [--baseline PATH] [--update-baseline]
-python -m devops_agent.openjudge run      [--track A] [--limit N] [--no-judge] [--offline-only]
+python -m devops_agent.evaluation validate [--strict] [--baseline PATH] [--update-baseline]
+                                          [--review-baseline PATH] [--update-review-baseline]
+python -m devops_agent.evaluation run      [--track A] [--limit N] [--no-judge] [--offline-only]
                                           [--target-model M] [--judge-model M]
-python -m devops_agent.openjudge grade    [--traces PATH] [--judge-model M]  # 换 plan/rubric 重判
-python -m devops_agent.openjudge compare  --base 1 --head 2
-python -m devops_agent.openjudge rubric   generate --name repo_qa_quality --version v1
+                                          [--gate-track D] [--exit-on non-pass|fail]
+python -m devops_agent.evaluation grade    [--traces PATH] [--judge-model M]  # 换 plan/rubric 重判
+python -m devops_agent.evaluation compare  --base 1 --head 2
+python -m devops_agent.evaluation rubric   generate --name repo_qa_quality --version v1
 ```
 
 `--target-model` / `--judge-model` 只覆盖这一次：不传就取界面「用例与模型」里配的值，
 再退到 `DEVOPS_AGENT_MODEL` / `DEVOPS_AGENT_JUDGE_MODEL`。
+`--gate-track D` 是组件门禁：指定赛道全 pass 才退出 0，忽略整体 `partial`；
+`--exit-on fail` 让 `unvalidated` / `insufficient` 不阻断，nightly 用它避免永久红灯。
 
 | 子命令 | 做什么 |
 |---|---|
-| `validate` | 校验用例 schema、工具名、fixture、`expected` 断言，**再比对覆盖率基线** |
+| `validate` | 校验用例 schema、fixture、`expected` 断言与 `file_state` 路径，**再比对覆盖率基线与审核债务基线** |
 | `run` | 每例起临时工作区真跑 → 规则门禁 → 语义裁判 → 落 `summary.json` / `report.md` / `traces.jsonl` → 入库 |
 | `grade` | 只重判：轨迹落盘一次后可换 plan / rubric 反复打分，不用重跑模型 |
-| `compare` | 两批对比，`suite_sha` / `plan_sha` / `rubric_sha` / `model` 任一变化即 `not_comparable` |
+| `compare` | 两批对比；`suite_sha` / `fixtures_sha` / `plan_sha` / `rubric_sha` / `refs_sha` / `prompt_sha` / `params_sha` / `model` / `judge_model` / `oj_version` / `trials` 任一变化即 `not_comparable` |
 | `rubric` | 生成 / 校验语义评分的 rubric 工件 |
 
 ### 为什么 `validate` 要带覆盖率基线
@@ -146,13 +150,16 @@ verdict 同时背了「模型好不好」「证据齐不齐」「测全了没有
 （局部结论，不作发布门禁）；否则有 advisory（裁判没跑/未校准）→ `unvalidated`；
 全清才 `pass`。`insufficient` 只剩「赛道样本不足 `min_n`」这一种含义。
 
-**裁判不否决门禁**：`judge_missing / judge_below / judge_uncalibrated` 都是 advisory。
-裁判自己都没通过校准的时候，让它去否决规则门禁是本末倒置 —— 规则断言永远有效，
-裁判只在证据充分时参与。
+**校准不足时裁判不否决门禁**：`off` 档下 `judge_missing / judge_below /
+judge_uncalibrated` 都是 advisory；`soft` 只能把不达标降为 `unvalidated`；只有
+`hard` 档的裁判分可以判 `fail`。裁判自己都没通过校准的时候，让它去否决规则门禁
+是本末倒置 —— 规则断言永远有效，裁判只在证据充分时参与。
 
-门槛分两档（`calibration.py`）：`soft` = `n≥30 && ρ≥0.60`（可把 `pass` 降为
-`unvalidated`），`hard` = `n≥100 && ρ≥0.70`（可否决）。`off` 表示没有校准记录，
-裁判分只展示。页面上给的是升级进度，不假装已校准。
+门槛分两档（`calibration.py`）：`soft` = `n≥30 && ρ≥0.60`（裁判分达标可 `pass`，
+低于门槛降为 `unvalidated`，不能判 `fail`），`hard` = `n≥100 && ρ≥0.70`（可否决）。
+`off` 表示没有校准记录，裁判分只展示、结论只能是 `unvalidated`。页面上给的是
+升级进度，不假装已校准。`soft` 存在的意义就是让 `n≥30` 的人工标注能被用起来；
+旧实现把它写成「永远 unvalidated」，等于让 `pass` 只能依赖 `n≥100` 的 `hard`。
 
 **规则通过率与判分通过率分开**：声明了裁判的用例，裁判没跑出来不得算 passed，
 但也不该被打成规则失败 —— 否则「忘了开裁判」会被读成「规则大面积坏掉」。
@@ -316,11 +323,14 @@ POST  /api/openjudge/cases/from-batch/{batch_id}/{row_id}  失败用例回流成
 
 | 缺口 | 事实 |
 |---|---|
-| `insufficient` 退出码为 0 | 门禁不判（样本不足）时 CI 仍绿 —— 这是刻意的，但意味着「赛道被删薄」只能靠覆盖率基线拦 |
+| PR 只跑离线切片 | `quality` 跑 D 赛道组件门禁与确定性记忆评测；A/B/C/E 需要模型，仍只在 nightly 全量跑 |
+| nightly 的 `fail` 才红 | `--exit-on fail`：`unvalidated` / `insufficient` 只告警，避免「校准永远达不到」把 nightly 变成永久红灯；失败会自动开/更新 issue |
 | 在线任务不续跑 | 挂在进程内 `asyncio.create_task` 上，重启由 `reap_stale_runs` 标 `failed(error='interrupted')`，不做断点续跑 |
 | 在线评测只到单赛道 | `limit ≤ 30` + 单赛道；全量 90 例走 CLI / nightly |
 | 选题配比未做棘轮 | `validate` 只校验每赛道最低条数，赛道内部的 risk / subject 分布靠 `coverage.json` 记录，没有强制配比 |
 | 无 flaky 检测 | 已支持 `trials ≤ 3` 与 pass@k / pass^k，但随机种子仍不固定 —— 换种子复现同一抖动还做不到 |
 | 题库覆盖层不进 git | `workspace/openjudge/cases/` 属于运行态：换机器 / 换人要重配。**要长期生效的题目得手动搬回 `eval/openjudge/cases/`**，覆盖率基线也才认它 |
 | 用例编辑只有 JSON 文本框 | 没有表单化编辑器（赛道下拉、fixture 选择器、`expected` 结构化输入）；校验靠服务端 422 回显 |
-| 改模型不改采样参数 | 在线只覆盖 model 名，温度 / 窗口 / 工具集仍走五层解析。换模型时靠 `meta.model` 判 `not_comparable`，但同模型换温度不会被发现 |
+| 审核债务仍是 90 条 | `review-baseline.json` 只防新增，逐条复核那 90 条 `legacy-import` 仍是人工任务 |
+| rubric 仍未接入判分 | `plan.yaml` 没有声明 `rubric:`，`repo_qa_quality` 仍是 `draft`；冻结需要人工 reviewer，代码不做自动批准 |
+| 校准仍缺人工标注 | `calibration import` 只接受已有标注结论；仓库没有 `n≥30` 的样本，`soft` 档要等人工标注后才能生效 |

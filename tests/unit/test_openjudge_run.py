@@ -630,3 +630,145 @@ def test_report_verdict_reasons_and_repro() -> None:
     assert kpi["rule_failed_cases"] == 1
     assert kpi["judge_failed_cases"] == 0
     assert kpi["not_judged_cases"] == 1
+
+
+def test_trials_are_all_judged(monkeypatch: pytest.MonkeyPatch, fixtures: Path) -> None:
+    """trials>1 时每条轨迹都要判分，不能只判最后一次。"""
+    case = make_case("t1", judge={"reference_response": "ok"})
+    traces = [
+        TraceRecord.for_case(case, trial=trial, status="success", final_text="ok")
+        for trial in range(3)
+    ]
+    plan = grade.load_plan()
+
+    async def fake_group(
+        active_plan: grade.Plan,
+        keys: tuple[str, ...],
+        model: object,
+        rows: list[dict[str, object]],
+    ) -> list[dict[str, dict[str, object]]]:
+        return [
+            {
+                key: {
+                    "status": "scored",
+                    "score": 5.0,
+                    "normalized": 1.0,
+                    "reason": "",
+                    "weight": active_plan.judges[key].weight,
+                }
+                for key in keys
+            }
+            for _ in rows
+        ]
+
+    monkeypatch.setattr(grade, "_run_group", fake_group)
+    results = asyncio.run(grade.grade_traces([case], traces, plan=plan, model=object(), judge=True))
+    assert [item["outcome"] for item in results] == ["passed", "passed", "passed"]
+    summary = report.summarize(
+        [case],
+        traces,
+        results,
+        meta={
+            "calibration": {
+                "checked": True,
+                "valid": True,
+                "level": "hard",
+                "missing": [],
+            }
+        },
+    )
+    assert summary["kpi"]["pass_at_k"] == 1.0
+    assert summary["kpi"]["pass_hat_k"] == 1.0
+
+
+def test_meta_records_semantic_prompt_and_fixture_sha(fixtures: Path) -> None:
+    cases = [make_case()]
+    meta = cli.run.meta_of(cases, grade.load_plan(), "suite")
+    # 旧实现写的是 sha256("")，即 e3b0c44298fc1c14。
+    assert meta["prompt_sha"] != "e3b0c44298fc1c14"
+    assert len(meta["prompt_sha"]) == 64
+    assert meta["fixtures_sha"]
+    assert meta["refs_sha"]
+
+
+def test_compare_flags_model_and_prompt_changes(tmp_path: Path) -> None:
+    conn = store.connect(tmp_path / "cmp-meta.db")
+    store.init_db(conn)
+
+    def add(meta: dict[str, object]) -> int:
+        return store.insert_batch(
+            conn,
+            suite_sha="s",
+            plan_sha="p",
+            rubric_sha="",
+            prompt_sha=str(meta.get("prompt_sha", "")),
+            model=str(meta.get("model", "")),
+            oj_version=str(meta.get("oj_version", "")),
+            config_id="",
+            started_at="t0",
+            finished_at="t1",
+            verdict="pass",
+            summary={"kpi": {"cases": 1}, "tracks": {}, "meta": meta},
+        )
+
+    base = add(
+        {
+            "model": "model-a",
+            "judge_model": "judge-a",
+            "prompt_sha": "p1",
+            "params_sha": "x1",
+            "fixtures_sha": "f1",
+            "trials": 1,
+            "oj_version": "0.2.5",
+        }
+    )
+    head = add(
+        {
+            "model": "model-b",
+            "judge_model": "judge-b",
+            "prompt_sha": "p2",
+            "params_sha": "x2",
+            "fixtures_sha": "f2",
+            "trials": 3,
+            "oj_version": "0.3.0",
+        }
+    )
+    payload = store.compare(conn, base, head)
+    assert payload is not None
+    assert payload["comparable"] is False
+    reasons = " ".join(payload["not_comparable_reasons"])
+    for label in ("被测模型", "裁判模型", "提示词", "模型参数", "Fixture", "试验次数", "框架版本"):
+        assert label in reasons
+    conn.close()
+
+
+def test_calibration_import_requires_reviewer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = tmp_path / "cal.json"
+    payload.write_text(
+        json.dumps(
+            {
+                "metric": "correctness",
+                "judge_model": "judge-a",
+                "rubric_sha": "",
+                "n": 120,
+                "spearman": 0.8,
+                "active": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert cli.main(["calibration", "import", "--file", str(payload)]) == 2
+    assert "缺少 reviewer" in capsys.readouterr().err
+
+
+def test_component_gate_exit_code() -> None:
+    summary = {
+        "verdict": "partial",
+        "tracks": {"D": {"verdict": "pass"}, "A": {"verdict": "unvalidated"}},
+    }
+    assert cli._tracks("d, A") == ["D", "A"]
+    assert cli._gate_exit_code(summary, ["D"]) == 0
+    assert cli._gate_exit_code(summary, ["D", "A"]) == 1
+    assert cli._gate_exit_code(summary, ["E"]) == 1

@@ -183,6 +183,44 @@ def test_gate_below_threshold_fails() -> None:
     assert decision["verdict"] == "fail"
 
 
+def test_gate_gain_unvalidated_is_not_fail() -> None:
+    """统计不足只能降为 unvalidated；旧实现把它和「增益不达标」一起判 fail。"""
+    plan = _plan()
+    tracks = {
+        "MT": {
+            "total": 7,
+            "passed": 7,
+            "probe_acc": 1.0,
+            "contradiction_rate": 0.0,
+            "leak_count": 0,
+            "redaction_violation": 0,
+        }
+    }
+    gains = {"MT": {"n": 7, "gain_pp": 100.0, "p": 0.5, "ci": (-0.1, 1.0)}}
+    decision = evaluate(plan, tracks, gains, {}, 0)
+    assert decision["tracks"]["MT"] == "unvalidated"
+    assert decision["verdict"] == "unvalidated"
+    assert any(item["code"] == "gain_unvalidated" for item in decision["causes"])
+
+
+def test_gate_missing_metric_is_insufficient() -> None:
+    plan = _plan()
+    tracks = {
+        "MT": {
+            "total": 7,
+            "passed": 7,
+            "probe_acc": None,
+            "contradiction_rate": 0.0,
+            "leak_count": 0,
+            "redaction_violation": 0,
+        }
+    }
+    gains = {"MT": {"n": 7, "gain_pp": 100.0, "p": 0.001, "ci": (0.5, 1.0)}}
+    decision = evaluate(plan, tracks, gains, {}, 0)
+    assert decision["tracks"]["MT"] == "insufficient"
+    assert decision["verdict"] == "insufficient"
+
+
 def test_gate_all_pass() -> None:
     plan = _plan()
     tracks = {

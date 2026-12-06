@@ -22,6 +22,8 @@ import { basename, errorText, repoName } from './meta';
 
 const SETTINGS_LINK = '/?tab=settings&domain=workspace';
 const SANDBOX_SETTINGS_LINK = '/?tab=settings&domain=sandbox';
+// 禁用原因与来源单选组绑定：读屏落到禁用选项时也能听到「为什么不能用」
+const BLOCKED_ID = 'wsp-source-blocked';
 
 export type SourceKind = 'local' | 'git';
 
@@ -72,6 +74,29 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
     control && (!control.allow_local_import || control.allowed_local_roots.length === 0),
   ) || remoteOnly;
   const gitBlocked = Boolean(control && (!control.allow_git_import || control.git_available === false));
+
+  // 本地来源不可用的原因。必须与「禁用」同时出现，不能只在选中后才说明 ——
+  // 选不中就没有「选中之后」，说明会永远看不到。
+  const blockedReason = (() => {
+    if (remoteOnly) {
+      return (
+        <>
+          当前部署使用 OpenSandbox（远端沙箱），本地目录与它不兼容：沙箱看不到本地文件，
+          改动也不会回传。请改用 Git 来源，或切换到 Docker / 本机执行。
+          <Link to={SANDBOX_SETTINGS_LINK}>去「设置 · 执行环境」</Link>
+        </>
+      );
+    }
+    if (!localBlocked || !control) return null;
+    return (
+      <>
+        {control.allow_local_import
+          ? '还没有配置本地目录白名单，本地导入暂不可用。'
+          : '部署关闭了本地目录导入（allow_local_import=false）。'}
+        <Link to={SETTINGS_LINK}>去「设置 · 工作区」添加</Link>
+      </>
+    );
+  })();
 
   useEffect(() => {
     dismissRef.current = onDismiss;
@@ -179,7 +204,7 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
             <p className="wsp-field-hint">列表与侧栏都显示这个名字；选目录或填 Git 地址后会自动带出。</p>
           </div>
 
-          <fieldset className="wsp-kinds">
+          <fieldset className="wsp-kinds" aria-describedby={blockedReason ? BLOCKED_ID : undefined}>
             <legend>来源</legend>
             <label
               className={`wsp-kind${kind === 'local' ? ' is-active' : ''}${
@@ -222,6 +247,14 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
               </span>
             </label>
           </fieldset>
+
+          {/* 卡片被禁用时必须在这里说清原因：说明原本挂在「已选本地目录」分支里，
+              而那个分支恰恰是进不去的那条 —— 于是只剩一张点不动的灰卡片。 */}
+          {blockedReason ? (
+            <p className="wsp-notice" id={BLOCKED_ID} role="status">
+              {blockedReason}
+            </p>
+          ) : null}
 
           {kind === 'local' ? (
             <div className="wsp-field">
@@ -282,22 +315,7 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
                   </p>
                 </div>
               ) : null}
-              {remoteOnly ? (
-                <p className="wsp-notice" role="status">
-                  当前部署使用 OpenSandbox（远端沙箱），本地目录与它不兼容：沙箱看不到本地文件，
-                  改动也不会回传。请改用 Git 来源，或切换到 Docker / 本机执行。
-                  <Link to={SANDBOX_SETTINGS_LINK}>去「设置 · 执行环境」</Link>
-                </p>
-              ) : localBlocked && control ? (
-                <p className="wsp-notice">
-                  {control.allow_local_import
-                    ? '还没有配置本地目录白名单，本地导入暂不可用。'
-                    : '部署关闭了本地目录导入（allow_local_import=false）。'}
-                  <Link to={SETTINGS_LINK}>去「设置 · 工作区」添加</Link>
-                </p>
-              ) : (
-                <DirPicker initial={path} onChange={pickPath} />
-              )}
+              <DirPicker initial={path} onChange={pickPath} />
             </div>
           ) : (
             <>

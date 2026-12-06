@@ -146,8 +146,11 @@ forbidden_modules =
     devops_agent.input
     devops_agent.evaluation
     devops_agent.model
-    devops_agent.config
 allow_indirect_imports = True
+# `devops_agent.config` 不在禁用清单里：它与 contract/records 同为共享内核，
+# `config/architecture.yaml` 的模块图本来就声明 storage → config 允许。
+# storage 读 `DEVOPS_AGENT_DB_PATH` 走 config.environment 的 Broker（SPEC-0027：
+# 环境变量只能有一个读取入口），因此这条依赖是单向且符合模块图的。
 
 # ── 旁路与能力模块 ─────────────────────────────────────────────────────────
 [importlinter:contract:telemetry-no-capability]

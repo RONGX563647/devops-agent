@@ -18,12 +18,13 @@ from fastapi import APIRouter, Request
 from devops_agent.config import load_sandbox
 from devops_agent.execution.doctor import run_checks
 from devops_agent.execution.manager import SandboxManager
+from devops_agent.ports import container_of
 
 router = APIRouter(prefix="/api", tags=["sandbox"])
 
 
 def _manager(request: Request) -> SandboxManager | None:
-    found = getattr(request.app.state, "sandbox_manager", None)
+    found = container_of(request).resolve_optional(SandboxManager)
     return found if isinstance(found, SandboxManager) else None
 
 

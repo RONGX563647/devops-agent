@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, field_validator
 
 from devops_agent.config import HealthPolicy, load_health
+from devops_agent.ports import QualitySamples, container_of
 from devops_agent.records import (
     EvalDimension,
     EvalScoreRecord,
@@ -131,9 +132,9 @@ def _health_policy() -> HealthPolicy:
 
 
 def _machine_samples(request: Request) -> list[tuple[float, float]]:
-    """取装配根注入的机器侧评测样本；未注入时返回空（只用 eval_scores）。"""
-    provider = getattr(request.app.state, "machine_samples", None)
-    if not callable(provider):
+    """取容器注册的机器侧评测样本；未注入时返回空（只用 eval_scores）。"""
+    provider = container_of(request).resolve_optional(QualitySamples)
+    if provider is None:
         return []
     samples: list[tuple[float, float]] = provider()
     return samples

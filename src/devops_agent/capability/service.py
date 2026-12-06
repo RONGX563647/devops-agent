@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from devops_agent.capability import builtin as builtin_io
 from devops_agent.capability import detail as detail_io
@@ -991,3 +991,9 @@ def resolve_effective(
         return service.effective(session_id, profile)
     except Exception:  # noqa: BLE001 - 能力库损坏只应失去能力，不应失去对话
         return EffectiveCapabilities()
+
+
+class CapabilityServiceFactory(Protocol):
+    """按当前执行面构造 `CapabilityService` 的工厂（组合根注册到容器）。"""
+
+    def __call__(self) -> CapabilityService: ...

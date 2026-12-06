@@ -30,6 +30,13 @@ from devops_agent.ports.capability_runner import MaterializeResult as Materializ
 from devops_agent.ports.capability_runner import McpServerSpec as McpServerSpec
 from devops_agent.ports.capability_runner import ProbeResult as ProbeResult
 from devops_agent.ports.capability_runner import SkillFiles as SkillFiles
+from devops_agent.ports.container import AppStatus as AppStatus
+from devops_agent.ports.container import CapabilityHealth as CapabilityHealth
+from devops_agent.ports.container import Container as Container
+from devops_agent.ports.container import QualitySamples as QualitySamples
+from devops_agent.ports.container import Readiness as Readiness
+from devops_agent.ports.container import ServiceMissing as ServiceMissing
+from devops_agent.ports.container import container_of as container_of
 
 
 class RunTracker(Protocol):
@@ -156,17 +163,24 @@ class IdGenerator(Protocol):
 
 
 __all__ = [
+    "AppStatus",
+    "CapabilityHealth",
     "CapabilityRunner",
     "Clock",
+    "Container",
     "DiscoveredTool",
     "EventBus",
     "MaterializeResult",
     "McpServerSpec",
     "ProbeResult",
+    "QualitySamples",
+    "Readiness",
+    "ServiceMissing",
     "SkillFiles",
     "IdGenerator",
     "PendingRun",
     "PendingRunStore",
     "RunTracker",
     "RunTrackerFactory",
+    "container_of",
 ]

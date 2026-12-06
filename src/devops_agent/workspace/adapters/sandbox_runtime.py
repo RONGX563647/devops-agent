@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.config import load_sandbox, load_workspace
+from devops_agent.ports import AppStatus, container_of
 from devops_agent.workspace import (
     errors,
     git,
@@ -50,7 +51,7 @@ def _lock(workspace_id: str) -> asyncio.Lock:
 
 
 def manager_of(request: Any) -> Any | None:
-    return getattr(request.app.state, "sandbox_manager", None)
+    return container_of(request).resolve(AppStatus).sandbox_manager
 
 
 def _service(request: Any) -> WorkspaceService:

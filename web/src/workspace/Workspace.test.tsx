@@ -234,10 +234,12 @@ afterEach(() => {
 describe('parseTab', () => {
   it('按视图模式各认各的合法 key，非法与空值回退到该模式的默认视图', () => {
     expect(parseTab('trace')).toBe('trace');
+    expect(parseTab('capability')).toBe('capability');
     expect(parseTab('metrics')).toBe('chat');
     expect(parseTab(null)).toBe('chat');
     expect(parseTab('metrics', 'workspace')).toBe('metrics');
     expect(parseTab('trace', 'workspace')).toBe('overview');
+    expect(parseTab('capability', 'workspace')).toBe('overview');
     expect(parseTab('bogus', 'workspace')).toBe('overview');
     expect(parseTab(null, 'workspace')).toBe('overview');
   });
@@ -538,13 +540,14 @@ describe('侧栏宽度', () => {
 });
 
 describe('Workspace', () => {
-  it('未选会话/工作区时只显示会话级两个视图', () => {
+  it('未选会话/工作区时只显示会话级三个视图', () => {
     renderWorkspace();
     const nav = screen.getByRole('navigation', { name: '会话视图' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(2);
+    expect(within(nav).getAllByRole('link')).toHaveLength(3);
     expect(within(nav).getByRole('link', { name: '对话' }).getAttribute('aria-current')).toBe(
       'page',
     );
+    expect(within(nav).getByRole('link', { name: '能力' })).toBeTruthy();
     expect(within(nav).queryByRole('link', { name: '密钥' })).toBeNull();
     expect(within(nav).queryByRole('link', { name: '设置' })).toBeNull();
   });

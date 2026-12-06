@@ -19,6 +19,7 @@ import { Quality } from '../pages/Quality';
 import { Cost } from '../pages/Cost';
 import { WorkspacePane } from '../pages/workspaces/WorkspacePane';
 import { ChatTab } from './chat/ChatTab';
+import { CapabilityTab } from './CapabilityTab';
 import { SecretsTab } from './SecretsTab';
 import { SettingsTab } from './settings/SettingsTab';
 import { TraceTab } from './TraceTab';
@@ -30,6 +31,7 @@ import { newId } from './id';
 const SESSION_TABS = [
   { key: 'chat', label: '对话' },
   { key: 'trace', label: '轨迹' },
+  { key: 'capability', label: '能力' },
 ] as const;
 
 /** 工作区级视图：跨会话的观测与配置归工作区，入口只在这里出现。 */
@@ -353,6 +355,9 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
                   : undefined
               }
             />
+          )}
+          {mode === 'session' && tab === 'capability' && (
+            <CapabilityTab key={`cap-${session ?? 'draft'}`} session={session} />
           )}
           {mode === 'workspace' && tab === 'overview' && workspaceId && (
             <WorkspacePane

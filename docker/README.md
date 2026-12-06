@@ -12,12 +12,19 @@
 
 ```bash
 docker build -f docker/sandbox.Dockerfile \
-  --build-arg AGENTSCOPE_VERSION=2.0.10 \
-  -t devops-agent-sandbox:2.0.10 .
+  --build-arg AGENTSCOPE_VERSION=2.0.12 \
+  --build-arg UV_INDEX_URL=https://pypi.org/simple \
+  -t devops-agent-sandbox:2.0.12 .
 ```
 
-`AGENTSCOPE_VERSION` 必须与 `pyproject.toml` 锁定的版本一致，否则镜像里的
-gateway 脚本与宿主驱动进程可能说不同的协议版本。
+`AGENTSCOPE_VERSION` 必须与**宿主实际安装**的版本一致（pyproject 只写范围），否则
+镜像里的 gateway 脚本与宿主驱动进程可能说不同的协议版本。`UV_INDEX_URL` 是可选的
+构建期镜像源；国内部署可传 `https://mirrors.aliyun.com/pypi/simple`。
+
+`docker/export_gateway_assets.py` 用 `importlib.metadata` 按发行版文件清单读取两个
+脚本，**不 import `agentscope.workspace`**。这一点是硬约束：镜像用
+`uv pip install --no-deps` 安装 agentscope，如果导出脚本 import 了 workspace 包，
+就会连带要求 `aiofiles` / `tree_sitter` 等运行期未必需要的依赖，构建直接失败。
 
 ## 镜像里必须有 git（SPEC-0026 §6.1 / E-6）
 
@@ -39,6 +46,7 @@ Dockerfile 已在 `apt-get install` 里加了 `git`（与 `curl ca-certificates 
 AGENTSCOPE_VERSION=$(python -c 'import agentscope; print(agentscope.__version__)')
 docker build -f docker/sandbox.Dockerfile \
   --build-arg AGENTSCOPE_VERSION="$AGENTSCOPE_VERSION" \
+  --build-arg UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.org/simple}" \
   -t registry.example.com/devops-agent-sandbox:<新tag> .
 docker push registry.example.com/devops-agent-sandbox:<新tag>
 # 换镜像 = 换沙箱：绑定行会 epoch+1 并清空 seed 指纹，下一次对话自动重播代码
@@ -57,7 +65,7 @@ docker run --rm devops-agent-sandbox:<新tag> sh -c 'git --version && pwd'
 ## 验证 fast-path 前提
 
 ```bash
-docker run --rm devops-agent-sandbox:2.0.10 sh -c '
+docker run --rm devops-agent-sandbox:2.0.12 sh -c '
   test -f /root/.agentscope/_mcp_gateway_app.py &&
   test -f /root/.agentscope/_glob_helper.py &&
   test -x /root/.agentscope/.venv/bin/python &&
@@ -110,8 +118,8 @@ daemon。容器化 CI 只能在宿主/CI 上复现，不能在沙箱里起容器
 生产环境建议用 digest 固定，避免 `latest` 漂移：
 
 ```bash
-docker tag devops-agent-sandbox:2.0.10 registry.example.com/devops-agent-sandbox:2.0.10
-docker push registry.example.com/devops-agent-sandbox:2.0.10
+docker tag devops-agent-sandbox:2.0.12 registry.example.com/devops-agent-sandbox:2.0.12
+docker push registry.example.com/devops-agent-sandbox:2.0.12
 # docker/sandbox.Dockerfile 构建后可用 `docker inspect --format '{{index .RepoDigests 0}}'` 取 digest
 ```
 

@@ -111,7 +111,8 @@ export function ProvidersPanel({ onDirtyChange }: Props) {
           <h2 className="prov-title">网关</h2>
           <p className="prov-sub">
             模型从这些网关取。保存后按模板重排 <code>config/providers.yaml</code>，
-            手写注释会丢失；密钥只写变量名。
+            手写注释会丢失；密钥可以直接粘贴，但只会写进本地 <code>.env</code>
+            （已 gitignore），这里只留变量名。
           </p>
         </div>
         <button

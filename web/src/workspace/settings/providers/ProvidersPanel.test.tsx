@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /**
- * 网关页（SPEC-0022 §6）：列表、增删改、探活。
+ * 网关页（SPEC-0022 §6）：列表、增删改、探活、草稿试连。
  *
- * 三道闸都在这层被看见：
- * - 明文密钥不许贴进来（服务端硬拦，前端先说一次，省一次往返）；
+ * 这一层能看见的约定：
+ * - 密钥可以直接粘贴：默认来源就是「直接填密钥」，粘进来的密钥不会被当成变量名拒掉；
+ * - 「测试连接」在保存前就能用，结果用一句话说清下一步该改什么；
  * - 删默认网关必须指定接任者，否则会话会指向一个不存在的家；
  * - 服务端 code 翻成人话，同时不吞掉认不出的码。
  */
@@ -17,6 +18,7 @@ import {
   deleteProvider,
   fetchProviderDraft,
   fetchProviders,
+  probeProvider,
   updateProvider,
 } from '../../../api/client';
 import { PROVIDERS } from '../fixtures';
@@ -33,6 +35,7 @@ vi.mock('../../../api/client', async () => {
     updateProvider: vi.fn(),
     deleteProvider: vi.fn(),
     checkProvider: vi.fn(),
+    probeProvider: vi.fn(),
   };
 });
 
@@ -42,6 +45,7 @@ const createMock = vi.mocked(createProvider);
 const updateMock = vi.mocked(updateProvider);
 const deleteMock = vi.mocked(deleteProvider);
 const checkMock = vi.mocked(checkProvider);
+const probeMock = vi.mocked(probeProvider);
 
 function renderPanel() {
   const client = new QueryClient({
@@ -63,6 +67,7 @@ beforeEach(() => {
   updateMock.mockReset();
   deleteMock.mockReset();
   checkMock.mockReset();
+  probeMock.mockReset();
 
   listMock.mockResolvedValue(PROVIDERS);
   draftMock.mockResolvedValue({
@@ -80,6 +85,13 @@ beforeEach(() => {
     total: 3,
     latency_ms: 123,
   });
+  probeMock.mockResolvedValue({
+    code: 'ok',
+    http_status: 200,
+    latency_ms: 87,
+    total: 42,
+    sample: ['qwen3.8-flash', 'qwen3.8-max'],
+  });
   deleteMock.mockResolvedValue({ version: 'a1b2c3d4e5f6' });
 });
 
@@ -96,11 +108,11 @@ describe('网关清单', () => {
     expect(screen.getByText(/还没有模型列表/)).toBeTruthy();
   });
 
-  it('明说保存会重排文件、密钥只写变量名（不假装能保住手写注释）', async () => {
+  it('明说保存会重排文件，密钥只写进本地 .env', async () => {
     renderPanel();
     await screen.findByText('百炼');
     expect(screen.getByText(/手写注释会丢失/)).toBeTruthy();
-    expect(screen.getByText(/密钥只写变量名/)).toBeTruthy();
+    expect(screen.getByText(/只会写进本地/)).toBeTruthy();
   });
 
   it('探活只读：显示状态与耗时', async () => {
@@ -124,23 +136,98 @@ describe('新增与编辑', () => {
     await waitFor(() => expect(dirty).toHaveBeenCalledWith(false));
   });
 
-  it('明文密钥在前端就被拦下，不发出请求（A-5）', async () => {
+  it('新增默认「直接填密钥」：粘一把密钥就能存，不必先配环境变量（回归）', async () => {
+    createMock.mockResolvedValue({
+      version: 'v2',
+      key_env: 'DEVOPS_AGENT_KEY_WORKBUDDY',
+    });
     renderPanel();
     await screen.findByText('百炼');
     fireEvent.click(screen.getByRole('button', { name: '新增网关' }));
     await screen.findByRole('heading', { name: '新增网关' });
 
-    fireEvent.change(document.querySelector('input[pattern]') as HTMLInputElement, {
-      target: { value: 'proxy' },
-    });
-    fireEvent.change(screen.getByPlaceholderText(/DASHSCOPE_API_KEY/), {
-      target: { value: 'sk-abcdef0123456789' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: '保存到 providers.yaml' }));
+    const secret = screen.getByRole('radio', { name: '直接填密钥' }) as HTMLInputElement;
+    expect(secret.checked).toBe(true);
 
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByText(/不要粘贴密钥/)).toBeTruthy();
+    fireEvent.change(document.querySelector('input[pattern]') as HTMLInputElement, {
+      target: { value: 'workbuddy' },
+    });
+    fireEvent.change(screen.getByLabelText('密钥'), {
+      target: { value: 'wbk_test-0123456789abcdef0123456789abcdef' },
+    });
+    // 变量名会明说是哪一个，不让用户去猜
+    expect(screen.getByText(/DEVOPS_AGENT_KEY_WORKBUDDY/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '保存到 providers.yaml' }));
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect(createMock.mock.calls[0][0].provider).toMatchObject({
+      id: 'workbuddy',
+      api_key_ref: 'wbk_test-0123456789abcdef0123456789abcdef',
+      api_key_source: 'secret',
+    });
+    expect(await screen.findByText(/已新增网关 workbuddy/)).toBeTruthy();
+  });
+
+  it('粘密钥时自动把来源从「环境变量名」切到「直接填密钥」', async () => {
+    renderPanel();
+    await screen.findByText('百炼');
+    fireEvent.click(screen.getByRole('button', { name: '新增网关' }));
+    await screen.findByRole('heading', { name: '新增网关' });
+
+    fireEvent.click(screen.getByRole('radio', { name: '环境变量名' }));
+    const envInput = screen.getByLabelText('变量名');
+    fireEvent.change(envInput, {
+      target: { value: 'wbk_test-0123456789abcdef0123456789abcdef' },
+    });
+
+    const secret = screen.getByRole('radio', { name: '直接填密钥' }) as HTMLInputElement;
+    expect(secret.checked).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('「测试连接」在保存前就能用，并说清结果（含模型样例）', async () => {
+    renderPanel();
+    await screen.findByText('百炼');
+    fireEvent.click(screen.getByRole('button', { name: '新增网关' }));
+    await screen.findByRole('heading', { name: '新增网关' });
+
+    fireEvent.change(screen.getByPlaceholderText(/^https:\/\/…\/v1/), {
+      target: { value: 'https://api.rxng.top/v1' },
+    });
+    fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'wbk_0123456789abcdef' } });
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
+
+    await waitFor(() => expect(probeMock).toHaveBeenCalledTimes(1));
+    expect(probeMock.mock.calls[0][0]).toMatchObject({
+      base_url: 'https://api.rxng.top/v1',
+      api_key_source: 'secret',
+    });
+    expect(await screen.findByRole('status')).toHaveProperty(
+      'textContent',
+      expect.stringContaining('连接成功 · 42 个模型'),
+    );
     expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('探活失败给出可执行的下一步（401 → 换密钥）', async () => {
+    probeMock.mockResolvedValue({
+      code: 'unauthorized',
+      http_status: 401,
+      latency_ms: 60,
+      total: 0,
+      sample: [],
+    });
+    renderPanel();
+    await screen.findByText('百炼');
+    fireEvent.click(screen.getByRole('button', { name: '新增网关' }));
+    await screen.findByRole('heading', { name: '新增网关' });
+    fireEvent.change(screen.getByPlaceholderText(/^https:\/\/…\/v1/), {
+      target: { value: 'https://api.rxng.top/v1' },
+    });
+    fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'wbk_0123456789abcdef' } });
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
+
+    expect(await screen.findByText(/密钥被拒（HTTP 401）/)).toBeTruthy();
   });
 
   it('服务端 409 翻成「文件被别处改过」，不暴露 code', async () => {
@@ -153,6 +240,9 @@ describe('新增与编辑', () => {
     await screen.findByRole('heading', { name: '新增网关' });
     fireEvent.change(document.querySelector('input[pattern]') as HTMLInputElement, {
       target: { value: 'proxy' },
+    });
+    fireEvent.change(screen.getByLabelText('密钥'), {
+      target: { value: 'wbk_0123456789abcdef' },
     });
     fireEvent.click(screen.getByRole('button', { name: '保存到 providers.yaml' }));
 

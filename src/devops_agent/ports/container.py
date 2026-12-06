@@ -82,6 +82,22 @@ class CapabilityHealth(Protocol):
     def __call__(self) -> dict[str, object]: ...
 
 
+class SandboxRecovery(Protocol):
+    """执行面恢复：重试初始化，并把就绪状态写回应用状态。
+
+    为什么需要单独一个端口：`SandboxManager.retry()` 只清缓存重探沙箱，而
+    「启动失败后对话端点还要 503」这件事由应用级状态（`sandbox_error` /
+    `runtime`）决定 —— 两者都在 `execution` 之外，只能由组合根那段代码一起改。
+
+    实现住在 `app`（ring 5，能同时看见 execution 与 conversation）；消费方在
+    `execution` 的 HTTP 适配器里，靠容器按类型解析，不反向 import 组合根。
+    """
+
+    async def recover(self) -> None:
+        """重试执行面初始化；成功则就绪，失败则把原因写进应用状态。"""
+        ...
+
+
 def container_of(host: object) -> Container:
     """从 FastAPI 的 Request/App（或任意带 `.app.state` 的对象）取依赖容器。
 
@@ -104,6 +120,7 @@ __all__ = [
     "Container",
     "QualitySamples",
     "Readiness",
+    "SandboxRecovery",
     "ServiceMissing",
     "container_of",
 ]

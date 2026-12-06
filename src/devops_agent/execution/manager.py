@@ -67,6 +67,9 @@ CODE_AUTH_FAILED = "sandbox_auth_failed"
 CODE_IMAGE_UNAVAILABLE = "sandbox_image_unavailable"
 CODE_BOOTSTRAP_FAILED = "sandbox_bootstrap_failed"
 CODE_INITIALIZING = "sandbox_initializing"
+# OpenSandbox 服务端本身不可达（连不上 / 健康检查不过）：与「配置缺失」分开，
+# 因为修法完全不同 —— 前者要起服务，后者要改配置。
+CODE_ENDPOINT_UNREACHABLE = "sandbox_endpoint_unreachable"
 # 工作区已绑定沙箱但拿不到沙箱（SPEC-0026 §9.2）：拒绝回落，不制造第二份真相
 CODE_WORKSPACE_SANDBOX_REQUIRED = "workspace_sandbox_required"
 
@@ -83,6 +86,10 @@ _FAILURE_HINTS: dict[str, tuple[str, bool]] = {
     CODE_AUTH_FAILED: ("设置 DEVOPS_AGENT_SANDBOX_OSB_API_KEY", False),
     CODE_IMAGE_UNAVAILABLE: ("更换 sandbox.opensandbox.image", True),
     CODE_BOOTSTRAP_FAILED: ("使用黄金镜像或检查 bootstrap 脚本", True),
+    CODE_ENDPOINT_UNREACHABLE: (
+        "OpenSandbox 服务端不可达：确认它已启动，且 sandbox.opensandbox.domain 指向它",
+        True,
+    ),
     CODE_INITIALIZING: ("执行环境正在初始化，请稍后重试", True),
     CODE_WORKSPACE_SANDBOX_REQUIRED: (
         "工作区已绑定沙箱，沙箱不可用时不会回落到宿主目录；恢复沙箱后重试",
@@ -153,6 +160,10 @@ def opensandbox_available(policy: SandboxPolicy) -> tuple[bool, str]:
 
     只做两项本地判断，不发网络请求：启动期等待远端会把「服务慢」变成「进程起不来」，
     连通性 / 认证 / 镜像错误一律留给 `initialize()` 走失败矩阵。
+
+    「服务端没起」这件事由两处回答，都不在这个探测里：失败时
+    `_classify_opensandbox` 给出 `sandbox_endpoint_unreachable`（连不上）；
+    用户主动点诊断时 `doctor` 的 `osb_endpoint` 一项直接探 `/health`。
     """
     if importlib.util.find_spec("opensandbox") is None:
         return False, (
@@ -182,7 +193,23 @@ def _classify(exc: BaseException, mode: Mode) -> str:
 
 
 def _classify_opensandbox(text: str) -> str:
-    """OpenSandbox 特有错误分类（text 已转小写）。"""
+    """OpenSandbox 特有错误分类（text 已转小写）。
+
+    连不上服务端的关键词要排在最前面：SDK 把 httpx 的连接错误包成
+    「Network connectivity error: All connection attempts failed」，
+    不单独识别的话会落进通用的 `sandbox_start_failed`，提示语说「检查端口占用、
+    内存与镜像入口」—— 而实际要做的是把 OpenSandbox 服务端起起来。
+    """
+    if any(
+        word in text
+        for word in (
+            "all connection attempts failed",
+            "network connectivity error",
+            "connection refused",
+            "failed to establish a new connection",
+        )
+    ):
+        return CODE_ENDPOINT_UNREACHABLE
     if "bootstrap" in text:
         return CODE_BOOTSTRAP_FAILED
     if any(word in text for word in ("401", "403", "auth", "unauthorized", "permission")):

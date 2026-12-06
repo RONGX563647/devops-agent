@@ -19,6 +19,9 @@ from functools import cache
 # 显式再导出（`as` 同名）：模型已下沉到 config_schema，但旧代码与测试都从
 # `devops_agent.config` 取这些名字，改名只该改 import 源、不该改调用方。
 from devops_agent.config.env import load_env as load_env
+from devops_agent.config.envfile import EnvWriteError as EnvWriteError
+from devops_agent.config.envfile import read_var as read_var
+from devops_agent.config.envfile import set_var as set_var
 from devops_agent.config.files import CONFIG_DIR_ENV as CONFIG_DIR_ENV
 from devops_agent.config.files import config_dir as config_dir
 from devops_agent.config.files import read_yaml
@@ -55,6 +58,7 @@ __all__ = [
     "CONFIG_DIR_ENV",
     "CapabilityPolicy",
     "ConfirmPolicy",
+    "EnvWriteError",
     "GatewayPolicy",
     "GatewaySessionsPolicy",
     "GatewayStreamPolicy",
@@ -93,7 +97,9 @@ __all__ = [
     "load_sandbox",
     "load_workspace",
     "mode",
+    "read_var",
     "read_yaml",
+    "set_var",
 ]
 
 # 兼容旧名：既有代码与测试都通过 `config._load_yaml` / `config.config_dir` 取配置。

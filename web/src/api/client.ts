@@ -25,6 +25,7 @@ import type {
   ProviderCheck,
   ProviderDraft,
   ProviderModels,
+  ProviderProbeResult,
   ProvidersPayload,
   Run,
   RunHealth,
@@ -426,17 +427,34 @@ export interface ProviderWriteBody {
   default?: string;
 }
 
+/** 写网关的结果：新版本号 + 本次落进 `.env` 的变量名（没写为空）。 */
+export interface ProviderWriteResult {
+  version: string;
+  key_env?: string;
+}
+
+/** 草稿探活：还没保存的配置也能先试一下连接与凭据。 */
+export function probeProvider(body: {
+  kind: string;
+  base_url: string;
+  api_key_ref: string;
+  api_key_source?: string;
+  discover?: string;
+}): Promise<ProviderProbeResult> {
+  return sendJson<ProviderProbeResult>('/api/providers/probe', 'POST', body);
+}
+
 /** 新增网关：成功 201，`providers.yaml` 立即重写并热加载。 */
-export function createProvider(body: ProviderWriteBody): Promise<{ version: string }> {
-  return sendJson<{ version: string }>('/api/providers', 'POST', body);
+export function createProvider(body: ProviderWriteBody): Promise<ProviderWriteResult> {
+  return sendJson<ProviderWriteResult>('/api/providers', 'POST', body);
 }
 
 /** 改网关：`id` 在服务端取自路径，传了也不生效。 */
 export function updateProvider(
   id: string,
   body: ProviderWriteBody,
-): Promise<{ version: string }> {
-  return sendJson<{ version: string }>(`/api/providers/${encodeURIComponent(id)}`, 'PATCH', body);
+): Promise<ProviderWriteResult> {
+  return sendJson<ProviderWriteResult>(`/api/providers/${encodeURIComponent(id)}`, 'PATCH', body);
 }
 
 /** 删网关：删默认网关时必须给 `reassign_to`。 */

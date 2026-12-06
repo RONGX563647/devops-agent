@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from devops_agent.model.catalog import ProviderError, admin, discover, get_catalog
+from devops_agent.model.catalog import ProviderError, admin, discover, get_catalog, probe
 from devops_agent.model.catalog.aggregate import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -32,13 +32,19 @@ _PAGE_MAX = 500
 
 
 class ProviderBody(BaseModel):
-    """界面提交的一条网关。`api_key_ref` 只收环境变量名或 `none`。"""
+    """界面提交的一条网关。
+
+    `api_key_ref` 里可以是一个变量名、`none`，也可以是**密钥原文** —— 后者只会
+    被写进本地 `.env`（gitignore），`providers.yaml` 永远只留 `env:NAME`。
+    `api_key_source` 显式声明是哪种（`secret` / `env` / `none`），省略时按形状猜。
+    """
 
     id: str = ""
     kind: str = ""
     label: str = ""
     base_url: str = ""
     api_key_ref: str = ""
+    api_key_source: str = "auto"
     discover: str = "models"
 
 
@@ -48,6 +54,16 @@ class ProviderWrite(BaseModel):
     expected_version: str | None = None
     provider: ProviderBody
     default: str | None = None
+
+
+class ProviderProbe(BaseModel):
+    """草稿探活：只带「连得上吗」需要的字段，不落任何盘。"""
+
+    kind: str = ""
+    base_url: str = ""
+    api_key_ref: str = ""
+    api_key_source: str = "auto"
+    discover: str = "models"
 
 
 def _provider_error(exc: ProviderError) -> HTTPException:
@@ -100,21 +116,25 @@ def list_providers() -> dict[str, object]:
 def create_provider(req: ProviderWrite) -> dict[str, Any]:
     """新增网关。id 唯一；`default` 省略时把新网关设为默认（首次配置的场景）。"""
     try:
-        version = admin.create(
+        result = admin.create(
             req.provider.model_dump(), expected=req.expected_version, default=req.default
         )
     except admin.AdminError as exc:
         raise _admin_error(exc) from exc
     except ProviderError as exc:
         raise HTTPException(400, {"code": "providers_invalid", "reason": exc.reason}) from exc
-    return {"version": version, "providers": admin.summarize(admin.read_raw())}
+    return {
+        "version": result.version,
+        "key_env": result.key_env,
+        "providers": admin.summarize(admin.read_raw()),
+    }
 
 
 @router.patch("/api/providers/{provider_id}")
 def update_provider(provider_id: str, req: ProviderWrite) -> dict[str, Any]:
     """改网关。`id` 不可改：改名等于删了重建，会让会话里的 provider 失效。"""
     try:
-        version = admin.update(
+        result = admin.update(
             provider_id,
             req.provider.model_dump(),
             expected=req.expected_version,
@@ -124,7 +144,11 @@ def update_provider(provider_id: str, req: ProviderWrite) -> dict[str, Any]:
         raise _admin_error(exc) from exc
     except ProviderError as exc:
         raise HTTPException(400, {"code": "providers_invalid", "reason": exc.reason}) from exc
-    return {"version": version, "providers": admin.summarize(admin.read_raw())}
+    return {
+        "version": result.version,
+        "key_env": result.key_env,
+        "providers": admin.summarize(admin.read_raw()),
+    }
 
 
 @router.delete("/api/providers/{provider_id}")
@@ -141,6 +165,28 @@ def delete_provider(
     except ProviderError as exc:
         raise HTTPException(400, {"code": "providers_invalid", "reason": exc.reason}) from exc
     return {"version": version, "providers": admin.summarize(admin.read_raw())}
+
+
+@router.post("/api/providers/probe")
+async def probe_provider(req: ProviderProbe) -> dict[str, object]:
+    """草稿探活：还没保存的配置也能先试一下连着没。
+
+    三不写：不改 `providers.yaml`、不写 `.env`、不碰发现缓存 —— 用户可能只是
+    在试一个地址，不该因此留下任何痕迹。
+    """
+    try:
+        spec = admin.draft_item(req.model_dump())
+    except admin.AdminError as exc:
+        raise _admin_error(exc) from exc
+    started = time.perf_counter()
+    result = await probe(spec)
+    return {
+        "code": result.code,
+        "http_status": result.http_status,
+        "latency_ms": int((time.perf_counter() - started) * 1000),
+        "total": len(result.items),
+        "sample": [str(entry.as_dict().get("id") or "") for entry in result.items[:5]],
+    }
 
 
 @router.post("/api/providers/{provider_id}/check")

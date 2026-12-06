@@ -223,7 +223,9 @@ async def _converge(
     if row.sandbox_id and row.sandbox_id != target.sandbox_id:
         # 平台换了实例（回收后重建 / 换镜像）：旧 seed 随旧沙箱消失
         row = _write(service, sandbox.mark_lost, entry.workspace_id, reason="sandbox_replaced")
-    if _needs_seed(service, entry.workspace_id, row):
+    # `_needs_seed` 内部跑 `git rev-parse` / `git status`；直接调用会阻塞事件循环，
+    # 把 SSE 心跳和其它会话一起拖住。整个判定放进线程，读的是独立连接。
+    if await asyncio.to_thread(_needs_seed, service, entry.workspace_id, row):
         row = await _seed(service, entry.workspace_id, target, row)
     _write(
         service,
@@ -317,9 +319,11 @@ async def _seed(
 async def _seed_once(
     backend: Any, root: Path, repository: Repository | None, policy: Any
 ) -> tuple[str, bool]:
-    is_git = (repository is not None and repository.detected_git) or sandbox_seed.is_git_repo(root)
+    is_git = (repository is not None and repository.detected_git) or await asyncio.to_thread(
+        sandbox_seed.is_git_repo, root
+    )
     if is_git:
-        if sandbox_seed.is_shallow(root):
+        if await asyncio.to_thread(sandbox_seed.is_shallow, root):
             # 浅仓无法用 bundle 复原祖先提交；改成快照 + 沙箱内合成提交，
             # 保留 worktree / patch 能力，但沙箱里没有宿主的真实历史。
             logger.warning("工作区 %s 是浅克隆，seed 使用快照合成提交", root)

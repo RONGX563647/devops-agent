@@ -18,7 +18,7 @@ from fastapi import APIRouter, Request
 from devops_agent.config import load_sandbox
 from devops_agent.execution.doctor import run_checks
 from devops_agent.execution.manager import SandboxManager
-from devops_agent.ports import container_of
+from devops_agent.ports import SandboxRecovery, container_of
 
 router = APIRouter(prefix="/api", tags=["sandbox"])
 
@@ -66,11 +66,17 @@ def sandbox_check() -> dict[str, Any]:
 
 @router.post("/sandbox/retry")
 async def sandbox_retry(request: Request) -> dict[str, Any]:
-    """清空负缓存与失败标记后重新探测 / 初始化，返回最新状态。"""
+    """重试执行面；成功则把应用状态一并翻新（就绪、错误标记、runtime）。
+
+    只清 manager 缓存是不够的：启动失败留下的 `sandbox_error` 会让**每个**
+    对话端点继续 503，沙箱后来自己好了也没用。恢复动作住在 `app`（它同时持有
+    状态与运行时），这里按端口调用它。
+    """
+    recovery = container_of(request).resolve_optional(SandboxRecovery)
+    if recovery is not None:
+        await recovery.recover()
     manager = _manager(request)
-    if manager is None:
-        return _empty_status()
-    return await manager.retry()
+    return manager.status() if manager is not None else _empty_status()
 
 
 __all__ = ["router"]

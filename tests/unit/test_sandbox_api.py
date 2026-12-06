@@ -73,6 +73,31 @@ def test_retry_endpoint_returns_status(tmp_path: Path) -> None:
     assert body["effective"] == "local"
 
 
+def test_retry_endpoint_calls_recovery_port(tmp_path: Path) -> None:
+    """重试端点必须走恢复端口：应用级错误标记只有它能清掉。
+
+    少了这一步，「重试」只清了 manager 缓存，而 `sandbox_error` 还在 —— 对话
+    端点继续 503，用户只能重启进程。
+    """
+    manager = _manager(SandboxPolicy(mode="local"))
+    called: list[str] = []
+
+    class _Recovery:
+        async def recover(self) -> None:
+            called.append("recovered")
+
+    app = FastAPI()
+    ApplicationContainer.install(
+        app,
+        sandbox_manager=manager,
+        sandbox_recovery=_Recovery(),
+    )
+    app.include_router(router)
+    body = TestClient(app).post("/api/sandbox/retry").json()
+    assert called == ["recovered"]
+    assert body["effective"] == "local"
+
+
 def test_execution_meta_maps_isolation_and_code() -> None:
     from devops_agent.conversation.http.stream import _execution_meta
 

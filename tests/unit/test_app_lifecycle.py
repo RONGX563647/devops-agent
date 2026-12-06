@@ -25,6 +25,7 @@ class _Manager:
         self.reaper = "idle"
         self.closed = False
         self.started = False
+        self.retried = False
 
     def set_primary(self, primary: Any) -> None:
         self.primary = str(primary)
@@ -40,6 +41,11 @@ class _Manager:
         if isinstance(self.outcome, BaseException):
             raise self.outcome
         return self.outcome
+
+    async def retry(self) -> dict[str, object]:
+        """清缓存重试；替身只记录调用，真实重探由随后的 ensure 体现。"""
+        self.retried = True
+        return {}
 
     async def close_all(self) -> None:
         self.closed = True
@@ -138,6 +144,53 @@ def test_unexpected_error_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> N
     assert state.readiness is Readiness.FAILED
     error = state.sandbox_error
     assert error is not None and getattr(error, "code", "") == "sandbox_unavailable"
+
+
+def test_recover_clears_error_and_rebuilds_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """重试必须把应用状态一起翻新，而不只是清 manager 缓存。
+
+    启动失败留下的 `sandbox_error` 会让每个对话端点继续 503 —— 沙箱后来自己
+    好了也没用，除非重试把错误标记与 runtime 一起换掉。
+    """
+    exc = SandboxUnavailable("sandbox_endpoint_unreachable", "服务端不可达")
+    manager = _Manager(exc)
+    _install_fakes(monkeypatch, manager, mode="docker")
+    state = AppState()
+    lifecycle = ExecutionLifecycle(state)
+
+    async def scenario() -> None:
+        await lifecycle.start()
+        await lifecycle.wait()
+        assert state.readiness is Readiness.FAILED
+        # 沙箱恢复：manager 这次成功
+        manager.outcome = _target()
+        await lifecycle.recover()
+
+    asyncio.run(scenario())
+    assert state.readiness is Readiness.READY
+    assert state.sandbox_error is None
+    assert state.execution is not None
+    assert state.runtime == ("runtime", state.execution)
+
+
+def test_recover_keeps_failed_state_when_still_broken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """重试仍失败：错误标记与 FAILED 都要留着，不能假装恢复。"""
+    exc = SandboxUnavailable("sandbox_endpoint_unreachable", "服务端不可达")
+    manager = _Manager(exc)
+    _install_fakes(monkeypatch, manager, mode="docker")
+    state = AppState()
+    lifecycle = ExecutionLifecycle(state)
+
+    async def scenario() -> None:
+        await lifecycle.start()
+        await lifecycle.wait()
+        await lifecycle.recover()
+
+    asyncio.run(scenario())
+    assert state.readiness is Readiness.FAILED
+    assert state.sandbox_error is not None
 
 
 def test_remote_mode_is_pending_until_background_finishes(

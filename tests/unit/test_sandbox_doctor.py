@@ -72,9 +72,62 @@ def test_opensandbox_package_and_domain_states(monkeypatch: pytest.MonkeyPatch) 
     assert missing["osb_package"]["fix"]
     # 不使用该模式时，空 domain 是 skip 而不是失败
     assert missing["osb_domain"]["status"] == "skip"
+    # 没配 domain 就没有端点可探：skip 而不是 fail
+    assert missing["osb_endpoint"]["status"] == "skip"
 
     monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
     configured = _by_id(run_checks(SandboxPolicy(mode="opensandbox")))
     assert configured["osb_package"]["status"] == "pass"
     assert configured["osb_domain"]["status"] == "fail"
     assert configured["osb_domain"]["fix"]
+
+
+def test_opensandbox_endpoint_reports_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """服务端连不上时，诊断要直说「不可达」并给出可执行的下一步。"""
+    monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
+
+    def boom(*_args: object, **_kwargs: object) -> object:
+        raise doctor.httpx.ConnectError("All connection attempts failed")
+
+    monkeypatch.setattr(doctor.httpx, "Client", boom)
+    policy = SandboxPolicy(
+        mode="opensandbox",
+        opensandbox={"domain": "127.0.0.1:8080", "protocol": "http"},
+    )
+    checks = _by_id(run_checks(policy))
+    assert checks["osb_endpoint"]["status"] == "fail"
+    assert "All connection attempts failed" in checks["osb_endpoint"]["detail"]
+    assert "opensandbox-server" in checks["osb_endpoint"]["fix"]
+
+
+def test_opensandbox_endpoint_reports_healthy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """服务端可达时这一项是 pass，诊断面板才不误报。"""
+    monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
+
+    class _Response:
+        status_code = 200
+        text = ""
+
+    class _Client:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def get(self, url: str) -> _Response:
+            assert url.endswith("/health")
+            return _Response()
+
+    monkeypatch.setattr(doctor.httpx, "Client", _Client)
+    policy = SandboxPolicy(
+        mode="opensandbox",
+        opensandbox={"domain": "127.0.0.1:8080", "protocol": "http"},
+    )
+    checks = _by_id(run_checks(policy))
+    assert checks["osb_endpoint"]["status"] == "pass"

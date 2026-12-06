@@ -16,6 +16,14 @@ vi.mock('../api/capabilities', () => ({
   fetchCapabilities: vi.fn(),
   fetchEffectiveCapabilities: vi.fn(),
   fetchToolPreflight: vi.fn(),
+  createMcp: vi.fn(),
+  importSkill: vi.fn(),
+  importCapabilityLink: vi.fn(),
+  setCapabilityEnabled: vi.fn(),
+  setCapabilityBinding: vi.fn(),
+  clearCapabilityBinding: vi.fn(),
+  probeCapability: vi.fn(),
+  deleteCapability: vi.fn(),
 }));
 
 import { fetchContext, fetchToolSchemas } from '../api/client';
@@ -154,10 +162,12 @@ describe('会话能力页', () => {
 
     renderTab();
 
-    const summary = await screen.findByText('xmind');
+    const disclosure = await screen.findByRole('button', { name: /xmind/ });
     expect(screen.getByText('内置')).toBeTruthy();
-    // 原生 details：点 summary 后内容进入可见区
-    fireEvent.click(summary);
+    // 展开按钮带 aria-expanded：点开后说明才进 DOM
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(disclosure);
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('画脑图')).toBeTruthy();
   });
 

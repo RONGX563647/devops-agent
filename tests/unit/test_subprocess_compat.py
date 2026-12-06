@@ -137,17 +137,41 @@ def test_exec_shell_uses_native_path_when_supported(restored_backend: None) -> N
     assert b"native" in result.stdout
 
 
-def test_exec_result_shape_matches_framework() -> None:
-    """本地同形对象必须覆盖框架私有 ExecResult 的全部字段。
+def test_thread_fallback_returns_framework_exec_result(restored_backend: None) -> None:
+    """线程回落的返回值必须带 `ok()`，工具层用它判成败。
 
-    这是升级探针：上游增删字段时这条先红，而不是等工具在 Selector 循环里
-    读到缺失属性才报错。
+    回归现场：手搓同形 dataclass 缺这个方法，Windows + Selector 循环下 Bash 与
+    Glob 全部报 `'ExecResult' object has no attribute 'ok'`。这里同时覆盖成功与
+    失败退出码，确认 `ok()` 语义与框架一致。
     """
-    from dataclasses import fields
+    from agentscope.tool import ExecResult as FrameworkResult
+    from agentscope.tool._builtin import _backend
 
-    from agentscope.tool._builtin._backend import ExecResult as FrameworkResult
+    compat._installed = False
+    compat.install()
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(compat, "supports_subprocess", lambda: False)
+    try:
+        backend = _backend.LocalBackend()
+        success = asyncio.run(
+            backend.exec_shell([sys.executable, "-c", "print('done')"], timeout=30)
+        )
+        failure = asyncio.run(
+            backend.exec_shell([sys.executable, "-c", "raise SystemExit(3)"], timeout=30)
+        )
+    finally:
+        monkey.undo()
+    assert isinstance(success, FrameworkResult)
+    assert success.ok() is True
+    assert failure.exit_code == 3
+    assert failure.ok() is False
 
-    assert {field.name for field in fields(compat.ExecResult)} == set(FrameworkResult.__slots__)
+
+def test_exec_result_requires_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    """未安装执行面就构造结果是编程错误：报明确错误，而不是 `None` 不可调用。"""
+    monkeypatch.setattr(compat, "_exec_result_type", None)
+    with pytest.raises(RuntimeError, match="install"):
+        compat._exec_result(exit_code=0, stdout=b"", stderr=b"")
 
 
 def test_public_and_private_local_backend_are_same_class() -> None:

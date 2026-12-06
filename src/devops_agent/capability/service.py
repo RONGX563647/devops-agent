@@ -455,15 +455,35 @@ class CapabilityService:
             )
         return self.get(capability_id)
 
+    def clear_binding(self, capability_id: str, *, scope: str, scope_id: str) -> dict[str, Any]:
+        """撤销会话/工作区级覆盖，回到全局意图；幂等，没有该行也算成功。"""
+        self._require_enabled()
+        if scope == "global":
+            raise CapabilityError("capability_invalid", "global 绑定请走启用/停用接口")
+        self._validate_scope(scope, scope_id)
+        with self._db() as conn:
+            self._get(conn, capability_id)
+            repository.delete_binding(conn, capability_id, scope, scope_id)
+            self._audit(conn, capability_id, "unbind", {"scope": scope, "scope_id": scope_id})
+        return self.get(capability_id)
+
     def delete(self, capability_id: str) -> None:
-        """软删除；仍有绑定返回 409，要求先解绑。"""
+        """软删除；仍在启用时 409，要求先停用。
+
+        「还在用」= 全局 `enabled=1` 或某范围有 `enabled=1` 的覆盖。
+        显式关闭（`enabled=0`）留下的绑定行不改变暴露面，删除前直接清掉：
+        它只 upsert 不删行，若也算「有绑定」就成了用户解不开的死结。
+        """
         self._require_enabled()
         with self._db() as conn:
             capability = self._get(conn, capability_id)
             if capability.spec.get("builtin"):
                 raise CapabilityError("capability_invalid", "内置能力不可删除，只能停用")
-            if repository.count_bindings(conn, capability_id) > 0:
-                raise CapabilityError("capability_binding_conflict", "仍有绑定，先解绑再删除")
+            if capability.enabled or repository.count_bindings(
+                conn, capability_id, active_only=True
+            ):
+                raise CapabilityError("capability_binding_conflict", "仍在启用，先停用再删除")
+            repository.purge_bindings(conn, capability_id)
             repository.soft_delete_capability(conn, capability_id, _now())
             self._audit(conn, capability_id, "delete")
 

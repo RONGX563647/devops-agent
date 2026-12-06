@@ -1,7 +1,7 @@
 /** 能力域（SPEC-0024）的前端类型：对齐 `/api/capabilities*` 的稳定形状。
  *
- * 只描述「读」得到的东西：能力的启停、探测与导入是能力中心自己的写接口，
- * 会话页只是把「这一轮模型手里有什么」照实说清楚。
+ * 读与写都在这里：列表 / 生效面是读，`McpDraft`、`LinkImportResult` 是写请求与回执。
+ * 写操作失败时后端给 `{code, message}`，前端只负责翻译成人话。
  */
 
 export type CapabilityKind = 'mcp' | 'skill';
@@ -93,3 +93,33 @@ export interface ToolPreflight {
   tools: ToolReadiness[];
   missing: string[];
 }
+
+/** 新增 MCP 的表单草稿：`args` 一行一个，`env`/`headers` 是 `KEY=VALUE` 行。 */
+export interface McpDraft {
+  name: string;
+  description: string;
+  transport: 'stdio' | 'http' | 'sse';
+  placement: 'local' | 'opensandbox' | 'auto' | 'remote';
+  command: string;
+  args: string[];
+  url: string;
+  headers: Record<string, string>;
+  env: Record<string, string>;
+}
+
+/** `links/import` 的逐项结果：单项失败只跳过该项，不该整批报错。 */
+export interface LinkImportItem {
+  id?: string;
+  name: string;
+  error?: string;
+  error_code?: string;
+}
+
+export interface LinkImportResult {
+  kind: string;
+  host?: string;
+  items: LinkImportItem[];
+}
+
+/** 启停 / 绑定的范围：global 由能力自身的 `enabled` 表达，不需要 scope_id。 */
+export type CapabilityScope = 'global' | 'workspace' | 'session';

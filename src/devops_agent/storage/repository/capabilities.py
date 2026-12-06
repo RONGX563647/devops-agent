@@ -242,13 +242,24 @@ def list_bindings(conn: sqlite3.Connection, capability_id: str) -> list[dict[str
     ]
 
 
-def count_bindings(conn: sqlite3.Connection, capability_id: str) -> int:
-    """绑定数（删除前检查：仍有绑定则 409）。"""
-    row = conn.execute(
-        "SELECT COUNT(*) AS n FROM capability_bindings WHERE capability_id = ?",
-        (capability_id,),
-    ).fetchone()
+def count_bindings(
+    conn: sqlite3.Connection, capability_id: str, *, active_only: bool = False
+) -> int:
+    """绑定数；`active_only` 只数 `enabled=1`（删除前检查「是否还在用」）。"""
+    sql = "SELECT COUNT(*) AS n FROM capability_bindings WHERE capability_id = ?"
+    if active_only:
+        sql += " AND enabled = 1"
+    row = conn.execute(sql, (capability_id,)).fetchone()
     return int(row["n"]) if row is not None else 0
+
+
+def purge_bindings(conn: sqlite3.Connection, capability_id: str) -> None:
+    """清掉全部绑定行；只用于删除已停用能力前的收尾。
+
+    显式关闭（`enabled=0`）留下的行不改变暴露面，但会永久挡住删除——
+    `set_binding(False)` 只 upsert 不删行，用户没有任何接口能把它清掉。
+    """
+    conn.execute("DELETE FROM capability_bindings WHERE capability_id = ?", (capability_id,))
 
 
 def add_audit(

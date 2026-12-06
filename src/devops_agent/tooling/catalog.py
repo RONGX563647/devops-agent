@@ -57,20 +57,12 @@ Middlewares = Sequence[ToolMiddlewareBase] | None
 BackendFactory = Callable[[], BackendBase]
 
 
-def _remote_glob_helper_path() -> str:
-    """远端 backend 里的 Glob helper 路径（与 framework GATEWAY_HOME 同源）。
-
-    `Glob` 的 `glob_helper_path` 默认解析成**宿主**安装路径；远端 backend 拿到
-    这个 Windows 路径后会拼成 `/workspace/E:/.../_glob_helper.py`，必然
-    No such file。golden 镜像把脚本放在 `/root/.agentscope/_glob_helper.py`，
-    这里按框架常量取同一路径；导入失败时用镜像里的固定路径兜底。
-    """
-    try:
-        from agentscope.workspace._opensandbox._constants import GATEWAY_HOME
-        from agentscope.workspace._utils import DEFAULT_GLOB_HELPER_SCRIPT
-    except ImportError:  # pragma: no cover - 2.0.x 都有这两个常量
-        return "/root/.agentscope/_glob_helper.py"
-    return f"{GATEWAY_HOME}/{DEFAULT_GLOB_HELPER_SCRIPT}"
+# 远端 backend 里的 Glob helper 路径。与框架
+# `agentscope.workspace._opensandbox._constants.GATEWAY_HOME` +
+# `agentscope.workspace._utils.DEFAULT_GLOB_HELPER_SCRIPT` 同源。
+# 不 import 这两个私有模块：架构棘轮禁止新增 framework_private_refs（基线 0）；
+# 路径由 `docker/sandbox.Dockerfile` 烘焙，并由镜像 smoke 验证脚本存在。
+_REMOTE_GLOB_HELPER_PATH = "/root/.agentscope/_glob_helper.py"
 
 
 def _constant(tool: ToolBase) -> Callable[[], ToolBase]:
@@ -147,7 +139,7 @@ def _factories(
     ]
     # 远端 backend 不能用宿主路径解析 Glob helper（会拼成 /workspace/E:\...）。
     # backend_factory 为空才是本机模式；容器模式一定由工厂注入远端 backend。
-    glob_helper = _remote_glob_helper_path() if backend_factory is not None else None
+    glob_helper = _REMOTE_GLOB_HELPER_PATH if backend_factory is not None else None
     factories: dict[str, Callable[[], ToolBase]] = {
         "bash": lambda: Bash(cwd=cwd, middlewares=mws, backend=backend()),
         "read": lambda: Read(middlewares=mws, backend=backend()),

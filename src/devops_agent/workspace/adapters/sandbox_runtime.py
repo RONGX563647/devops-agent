@@ -344,6 +344,7 @@ async def _seed_once(
         backend,
         root,
         repo_path=sandbox.REPO_PATH,
+        patterns=list(policy.seed_exclude),
         max_bytes=policy.seed_max_bytes,
         timeout=float(policy.seed_timeout_sec),
     )
@@ -391,12 +392,26 @@ def _maybe_reap(service: WorkspaceService) -> None:
         logger.warning("孤儿沙箱收敛失败", exc_info=True)
 
 
+def _assert_session_bound(service: WorkspaceService, workspace_id: str, session_id: str) -> None:
+    """会话非空时必须是本工作区的绑定；否则可以借它读别的会话工作树。
+
+    不传 `session_id` 时仍按仓库根同步（既有的手动入口）。
+    """
+    if not session_id:
+        return
+    with store.connect(service.db_path) as conn:
+        binding = store.get_session_binding(conn, session_id)
+    if binding is None or binding.workspace_id != workspace_id:
+        raise errors.WorkspaceError(errors.NOT_FOUND, "会话未绑定该工作区")
+
+
 async def sync_workspace(
     request: Any, workspace_id: str, *, session_id: str = "", reason: str = "manual"
 ) -> dict[str, object]:
     """把沙箱里的改动落成宿主 artifacts；非沙箱模式返回空结果。"""
     service = _service(request)
     workspace = workspace_of(service, workspace_id)
+    _assert_session_bound(service, workspace_id, session_id)
     target = await prepare(request, workspace, session_id)
     if target is None or getattr(target, "mode", "") != "opensandbox":
         return {"path": "", "bytes": 0, "truncated": False, "committed": False}

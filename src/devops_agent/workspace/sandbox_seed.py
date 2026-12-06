@@ -141,11 +141,17 @@ def digest_of(root: Path) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def create_bundle(root: Path, dest: Path, *, timeout: float = 120.0) -> int:
-    """生成全量 bundle；返回字节数。空仓库按「无提交」返回 0（调用方建空仓）。"""
+def create_bundle(root: Path, dest: Path, *, timeout: float = 120.0, ref: str = "") -> int:
+    """生成当前分支的 bundle；返回字节数。空仓库按「无提交」返回 0。
+
+    只带 `ref`（默认宿主当前分支）而不是 `--all`：沙箱只需要这条线上的历史，
+    其它分支 / 标签既不参与 worktree，也不该被顺带送进远端。历史里的旧密钥
+    仍会随这条分支的祖先提交进入 bundle，这是 seed 的已知边界（见 SPEC-0026）。
+    """
     if not has_commits(root):
         return 0
-    result = _git(root, "bundle", "create", str(dest), "--all", timeout=timeout)
+    target = ref or _upstream(root)
+    result = _git(root, "bundle", "create", str(dest), target, timeout=timeout)
     if result.returncode != 0:
         raise SeedError("sandbox_seed_failed", (result.stderr or "").strip()[-500:])
     return dest.stat().st_size
@@ -192,9 +198,10 @@ async def seed_git(
 
     workdir = Path(tempfile.mkdtemp(prefix="devops-seed-"))
     bundle = workdir / "seed.bundle"
+    upstream = _upstream(root)
     try:
         size = await asyncio.wait_for(
-            asyncio.to_thread(create_bundle, root, bundle), timeout=timeout
+            asyncio.to_thread(create_bundle, root, bundle, ref=upstream), timeout=timeout
         )
         if size > max_bytes:
             raise SeedError(
@@ -214,7 +221,7 @@ async def seed_git(
         if "yes" not in exists:
             await _clone(backend, repo_path)
         else:
-            await _fetch(backend, repo_path, strategy=strategy, upstream=_upstream(root))
+            await _fetch(backend, repo_path, strategy=strategy, upstream=upstream)
         await _checkout_agent_branch(backend, repo_path)
     finally:
         await transfer.run(backend, ["/bin/sh", "-c", f"rm -f {BUNDLE}"])
@@ -281,17 +288,26 @@ async def _ensure_empty_repo(backend: object, repo_path: str) -> None:
 
 
 async def seed_snapshot(
-    backend: object, root: Path, *, repo_path: str, max_bytes: int, timeout: float
+    backend: object,
+    root: Path,
+    *,
+    repo_path: str,
+    patterns: list[str],
+    max_bytes: int,
+    timeout: float,
 ) -> tuple[str, bool]:
-    """非 git 工作区：tar 快照单向推过去，`history=False`。
+    """非 git / 浅克隆：tar 快照单向推过去，`history=False`。
 
-    不含 `.git`（没有意义）也不含 `node_modules` / `.venv` 这类可重建目录：
-    它们既大又会被工具链自己重建，推进远端只会拖慢每一轮。
+    快照不是 git 对象，`leak_paths()` 的「已跟踪文件」闸门管不到它；因此
+    打包时必须逐条按 `patterns` 过滤，否则未跟踪的 `.env` / 私钥会被原样
+    送进远端。`.git` 与 `node_modules` / `.venv` 这类可重建目录直接跳过。
     """
     workdir = Path(tempfile.mkdtemp(prefix="devops-seed-"))
     archive = workdir / "seed.tar"
     try:
-        await asyncio.wait_for(asyncio.to_thread(_write_tar, root, archive), timeout=timeout)
+        await asyncio.wait_for(
+            asyncio.to_thread(_write_tar, root, archive, patterns), timeout=timeout
+        )
         size = archive.stat().st_size
         if size > max_bytes:
             raise SeedError("sandbox_seed_too_large", "快照超过上限", bytes=size, limit=max_bytes)
@@ -334,7 +350,14 @@ async def seed_shallow(
             paths=leaks[:20],
             total=len(leaks),
         )
-    await seed_snapshot(backend, root, repo_path=repo_path, max_bytes=max_bytes, timeout=timeout)
+    await seed_snapshot(
+        backend,
+        root,
+        repo_path=repo_path,
+        patterns=patterns,
+        max_bytes=max_bytes,
+        timeout=timeout,
+    )
     await transfer.run(
         backend,
         [
@@ -355,9 +378,10 @@ _SKIP_DIRS = frozenset(
 )
 
 
-def _write_tar(root: Path, dest: Path) -> None:
-    """打包工作树（跳过可重建目录）；失败按 seed_failed 归类。
+def _write_tar(root: Path, dest: Path, patterns: list[str]) -> None:
+    """打包工作树（跳过可重建目录与敏感路径）；失败按 seed_failed 归类。
 
+    过滤必须在打包时做，而不是靠 `git ls-files`：快照里可能有未跟踪的 `.env`。
     `arcname` 一律走 posix：Windows 上 `str(rel)` 带反斜杠，tar 解出来会是一个
     名字里含反斜杠的文件（在 Linux 侧看着像目录，实际不是）。
     """
@@ -367,7 +391,10 @@ def _write_tar(root: Path, dest: Path) -> None:
                 rel = path.relative_to(root)
                 if any(part in _SKIP_DIRS for part in rel.parts):
                     continue
-                tar.add(path, arcname=rel.as_posix(), recursive=False)
+                name = rel.as_posix()
+                if _match(name, patterns):
+                    continue
+                tar.add(path, arcname=name, recursive=False)
     except (OSError, tarfile.TarError) as exc:
         raise SeedError("sandbox_seed_failed", f"打包失败：{exc}") from exc
 

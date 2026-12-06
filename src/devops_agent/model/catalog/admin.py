@@ -9,8 +9,8 @@
 
 1. **校验全部在写盘前**，并且用 `parse_provider` 再跑一遍：注册表解析是唯一裁判，
    避免「接口校验过、加载器炸」。
-2. **明文 key 硬拦**。只收环境变量名或 `none`，不做「警告后放行」——
-   凭据一旦进 git，撤不回来。
+2. **明文 key 进不了 yaml**。界面允许直接粘贴密钥，但它只会落到本地 `.env`
+   （gitignore），本文件里永远是 `env:NAME` 或 `none` —— 凭据一旦进 git，撤不回来。
 3. **写盘用临时文件 + `os.replace`**：中途失败不动原文件，读者永远看到完整版本。
 """
 
@@ -19,34 +19,41 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import yaml
 
-from devops_agent.config import config_dir
+from devops_agent.config import EnvWriteError, config_dir
+from devops_agent.model.catalog import keyref
 from devops_agent.model.catalog.registry import (
     ID_PATTERN,
     PROVIDERS_FILE,
     check_url,
     parse_provider,
 )
-from devops_agent.model.catalog.schema import ProviderError
+from devops_agent.model.catalog.schema import ProviderError, ProviderSpec
+
+_T = TypeVar("_T")
+
+
+@dataclass(frozen=True, slots=True)
+class WriteResult:
+    """一次写盘的结果：新版本号 + 本次落进 `.env` 的变量名（没写为空）。"""
+
+    version: str
+    key_env: str = ""
+
 
 #: 固定头部：`safe_dump` 不保留手写注释，所以每次写盘都重建这一段。
 HEADER = """\
 # 多网关注册表（SPEC-0018 / SPEC-0022）。
 # 由设置页「模型与网关 › 网关」写入，也可以手改 —— 保存后按模板重排，手写注释会丢。
 # api_key 只写环境变量名（env:NAME）或 none：本文件要能进 git。
+# 界面上直接粘贴的密钥会被写进本地 .env（已 gitignore），这里只留变量名。
 """
-
-#: 环境变量名：与 shell 惯例一致，否则 `os.environ.get` 取不到。
-ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
-
-#: 明文 key 的形状：前缀型与「长且无下划线」型。命中即 400，不留后门。
-PLAINTEXT_PREFIX = re.compile(r"^(sk-|ghp_|gho_|AKIA|xox[baprs]-)")
-MAX_KEY_CHARS = 64
 
 
 class AdminError(Exception):
@@ -123,27 +130,28 @@ def summarize(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def _key_ref(value: str) -> str:
-    """把界面输入的「变量名」翻译成 `env:NAME`，同时挡掉明文 key。"""
-    text = (value or "").strip()
-    if not text:
-        raise AdminError("invalid_provider", "api_key_ref 必填（环境变量名或 none）")
-    if text == "none":
-        return "none"
-    name = text[4:] if text.startswith("env:") else text
-    if not name:
-        raise AdminError("invalid_provider", "env: 后面缺少变量名")
-    if PLAINTEXT_PREFIX.match(name) or (len(name) > MAX_KEY_CHARS and "_" not in name):
+def _guarded(call: Callable[[], _T]) -> _T:
+    """把密钥层的两种失败翻成 HTTP 可用的码：输入错 400，写不了 `.env` 503。"""
+    try:
+        return call()
+    except keyref.KeyInputError as exc:
+        raise AdminError("invalid_provider", str(exc)) from exc
+    except EnvWriteError as exc:
         raise AdminError(
-            "plaintext_key",
-            "这里填环境变量名，不要粘贴密钥；密钥请写进部署环境",
-        )
-    if not ENV_NAME.match(name):
-        raise AdminError(
-            "invalid_provider",
-            f"{name!r} 不像环境变量名（字母/数字/下划线，且不以数字开头）",
-        )
-    return f"env:{name}"
+            "env_file_unwritable",
+            f"{exc}；可以改为在部署环境里设置该变量，再在界面上填变量名",
+            503,
+        ) from exc
+
+
+def _key_pair(value: str, *, source: str = "auto", provider_id: str = "") -> tuple[str, str]:
+    """(写进 yaml 的 `api_key`, 本次落进 `.env` 的变量名)。
+
+    密钥原文只会落到本地 `.env`，本文件里永远是 `env:NAME` —— 见模块 docstring。
+    """
+    return _guarded(
+        lambda: keyref.to_ref(keyref.classify(value, source=source), provider_id=provider_id)
+    )
 
 
 def _clean_id(provider_id: str | None, body: dict[str, Any]) -> str:
@@ -157,24 +165,71 @@ def _clean_id(provider_id: str | None, body: dict[str, Any]) -> str:
     return pid
 
 
-def _clean(body: dict[str, Any], *, provider_id: str | None = None) -> dict[str, Any]:
-    """一条 provider 的白名单化 + 校验。`provider_id` 给了表示这是改，id 不可变。"""
+def _as_body(body: dict[str, Any]) -> dict[str, Any]:
+    """请求体必须是映射：`provider` 写成数组时给出的错误要能看懂。"""
     if not isinstance(body, dict):
         raise AdminError("invalid_provider", "provider 应为映射")
+    return body
+
+
+def _clean(body: dict[str, Any], *, provider_id: str | None = None) -> tuple[dict[str, Any], str]:
+    """一条 provider 的白名单化 + 校验。返回 (条目, 本次落进 .env 的变量名)。
+
+    `provider_id` 给了表示这是改：id 从路径取，请求体里的同名键不生效。
+    """
+    body = _as_body(body)
+    pid = _clean_id(provider_id, body)
+    raw_key = str(body.get("api_key_ref") or body.get("api_key") or "")
+    api_key, key_env = _key_pair(
+        raw_key,
+        source=str(body.get("api_key_source") or "auto"),
+        provider_id=pid,
+    )
+    item = {
+        "id": pid,
+        "kind": str(body.get("kind") or ""),
+        "label": str(body.get("label") or ""),
+        "base_url": _clean_url(str(body.get("base_url") or "")),
+        "api_key": api_key,
+        "discover": _discover(body.get("discover")),
+    }
+    # 白名单之外的键直接丢弃：界面不该成为「往 yaml 里塞任意结构」的通道
+    _parsed(item)
+    return item, key_env
+
+
+def draft_item(body: dict[str, Any], *, provider_id: str = "probe") -> ProviderSpec:
+    """探活用的临时 spec：校验与保存同一套，但不写 yaml、不写 `.env`。
+
+    密钥先在内存里按合法引用解析（`parse_provider` 的结构校验照跑），随后用
+    `replace` 换成原文给上游用。不直接把原文塞进 `parse_provider`：那会为每次
+    「测试连接」打一条「api_key 是字面量」的警告，而这里本来就只存在内存里。
+    """
+    body = _as_body(body)
+    key = _guarded(
+        lambda: keyref.classify(
+            str(body.get("api_key_ref") or ""),
+            source=str(body.get("api_key_source") or "auto"),
+        )
+    )
     item = {
         "id": _clean_id(provider_id, body),
         "kind": str(body.get("kind") or ""),
         "label": str(body.get("label") or ""),
         "base_url": _clean_url(str(body.get("base_url") or "")),
-        "api_key": _key_ref(str(body.get("api_key_ref") or body.get("api_key") or "")),
+        "api_key": "none" if not key.is_env else f"env:{key.value}",
         "discover": _discover(body.get("discover")),
     }
-    # 白名单之外的键直接丢弃：界面不该成为「往 yaml 里塞任意结构」的通道
+    spec = _parsed(item)
+    return replace(spec, api_key=_guarded(lambda: keyref.preview(key, provider_id=provider_id)))
+
+
+def _parsed(item: dict[str, Any]) -> ProviderSpec:
+    """注册表解析是唯一裁判：接口校验过、加载器炸过的组合不该出现。"""
     try:
-        parse_provider(item, 0)
+        return parse_provider(item, 0)
     except ProviderError as exc:
         raise AdminError(exc.field, exc.reason) from exc
-    return item
 
 
 def _clean_url(base_url: str) -> str:
@@ -240,21 +295,23 @@ def _guard_version(raw: dict[str, Any], expected: str | None) -> None:
         )
 
 
-def create(body: dict[str, Any], *, expected: str | None, default: str | None) -> str:
+def create(body: dict[str, Any], *, expected: str | None, default: str | None) -> WriteResult:
     raw = read_raw()
     _guard_version(raw, expected)
-    item = _clean(body)
+    # 先查重再落盘：重复 id 不该顺手把密钥写进 .env
+    pid = _clean_id(None, _as_body(body))
     items = entries_of(raw)
-    if any(str(entry.get("id") or "") == item["id"] for entry in items):
-        raise AdminError("duplicate_id", f"网关 {item['id']!r} 已存在", 409)
+    if any(str(entry.get("id") or "") == pid for entry in items):
+        raise AdminError("duplicate_id", f"网关 {pid!r} 已存在", 409)
+    item, key_env = _clean(body, provider_id=pid)
     raw["providers"] = [*items, item]
-    raw["default"] = _check_default(raw, default or item["id"])
-    return _write(raw)
+    raw["default"] = _check_default(raw, default or pid)
+    return WriteResult(_write(raw), key_env)
 
 
 def update(
     provider_id: str, body: dict[str, Any], *, expected: str | None, default: str | None
-) -> str:
+) -> WriteResult:
     raw = read_raw()
     _guard_version(raw, expected)
     items = entries_of(raw)
@@ -264,10 +321,10 @@ def update(
     )
     if index is None:
         raise AdminError("unknown_provider", f"未知网关 {provider_id!r}", 404)
-    items[index] = _clean(body, provider_id=provider_id)
+    items[index], key_env = _clean(body, provider_id=provider_id)
     raw["providers"] = items
     raw["default"] = _check_default(raw, default)
-    return _write(raw)
+    return WriteResult(_write(raw), key_env)
 
 
 def _reassign(
@@ -308,8 +365,10 @@ def delete(provider_id: str, *, expected: str | None, reassign_to: str | None) -
 __all__ = [
     "AdminError",
     "HEADER",
+    "WriteResult",
     "create",
     "delete",
+    "draft_item",
     "entries_of",
     "path_of",
     "read_raw",

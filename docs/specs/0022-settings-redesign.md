@@ -176,6 +176,7 @@ policy 10   model 23   sandbox 14  workspace 9     合计 139
 | PATCH | `/api/providers/{id}` | 改（`id` 不可改），`expected_version` 必填 |
 | DELETE | `/api/providers/{id}?reassign_to=` | 删；删的是默认网关时必须带 `reassign_to` |
 | POST | `/api/providers/{id}/check` | 探活：拉一次 `/models`，回 `{code, total, latency_ms}`，不写文件 |
+| POST | `/api/providers/probe` | **草稿探活**：收未保存的 `kind/base_url/api_key_ref/api_key_source`，回 `{code, http_status, latency_ms, total, sample}`；不写 yaml、不写 `.env`、不碰发现缓存 |
 
 请求体：
 
@@ -186,21 +187,36 @@ policy 10   model 23   sandbox 14  workspace 9     合计 139
     "id": "vllm-local", "kind": "openai_chat", "label": "内网 vLLM",
     "base_url": "http://127.0.0.1:8000/v1",
     "api_key_ref": "VLLM_API_KEY",
+    "api_key_source": "env",
     "discover": "models"
   },
   "default": "vllm-local"
 }
 ```
 
-`api_key_ref` 只接受**变量名**或 `none`；服务端拼成 `env:NAME` 写盘。
+`api_key_ref` 的语义由 `api_key_source` 决定（v2 修订）：
+
+| `api_key_source` | `api_key_ref` 是什么 | 落盘 |
+|---|---|---|
+| `secret` | 密钥原文 | 写本地 `.env` 的 `DEVOPS_AGENT_KEY_<ID>`，yaml 留 `env:NAME` |
+| `env` | 环境变量名 | 原样引用，不碰 `.env` |
+| `none` | 忽略 | yaml 写 `none`（显式声明不需要认证） |
+| 省略 / `auto` | 按形状判断 | `env:` 前缀或合法变量名 → 变量名；其余 → 密钥 |
+
+写响应额外回 `key_env`：本次真正写进 `.env` 的变量名（没写则为空串），界面据此
+告诉用户「密钥存到哪了」。
 
 ### 6.2 校验与安全边界
 
-1. `api_key_ref` 匹配 `^(sk-|ghp_|gho_|AKIA|xox[baprs]-)` 或长度 > 64 且无 `_` → **400 `plaintext_key`**，文案：「这里填环境变量名，不要粘贴密钥」。这是本次唯一硬拦项，不做「警告后放行」。
+1. **密钥可以直填，但不进 yaml**（v2 修订）。旧版把「`sk-` 前缀」等一律 400，实测后果是：用户手里只有密钥，界面上没有任何地方能填，功能等于不可用（真实反馈：「新建工作树时不能选择本地目录」同一类死路）。现口径是**密钥写本地 `.env`（已被 `.gitignore` 排除）**，`providers.yaml` 里永远只有 `env:NAME` 或 `none`。真正的红线没变：凭据不得进 git。
+   - 变量名由网关 id 派生（`DEVOPS_AGENT_KEY_<ID>`），重存同一个网关覆盖同一行，不堆新变量；
+   - `.env` 写不动（只读部署）→ 503 `env_file_unwritable`，并提示「改为在部署环境设置该变量，再填变量名」；
+   - 显式选了 `env` 却贴密钥 → 400，文案指路「把来源改成直接填密钥」。
 2. 复用 `registry.check_url`：明文 http 只允许回环，否则 400（既有规则，不放松）。
 3. `id` 唯一、`^[a-z0-9][a-z0-9-]{1,30}$`；`default` 必须存在于 providers 或为空。
 4. `kind` 必须命中 `kinds.py` 的协议表。
 5. 校验全部在**写盘前**用 `parse_provider` 再跑一遍——注册表解析是唯一裁判，避免「API 校验过、加载器炸」。
+6. 先查重再落盘：重复 id 不该顺手把密钥写进 `.env`。
 
 ### 6.3 写入与热加载
 
@@ -347,7 +363,7 @@ export interface ParamDoc {
 | A-2 | 选中一项 | 只发一次 `PATCH /api/model-config`，body 同时含 `provider` 与 `model`，`version` 取自当前快照 |
 | A-3 | 只改 `provider` 且新网关无该模型 | 400 `model_not_in_provider`，UI 回退到原选择并列出 `available` |
 | A-4 | 新增网关 | `providers.yaml` 内容出现该 id；`default` 未变；`registry.invalidate` 被调用（用假文件断言） |
-| A-5 | `api_key_ref = "sk-abcdef…"` | 400 `plaintext_key`，文件字节不变 |
+| A-5 | `api_key_source=secret` + 密钥原文 | 写本地 `.env`（`DEVOPS_AGENT_KEY_<ID>`），`providers.yaml` 里只有 `env:NAME` 且不含密钥原文；响应回 `key_env` |
 | A-6 | 两个 PATCH 用同一 `expected_version` | 后到者 409，回当前 `providers` |
 | A-7 | 删除默认网关且未带 `reassign_to` | 400，文件不变 |
 | A-8 | `?tab=settings&section=model&field=top_p` | 展开「采样」组、`top_p` 高亮、右栏为 `top_p` 文档 |
@@ -361,6 +377,7 @@ export interface ParamDoc {
 | A-16 | 未保存离开 | 切换 section 或 tab 时出现离开确认，取消则留在原页 |
 | A-17 | 只读域 | `policy` 域控件全部 disabled，且显示「只能走 git 评审」 |
 | A-18 | 键盘可达 | 所有控件有可访问名；设置左树可用 Tab 遍历、Enter 选中；无 focus trap 残留 |
+| A-19 | 未保存的表单点「测试连接」 | 发 `POST /api/providers/probe`，回状态/耗时/模型数/样例；yaml 与 `.env` 字节不变；401 出「密钥被拒」，404 出「改用清单或离线」（v2 新增） |
 
 ## 11. 实施顺序与文件预算
 
@@ -384,7 +401,7 @@ export interface ParamDoc {
 | 聚合端点变慢 | N 个网关 × 3s | 并发 + 逐项超时 + 缓存优先；`limit` 硬顶 |
 | 139 键文案工作量大 | 一半是兜底 | 分期（16 + 12）+ 兜底 + allowlist 棘轮 |
 | 抽屉下线打断肌肉记忆 | 用户找不到保存 | 输入栏模型 chip + 齿轮改为「模型参数」链接，一步到位 |
-| 明文 key 落盘 | 凭据进 git | 硬拦（A-5）+ 日志不回显请求体 |
+| 明文 key 落盘 | 凭据进 git | 密钥只写本地 `.env`（gitignore）+ 测试断言 yaml 里不含原文（A-5）；日志不回显请求体 |
 | 旧深链失效 | 收藏的设置页 404 | `parseTab` 合法集合不变，`domain` 继续接受（A-9/A-10） |
 
 回滚：后端 5 个端点纯新增，不碰旧路径；前端可整块 revert；`providers.yaml` 写入走临时文件 + `os.replace`，失败不破坏原文件；参数写入路径未改，`model_settings/` 无需回滚。
@@ -405,7 +422,7 @@ export interface ParamDoc {
 | 圈复杂度 | `radon cc -n C` 无输出（拆完 `aggregate` 20→8、`admin.delete` 15→6、`admin._clean` 14→9） | 过 |
 | 单文件行数 | `check_file_size.py` ok（`model_api.py 440`、`ChatTab.tsx 499`） | 过 |
 | A-12 免重启 | `test_provider_admin.py::test_create_writes_file_and_is_visible_without_restart`：同一进程内新建网关后 `get_catalog()` 立刻可见 → `reset_catalog()` 生效 | **成立**，文案保持「保存后立即读到，运行中的会话下次装配生效」 |
-| A-5 明文 key | 前端先提示、后端 `400 plaintext_key`，且断言文件字节不变 | 过 |
+| A-5 密钥落地 | v1 为「前端先拦 + 后端 400 `plaintext_key`」。v2 改口径：`secret` 写 `.env`、yaml 只留 `env:NAME`，见 §6.2 与 `test_provider_admin.py::test_secret_key_lands_in_env_not_in_yaml` | v1 过，v2 重定 |
 | A-14 文案棘轮 | `GROUPS` 16 键全命中 `PARAM_DOCS`；`fallback-allowlist.json` 记 101 个未写键，`budget === keys.length` | 过 |
 
 ### 14.2 与方案的偏差（都是实现时才发现的）
@@ -423,3 +440,46 @@ export interface ParamDoc {
 - **会话覆盖只能整体清空**：单键「撤销」按钮只在草稿里改过该键时出现，所以「删掉本会话某一条已有覆盖」目前只能先改一次再重置，或点「清空本会话覆盖」。要彻底解决需给 `FieldRow` 加 `overridden` 语义（本次范围外）。
 - **跨进程热加载未验证**：A-12 只在同进程内断言（单进程部署成立）。多 worker 部署下另一个进程仍要等自己的 `providers.yaml` mtime 检查，页面文案已写「运行中的会话下次装配生效」，不承诺跨进程立刻可见。
 - **`providers.yaml` 手写注释会丢**：保存按模板重建文件头，页面已明示；不引入 `ruamel.yaml`。
+
+## 15. v2 修订（2026-12-06）：密钥可直填 + 保存前试连
+
+### 15.1 为什么改
+
+真实反馈：在「新增网关」里把刚申请的密钥粘进「key 的环境变量名」，得到的回复是
+「`wbk_…` 不像环境变量名（字母/数字/下划线，且不以数字开头）」——**没有任何地方
+能填密钥**，功能对没有 shell 的人等于不存在。这与 #200 那类「界面点了没反应」
+同源：策略写得很干净，但把唯一能走通的路也堵上了。
+
+### 15.2 改了什么
+
+- `catalog/keyref.py`（新）：把输入归一成 `secret` / `env` / `none`；`secret` 落本地
+  `.env`，变量名由网关 id 派生（`DEVOPS_AGENT_KEY_<ID>`，重存覆盖同一行）。
+- `config/envfile.py`（新）：只改目标行的 `.env` 写入器（保留注释与顺序、临时文件 +
+  `os.replace`、写完立刻进 `os.environ`）。**不引入 dotenv 之外的新依赖。**
+- `admin._clean` 返回 `(条目, 本次写入的变量名)`，`create/update` 回 `WriteResult`；
+  HTTP 层多回一个 `key_env`，界面据此说「密钥存到哪了」。
+- `POST /api/providers/probe`：草稿探活。不复用 `discover()`——草稿 id 是占位符，
+  写缓存只会污染面板首屏；新增 `discover.probe()` 走同一套请求与归一化但不读写缓存。
+- 前端表单：密钥来源三选一（默认「直接填密钥」），粘密钥时若当前选的是变量名会自动
+  切过来；「测试连接」放在保存旁边，结果用一句话说清下一步（401 → 换钥；404 →
+  改用清单或离线）。
+
+### 15.3 验收
+
+| 项 | 断言 | 结果 |
+|---|---|---|
+| 密钥落 .env | `test_provider_admin.py::test_secret_key_lands_in_env_not_in_yaml`：yaml 不含原文、只留 `env:NAME`、`.env` 保留手写注释、`os.environ` 立刻可取 | 过 |
+| 重存不堆变量 | `test_resaving_same_gateway_reuses_one_env_name`：同 id 两次保存只有一行 | 过 |
+| 显式 env 贴密钥 | `test_env_source_rejects_a_pasted_key`：400 且文案指向「直接填密钥」 | 过 |
+| 试连只读 | `test_probe_never_writes_anything`：yaml 与 `.env` 字节不变、不新增变量 | 过 |
+| 试连归因 | `test_probe_reports_unauthorized`（401 → `unauthorized`）、`test_probe_rejects_unusable_address`（明文 http 非回环 → 400） | 过 |
+| 形状判断 | `test_provider_secrets.py`（17 例）：`classify` 表、派生名稳定、`.env` 追加/覆盖/引号/不可写 | 过 |
+| 前端 | `ProvidersPanel.test.tsx` 13 例：默认直填、粘贴自动切来源、试连成功/401、409 文案 | 过 |
+
+### 15.4 仍然不做
+
+- **不往 `providers.yaml` 写密钥**，也不做「警告后放行」：`.env` 已 gitignore，
+  再往前一步就是把凭据送进 code review 的 diff。
+- **不做密钥回显**：保存后界面只显示变量名，读取永远拿不到原文（`summarize` 只回
+  `api_key_ref`）。
+- **不自动改用户的 shell 环境**：`.env` 只对本进程与其重启生效，跨机器部署仍要运维注入。

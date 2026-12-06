@@ -156,6 +156,16 @@ def _log_payload(spec: ProviderSpec, code: str, response: httpx.Response) -> Non
 def _success(
     spec: ProviderSpec, cache: CatalogCache, key: CacheKey, response: httpx.Response
 ) -> DiscoveryResult:
+    result = _payload_result(spec, response)
+    # 只在成功时记 ETag：对 malformed/empty 记 ETag 会让下一次条件请求
+    # 命中 304，于是坏响应被永久缓存，用户点了刷新也拿不到新数据
+    if result.code == "ok":
+        cache.set_etag(key, response.headers.get("etag", ""))
+    return result
+
+
+def _payload_result(spec: ProviderSpec, response: httpx.Response) -> DiscoveryResult:
+    """200 响应 → 归一化结果（不碰缓存）。探活与常规发现共用这一段。"""
     status = response.status_code
     try:
         payload: Any = response.json()
@@ -165,10 +175,6 @@ def _success(
     items = normalize(payload, kind_of(spec).family)
     code = _payload_code(items)
     _log_payload(spec, code, response)
-    # 只在成功时记 ETag：对 malformed/empty 记 ETag 会让下一次条件请求
-    # 命中 304，于是坏响应被永久缓存，用户点了刷新也拿不到新数据
-    if code == "ok":
-        cache.set_etag(key, response.headers.get("etag", ""))
     return DiscoveryResult(
         items=tuple(items or ()), code=code, fetched_at=now_iso(), http_status=status
     )
@@ -224,6 +230,29 @@ async def discover(
     if fallback is not None and fallback.items:
         return replace(fallback, code=result.code, stale=True, http_status=result.http_status)
     return result
+
+
+async def probe(spec: ProviderSpec) -> DiscoveryResult:
+    """一次性探活：不读也不写缓存，给「保存前先试一下」用。
+
+    不复用 `discover`：草稿的 id 是固定的探活占位符，缓存键会随输入变化，写进去
+    只会污染面板首屏；而且用户改一次地址就想立刻看到新结果，`force=True` 也会写回。
+    同样不抛异常 —— 失败全部变成 `code`，前端按码出文案。
+    """
+    if not spec.configured:
+        return DiscoveryResult(code="not_configured", fetched_at=now_iso())
+    try:
+        async with _semaphore:
+            response = await _request(spec, {})
+    except httpx.HTTPError as exc:
+        logger.warning("探活失败 %s：%s: %s", spec.id, type(exc).__name__, exc)
+        return DiscoveryResult(code="unavailable", fetched_at=now_iso())
+    except Exception:  # noqa: BLE001 - 与 discover 同口径：探活不该让面板 500
+        logger.warning("探活异常 %s", spec.id, exc_info=True)
+        return DiscoveryResult(code="unavailable", fetched_at=now_iso())
+    if response.status_code != 200:
+        return _failure(spec, response)
+    return _payload_result(spec, response)
 
 
 async def discover_many(

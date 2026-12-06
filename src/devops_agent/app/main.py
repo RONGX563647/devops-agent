@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from fastapi import FastAPI
 
@@ -112,3 +113,16 @@ def _warn_startup(state: AppState, *, injected: AgentRuntime | None) -> None:
             warn_runtime(state.runtime)
     except Exception:  # noqa: BLE001 - 告警自身失败更不能拦住服务
         logger.warning("启动告警执行失败", exc_info=True)
+
+
+def __getattr__(name: str) -> Any:
+    """兼容旧 ASGI 入口 `devops_agent.app.main:app`（PEP 562）。
+
+    入口收敛后 `app` 只在包级惰性单例上；IDE / 部署里写死的 `main:app` 仍然常见，
+    这里转回同一个实例，避免出现「模块没有 app」的启动错误或两份单例。
+    """
+    if name == "app":
+        from devops_agent.app import _instance  # noqa: PLC0415 - 避免导入期循环
+
+        return _instance()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

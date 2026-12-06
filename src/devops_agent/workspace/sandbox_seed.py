@@ -178,7 +178,7 @@ async def seed_git(
     `history=True` 表示有完整 git 历史（可以 patch 回灌）；空仓库/非 git 为 False。
     """
     await require_git(backend)
-    leaks = leak_paths(root, patterns)
+    leaks = await asyncio.to_thread(leak_paths, root, patterns)
     if leaks:
         raise SeedError(
             "sandbox_seed_contains_secret",
@@ -186,12 +186,13 @@ async def seed_git(
             paths=leaks[:20],
             total=len(leaks),
         )
-    if not has_commits(root):
+    if not await asyncio.to_thread(has_commits, root):
         await _ensure_empty_repo(backend, repo_path)
         return NO_COMMITS, False
 
     workdir = Path(tempfile.mkdtemp(prefix="devops-seed-"))
     bundle = workdir / "seed.bundle"
+    upstream = await asyncio.to_thread(_upstream, root)
     try:
         size = await asyncio.wait_for(
             asyncio.to_thread(create_bundle, root, bundle), timeout=timeout
@@ -214,11 +215,11 @@ async def seed_git(
         if "yes" not in exists:
             await _clone(backend, repo_path)
         else:
-            await _fetch(backend, repo_path, strategy=strategy, upstream=_upstream(root))
+            await _fetch(backend, repo_path, strategy=strategy, upstream=upstream)
         await _checkout_agent_branch(backend, repo_path)
     finally:
         await transfer.run(backend, ["/bin/sh", "-c", f"rm -f {BUNDLE}"])
-    return digest_of(root), True
+    return await asyncio.to_thread(digest_of, root), True
 
 
 def _upstream(root: Path) -> str:
@@ -305,7 +306,7 @@ async def seed_snapshot(
         await transfer.run(backend, ["tar", "-xf", SNAPSHOT, "-C", repo_path])
     finally:
         await transfer.run(backend, ["/bin/sh", "-c", f"rm -f {SNAPSHOT}"])
-    return digest_of(root), False
+    return await asyncio.to_thread(digest_of, root), False
 
 
 async def seed_shallow(
@@ -326,7 +327,7 @@ async def seed_shallow(
     rebuild 重新播种。
     """
     await require_git(backend)
-    leaks = leak_paths(root, patterns)
+    leaks = await asyncio.to_thread(leak_paths, root, patterns)
     if leaks:
         raise SeedError(
             "sandbox_seed_contains_secret",

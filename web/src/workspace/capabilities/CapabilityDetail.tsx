@@ -87,7 +87,12 @@ function FileRow({ file }: { file: CapabilityFile }) {
   );
 }
 
-export function SkillPanel({ detail }: { detail: SkillDetail }) {
+export function SkillPanel({ detail }: { detail: SkillDetail | null | undefined }) {
+  // 旧后端 / 缓存响应可能没有 `detail` 块：这里不能直接读 `detail.local_path`，
+  // 否则一个字段缺失会把整页打成错误边界。
+  if (!detail) {
+    return <p className="cap-hint">详情暂不可用：请重试，或确认后端已更新到最新版本。</p>;
+  }
   return (
     <>
       <dl className="cap-kv">
@@ -173,9 +178,12 @@ export function McpPanel({
   detail,
   tools,
 }: {
-  detail: McpDetail;
+  detail: McpDetail | null | undefined;
   tools: CapabilityToolDetail[];
 }) {
+  if (!detail) {
+    return <p className="cap-hint">详情暂不可用：请重试，或确认后端已更新到最新版本。</p>;
+  }
   const commandLine = [detail.command, ...detail.args].filter(Boolean).join(' ');
   return (
     <>

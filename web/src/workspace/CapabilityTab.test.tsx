@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** 能力页的三块内容各有来源，用例分别盯：工具的就绪标注、技能的折叠、
  * MCP 的未生效原因，以及能力中心不可用时的降级（不能整页白掉）。 */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CapabilityItem } from '../types';
@@ -30,6 +30,7 @@ vi.mock('../api/capabilities', () => ({
 import { fetchContext, fetchToolSchemas } from '../api/client';
 import {
   fetchCapabilities,
+  fetchCapabilityDetail,
   fetchEffectiveCapabilities,
   fetchToolPreflight,
 } from '../api/capabilities';
@@ -62,6 +63,24 @@ function capabilityOf(over: Partial<CapabilityItem>): CapabilityItem {
     effective: true,
     ...over,
   };
+}
+
+function skillDetailOf(over: Partial<CapabilityItem> = {}) {
+  return {
+    ...capabilityOf({ kind: 'skill', ...over }),
+    kind: 'skill',
+    detail: {
+      local_path: '/tmp/demo',
+      entry: 'SKILL.md',
+      source: 'path',
+      has_scripts: false,
+      required_tools: [],
+      files: [],
+      content: '# demo',
+      content_truncated: false,
+      readable: true,
+    },
+  } as never;
 }
 
 function renderTab() {
@@ -97,32 +116,55 @@ describe('会话能力页', () => {
 
     renderTab();
 
-    expect(await screen.findByText('Bash')).toBeTruthy();
+    const nav = await screen.findByRole('navigation', { name: '能力清单' });
+    expect(await within(nav).findByText('Bash')).toBeTruthy();
+    expect(await within(nav).findByText('modern-web-guidance')).toBeTruthy();
+    expect(await within(nav).findByText('github')).toBeTruthy();
     expect(screen.getByText('2 个工具')).toBeTruthy();
     expect(screen.getByText('1 个技能')).toBeTruthy();
     expect(screen.getByText('1 个 MCP')).toBeTruthy();
     expect(screen.getByText('工作区档')).toBeTruthy();
-    // 技能与 MCP 在不同分段，但同名能力不能重复渲染
-    expect(screen.getAllByText('modern-web-guidance')).toHaveLength(1);
-    expect(screen.getByText('github')).toBeTruthy();
   });
 
-  it('工具在左栏，技能 / MCP 在右栏', async () => {
+  it('左侧列表 / 右侧详情：选中技能后右栏切换', async () => {
     vi.mocked(fetchContext).mockResolvedValue({ profile: 'workspace', profile_label: '' } as never);
     vi.mocked(fetchToolSchemas).mockResolvedValue([tool('Bash', '执行命令行')]);
     vi.mocked(fetchToolPreflight).mockResolvedValue({ ok: true, tools: [], missing: [] });
     vi.mocked(fetchCapabilities).mockResolvedValue({
-      items: [capabilityOf({ id: 's1', kind: 'skill', name: 'demo' })],
+      items: [capabilityOf({ id: 's1', kind: 'skill', name: 'demo', description: '演示技能' })],
     });
+    vi.mocked(fetchCapabilityDetail).mockResolvedValue(skillDetailOf({ id: 's1', name: 'demo' }));
     vi.mocked(fetchEffectiveCapabilities).mockResolvedValue({ tools: [], skills: [], hidden: [] });
 
     renderTab();
 
-    const table = await screen.findByRole('region', { name: '本轮可用工具' });
-    const skills = screen.getByRole('heading', { name: '技能' });
-    expect(table.closest('.cap-col-main')).toBeTruthy();
-    expect(skills.closest('.cap-col-aside')).toBeTruthy();
-    expect(table.closest('.cap-col')).not.toBe(skills.closest('.cap-col'));
+    const nav = await screen.findByRole('navigation', { name: '能力清单' });
+    const toolButton = await within(nav).findByRole('button', { name: /Bash/ });
+    expect(toolButton.getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Bash' })).toBeTruthy();
+    expect(screen.getByText('执行命令行')).toBeTruthy();
+
+    const demoButton = await within(nav).findByRole('button', { name: /demo/ });
+    fireEvent.click(demoButton);
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'demo' })).toBeTruthy(),
+    );
+    expect(screen.getByText('演示技能')).toBeTruthy();
+  });
+
+  it('详情响应缺少 detail 块时显示占位，不把整页打成错误边界', async () => {
+    vi.mocked(fetchContext).mockResolvedValue({ profile: 'workspace', profile_label: '' } as never);
+    vi.mocked(fetchToolSchemas).mockResolvedValue([]);
+    vi.mocked(fetchToolPreflight).mockResolvedValue({ ok: true, tools: [], missing: [] });
+    vi.mocked(fetchCapabilities).mockResolvedValue({
+      items: [capabilityOf({ id: 's1', kind: 'skill', name: 'xmind' })],
+    });
+    vi.mocked(fetchCapabilityDetail).mockResolvedValue({ kind: 'skill' } as never);
+    vi.mocked(fetchEffectiveCapabilities).mockResolvedValue({ tools: [], skills: [], hidden: [] });
+
+    renderTab();
+
+    expect(await screen.findByText(/详情暂不可用/)).toBeTruthy();
   });
 
   it('缺依赖的工具标出缺哪个二进制，并说明装完即可恢复', async () => {
@@ -140,7 +182,7 @@ describe('会话能力页', () => {
 
     renderTab();
 
-    expect(await screen.findByText(/缺 rg/)).toBeTruthy();
+    expect((await screen.findAllByText(/缺 rg/)).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('brew install ripgrep')).toBeTruthy();
     expect(screen.getByText(/装上可执行文件/)).toBeTruthy();
   });
@@ -168,7 +210,7 @@ describe('会话能力页', () => {
     expect(await screen.findByText('当前权限档不允许')).toBeTruthy();
   });
 
-  it('技能卡可展开看说明，不展开时只留名字', async () => {
+  it('只有技能时默认选中，右栏直接显示详情', async () => {
     vi.mocked(fetchContext).mockResolvedValue({ profile: 'workspace', profile_label: '' } as never);
     vi.mocked(fetchToolSchemas).mockResolvedValue([]);
     vi.mocked(fetchToolPreflight).mockResolvedValue({ ok: true, tools: [], missing: [] });
@@ -177,16 +219,18 @@ describe('会话能力页', () => {
         capabilityOf({ id: 's1', kind: 'skill', name: 'xmind', description: '画脑图', builtin: true }),
       ],
     });
+    vi.mocked(fetchCapabilityDetail).mockResolvedValue(
+      skillDetailOf({ id: 's1', name: 'xmind', description: '画脑图', builtin: true }),
+    );
     vi.mocked(fetchEffectiveCapabilities).mockResolvedValue({ tools: [], skills: [], hidden: [] });
 
     renderTab();
 
-    const disclosure = await screen.findByRole('button', { name: /xmind/ });
+    const nav = await screen.findByRole('navigation', { name: '能力清单' });
+    const button = await within(nav).findByRole('button', { name: /xmind/ });
+    expect(button.getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('region', { name: 'xmind' })).toBeTruthy();
     expect(screen.getByText('内置')).toBeTruthy();
-    // 展开按钮带 aria-expanded：点开后说明才进 DOM
-    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(disclosure);
-    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('画脑图')).toBeTruthy();
   });
 
@@ -200,6 +244,6 @@ describe('会话能力页', () => {
     renderTab();
 
     expect(await screen.findByText(/能力中心不可用/)).toBeTruthy();
-    expect(screen.getByText('Bash')).toBeTruthy();
+    expect((await screen.findAllByText('Bash')).length).toBeGreaterThanOrEqual(1);
   });
 });

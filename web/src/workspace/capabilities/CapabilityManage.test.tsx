@@ -13,6 +13,7 @@ import { AddCapability } from './AddCapability';
 import { CapabilityCard } from './CapabilityCard';
 
 vi.mock('../../api/capabilities', () => ({
+  fetchCapabilityDetail: vi.fn(),
   createMcp: vi.fn(),
   importSkill: vi.fn(),
   importCapabilityLink: vi.fn(),

@@ -8,7 +8,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../../components/Toast';
 import { reasonOf } from './errors';
 
-const REFRESH_KEYS = ['capabilities', 'capabilities-effective', 'tool-schemas'] as const;
+const REFRESH_KEYS = [
+  'capabilities',
+  'capabilities-effective',
+  'capability-detail',
+  'tool-schemas',
+] as const;
 
 /** 让三类查询一起失效；前缀匹配，带 session / profile 的 key 也会命中。 */
 export function useRefreshCapabilities(): () => void {

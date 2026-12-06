@@ -6,6 +6,7 @@
  */
 
 import type {
+  CapabilityDetail,
   CapabilityItem,
   CapabilityKind,
   CapabilityList,
@@ -37,8 +38,7 @@ export function fetchCapabilities(
 }
 
 /** 三重闸门之后的真实暴露面；`hidden` 说明每项为什么没进来。 */
-export function fetchEffectiveCapabilities(
-  options: { sessionId?: string; profile?: string } = {},
+export function fetchEffectiveCapabilities(  options: { sessionId?: string; profile?: string } = {},
 ): Promise<EffectiveCapabilities> {
   return getJson<EffectiveCapabilities>(
     `/api/capabilities/effective${query({
@@ -51,6 +51,11 @@ export function fetchEffectiveCapabilities(
 /** 外部依赖预检：哪个工具缺哪个可执行文件。 */
 export function fetchToolPreflight(): Promise<ToolPreflight> {
   return getJson<ToolPreflight>('/api/tools/preflight');
+}
+
+/** 单条详情：工具入参、技能文件与 SKILL.md 正文（展开卡片时才拉）。 */
+export function fetchCapabilityDetail(id: string): Promise<CapabilityDetail> {
+  return getJson<CapabilityDetail>(`/api/capabilities/${encodeURIComponent(id)}`);
 }
 
 /** 新增 MCP：先落库（关闭态）再探测，探测失败仍返回 201 + `health=failed`。 */

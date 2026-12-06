@@ -18,7 +18,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from fastapi import FastAPI
 
@@ -28,16 +27,15 @@ from devops_agent.app.routes import install_routes
 from devops_agent.capability import CapabilityService
 from devops_agent.config import load_env, mode
 from devops_agent.conversation.ports import AgentRuntime
+
+# 兼容再导出：测试与旧代码从 `devops_agent.app` 取 `select_runtime`。
+from devops_agent.conversation.runtime.bootstrap import select_runtime as select_runtime
 from devops_agent.conversation.runtime.bootstrap import (
-    describe_runtime,
     warn_concurrency,
     warn_memory_backend,
     warn_missing_tools,
     warn_runtime,
 )
-
-# 兼容再导出：测试与旧代码从 `devops_agent.app` 取 `select_runtime`。
-from devops_agent.conversation.runtime.bootstrap import select_runtime as select_runtime
 from devops_agent.execution import LocalCapabilityRunner, SandboxCapabilityRunner
 
 APP_TITLE = "devops-agent"
@@ -114,16 +112,3 @@ def _warn_startup(state: AppState, *, injected: AgentRuntime | None) -> None:
             warn_runtime(state.runtime)
     except Exception:  # noqa: BLE001 - 告警自身失败更不能拦住服务
         logger.warning("启动告警执行失败", exc_info=True)
-
-
-app = create_app()
-
-
-def runtime_status(runtime: AgentRuntime | None = None) -> dict[str, str]:
-    """当前运行时的自述（兼容入口）。
-
-    省略参数时读模块级 `app` 的运行时 —— 测试会替换 `app.state.runtime` 再断言这里。
-    真正的实现只有 `bootstrap.describe_runtime` 一份，避免两处话术漂移。
-    """
-    current: Any = app.state.runtime if runtime is None else runtime
-    return describe_runtime(current)

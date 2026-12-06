@@ -17,6 +17,8 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 import devops_agent.config.store as config_store
+from devops_agent.config import doctor as config_doctor
+from devops_agent.config.registry import ConfigClass, domain_classes, domain_meta
 from devops_agent.config.store import store
 from devops_agent.config.store.registry import BY_KEY, DomainSpec, env_overlay
 
@@ -67,9 +69,13 @@ def _db_health() -> dict[str, Any]:
 
 def _payload(snapshot: store.Snapshot, spec: DomainSpec) -> dict[str, Any]:
     locked = set(env_overlay(spec.key))
+    meta = domain_meta(spec.key)
     return {
         "domain": spec.key,
         "title": spec.title,
+        "class": meta.cls.value if meta else ConfigClass.RUNTIME.value,
+        "owner": meta.owner if meta else "",
+        "writable_via": meta.writable_via if meta else "",
         "values": snapshot.values,
         "defaults": snapshot.defaults,
         "sources": snapshot.sources,
@@ -98,9 +104,40 @@ def list_domains() -> dict[str, Any]:
     return {
         "mode": config_store.mode(),
         "db_path": str(config_store.db_path()),
+        "classes": domain_classes(),
         "domains": config_store.index(),
         **_db_health(),
     }
+
+
+@router.get("/api/config/tree")
+def config_tree() -> dict[str, Any]:
+    """全量配置树：runtime / reviewed / build / secret / bootstrap 一次列全。
+
+    静态路径必须在 `/{domain}` 之前注册，否则会被当成域名。
+    """
+    return config_doctor.doctor()
+
+
+@router.get("/api/config/env")
+def config_env() -> dict[str, Any]:
+    """环境变量清单与锁定状态；密钥只回 `******`。"""
+    return {"env": config_doctor.env_rows(), "declared": config_doctor.env_spec_count()}
+
+
+@router.get("/api/config/doctor")
+def config_doctor_report() -> dict[str, Any]:
+    """体检报告：逐键来源 + 非法 env + 默认漂移。"""
+    return config_doctor.doctor()
+
+
+@router.get("/api/config/resolved")
+def config_resolved(key: str = Query(..., min_length=3)) -> dict[str, Any]:
+    """单键解析：值 / 来源 / 存储 / 生效时机 / 是否密钥。"""
+    try:
+        return config_doctor.resolved_key(key)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/api/config/{domain}")

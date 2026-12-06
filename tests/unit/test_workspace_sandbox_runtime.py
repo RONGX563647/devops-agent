@@ -732,6 +732,31 @@ def test_prepare_binding_threads_bind_key_and_workdir(
     assert kwargs["sandbox_state"] == sandbox.STATE_NONE
     assert kwargs["tool_workdir"] == sandbox.worktree_path("s-1")
     assert converged == [f"{workspace.id}:s-1"]
+    with store.connect(service.db_path) as conn:
+        lease = conn.execute(
+            "SELECT lease_owner FROM workspace_sandboxes WHERE workspace_id=?",
+            (workspace.id,),
+        ).fetchone()
+    assert lease is not None
+    assert lease[0] == ""  # 收敛结束后必须释放，否则别的 worker 永远抢不到
+
+
+def test_prepare_reports_provisioning_when_lease_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """另一个进程正在收敛：短暂等待后返回 503，不并发再跑一次 seed。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    with store.connect(service.db_path) as conn:
+        sandbox.ensure_row(conn, workspace)
+        assert sandbox.claim(conn, workspace.id, owner="other", ttl_seconds=60)
+    monkeypatch.setattr(sandbox_runtime, "_LEASE_WAIT_S", 0.0)
+    manager = _RecordingManager()
+
+    with pytest.raises(WorkspaceError) as exc:
+        asyncio.run(sandbox_runtime.prepare(_request_with(service, manager), workspace, "s-1"))
+    assert exc.value.code == "sandbox_provisioning"
+    assert manager.calls == []
 
 
 def test_prepare_recovers_dead_cached_sandbox(

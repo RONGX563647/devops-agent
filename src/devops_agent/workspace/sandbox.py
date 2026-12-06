@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -152,6 +153,24 @@ def set_error(conn: Any, workspace_id: str, error_code: str) -> WorkspaceSandbox
     用于「宿主脏」这类不触发重播、但会随宿主状态变化的标记。
     """
     return store.update_sandbox(conn, workspace_id, error_code=error_code, updated_at=now_iso())
+
+
+def claim(conn: Any, workspace_id: str, *, owner: str, ttl_seconds: float) -> bool:
+    """抢收敛租约；跨进程互斥，进程崩溃后靠 `lease_until` 自动过期。"""
+    now = datetime.now(UTC)
+    until = (now + timedelta(seconds=max(float(ttl_seconds), 1.0))).isoformat(timespec="seconds")
+    return store.claim_sandbox(
+        conn,
+        workspace_id,
+        owner=owner,
+        until=until,
+        now=now.isoformat(timespec="seconds"),
+    )
+
+
+def release(conn: Any, workspace_id: str, *, owner: str) -> None:
+    """释放自己持有的租约；别人的锁不会被误放。"""
+    store.release_sandbox(conn, workspace_id, owner=owner, now=now_iso())
 
 
 def clear_error(conn: Any, workspace_id: str) -> WorkspaceSandbox:
@@ -359,6 +378,7 @@ __all__ = [
     "STATE_READY",
     "bind_key_for",
     "branch_name",
+    "claim",
     "clear_error",
     "counts",
     "ensure_row",
@@ -369,6 +389,7 @@ __all__ = [
     "mark_lost",
     "mark_seeded",
     "record_state",
+    "release",
     "repo_path_of",
     "set_error",
     "summary",

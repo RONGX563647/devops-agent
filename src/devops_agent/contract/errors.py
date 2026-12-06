@@ -61,6 +61,8 @@ class ErrorCode(StrEnum):
     SANDBOX_SEED_TOO_LARGE = "sandbox_seed_too_large"
     SANDBOX_SEED_FAILED = "sandbox_seed_failed"
     SANDBOX_SEED_TIMEOUT = "sandbox_seed_timeout"
+    # 另一个进程正在收敛同一工作区：可重试，不是客户端错误
+    SANDBOX_PROVISIONING = "sandbox_provisioning"
     # 删除前回灌失败：409，宿主目录保持不动
     SANDBOX_SYNC_CONFLICT = "sandbox_sync_conflict"
     SANDBOX_LOST = "sandbox_lost"
@@ -107,6 +109,7 @@ STATUS_OF: Final[dict[ErrorCode, int]] = {
     ErrorCode.SANDBOX_SEED_TOO_LARGE: 400,
     ErrorCode.SANDBOX_SEED_FAILED: 503,
     ErrorCode.SANDBOX_SEED_TIMEOUT: 503,
+    ErrorCode.SANDBOX_PROVISIONING: 503,
     ErrorCode.SANDBOX_SYNC_CONFLICT: 409,
     ErrorCode.SANDBOX_LOST: 503,
     ErrorCode.SANDBOX_HISTORY_UNAVAILABLE: 400,

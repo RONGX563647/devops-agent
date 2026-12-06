@@ -19,6 +19,7 @@ import asyncio
 import logging
 import os
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -39,8 +40,14 @@ from devops_agent.workspace.service import WorkspaceService
 
 logger = logging.getLogger(__name__)
 
-# 每工作区一把锁：并发会话同时首轮时，只允许一个去 seed
+# 每工作区一把锁：进程内并发会话同时首轮时，只允许一个去 seed
 _LOCKS: dict[str, asyncio.Lock] = {}
+
+# 跨进程租约：模块级 owner 让同一进程内所有请求共享身份；`uuid` 后缀避免
+# 多进程同 pid（容器里常见）互相认成自己。租约时长覆盖一次 seed 的最坏耗时。
+_LEASE_OWNER = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
+_LEASE_WAIT_S = 5.0
+_LEASE_POLL_S = 0.5
 
 # 孤儿收敛的节流：它是后台语义，不该每轮请求都扫一遍表
 _REAP_EVERY_S = 600.0
@@ -54,6 +61,28 @@ _PROBED: dict[tuple[str, str], float] = {}
 
 def _lock(workspace_id: str) -> asyncio.Lock:
     return _LOCKS.setdefault(workspace_id, asyncio.Lock())
+
+
+async def _claim(service: WorkspaceService, workspace_id: str) -> bool:
+    """尝试拿跨进程租约；拿不到短暂轮询，仍失败就交给调用方报 503。
+
+    租约覆盖 ensure + seed + worktree 的整段时间；进程崩溃时靠 `lease_until`
+    过期，不依赖 finally 一定跑到。
+    """
+    ttl = float(load_workspace().seed_timeout_sec) + 120.0
+    deadline = time.monotonic() + _LEASE_WAIT_S
+    while True:
+        with store.connect(service.db_path) as conn:
+            if sandbox.claim(conn, workspace_id, owner=_LEASE_OWNER, ttl_seconds=ttl):
+                return True
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(_LEASE_POLL_S)
+
+
+def _release(service: WorkspaceService, workspace_id: str) -> None:
+    with store.connect(service.db_path) as conn:
+        sandbox.release(conn, workspace_id, owner=_LEASE_OWNER)
 
 
 async def _probe_alive(workspace_id: str, target: Any) -> bool:
@@ -200,6 +229,27 @@ async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | N
 
     entry = _entry(service, workspace if isinstance(workspace, Workspace) else None, root)
     cwd = _tool_workdir(service, entry, session_id)
+    if not await _claim(service, entry.workspace_id):
+        raise errors.WorkspaceError(
+            errors.SANDBOX_PROVISIONING,
+            "沙箱正在由另一个进程准备，请稍后重试",
+        )
+    try:
+        return await _provision(service, manager, entry, root, workspace, cwd, session_id)
+    finally:
+        _release(service, entry.workspace_id)
+
+
+async def _provision(
+    service: WorkspaceService,
+    manager: Any,
+    entry: WorkspaceSandbox,
+    root: Path,
+    workspace: Any,
+    cwd: str,
+    session_id: str,
+) -> Any:
+    """在已持有租约的前提下完成 ensure → 探活 → 收敛。"""
     target = await manager.ensure(
         root,
         bind_key=entry.bind_key,

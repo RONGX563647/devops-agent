@@ -63,6 +63,26 @@ def test_legacy_bind_key_is_stable_and_path_derived(tmp_path: Path) -> None:
     assert legacy != sandbox.legacy_bind_key(two.root_path)
 
 
+def test_lease_is_exclusive_and_expires(tmp_path: Path) -> None:
+    """跨进程租约：别人拿着时抢不到，同一 owner 可续租，过期后可抢。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, tmp_path)
+    with store.connect(service.db_path) as conn:
+        sandbox.ensure_row(conn, workspace)
+        assert sandbox.claim(conn, workspace.id, owner="a", ttl_seconds=60) is True
+        assert sandbox.claim(conn, workspace.id, owner="b", ttl_seconds=60) is False
+        assert sandbox.claim(conn, workspace.id, owner="a", ttl_seconds=60) is True
+        sandbox.release(conn, workspace.id, owner="a")
+        assert sandbox.claim(conn, workspace.id, owner="b", ttl_seconds=60) is True
+        # 进程崩溃：finally 没跑到，靠 lease_until 过期解锁
+        conn.execute(
+            "UPDATE workspace_sandboxes SET lease_until='2000-01-01T00:00:00+00:00' "
+            "WHERE workspace_id=?",
+            (workspace.id,),
+        )
+        assert sandbox.claim(conn, workspace.id, owner="c", ttl_seconds=60) is True
+
+
 def test_legacy_hash_attach_once_then_new_key(tmp_path: Path) -> None:
     """老记录（`bind_key` 为空）先按旧键 attach，写回后不再变；新记录直接用 id。"""
     service = _service(tmp_path)

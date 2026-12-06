@@ -226,6 +226,41 @@ def update_workspace_sandbox(conn: sqlite3.Connection, workspace_id: str, **fiel
     )
 
 
+def claim_workspace_sandbox(
+    conn: sqlite3.Connection,
+    workspace_id: str,
+    *,
+    owner: str,
+    until: str,
+    now: str,
+) -> bool:
+    """抢占收敛租约；同一 owner 可续租，租约过期后别人可抢。
+
+    条件 UPDATE 是唯一的原子点：读-判断-写分三步做，多 worker 下两个进程
+    都会以为自己抢到了。
+    """
+    cur = conn.execute(
+        """UPDATE workspace_sandboxes
+           SET lease_owner=?, lease_until=?, updated_at=?
+           WHERE workspace_id=?
+             AND (lease_until='' OR lease_until < ? OR lease_owner=?)""",
+        (owner, until, now, workspace_id, now, owner),
+    )
+    return cur.rowcount > 0
+
+
+def release_workspace_sandbox(
+    conn: sqlite3.Connection, workspace_id: str, *, owner: str, now: str
+) -> None:
+    """释放租约；只清自己持有的那把，避免误放别人的锁。"""
+    conn.execute(
+        """UPDATE workspace_sandboxes
+           SET lease_owner='', lease_until='', updated_at=?
+           WHERE workspace_id=? AND lease_owner=?""",
+        (now, workspace_id, owner),
+    )
+
+
 def list_workspace_sandboxes(
     conn: sqlite3.Connection, *, states: tuple[str, ...] = ()
 ) -> list[dict[str, Any]]:

@@ -212,8 +212,9 @@ URL        [https://mcp.example.com/sse]
 
 - 浮层一行只放得下「开关 + 工具数」，回答不了「Grep 为什么一用就报错」「这个技能是谁导入的」。
   这两类问题恰恰是「我这一轮到底有什么」的核心，需要可展开的列表。
-- **只读**：启停 / 探测 / 导入仍归能力中心（`web/src/pages/Capabilities.tsx` 尚未实现，写接口已在 API 层就绪）。
-  在会话页放开关会让「为什么这轮没有 X」多一个说不清的解释源。
+- ~~**只读**：启停 / 探测 / 导入仍归能力中心~~ —— 能力中心页面（`web/src/pages/Capabilities.tsx`）尚未实现，
+  写接口在 API 层就绪却没有任何入口；只读视图因此只解决了一半问题（「少了什么」看得见，「怎么补上」没地方点）。
+  2026-12-06 第二版补上了增删启停，见 §5.5.2。
 
 数据源（四个 GET，均不写状态）：
 
@@ -229,6 +230,53 @@ URL        [https://mcp.example.com/sse]
 
 降级：能力中心未装配（`capability_service_factory` 缺失 → 503）时，技能与 MCP 段显示「能力中心不可用」，
 工具段照常可读 —— 内置工具不依赖能力域。
+
+#### 5.5.2 实现记录（2026-12-06）：会话页的增删启停
+
+第一版只读，用户能看到「这一轮没有 X」却无处可改。能力中心页面没有实现，写接口全在
+API 层空转，于是把写操作落在同一个视图里——**改的入口挨着看的结论**，避免用户在两个
+页面之间来回对照。
+
+**添加（三段，对应三个端点，不合成一个万能表单）**
+
+| 入口 | 端点 | 何时用 |
+|---|---|---|
+| MCP 表单 | `POST /api/capabilities` | stdio 起进程（command + args + env）或 http/sse（url + headers）；探测失败仍 201，卡片带 `last_error` 供改完重试 |
+| 技能包 | `POST /api/capabilities/skills/import` | zip 上传（`source=upload`）或服务器路径（`source=path`，受 `allow_path_import` + `skill_roots` 白名单双重限制） |
+| 链接安装 | `POST /api/capabilities/links/import` | `skill+https://…zip` / `mcp+https://…json`；MCP 配置可含多项，逐项回执，单项失败不冒充整体成功 |
+
+MCP 表单只收结构性字段：`args` 一行一个不加引号，`env` / `headers` 是 `KEY=VALUE` 行
+（值里可以有 `=`，按第一个切）。表单只做「必然失败」的预校验（名字为空 / stdio 缺命令 /
+http 缺地址），配置对不对交给探测——前端猜不出一个 MCP 服务能不能起来。
+
+**启停（两层，语义不同）**
+
+- **全局开关**：卡片右上角 `role="switch"`，走 `POST /{id}/enable|disable`（`scope=global`）。
+  `enable` 先探测、成功才落 `enabled=1`，因此是**悲观更新**：请求返回前 `aria-checked`
+  不变，失败只 toast，不回滚出假状态。
+- **会话覆盖**：卡片展开后「仅本会话关闭 / 打开」，走 `PUT /{id}/binding`
+  （`scope=session, scope_id=<session>`），只改本会话，不动全局意图；
+  已有覆盖时换成「恢复跟随全局」，走新增的 `DELETE /{id}/binding?scope=&scope_id=`。
+
+**删除**：二次确认；先 `disable`（若还在启用）再 `DELETE`，用户不必自己记顺序。
+内置能力没有删除入口（`capability_invalid`），只能停用。
+
+**后端配套的两处修正**
+
+1. 新增 `CapabilityService.clear_binding` + `DELETE /api/capabilities/{id}/binding`。
+   此前只有 `set_binding(false)`，它 upsert 一条 `enabled=0` 而不删行，会话覆盖永远无法撤销。
+2. `delete` 的「还在用」判定从**绑定行数**改为**活跃绑定**（全局 `enabled=1` 或任一
+   `enabled=1` 的覆盖），并在删除前 `purge_bindings` 清掉 `enabled=0` 的残留。
+   旧逻辑下，凡是被会话关过一次的能力都会永久 409，而用户没有任何接口能解开。
+
+**文件与可访问性**
+
+- `web/src/workspace/capabilities/CapabilityCard.tsx`（卡片 + 开关 + 删除）、
+  `AddCapability.tsx`（三段表单）、`hooks.ts`（统一失效三组 key）、`errors.ts`（错误码 → 人话）。
+- 折叠改成「展开按钮 + `aria-controls` 区域」，不再用 `<details>/<summary>`：`summary`
+  里塞开关/按钮会让焦点与朗读都乱掉。
+- 开关用 `aria-checked` + 可见 on/off 文案，`disabled` 期间 `cursor: progress`；
+  表单每个输入都有 `<label for>`，提示用 `aria-describedby` 关联。
 
 ### 5.6 状态与反馈
 
@@ -371,14 +419,15 @@ MCP 工具用服务端注解判定读写：
 | POST | `/api/capabilities` | 新增（`kind=mcp`；技能走 import） |
 | GET | `/api/capabilities/{id}` | 详情（含工具、绑定、最近审计） |
 | PUT | `/api/capabilities/{id}` | 编辑；`If-Match: updated_at` 乐观并发 |
-| DELETE | `/api/capabilities/{id}` | 软删除；有绑定 409 |
+| DELETE | `/api/capabilities/{id}` | 软删除；仍在启用（全局或某范围覆盖开着）409，删除前清掉 `enabled=0` 的残留绑定 |
 | POST | `/api/capabilities/{id}/probe` | 同步探测（超时 8s），返回工具清单 |
 | POST | `/api/capabilities/{id}/enable` | body `{scope, scope_id}`；探测成功才启用 |
 | POST | `/api/capabilities/{id}/disable` | 幂等 |
 | PUT | `/api/capabilities/{id}/binding` | `{scope, scope_id, enabled}`，只影响该范围 |
+| DELETE | `/api/capabilities/{id}/binding?scope=&scope_id=` | 撤销覆盖，回落到全局（幂等） |
 | GET | `/api/capabilities/{id}/tools` | 已发现工具（含读写标注） |
 | GET | `/api/capabilities/effective?session_id=` | 本轮真正暴露的工具/技能 + 被隐藏原因 |
-| POST | `/api/capabilities/skills/import` | multipart：zip / git url / path |
+| POST | `/api/capabilities/skills/import` | multipart：zip 上传 / 服务器路径 |
 | GET | `/api/capabilities/health` | `/health.capabilities` 的数据源 |
 | GET | `/api/capabilities/{id}/audit?limit=` | 审计 |
 

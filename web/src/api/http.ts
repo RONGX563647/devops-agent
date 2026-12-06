@@ -22,6 +22,12 @@ export class ApiError extends Error {
   }
 }
 
+/** 非 2xx 统一翻译：FastAPI 的 detail 原样带出，400 能定位字段、409 能带回原因。 */
+async function failure(resp: Response): Promise<ApiError> {
+  const payload = (await resp.json().catch(() => null)) as { detail?: unknown } | null;
+  return new ApiError(`请求失败 ${resp.status}`, resp.status, payload?.detail ?? null);
+}
+
 /** 统一写请求：非 2xx 时把 FastAPI 的 detail 原样抛出来，交给调用方解读。 */
 export async function sendJson<T>(
   path: string,
@@ -33,9 +39,23 @@ export async function sendJson<T>(
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!resp.ok) {
-    const payload = (await resp.json().catch(() => null)) as { detail?: unknown } | null;
-    throw new ApiError(`请求失败 ${resp.status}`, resp.status, payload?.detail ?? null);
-  }
+  if (!resp.ok) throw await failure(resp);
   return (await resp.json()) as T;
+}
+
+/** multipart 上传：Content-Type 必须交给浏览器带 boundary，不能手写。 */
+export async function sendForm<T>(path: string, form: FormData): Promise<T> {
+  const resp = await fetch(path, { method: 'POST', body: form });
+  if (!resp.ok) throw await failure(resp);
+  return (await resp.json()) as T;
+}
+
+/** 无响应体的写请求（204）：只要没抛错就算成功。 */
+export async function sendVoid(path: string, method: string, body?: unknown): Promise<void> {
+  const resp = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!resp.ok) throw await failure(resp);
 }

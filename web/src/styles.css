@@ -10936,37 +10936,94 @@ a.workspace-chip:hover {
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-md);
 }
-.cap-card > summary {
+.cap-card-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
   align-items: center;
   padding: var(--sp-3) var(--sp-4);
+}
+/* 展开按钮：只包名字与 chevron，开关留在它外面，避免把按钮嵌进可点区域 */
+.cap-disclosure {
+  display: inline-flex;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 0;
   cursor: pointer;
-  list-style: none;
 }
-.cap-card > summary::-webkit-details-marker {
-  display: none;
-}
-/* 自绘 chevron：去掉默认三角后必须补方向提示，否则展开态不可见 */
-.cap-card > summary::before {
-  content: '';
+.cap-chevron {
   inline-size: 0.45em;
   block-size: 0.45em;
   border-right: 2px solid var(--ink-faint);
   border-bottom: 2px solid var(--ink-faint);
   rotate: -45deg;
 }
-.cap-card[open] > summary::before {
+.cap-chevron.is-open {
   rotate: 45deg;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .cap-card > summary::before {
+  .cap-chevron {
     transition: rotate 0.15s;
   }
 }
+.cap-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+/* 开关：原生 button + role="switch"，不使用 checkbox hack（要可读的 on/off 文案） */
+.cap-switch {
+  display: inline-flex;
+  gap: var(--sp-3);
+  align-items: center;
+  margin-inline-start: auto;
+  padding: 2px 6px 2px 2px;
+  font: inherit;
+  color: var(--ink-soft);
+  background: none;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+.cap-switch:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.cap-switch-track {
+  position: relative;
+  inline-size: 26px;
+  block-size: 14px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-pill);
+  transition: background 0.15s;
+}
+.cap-switch-thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 10px;
+  block-size: 10px;
+  background: var(--ink-faint);
+  border-radius: 50%;
+  transition: translate 0.15s, background 0.15s;
+}
+.cap-switch.is-on .cap-switch-track {
+  background: var(--ok-soft);
+}
+.cap-switch.is-on .cap-switch-thumb {
+  translate: 12px 0;
+  background: var(--ok-ink);
+}
+.cap-switch-text {
+  font-size: var(--text-2xs);
+}
 .cap-card-body {
-  padding: 0 var(--sp-4) var(--sp-4) calc(var(--sp-4) + 1em);
+  padding: 0 var(--sp-4) var(--sp-4);
   font-size: var(--text-sm);
   color: var(--ink-soft);
 }
@@ -11031,6 +11088,142 @@ a.workspace-chip:hover {
   padding-left: var(--sp-5);
 }
 .cap-tool-list li {
+  margin-bottom: 2px;
+}
+
+/* 卡片内的操作条：探测 / 会话覆盖 / 删除，靠右但顺序固定 */
+.cap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-soft);
+}
+.cap-actions button {
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  background: var(--surface-muted);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cap-actions button:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--line);
+}
+.cap-actions button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.cap-actions button.is-danger {
+  color: var(--danger-ink);
+  border-color: var(--danger-soft);
+}
+.cap-confirm {
+  display: inline-flex;
+  gap: var(--sp-2);
+}
+/* 添加面板：三种入口用分段按钮切换，表单字段一行一个标签 + 控件 */
+.cap-add-head {
+  display: flex;
+  gap: var(--sp-4);
+  align-items: center;
+  justify-content: space-between;
+}
+.cap-add-head h2 {
+  margin: 0;
+}
+.cap-add-toggle {
+  padding: 2px 10px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  background: var(--surface-muted);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cap-add-toggle:hover {
+  color: var(--ink);
+}
+.cap-seg {
+  display: inline-flex;
+  gap: 2px;
+  margin: var(--sp-3) 0 var(--sp-4);
+  padding: 2px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-md);
+}
+.cap-seg button {
+  padding: 3px 10px;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cap-seg button.is-active {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.cap-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-width: 640px;
+}
+.cap-row {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--sp-2) var(--sp-4);
+  align-items: start;
+}
+.cap-row > label {
+  padding-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+.cap-row > input,
+.cap-row > select,
+.cap-row > textarea {
+  inline-size: 100%;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+.cap-row > textarea {
+  resize: vertical;
+}
+.cap-row > span.cap-hint {
+  grid-column: 2;
+}
+.cap-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  align-items: center;
+}
+.cap-check {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+.cap-receipt {
+  margin: 0;
+  padding-left: var(--sp-5);
+  font-size: var(--text-sm);
+}
+.cap-receipt li {
   margin-bottom: 2px;
 }
 .cap-hidden {

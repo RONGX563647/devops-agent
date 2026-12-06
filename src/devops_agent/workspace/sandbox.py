@@ -182,7 +182,7 @@ def mark_lost(conn: Any, workspace_id: str, *, reason: str = "") -> WorkspaceSan
     """平台回收 / 换镜像：`epoch+1` 并清空 seed 指纹，下次必须重播。"""
     current = store.get_sandbox(conn, workspace_id)
     epoch = (current.epoch if current is not None else 0) + 1
-    return record_state(
+    row = record_state(
         conn,
         workspace_id,
         STATE_LOST,
@@ -191,6 +191,9 @@ def mark_lost(conn: Any, workspace_id: str, *, reason: str = "") -> WorkspaceSan
         epoch=epoch,
         seed_digest="",
     )
+    # 旧沙箱里的工作树随实例一起消失；不清理登记会让上限统计永远偏高。
+    store.mark_worktrees_removed(conn, workspace_id)
+    return row
 
 
 def mark_seeded(

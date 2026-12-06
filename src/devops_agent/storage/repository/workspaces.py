@@ -261,6 +261,74 @@ def release_workspace_sandbox(
     )
 
 
+def get_worktree(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT * FROM workspace_worktrees WHERE session_id=?", (session_id,)
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def upsert_worktree(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """登记/刷新一棵会话工作树；重新登记会把 `removed_at` 清空。"""
+    conn.execute(
+        """INSERT INTO workspace_worktrees
+           (session_id, workspace_id, path, branch, base_commit,
+            created_at, last_used_at, removed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(session_id) DO UPDATE SET
+             workspace_id=excluded.workspace_id,
+             path=excluded.path,
+             branch=excluded.branch,
+             base_commit=excluded.base_commit,
+             last_used_at=excluded.last_used_at,
+             removed_at=NULL""",
+        (
+            row["session_id"],
+            row["workspace_id"],
+            row["path"],
+            row.get("branch", ""),
+            row.get("base_commit", ""),
+            row["created_at"],
+            row["last_used_at"],
+            row.get("removed_at"),
+        ),
+    )
+
+
+def touch_worktree(conn: sqlite3.Connection, session_id: str, *, now: str) -> None:
+    conn.execute(
+        "UPDATE workspace_worktrees SET last_used_at=?, removed_at=NULL WHERE session_id=?",
+        (now, session_id),
+    )
+
+
+def list_worktrees(
+    conn: sqlite3.Connection, workspace_id: str, *, active_only: bool = True
+) -> list[dict[str, Any]]:
+    clause = " AND removed_at IS NULL" if active_only else ""
+    rows = conn.execute(
+        f"SELECT * FROM workspace_worktrees WHERE workspace_id=?{clause} "  # noqa: S608
+        "ORDER BY last_used_at ASC",
+        (workspace_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def mark_worktree_removed(conn: sqlite3.Connection, session_id: str, *, now: str) -> None:
+    conn.execute(
+        "UPDATE workspace_worktrees SET removed_at=? WHERE session_id=? AND removed_at IS NULL",
+        (now, session_id),
+    )
+
+
+def mark_worktrees_removed(conn: sqlite3.Connection, workspace_id: str, *, now: str) -> None:
+    """沙箱被回收/重建：旧工作树随旧实例消失，全部标记移除。"""
+    conn.execute(
+        "UPDATE workspace_worktrees SET removed_at=? WHERE workspace_id=? AND removed_at IS NULL",
+        (now, workspace_id),
+    )
+
+
 def list_workspace_sandboxes(
     conn: sqlite3.Connection, *, states: tuple[str, ...] = ()
 ) -> list[dict[str, Any]]:

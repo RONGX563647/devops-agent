@@ -165,6 +165,25 @@ def test_delete_preflight_blocks_before_touching_remote(
     assert called == []
 
 
+def test_archive_session_runs_finish_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """归档前必须走 `finish_session`：先回灌 patch 再移除工作树。"""
+    client, service = _client(tmp_path)
+    workspace_id = _workspace(service, tmp_path)
+    service.bind_session("s1", workspace_id)
+    called: list[str] = []
+
+    async def fake_finish(request: Any, session_id: str) -> None:
+        del request
+        called.append(session_id)
+
+    monkeypatch.setattr(sandbox_runtime, "finish_session", fake_finish)
+    resp = client.patch("/api/workspaces/sessions/s1", json={"archived": True})
+    assert resp.status_code == 200, resp.text
+    assert called == ["s1"]
+
+
 def test_sync_conflict_is_409(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """回灌失败 → 409 `sandbox_sync_conflict`，宿主目录原封不动。"""
     client, service = _client(tmp_path)

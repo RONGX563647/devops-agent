@@ -45,6 +45,8 @@ ROOT_MISSING = "workspace_root_missing"
 SANDBOX_PROVISIONING = "sandbox_provisioning"
 SANDBOX_SYNC_CONFLICT = "sandbox_sync_conflict"
 SANDBOX_HISTORY_UNAVAILABLE = "sandbox_history_unavailable"
+# 会话工作树达到上限，且没有可安全回收的空闲树：先归档/同步旧会话
+SANDBOX_WORKTREE_LIMIT = "sandbox_worktree_limit"
 SANDBOX_SEED_TIMEOUT = "sandbox_seed_timeout"
 SANDBOX_SEED_CONTAINS_SECRET = "sandbox_seed_contains_secret"
 
@@ -68,6 +70,7 @@ __all__ = [
     "SANDBOX_SEED_CONTAINS_SECRET",
     "SANDBOX_SEED_TIMEOUT",
     "SANDBOX_SYNC_CONFLICT",
+    "SANDBOX_WORKTREE_LIMIT",
     "SOURCE_INVALID",
     "WorkspaceError",
 ]

@@ -68,6 +68,8 @@ class ErrorCode(StrEnum):
     SANDBOX_LOST = "sandbox_lost"
     # 非 git 工作区只能单向快照，没有 diff 可导出
     SANDBOX_HISTORY_UNAVAILABLE = "sandbox_history_unavailable"
+    # 会话工作树达到上限，且没有可安全回收的空闲树
+    SANDBOX_WORKTREE_LIMIT = "sandbox_worktree_limit"
 
     # --- 执行面 ---------------------------------------------------------
     # required=true 时 Docker 执行面不可用：拒绝服务，不悄悄在宿主执行
@@ -113,6 +115,7 @@ STATUS_OF: Final[dict[ErrorCode, int]] = {
     ErrorCode.SANDBOX_SYNC_CONFLICT: 409,
     ErrorCode.SANDBOX_LOST: 503,
     ErrorCode.SANDBOX_HISTORY_UNAVAILABLE: 400,
+    ErrorCode.SANDBOX_WORKTREE_LIMIT: 429,
 }
 
 

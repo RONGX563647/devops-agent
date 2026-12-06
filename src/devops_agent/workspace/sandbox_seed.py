@@ -439,6 +439,43 @@ async def ensure_worktree(backend: object, repo_path: str, *, path: str, branch:
     )
 
 
+async def repo_head(backend: object, repo_path: str) -> str:
+    """沙箱仓库当前 HEAD；登记工作树基线时用。"""
+    return (await transfer.run(backend, ["git", "-C", repo_path, "rev-parse", "HEAD"])).strip()
+
+
+async def worktree_is_idle(backend: object, *, path: str, base_commit: str) -> bool:
+    """工作树是否「没有未提交改动，也没有超出基线的提交」。
+
+    只有这种树可以被上限回收；有改动的树宁可让新会话报错，也不静默丢弃。
+    """
+    if not base_commit:
+        return False
+    dirty = await transfer.run(backend, ["/bin/sh", "-c", f"git -C {path} status --porcelain"])
+    if dirty.strip():
+        return False
+    count = await transfer.run(
+        backend,
+        [
+            "/bin/sh",
+            "-c",
+            f"git -C {path} rev-list --count {base_commit}..HEAD 2>/dev/null || echo x",
+        ],
+    )
+    return count.strip() == "0"
+
+
+async def remove_worktree(backend: object, *, repo_path: str, path: str, branch: str = "") -> None:
+    """移除工作树并尽量删掉对应分支；分支删除失败不影响树已移除。"""
+    await transfer.run(backend, ["git", "-C", repo_path, "worktree", "remove", "--force", path])
+    if not branch:
+        return
+    try:
+        await transfer.run(backend, ["git", "-C", repo_path, "branch", "-D", branch])
+    except transfer.SandboxTransferError:
+        pass
+
+
 __all__ = [
     "AGENT_EMAIL",
     "AGENT_NAME",
@@ -456,8 +493,11 @@ __all__ = [
     "is_git_repo",
     "is_shallow",
     "leak_paths",
+    "remove_worktree",
+    "repo_head",
     "require_git",
     "seed_git",
     "seed_shallow",
     "seed_snapshot",
+    "worktree_is_idle",
 ]

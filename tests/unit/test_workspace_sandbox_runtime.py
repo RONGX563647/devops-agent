@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.config import SandboxPolicy, WorkspacePolicy
 from devops_agent.execution import manager as manager_module
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
@@ -459,9 +460,9 @@ def test_binding_status_reports_counts() -> None:
 
 
 def _request(service: WorkspaceService) -> Any:
-    return SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(workspace_service=service, sandbox_manager=None))
-    )
+    app = SimpleNamespace()
+    ApplicationContainer.install(app, workspace_service=service, sandbox_manager=None)
+    return SimpleNamespace(app=app)
 
 
 def _async_str(value: str) -> Any:
@@ -526,11 +527,9 @@ class _RecordingManager:
 
 
 def _request_with(service: WorkspaceService, manager: Any) -> Any:
-    return SimpleNamespace(
-        app=SimpleNamespace(
-            state=SimpleNamespace(workspace_service=service, sandbox_manager=manager)
-        )
-    )
+    app = SimpleNamespace()
+    ApplicationContainer.install(app, workspace_service=service, sandbox_manager=manager)
+    return SimpleNamespace(app=app)
 
 
 def test_prepare_without_binding_keeps_old_path(tmp_path: Path) -> None:

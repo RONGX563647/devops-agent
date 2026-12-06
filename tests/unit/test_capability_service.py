@@ -10,6 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.capability import CapabilityError, CapabilityService
 from devops_agent.capability.adapters.http import router
 from devops_agent.config import CapabilityPolicy
@@ -254,7 +255,7 @@ def test_http_create_and_probe(tmp_path: Path) -> None:
     """HTTP 契约：创建 → 探测 → 列表；错误码保持结构化 detail。"""
     service = _service(tmp_path)
     app = FastAPI()
-    app.state.capability_service_factory = lambda: service
+    ApplicationContainer.install(app, capability_service_factory=lambda: service)
     app.include_router(router)
     client = TestClient(app)
 

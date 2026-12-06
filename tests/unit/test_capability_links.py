@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.capability import CapabilityError, CapabilityService
 from devops_agent.capability import links as link_io
 from devops_agent.config import CapabilityPolicy
@@ -152,7 +153,7 @@ def test_http_link_import_rejects_plain_http(tmp_path: Path) -> None:
 
     service = _service(tmp_path)
     app = FastAPI()
-    app.state.capability_service_factory = lambda: service
+    ApplicationContainer.install(app, capability_service_factory=lambda: service)
     app.include_router(router)
     response = TestClient(app).post(
         "/api/capabilities/links/import",

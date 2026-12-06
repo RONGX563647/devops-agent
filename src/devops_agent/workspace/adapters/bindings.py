@@ -10,8 +10,8 @@ from typing import Any
 
 from fastapi import Request
 
-from devops_agent.config import load_workspace
 from devops_agent.contract import workspace_http
+from devops_agent.ports import AppStatus, container_of
 from devops_agent.workspace.adapters.sandbox_runtime import prepare
 from devops_agent.workspace.errors import WorkspaceError
 from devops_agent.workspace.models import WorkspaceRef
@@ -19,11 +19,8 @@ from devops_agent.workspace.service import WorkspaceService
 
 
 def workspace_service_of(request: Request) -> WorkspaceService:
-    """取工作区服务：`app.state.workspace_service` 可注入（测试 / 部署自定义）。"""
-    found = getattr(request.app.state, "workspace_service", None)
-    if isinstance(found, WorkspaceService):
-        return found
-    return WorkspaceService(load_workspace())
+    """取工作区服务：容器注册的实例优先（测试 / 部署可覆盖同一字段）。"""
+    return container_of(request).resolve(WorkspaceService)
 
 
 def resolve_workspace(
@@ -56,8 +53,7 @@ async def execution_for(
     """
     if workspace is None:
         return None
-    manager = getattr(request.app.state, "sandbox_manager", None)
-    if manager is None:
+    if container_of(request).resolve(AppStatus).sandbox_manager is None:
         return None
     return await prepare(request, workspace, session_id)
 

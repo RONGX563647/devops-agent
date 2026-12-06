@@ -19,6 +19,9 @@ from devops_agent.capability.service import (
     CapabilityService as CapabilityService,
 )
 from devops_agent.capability.service import (
+    CapabilityServiceFactory as CapabilityServiceFactory,
+)
+from devops_agent.capability.service import (
     open_service as open_service,
 )
 from devops_agent.capability.service import (
@@ -38,6 +41,7 @@ __all__ = [
     "Capability",
     "CapabilityError",
     "CapabilityService",
+    "CapabilityServiceFactory",
     "CapabilityTool",
     "EffectiveCapabilities",
     "SkillPayload",

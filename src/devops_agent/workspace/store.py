@@ -19,6 +19,7 @@ from devops_agent.workspace.models import (
     Workspace,
     WorkspaceSandbox,
     WorkspaceSession,
+    WorkspaceWorktree,
     now_iso,
 )
 
@@ -199,6 +200,60 @@ def list_sandboxes(conn: Any, *, states: tuple[str, ...] = ()) -> list[Workspace
     return [_sandbox(row) for row in repo.list_workspace_sandboxes(conn, states=states)]
 
 
+def _worktree(row: dict[str, Any]) -> WorkspaceWorktree:
+    return WorkspaceWorktree(
+        session_id=str(row["session_id"]),
+        workspace_id=str(row["workspace_id"]),
+        path=str(row["path"]),
+        branch=str(row["branch"]),
+        base_commit=str(row["base_commit"]),
+        created_at=str(row["created_at"]),
+        last_used_at=str(row["last_used_at"]),
+        removed_at=row.get("removed_at"),
+    )
+
+
+def get_worktree(conn: Any, session_id: str) -> WorkspaceWorktree | None:
+    row = repo.get_worktree(conn, session_id)
+    return _worktree(row) if row is not None else None
+
+
+def upsert_worktree(conn: Any, worktree: WorkspaceWorktree) -> None:
+    repo.upsert_worktree(
+        conn,
+        {
+            "session_id": worktree.session_id,
+            "workspace_id": worktree.workspace_id,
+            "path": worktree.path,
+            "branch": worktree.branch,
+            "base_commit": worktree.base_commit,
+            "created_at": worktree.created_at,
+            "last_used_at": worktree.last_used_at,
+            "removed_at": worktree.removed_at,
+        },
+    )
+
+
+def touch_worktree(conn: Any, session_id: str) -> None:
+    repo.touch_worktree(conn, session_id, now=now_iso())
+
+
+def list_worktrees(
+    conn: Any, workspace_id: str, *, active_only: bool = True
+) -> list[WorkspaceWorktree]:
+    return [
+        _worktree(row) for row in repo.list_worktrees(conn, workspace_id, active_only=active_only)
+    ]
+
+
+def mark_worktree_removed(conn: Any, session_id: str) -> None:
+    repo.mark_worktree_removed(conn, session_id, now=now_iso())
+
+
+def mark_worktrees_removed(conn: Any, workspace_id: str) -> None:
+    repo.mark_worktrees_removed(conn, workspace_id, now=now_iso())
+
+
 def bind_session(conn: Any, session: WorkspaceSession) -> None:
     repo.bind_session(
         conn,
@@ -345,12 +400,16 @@ __all__ = [
     "get_session",
     "get_session_binding",
     "get_workspace",
+    "get_worktree",
     "insert",
     "insert_sandbox",
     "list_long_term",
     "list_sandboxes",
     "list_sessions",
     "list_workspaces",
+    "list_worktrees",
+    "mark_worktree_removed",
+    "mark_worktrees_removed",
     "record_orphan",
     "release_sandbox",
     "rename_session",
@@ -358,7 +417,9 @@ __all__ = [
     "session_stat",
     "session_stats",
     "set_session_workspace",
+    "touch_worktree",
     "unbound_session_stats",
+    "upsert_worktree",
     "update",
     "update_sandbox",
 ]

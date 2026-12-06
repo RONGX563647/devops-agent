@@ -221,8 +221,10 @@ def session_detail(session_id: str, request: Request) -> dict[str, Any]:
 
 
 @router.patch(_BASE + "/sessions/{session_id}")
-def update_session(session_id: str, req: UpdateSessionRequest, request: Request) -> dict[str, Any]:
-    """给会话改名或归档；两者都不动 runs，也不动工作区归属。
+async def update_session(
+    session_id: str, req: UpdateSessionRequest, request: Request
+) -> dict[str, Any]:
+    """给会话改名或归档；归档前先回灌并移除沙箱工作树。
 
     路径是三段，不会和 `/{workspace_id}` 抢匹配，但仍放在分组路由附近，
     让「会话相关」的端点集中在一处。
@@ -232,6 +234,9 @@ def update_session(session_id: str, req: UpdateSessionRequest, request: Request)
         result: dict[str, Any] = {"session_id": session_id}
         if req.title is not None:
             result.update(service.rename_session(session_id, req.title))
+        if req.archived is True:
+            # 回灌失败就 409，不归档：归档后再想找回沙箱里的改动只能等 TTL。
+            await sandbox_runtime.finish_session(request, session_id)
         if req.archived is not None:
             result.update(service.archive_session(session_id, archived=req.archived))
         return result

@@ -35,8 +35,10 @@ Dockerfile 已在 `apt-get install` 里加了 `git`（与 `curl ca-certificates 
 改完 Dockerfile 后的重建与滚动步骤：
 
 ```bash
+# 先取宿主实际安装的版本：pyproject 只写了范围，不能 grep 出精确版本。
+AGENTSCOPE_VERSION=$(python -c 'import agentscope; print(agentscope.__version__)')
 docker build -f docker/sandbox.Dockerfile \
-  --build-arg AGENTSCOPE_VERSION=$(grep -m1 'agentscope==' pyproject.toml | sed 's/.*==//;s/".*//') \
+  --build-arg AGENTSCOPE_VERSION="$AGENTSCOPE_VERSION" \
   -t registry.example.com/devops-agent-sandbox:<新tag> .
 docker push registry.example.com/devops-agent-sandbox:<新tag>
 # 换镜像 = 换沙箱：绑定行会 epoch+1 并清空 seed 指纹，下一次对话自动重播代码
@@ -64,6 +66,44 @@ docker run --rm devops-agent-sandbox:2.0.10 sh -c '
 ```
 
 最后一行应输出 `/workspace`。
+
+## 开发工具链（沙箱内可跑门禁）
+
+镜像现在把仓库的开发工具链装进 **gateway venv**，而不是系统 Python：
+
+- `python3`、`pip`、`pytest`、`ruff`、`mypy`、`vulture`、`radon`、`lint-imports`
+  指向同一个解释器。`uv venv` 默认不带 pip，构建时显式 `uv pip install pip`；
+  否则沙箱里 `pip install pytest` 会落到系统 3.11，`python3 -m pytest` 仍找不到。
+- 运行期依赖（`pyyaml` / `python-dotenv` / `python-multipart` / `cryptography` /
+  `py-openjudge` / `nh3` / `trafilatura`）预装，沙箱内的 `pip install` 即使被
+  权限档拒绝也不影响跑测试。
+- Node 24 + npm/npx 从多阶段镜像复制，供 `web/` 的 lint / typecheck / test / build
+  与 `npx -y modern-web-guidance` 使用。
+- `sqlite3` / `jq` / `make` / `fd` 一并安装；`fd-find` 的二进制名是 `fdfind`，
+  镜像里已建 `fd` 软链。
+
+项目本身不装进 venv，测试从仓库根用 `PYTHONPATH=src`：
+
+```bash
+cd /workspace/repo && PYTHONPATH=src python3 -m pytest -q
+PYTHONPATH=src python3 -m ruff check .
+PYTHONPATH=src python3 -m mypy src
+```
+
+验证：
+
+```bash
+docker run --rm devops-agent-sandbox:<tag> sh -c '
+  python3 -m pip --version &&
+  pytest --version &&
+  ruff --version &&
+  mypy --version &&
+  node --version && npm --version &&
+  sqlite3 --version && jq --version && make --version && fd --version'
+```
+
+镜像里**故意不装 Docker**：opensandbox 路径零 Docker 依赖，沙箱内也没有可用的
+daemon。容器化 CI 只能在宿主/CI 上复现，不能在沙箱里起容器。
 
 ## 推送与固定
 

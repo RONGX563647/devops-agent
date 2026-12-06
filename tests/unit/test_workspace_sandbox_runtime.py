@@ -47,7 +47,17 @@ def _service(tmp_path: Path) -> WorkspaceService:
 
 
 def _workspace(service: WorkspaceService, root: Path, name: str = "one") -> Workspace:
-    return service.create_local(name, str(root), mode="in_place")
+    """本文件的用例都验证「沙箱绑定」；把来源标成 git 才会走绑定路径。
+
+    本地目录并存的用例见 `test_prepare_local_source_stays_local_under_remote_policy`。
+    """
+    workspace = service.create_local(name, str(root), mode="in_place")
+    with store.connect(service.db_path) as conn:
+        conn.execute(
+            "UPDATE workspace_repositories SET source='git' WHERE workspace_id=?",
+            (workspace.id,),
+        )
+    return workspace
 
 
 class _FakeWorkspace:
@@ -480,6 +490,7 @@ def test_workspace_brief_switches_to_sandbox_paths() -> None:
     assert "/workspace/repo" in text
     assert "宿主副本" in text
     assert "/workspace/sessions/wt-12345678" in text
+    assert "不要尝试 push" in text
 
     unbound = WorkspaceRef(id="ws_2", root_path="/host/code", name="demo", source="local")
     plain = workspace_brief(unbound, "/host/code")
@@ -493,6 +504,7 @@ class _RecordingManager:
     def __init__(self, *, mode: str = "opensandbox", target: Any = None) -> None:
         self.policy = SimpleNamespace(mode=mode)
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.local_calls: list[str] = []
         self.closed: list[str] = []
         self.target = target or SimpleNamespace(
             mode="opensandbox",
@@ -504,6 +516,10 @@ class _RecordingManager:
     async def ensure(self, host: Any, **kwargs: Any) -> Any:
         self.calls.append((str(host), kwargs))
         return self.target
+
+    async def ensure_local(self, host: Any, **_kwargs: Any) -> Any:
+        self.local_calls.append(str(host))
+        return SimpleNamespace(mode="local", sandbox_id="", backend=None, tool_workdir=str(host))
 
     async def close(self, host: Any) -> None:
         self.closed.append(str(host))
@@ -518,12 +534,30 @@ def _request_with(service: WorkspaceService, manager: Any) -> Any:
 
 
 def test_prepare_without_binding_keeps_old_path(tmp_path: Path) -> None:
-    """绑定开关关 / 模式是 local：行为与改动前完全一致（只按目录取执行面）。"""
+    """全局模式是 local：Git 工作区也走本机，且不建沙箱绑定。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     manager = _RecordingManager(mode="local")
     asyncio.run(sandbox_runtime.prepare(_request_with(service, manager), workspace, "s-1"))
-    assert manager.calls == [(workspace.root_path, {})]
+    assert manager.local_calls == [workspace.root_path]
+    assert manager.calls == []
+
+
+def test_prepare_local_source_stays_local_under_remote_policy(tmp_path: Path) -> None:
+    """全局是 opensandbox 时，本地目录工作区仍然在本机执行，且不产生绑定行。"""
+    service = _service(tmp_path)
+    root = tmp_path / "local-dir"
+    root.mkdir()
+    workspace = service.create_local("local-only", str(root), mode="in_place")
+    manager = _RecordingManager(mode="opensandbox")
+
+    target = asyncio.run(sandbox_runtime.prepare(_request_with(service, manager), workspace, "s-1"))
+
+    assert target.mode == "local"
+    assert manager.local_calls == [workspace.root_path]
+    assert manager.calls == []
+    with store.connect(service.db_path) as conn:
+        assert store.get_sandbox(conn, workspace.id) is None
 
 
 def test_prepare_binding_threads_bind_key_and_workdir(

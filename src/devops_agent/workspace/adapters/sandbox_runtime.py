@@ -245,6 +245,7 @@ def _needs_seed(service: WorkspaceService, workspace_id: str, row: WorkspaceSand
 
     * 没指纹：首次建沙箱 / 平台回收后（`mark_lost` 已清空）→ 必须播。
     * 空仓哨兵：宿主还没有第一个提交 → 等它有了再播，别每轮 `git init`。
+    * 浅克隆哨兵：沙箱里是快照合成提交，增量不可比 → 不重播（重播会抹掉改动）。
     * 非 git：快照没有增量语义，播过一次就够，否则每轮重推整棵树。
     * git：宿主 `HEAD`/脏文件数变了就按 `ff-only` 追一次 —— 这正是
       「不静默 reset」的落点：追不上就留着沙箱现状，等 patch 回灌。
@@ -253,6 +254,8 @@ def _needs_seed(service: WorkspaceService, workspace_id: str, row: WorkspaceSand
         return True
     workspace = workspace_of(service, workspace_id)
     root = Path(workspace.root_path)
+    if row.seed_digest == sandbox_seed.SHALLOW:
+        return False
     if row.seed_digest == sandbox_seed.NO_COMMITS:
         return sandbox_seed.has_commits(root)
     repository = repository_of(service, workspace_id)
@@ -315,6 +318,18 @@ async def _seed_once(
 ) -> tuple[str, bool]:
     is_git = (repository is not None and repository.detected_git) or sandbox_seed.is_git_repo(root)
     if is_git:
+        if sandbox_seed.is_shallow(root):
+            # 浅仓无法用 bundle 复原祖先提交；改成快照 + 沙箱内合成提交，
+            # 保留 worktree / patch 能力，但沙箱里没有宿主的真实历史。
+            logger.warning("工作区 %s 是浅克隆，seed 使用快照合成提交", root)
+            return await sandbox_seed.seed_shallow(
+                backend,
+                root,
+                repo_path=sandbox.REPO_PATH,
+                patterns=list(policy.seed_exclude),
+                max_bytes=policy.seed_max_bytes,
+                timeout=float(policy.seed_timeout_sec),
+            )
         return await sandbox_seed.seed_git(
             backend,
             root,

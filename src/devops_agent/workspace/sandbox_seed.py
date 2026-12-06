@@ -39,6 +39,11 @@ AGENT_EMAIL = "agent@local"
 # 会让每轮都判定「还没 seed」——而重播的第一件事是 `rm -rf` 仓库。
 NO_COMMITS = "no-commits"
 
+# 浅克隆的指纹哨兵：沙箱里是「快照 + 合成提交」，没有宿主的真实增量历史。
+# 指纹固定后不再每轮重播（重播会 `rm -rf` 掉沙箱里的改动）；宿主有新提交时
+# 需要显式 rebuild 才能重新播。
+SHALLOW = "shallow-snapshot"
+
 
 class SeedError(RuntimeError):
     """seed 失败：带稳定错误码，由适配层翻成 HTTP。"""
@@ -72,6 +77,16 @@ def has_commits(root: Path) -> bool:
     return _git(root, "rev-parse", "--verify", "HEAD").returncode == 0
 
 
+def is_shallow(root: Path) -> bool:
+    """浅克隆（`git clone --depth=N`）不能用 `bundle --all` 复原。
+
+    浅仓的 HEAD 提交记录着不存在的父提交，bundle 不带父对象，接收端
+    `git clone` 会报 `remote did not send all necessary objects`。
+    """
+    result = _git(root, "rev-parse", "--is-shallow-repository")
+    return result.returncode == 0 and result.stdout.strip().lower() == "true"
+
+
 def leak_paths(root: Path, patterns: list[str]) -> list[str]:
     """列出**已提交**且命中排除模式的文件；空列表表示可以安全 seed。"""
     result = _git(root, "ls-files", "-z")
@@ -81,17 +96,35 @@ def leak_paths(root: Path, patterns: list[str]) -> list[str]:
     return [name for name in names if _match(name, patterns)]
 
 
+# 模板文件不是密钥：`.env.example` / `.env.sample` / `.env.template` / `.env.dist`
+# 都会被 `.env.*` 命中，但里面只有占位符。已提交的模板不应阻止 seed —— 否则
+# 带 `.env.example` 的仓库（包括本仓库自己）永远进不了沙箱。
+_TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
+
+
+def _is_env_template(name: str) -> bool:
+    lowered = name.lower()
+    return lowered.startswith(".env") and lowered.endswith(_TEMPLATE_SUFFIXES)
+
+
 def _match(path: str, patterns: list[str]) -> bool:
     """按「整路径」与「任一路径段之后」两种口径匹配排除模式。
 
     只比 basename 会漏掉 `secrets/prod.yaml`（模式是 `secrets/**`）；
     只比整路径会漏掉任何一级目录下的 `.env` —— 两种都要试。
+
+    `.env.*` 对 `.env.example` 这类模板放行；如果用户显式把模板名写进
+    patterns，仍然按显式规则拦截（显式 > 默认）。
     """
     normalized = path.replace("\\", "/")
     base = normalized.rsplit("/", 1)[-1]
+    template = _is_env_template(base)
     for pattern in patterns:
-        if fnmatch.fnmatch(normalized, pattern) or fnmatch.fnmatch(base, pattern):
-            return True
+        if not (fnmatch.fnmatch(normalized, pattern) or fnmatch.fnmatch(base, pattern)):
+            continue
+        if template and pattern in (".env.*", ".env*"):
+            continue
+        return True
     return False
 
 
@@ -275,6 +308,48 @@ async def seed_snapshot(
     return digest_of(root), False
 
 
+async def seed_shallow(
+    backend: object,
+    root: Path,
+    *,
+    repo_path: str,
+    patterns: list[str],
+    max_bytes: int,
+    timeout: float,
+) -> tuple[str, bool]:
+    """浅克隆：快照 + 沙箱内合成一个提交，保留 worktree / patch 能力。
+
+    浅仓的 HEAD 指向不存在的父提交，`bundle --all` 生成的文件无法被 clone；
+    这里改为把当前工作树打成快照，在沙箱里 `git init` 后提交一次，形成
+    `agent/workspace` 分支。宿主真实历史不完整，因此返回 `SHALLOW` 哨兵：
+    上层不会每轮重播（重播会 `rm -rf` 掉沙箱改动），宿主有新提交时由显式
+    rebuild 重新播种。
+    """
+    await require_git(backend)
+    leaks = leak_paths(root, patterns)
+    if leaks:
+        raise SeedError(
+            "sandbox_seed_contains_secret",
+            "仓库里有已提交的敏感文件，seed 会把它们送进远端沙箱",
+            paths=leaks[:20],
+            total=len(leaks),
+        )
+    await seed_snapshot(backend, root, repo_path=repo_path, max_bytes=max_bytes, timeout=timeout)
+    await transfer.run(
+        backend,
+        [
+            "/bin/sh",
+            "-c",
+            f"git -C {repo_path} init -q"
+            f" && git -C {repo_path} add -A"
+            f" && git -C {repo_path} -c user.name={AGENT_NAME} -c user.email={AGENT_EMAIL}"
+            f" commit -q --allow-empty -m 'seed snapshot (shallow source)'"
+            f" && git -C {repo_path} checkout -B agent/workspace",
+        ],
+    )
+    return SHALLOW, True
+
+
 _SKIP_DIRS = frozenset(
     {".git", "node_modules", ".venv", "__pycache__", ".mypy_cache", ".pytest_cache"}
 )
@@ -323,14 +398,17 @@ __all__ = [
     "AGENT_NAME",
     "BUNDLE",
     "NO_COMMITS",
+    "SHALLOW",
     "SeedError",
     "create_bundle",
     "digest_of",
     "ensure_worktree",
     "has_commits",
     "is_git_repo",
+    "is_shallow",
     "leak_paths",
     "require_git",
     "seed_git",
+    "seed_shallow",
     "seed_snapshot",
 ]

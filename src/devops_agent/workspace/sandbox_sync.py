@@ -137,17 +137,32 @@ async def _has_head(backend: Any, workdir: str) -> bool:
 
 
 async def _commit(backend: Any, workdir: str, session_id: str) -> bool:
-    """提交本轮改动（作者固定 agent<agent@local>）；已无待提交内容则跳过。"""
+    """提交本轮改动（作者固定 agent<agent@local>）；已无待提交内容则跳过。
+
+    参数用 argv 直接传给 git，不拼 `/bin/sh -c`：`session_id` 来自请求，拼进
+    单引号字符串就是一个命令注入面。
+    """
     message = f"agent: session {session_id} turn"
-    script = (
-        f"git -C {workdir} -c user.name=devops-agent -c user.email=agent@local "
-        f"commit -q -m '{message}' && echo yes"
-    )
     try:
-        out = await transfer.run(backend, ["/bin/sh", "-c", script])
+        await transfer.run(
+            backend,
+            [
+                "git",
+                "-C",
+                workdir,
+                "-c",
+                "user.name=devops-agent",
+                "-c",
+                "user.email=agent@local",
+                "commit",
+                "-q",
+                "-m",
+                message,
+            ],
+        )
     except transfer.SandboxTransferError:
         return False
-    return "yes" in out
+    return True
 
 
 __all__ = ["TRUNCATE_BYTES", "patch_name", "sync_out"]

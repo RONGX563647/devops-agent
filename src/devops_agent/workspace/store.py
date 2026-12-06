@@ -6,6 +6,7 @@ SQL 全部在 `observability/repository/workspaces.py`；本模块只做「连�
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -18,14 +19,26 @@ from devops_agent.workspace.models import (
     Workspace,
     WorkspaceSandbox,
     WorkspaceSession,
+    now_iso,
 )
+
+# 进程内已建表的库路径。建表与补列是幂等但昂贵的：一次收敛会开 6+ 次连接，
+# 每次重跑 `executescript(_SCHEMA)` 既浪费又会拿写锁。进程生命周期内只需一次；
+# 测试用不同 tmp_path，天然互不影响。
+_INITIALIZED: set[str] = set()
+_INIT_LOCK = threading.Lock()
 
 
 @contextmanager
 def connect(db_path: Path | None = None) -> Iterator[Any]:
     """打开已建表的连接；一个 with 块就是一次原子操作。"""
     with repo.connect(db_path) as conn:
-        repo.init_db(conn)
+        path = db_path if db_path is not None else repo.default_db_path()
+        key = str(Path(path).expanduser().resolve())
+        with _INIT_LOCK:
+            if key not in _INITIALIZED:
+                repo.init_db(conn)
+                _INITIALIZED.add(key)
         yield conn
 
 
@@ -271,10 +284,45 @@ def delete_long_term(conn: Any, scope_id: str) -> int:
     return repo.delete_long_term_scope(conn, "workspace", scope_id)
 
 
+def record_orphan(
+    conn: Any,
+    *,
+    sandbox_id: str,
+    workspace_id: str,
+    image: str = "",
+    epoch: int = 0,
+    reason: str = "",
+) -> None:
+    """保留一台未确认销毁的沙箱；工作区行删除后这条记录仍在。"""
+    if not sandbox_id:
+        return
+    repo.record_sandbox_orphan(
+        conn,
+        sandbox_id=sandbox_id,
+        workspace_id=workspace_id,
+        image=image,
+        epoch=epoch,
+        reason=reason,
+        now=now_iso(),
+    )
+
+
+def resolve_orphan(conn: Any, sandbox_id: str) -> None:
+    """销毁已确认：标记解决，不删行（审计与排障要能看到它曾经是孤儿）。"""
+    if not sandbox_id:
+        return
+    repo.resolve_sandbox_orphan(conn, sandbox_id, now=now_iso())
+
+
+def count_orphans(conn: Any) -> int:
+    return repo.count_sandbox_orphans(conn)
+
+
 __all__ = [
     "bind_session",
     "connect",
     "count_long_term",
+    "count_orphans",
     "count_sessions",
     "count_workspaces",
     "delete",
@@ -293,7 +341,9 @@ __all__ = [
     "list_sandboxes",
     "list_sessions",
     "list_workspaces",
+    "record_orphan",
     "rename_session",
+    "resolve_orphan",
     "session_stat",
     "session_stats",
     "set_session_workspace",

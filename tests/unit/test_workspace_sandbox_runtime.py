@@ -413,6 +413,50 @@ def test_pre_delete_skips_unbound_workspace(tmp_path: Path) -> None:
     assert result == {"synced": None, "destroyed": "none"}
 
 
+def test_unconfirmed_destroy_keeps_orphan_after_workspace_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """销毁未确认时留独立记录：工作区行被删掉后，`/health` 仍能看到风险。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    with store.connect(service.db_path) as conn:
+        sandbox.ensure_row(conn, workspace)
+        sandbox.record_state(conn, workspace.id, sandbox.STATE_READY, sandbox_id="sbx-9")
+    monkeypatch.setattr(sandbox_lifecycle, "destroy", _async_str("unsupported"))
+
+    outcome = asyncio.run(
+        sandbox_runtime._destroy_remote(_request(service), service, workspace, sandbox_id="sbx-9")
+    )
+    assert outcome == "unsupported"
+    service.delete(workspace.id, force=True)
+    with store.connect(service.db_path) as conn:
+        assert store.count_orphans(conn) == 1
+
+
+def test_confirmed_destroy_resolves_orphan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """重试销毁成功：孤儿记录关闭，但行保留供审计。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    with store.connect(service.db_path) as conn:
+        sandbox.ensure_row(conn, workspace)
+        sandbox.record_state(conn, workspace.id, sandbox.STATE_READY, sandbox_id="sbx-10")
+        store.record_orphan(
+            conn,
+            sandbox_id="sbx-10",
+            workspace_id=workspace.id,
+            reason="sandbox_failed",
+        )
+        assert store.count_orphans(conn) == 1
+    monkeypatch.setattr(sandbox_lifecycle, "destroy", _async_str("destroyed"))
+
+    outcome = asyncio.run(
+        sandbox_runtime._destroy_remote(_request(service), service, workspace, sandbox_id="sbx-10")
+    )
+    assert outcome == "destroyed"
+    with store.connect(service.db_path) as conn:
+        assert store.count_orphans(conn) == 0
+
+
 def test_reap_orphans_keeps_row(tmp_path: Path) -> None:
     """超时的 `deleting` 只标 `orphan_unconfirmed`，行留着 —— 那是唯一线索。"""
     service = _service(tmp_path)
@@ -701,6 +745,22 @@ def test_sync_workspace_is_noop_outside_sandbox(
         sandbox_runtime.sync_workspace(_request_with(service, None), workspace.id, reason="manual")
     )
     assert result == {"path": "", "bytes": 0, "truncated": False, "committed": False}
+
+
+def test_sync_workspace_rejects_unbound_session(tmp_path: Path) -> None:
+    """会话 id 决定取哪棵工作树；不属于本工作区就 404，不能读别人的 diff。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    other = _workspace(service, make_repo(tmp_path / "repo2"), "two")
+    service.bind_session("s1", other.id)
+
+    with pytest.raises(WorkspaceError) as exc:
+        asyncio.run(
+            sandbox_runtime.sync_workspace(
+                _request_with(service, None), workspace.id, session_id="s1"
+            )
+        )
+    assert exc.value.code == "workspace_not_found"
 
 
 def test_sync_workspace_records_timestamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

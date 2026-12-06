@@ -137,13 +137,21 @@ def _factories(
         build_guard(cwd, scope, decision_sink, container=container),
         *(middlewares or []),
     ]
+
     # 远端 backend 不能用宿主路径解析 Glob helper（会拼成 /workspace/E:\...）。
-    # backend_factory 为空才是本机模式；容器模式一定由工厂注入远端 backend。
-    glob_helper = _REMOTE_GLOB_HELPER_PATH if backend_factory is not None else None
+    # 判据必须与框架选解释器的判据同源：`Glob` 内部用
+    # `isinstance(backend, LocalBackend)` 决定 `sys.executable` 还是 `python3`，
+    # 这里若改用「有没有注入 factory」或 `container` 去判路径，两者就会漂移 ——
+    # 一端给本机解释器、另一端给容器路径，同样报 `No such file or directory`。
+    def glob_tool() -> ToolBase:
+        instance = backend()
+        helper = None if isinstance(instance, LocalBackend) else _REMOTE_GLOB_HELPER_PATH
+        return Glob(middlewares=mws, backend=instance, glob_helper_path=helper)
+
     factories: dict[str, Callable[[], ToolBase]] = {
         "bash": lambda: Bash(cwd=cwd, middlewares=mws, backend=backend()),
         "read": lambda: Read(middlewares=mws, backend=backend()),
-        "glob": lambda: Glob(middlewares=mws, backend=backend(), glob_helper_path=glob_helper),
+        "glob": glob_tool,
         "grep": lambda: Grep(middlewares=mws, backend=backend()),
         "write": lambda: Write(middlewares=mws, backend=backend()),
         "edit": lambda: Edit(middlewares=mws, backend=backend()),

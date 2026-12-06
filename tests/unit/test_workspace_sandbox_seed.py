@@ -163,8 +163,8 @@ def test_seed_size_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     shell = Shell()
     host = make_repo(tmp_path / "host")
 
-    def fake_bundle(root: Path, dest: Path, timeout: float = 120.0) -> int:
-        del root, timeout
+    def fake_bundle(root: Path, dest: Path, timeout: float = 120.0, ref: str = "") -> int:
+        del root, timeout, ref
         dest.write_bytes(b"x" * 4096)
         return 4096
 
@@ -331,13 +331,95 @@ def test_snapshot_seed_skips_rebuildable_dirs(tmp_path: Path) -> None:
 
     digest, history, _ = asyncio.run(
         sandbox_seed.seed_snapshot(
-            shell, host, repo_path=posix(remote), max_bytes=1 << 20, timeout=60
+            shell,
+            host,
+            repo_path=posix(remote),
+            patterns=[],
+            max_bytes=1 << 20,
+            timeout=60,
         )
     )
     assert history is False
     assert digest == sandbox_seed.digest_of(host)
     assert (remote / "src" / "a.py").read_text(encoding="utf-8") == "print(1)\n"
     assert not (remote / "node_modules").exists()
+
+
+def test_snapshot_seed_excludes_untracked_secrets(tmp_path: Path) -> None:
+    """快照不是 git 对象：未跟踪的 `.env` / 私钥必须在打包时被过滤掉。"""
+    shell = Shell()
+    host = tmp_path / "host"
+    host.mkdir()
+    (host / ".env").write_text("TOKEN=secret\n", encoding="utf-8")
+    (host / "secrets").mkdir()
+    (host / "secrets" / "prod.yaml").write_text("key: value\n", encoding="utf-8")
+    (host / "ok.txt").write_text("ok\n", encoding="utf-8")
+    remote = tmp_path / "snap"
+
+    asyncio.run(
+        sandbox_seed.seed_snapshot(
+            shell,
+            host,
+            repo_path=posix(remote),
+            patterns=[".env", ".env.*", "secrets/**"],
+            max_bytes=1 << 20,
+            timeout=60,
+        )
+    )
+    assert not (remote / ".env").exists()
+    assert not (remote / "secrets" / "prod.yaml").exists()
+    assert (remote / "ok.txt").read_text(encoding="utf-8") == "ok\n"
+
+
+def test_seed_git_bundles_only_current_branch(tmp_path: Path) -> None:
+    """只送当前分支：别的分支不参与 worktree，也不该被顺带送进远端。"""
+    shell = Shell()
+    host = make_repo(tmp_path / "host")
+    base = git(host, "rev-parse", "--abbrev-ref", "HEAD")
+    git(host, "checkout", "-q", "-b", "other")
+    (host / "other.txt").write_text("other\n", encoding="utf-8")
+    git(host, "add", "-A")
+    git(host, "commit", "-q", "-m", "other")
+    git(host, "checkout", "-q", base)
+    remote = tmp_path / "sbx"
+
+    asyncio.run(
+        sandbox_seed.seed_git(
+            shell,
+            host,
+            repo_path=posix(remote),
+            patterns=[],
+            max_bytes=64 << 20,
+            timeout=120,
+        )
+    )
+    branches = git(remote, "branch", "-a")
+    assert "other" not in branches
+    assert base in branches
+
+
+def test_sync_out_does_not_shell_interpret_session_id(tmp_path: Path) -> None:
+    """`session_id` 是请求字段，不能拼进 `/bin/sh -c` 的命令串。"""
+    shell = Shell()
+    repo = make_repo(tmp_path / "sbx")
+    (repo / "a.txt").write_text("changed\n", encoding="utf-8")
+    marker = tmp_path / "pwned"
+    session = f"x'; touch {marker}; #"
+
+    result = asyncio.run(
+        sandbox_sync.sync_out(
+            shell,
+            workdir=posix(repo),
+            artifacts=tmp_path / "artifacts",
+            reason="manual",
+            session_id=session,
+            max_bytes=1 << 20,
+            timeout=60,
+        )
+    )
+    assert result["committed"] is True
+    assert not marker.exists()
+    assert git(repo, "log", "-1", "--format=%s") == f"agent: session {session} turn"
 
 
 def test_sync_out_writes_patch_without_applying(tmp_path: Path) -> None:

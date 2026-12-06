@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -155,6 +156,42 @@ def test_delete_with_bound_sessions_needs_force(tmp_path: Path) -> None:
         service.delete(ws.id)
     assert exc.value.code == errors.IN_USE
     assert service.delete(ws.id, force=True)["deleted"] is True
+
+
+def test_store_connect_initializes_schema_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同一库路径只建表/补列一次：一次收敛会开 6+ 次连接。"""
+    from devops_agent.storage import repository as repo
+    from devops_agent.workspace import store
+
+    calls: list[int] = []
+    real = repo.init_db
+
+    def counting(conn: Any) -> None:
+        calls.append(1)
+        real(conn)
+
+    monkeypatch.setattr(repo, "init_db", counting)
+    path = tmp_path / "once.db"
+    for _ in range(3):
+        with store.connect(path) as conn:
+            conn.execute("SELECT 1")
+    assert len(calls) == 1
+
+
+def test_preflight_delete_rejects_without_side_effects(tmp_path: Path) -> None:
+    """只读校验：有会话持有时抛 409，且登记与目录都还在。"""
+    repo = tmp_path / "preflight"
+    repo.mkdir()
+    service = _service(tmp_path)
+    ws = service.create_local("preflight", str(repo))
+    service.bind_session("s1", ws.id)
+    with pytest.raises(errors.WorkspaceError) as exc:
+        service.preflight_delete(ws.id)
+    assert exc.value.code == errors.IN_USE
+    assert service.detail(ws.id)["id"] == ws.id
+    service.preflight_delete(ws.id, force=True)
 
 
 def test_browse_only_lists_whitelisted_dirs(tmp_path: Path) -> None:

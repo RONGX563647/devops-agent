@@ -16,14 +16,15 @@ from __future__ import annotations
 
 from functools import cache
 
+# 配置统一层：环境变量 Broker 与注册表（ADR-0009 / SPEC-0027）。
+from devops_agent.config import doctor as doctor
+
 # 显式再导出（`as` 同名）：模型已下沉到 config_schema，但旧代码与测试都从
 # `devops_agent.config` 取这些名字，改名只该改 import 源、不该改调用方。
 from devops_agent.config.env import load_env as load_env
 from devops_agent.config.envfile import EnvWriteError as EnvWriteError
 from devops_agent.config.envfile import read_var as read_var
 from devops_agent.config.envfile import set_var as set_var
-
-# 配置统一层：环境变量 Broker 与注册表（ADR-0009 / SPEC-0027）。
 from devops_agent.config.environment import UnknownEnv as UnknownEnv
 from devops_agent.config.environment import env_bool as env_bool
 from devops_agent.config.environment import env_dynamic as env_dynamic
@@ -125,6 +126,7 @@ __all__ = [
     "TokenizerSettings",
     "WorkspacePolicy",
     "clear_cache",
+    "doctor",
     "config_dir",
     "config_domain_classes",
     "config_spec_of",

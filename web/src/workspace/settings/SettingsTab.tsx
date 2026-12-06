@@ -10,14 +10,15 @@ import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { fetchConfigIndex } from '../../api/client';
+import { ConfigOverview } from './ConfigOverview';
 import { DomainEditor } from './DomainEditor';
 import { ModelPanel } from './model/ModelPanel';
 import { ProvidersPanel } from './providers/ProvidersPanel';
 import { SectionTree } from './SectionTree';
 import { Tour } from './Tour';
 
-/** 不在域注册表里的两个「设置专属」分区。 */
-const EXTRA = new Set(['model', 'providers']);
+/** 不在域注册表里的三个「设置专属」分区。 */
+const EXTRA = new Set(['model', 'providers', 'overview']);
 
 interface Props {
   initialSection?: string | null;
@@ -91,7 +92,8 @@ export function SettingsTab({ initialSection, initialField }: Props) {
             />
           )}
           {section === 'providers' && <ProvidersPanel onDirtyChange={markDirty} />}
-          {section !== 'model' && section !== 'providers' && (
+          {section === 'overview' && <ConfigOverview />}
+          {section !== 'model' && section !== 'providers' && section !== 'overview' && (
             <DomainEditor domain={section} onDirtyChange={markDirty} />
           )}
         </div>

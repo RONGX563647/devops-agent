@@ -10,6 +10,7 @@ import type {
   Breakdown,
   ConfigDomain,
   ConfigIndex,
+  ConfigTree,
   CostMetrics,
   Health,
   HealthMetrics,
@@ -391,6 +392,11 @@ export function resetConfigDomain(
   body: { keys?: string[]; all?: boolean },
 ): Promise<ConfigDomain> {
   return sendJson<ConfigDomain>(`/api/config/${encodeURIComponent(domain)}/reset`, 'POST', body);
+}
+
+/** 全量配置树：逐键的值 / 来源 / 存储 / 生效时机（SPEC-0027）。 */
+export function fetchConfigTree(): Promise<ConfigTree> {
+  return getJson<ConfigTree>('/api/config/tree');
 }
 
 /** 导出该域的覆盖项 yaml：可直接进 PR 评审。 */

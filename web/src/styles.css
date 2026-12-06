@@ -11521,3 +11521,93 @@ a.workspace-chip:hover {
   padding-left: var(--sp-5);
   font-size: var(--text-sm);
 }
+
+/* ---- 配置总览（SPEC-0027）：逐键来源表，窄容器转卡片 ---- */
+.cfg-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 80vh);
+  container-type: inline-size;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+}
+.cfg-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-xs);
+}
+.cfg-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+.cfg-table th,
+.cfg-table td {
+  padding: 5px 10px;
+  text-align: start;
+  white-space: nowrap;
+  border-block-end: 1px solid var(--line-soft);
+}
+.cfg-table thead th {
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.cfg-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--surface-1);
+  font-weight: 500;
+}
+.cfg-table tbody tr:hover td,
+.cfg-table tbody tr:hover th {
+  background: var(--surface-hover);
+}
+.cfg-table tr.is-drifted th {
+  color: var(--warn-ink);
+}
+.cfg-drift-flag {
+  margin-inline-start: 6px;
+  font-size: var(--text-2xs);
+  color: var(--warn-ink);
+}
+.cfg-warnings {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);
+  font-size: var(--text-xs);
+  color: var(--warn-ink);
+  background: var(--warn-soft);
+  border-radius: var(--radius-md);
+}
+
+/* 窄容器：表头转卡片，列标签用 ::before 注入 */
+@container (width < 620px) {
+  .cfg-table,
+  .cfg-table thead,
+  .cfg-table tbody,
+  .cfg-table tr,
+  .cfg-table th,
+  .cfg-table td {
+    display: block;
+  }
+  .cfg-table thead {
+    display: none;
+  }
+  .cfg-table tr {
+    margin-block-end: 1px;
+    border-block-end: 1px solid var(--line-soft);
+  }
+  .cfg-table tbody th {
+    position: static;
+    white-space: normal;
+  }
+  .cfg-table td {
+    white-space: normal;
+    border-block-end: none;
+  }
+  .cfg-table td::before {
+    content: attr(data-label) ": ";
+    color: var(--ink-faint);
+  }
+}

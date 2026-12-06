@@ -131,7 +131,7 @@ def test_seed_shallow_builds_synthetic_git_repo(tmp_path: Path) -> None:
 
     shell = Shell()
     remote = tmp_path / "sbx" / "repo"
-    digest, history = asyncio.run(
+    digest, history, _ = asyncio.run(
         sandbox_seed.seed_shallow(
             shell,
             shallow,
@@ -192,7 +192,7 @@ def test_seed_no_commits_sentinel_is_idempotent(tmp_path: Path) -> None:
     host.mkdir()
     git(host, "init", "-q")
     remote = tmp_path / "sbx"
-    digest, history = asyncio.run(
+    digest, history, _ = asyncio.run(
         sandbox_seed.seed_git(
             shell,
             host,
@@ -207,7 +207,7 @@ def test_seed_no_commits_sentinel_is_idempotent(tmp_path: Path) -> None:
     assert (remote / ".git").is_dir()
 
     (remote / "written-in-sandbox.txt").write_text("keep me", encoding="utf-8")
-    again, _ = asyncio.run(
+    again, _, _ = asyncio.run(
         sandbox_seed.seed_git(
             shell,
             host,
@@ -227,7 +227,7 @@ def test_seed_git_clone_then_ff_only(tmp_path: Path) -> None:
     host = make_repo(tmp_path / "host")
     remote = tmp_path / "sbx" / "repo"
 
-    digest, history = asyncio.run(
+    digest, history, _ = asyncio.run(
         sandbox_seed.seed_git(
             shell,
             host,
@@ -245,7 +245,7 @@ def test_seed_git_clone_then_ff_only(tmp_path: Path) -> None:
     git(host, "commit", "-q", "-am", "second")
     assert sandbox_seed.digest_of(host) != digest
 
-    again, _ = asyncio.run(
+    again, _, advanced = asyncio.run(
         sandbox_seed.seed_git(
             shell,
             host,
@@ -256,11 +256,36 @@ def test_seed_git_clone_then_ff_only(tmp_path: Path) -> None:
         )
     )
     assert again == sandbox_seed.digest_of(host)
+    assert advanced is True
     assert shell.ran("fetch")
     assert shell.ran("merge --ff-only")
     # 真追上了：沙箱里的 HEAD 与宿主一致，而不是「命令跑了但没合进去」
     assert git(remote, "rev-parse", "HEAD") == git(host, "rev-parse", "HEAD")
     assert (remote / "README.md").read_text(encoding="utf-8") == "seed v2\n"
+
+
+def test_seed_git_reports_behind_when_ff_fails(tmp_path: Path) -> None:
+    """沙箱里有未提交改动导致 ff-only 失败：返回 `advanced=False`，不能假装同步。"""
+    shell = Shell()
+    host = make_repo(tmp_path / "host")
+    remote = tmp_path / "sbx" / "repo"
+    args = {
+        "repo_path": posix(remote),
+        "patterns": [],
+        "max_bytes": 64 << 20,
+        "timeout": 120,
+    }
+    _, _, advanced = asyncio.run(sandbox_seed.seed_git(shell, host, **args))
+    assert advanced is True
+
+    # 沙箱根分支上的本地改动 + 宿主对同一文件的新提交 → merge 被拒。
+    (remote / "README.md").write_text("sandbox local edit\n", encoding="utf-8")
+    (host / "README.md").write_text("host v2\n", encoding="utf-8")
+    git(host, "commit", "-q", "-am", "second")
+
+    _, _, advanced = asyncio.run(sandbox_seed.seed_git(shell, host, **args))
+    assert advanced is False
+    assert (remote / "README.md").read_text(encoding="utf-8") == "sandbox local edit\n"
 
 
 def test_ensure_worktree_is_idempotent(tmp_path: Path) -> None:
@@ -304,7 +329,7 @@ def test_snapshot_seed_skips_rebuildable_dirs(tmp_path: Path) -> None:
     (host / "node_modules" / "pkg" / "index.js").write_text("x\n", encoding="utf-8")
     remote = tmp_path / "snap"
 
-    digest, history = asyncio.run(
+    digest, history, _ = asyncio.run(
         sandbox_seed.seed_snapshot(
             shell,
             host,

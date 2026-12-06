@@ -44,6 +44,11 @@ NO_COMMITS = "no-commits"
 # 需要显式 rebuild 才能重新播。
 SHALLOW = "shallow-snapshot"
 
+# 增量追不上：宿主有新提交，但沙箱根分支的 ff-only 合并失败（通常是有未回灌
+# 的改动）。这不是 seed 失败 —— 代码已经播过，只是沙箱停在旧基线。必须显式
+# 记录，否则界面会一直显示 ready，用户以为模型看到的是最新代码。
+SEED_BEHIND = "sandbox_seed_behind"
+
 
 class SeedError(RuntimeError):
     """seed 失败：带稳定错误码，由适配层翻成 HTTP。"""
@@ -178,10 +183,12 @@ async def seed_git(
     max_bytes: int,
     timeout: float,
     strategy: str = "ff-only",
-) -> tuple[str, bool]:
-    """把宿主仓库推成沙箱里的 `repo_path`；返回 `(digest, history)`。
+) -> tuple[str, bool, bool]:
+    """把宿主仓库推成沙箱里的 `repo_path`；返回 `(digest, history, advanced)`。
 
     `history=True` 表示有完整 git 历史（可以 patch 回灌）；空仓库/非 git 为 False。
+    `advanced=False` 表示沙箱已存在但 ff-only 没追上宿主（有未回灌改动），
+    上层必须记 `SEED_BEHIND`，不能把宿主指纹当成已同步。
     """
     await require_git(backend)
     leaks = await asyncio.to_thread(leak_paths, root, patterns)
@@ -194,7 +201,7 @@ async def seed_git(
         )
     if not await asyncio.to_thread(has_commits, root):
         await _ensure_empty_repo(backend, repo_path)
-        return NO_COMMITS, False
+        return NO_COMMITS, False, True
 
     workdir = Path(tempfile.mkdtemp(prefix="devops-seed-"))
     bundle = workdir / "seed.bundle"
@@ -214,6 +221,7 @@ async def seed_git(
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
+    advanced = True
     try:
         exists = await transfer.run(
             backend, ["/bin/sh", "-c", f"test -d {repo_path}/.git && echo yes || echo no"]
@@ -221,11 +229,11 @@ async def seed_git(
         if "yes" not in exists:
             await _clone(backend, repo_path)
         else:
-            await _fetch(backend, repo_path, strategy=strategy, upstream=upstream)
+            advanced = await _fetch(backend, repo_path, strategy=strategy, upstream=upstream)
         await _checkout_agent_branch(backend, repo_path)
     finally:
         await transfer.run(backend, ["/bin/sh", "-c", f"rm -f {BUNDLE}"])
-    return await asyncio.to_thread(digest_of, root), True
+    return await asyncio.to_thread(digest_of, root), True, advanced
 
 
 def _upstream(root: Path) -> str:
@@ -245,11 +253,12 @@ async def _clone(backend: object, repo_path: str) -> None:
     await transfer.run(backend, ["git", "clone", "--no-hardlinks", BUNDLE, repo_path])
 
 
-async def _fetch(backend: object, repo_path: str, *, strategy: str, upstream: str) -> None:
+async def _fetch(backend: object, repo_path: str, *, strategy: str, upstream: str) -> bool:
     """已 seed 的沙箱增量更新：只允许 fast-forward，不静默 reset。
 
     reset 会把沙箱里没回灌的改动直接抹掉 —— 那比「宿主新提交没进去」糟得多。
-    因此 ff 失败时保留沙箱现状，由 patch 回灌把改动取回来后再合并。
+    返回是否真的追上了；`False` 时上层必须把 `SEED_BEHIND` 写进绑定行，而不是
+    假装同步成功（旧实现会吞掉异常并继续写宿主指纹，沙箱永久落后且无告警）。
     """
     await transfer.run(
         backend,
@@ -260,8 +269,9 @@ async def _fetch(backend: object, repo_path: str, *, strategy: str, upstream: st
     try:
         await transfer.run(backend, argv)
     except transfer.SandboxTransferError:
-        # 沙箱里有未回灌的改动：保留现状，下次 sync_out 之后才能合并
-        pass
+        # 沙箱里有未回灌的改动：保留现状，等回灌后再合并。
+        return False
+    return True
 
 
 async def _checkout_agent_branch(backend: object, repo_path: str) -> None:
@@ -295,7 +305,7 @@ async def seed_snapshot(
     patterns: list[str],
     max_bytes: int,
     timeout: float,
-) -> tuple[str, bool]:
+) -> tuple[str, bool, bool]:
     """非 git / 浅克隆：tar 快照单向推过去，`history=False`。
 
     快照不是 git 对象，`leak_paths()` 的「已跟踪文件」闸门管不到它；因此
@@ -321,7 +331,7 @@ async def seed_snapshot(
         await transfer.run(backend, ["tar", "-xf", SNAPSHOT, "-C", repo_path])
     finally:
         await transfer.run(backend, ["/bin/sh", "-c", f"rm -f {SNAPSHOT}"])
-    return await asyncio.to_thread(digest_of, root), False
+    return await asyncio.to_thread(digest_of, root), False, True
 
 
 async def seed_shallow(
@@ -332,7 +342,7 @@ async def seed_shallow(
     patterns: list[str],
     max_bytes: int,
     timeout: float,
-) -> tuple[str, bool]:
+) -> tuple[str, bool, bool]:
     """浅克隆：快照 + 沙箱内合成一个提交，保留 worktree / patch 能力。
 
     浅仓的 HEAD 指向不存在的父提交，`bundle --all` 生成的文件无法被 clone；
@@ -370,7 +380,7 @@ async def seed_shallow(
             f" && git -C {repo_path} checkout -B agent/workspace",
         ],
     )
-    return SHALLOW, True
+    return SHALLOW, True, True
 
 
 _SKIP_DIRS = frozenset(
@@ -425,6 +435,7 @@ __all__ = [
     "AGENT_NAME",
     "BUNDLE",
     "NO_COMMITS",
+    "SEED_BEHIND",
     "SHALLOW",
     "SeedError",
     "create_bundle",

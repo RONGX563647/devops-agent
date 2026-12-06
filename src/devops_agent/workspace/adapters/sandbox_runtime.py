@@ -344,6 +344,7 @@ async def _seed_once(
         backend,
         root,
         repo_path=sandbox.REPO_PATH,
+        patterns=list(policy.seed_exclude),
         max_bytes=policy.seed_max_bytes,
         timeout=float(policy.seed_timeout_sec),
     )
@@ -397,6 +398,13 @@ async def sync_workspace(
     """把沙箱里的改动落成宿主 artifacts；非沙箱模式返回空结果。"""
     service = _service(request)
     workspace = workspace_of(service, workspace_id)
+    if session_id:
+        # 会话决定取哪棵工作树；不校验归属就能读到别的会话的 diff。
+        # 不传 session_id 时仍按仓库根同步（既有的手动入口）。
+        with store.connect(service.db_path) as conn:
+            binding = store.get_session_binding(conn, session_id)
+        if binding is None or binding.workspace_id != workspace_id:
+            raise errors.WorkspaceError(errors.NOT_FOUND, "会话未绑定该工作区")
     target = await prepare(request, workspace, session_id)
     if target is None or getattr(target, "mode", "") != "opensandbox":
         return {"path": "", "bytes": 0, "truncated": False, "committed": False}

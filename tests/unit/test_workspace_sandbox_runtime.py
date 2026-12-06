@@ -662,6 +662,22 @@ def test_sync_workspace_is_noop_outside_sandbox(
     assert result == {"path": "", "bytes": 0, "truncated": False, "committed": False}
 
 
+def test_sync_workspace_rejects_unbound_session(tmp_path: Path) -> None:
+    """会话 id 决定取哪棵工作树；不属于本工作区就 404，不能读别人的 diff。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    other = _workspace(service, make_repo(tmp_path / "repo2"), "two")
+    service.bind_session("s1", other.id)
+
+    with pytest.raises(WorkspaceError) as exc:
+        asyncio.run(
+            sandbox_runtime.sync_workspace(
+                _request_with(service, None), workspace.id, session_id="s1"
+            )
+        )
+    assert exc.value.code == "workspace_not_found"
+
+
 def test_sync_workspace_records_timestamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """回灌成功要记 `last_sync_at`：前端靠它说「改动什么时候取回来的」。"""
     service = _service(tmp_path)

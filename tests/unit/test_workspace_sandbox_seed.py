@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,70 @@ def test_seed_secret_gate_matches_nested_patterns(tmp_path: Path) -> None:
     host = make_repo(tmp_path / "host", extra={"secrets/prod.yaml": "k: v\n", "a/b/.env": "T=1\n"})
     leaks = sandbox_seed.leak_paths(host, ["secrets/**", ".env"])
     assert leaks == ["a/b/.env", "secrets/prod.yaml"]
+
+
+def test_seed_secret_gate_allows_env_templates(tmp_path: Path) -> None:
+    """`.env.*` 不应把 `.env.example` / `.env.sample` 当密钥；真正的 `.env` 仍拦。"""
+    host = make_repo(
+        tmp_path / "host",
+        extra={
+            ".env.example": "TOKEN=\n",
+            ".env.sample": "TOKEN=\n",
+            ".env": "TOKEN=real-secret\n",
+        },
+    )
+    leaks = sandbox_seed.leak_paths(host, [".env", ".env.*", "*.pem"])
+    assert leaks == [".env"]
+
+
+def test_seed_secret_gate_explicit_template_still_blocks(tmp_path: Path) -> None:
+    """显式把模板名写进 patterns 时仍然生效（显式规则优先于默认放行）。"""
+    host = make_repo(tmp_path / "host", extra={".env.example": "TOKEN=\n"})
+    assert sandbox_seed.leak_paths(host, [".env.example"]) == [".env.example"]
+
+
+def test_seed_shallow_builds_synthetic_git_repo(tmp_path: Path) -> None:
+    """浅克隆无法 bundle：快照后在沙箱内合成提交，worktree 仍然可用。"""
+    origin = make_repo(tmp_path / "origin")
+    (origin / "second.txt").write_text("v2\n", encoding="utf-8")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-q", "-m", "second")
+
+    shallow = tmp_path / "shallow"
+    subprocess.run(  # noqa: S603 - 测试自己拼参数
+        ["git", "clone", "--depth=1", origin.as_uri(), str(shallow)],
+        capture_output=True,
+        check=True,
+    )
+    assert sandbox_seed.is_shallow(shallow)
+
+    shell = Shell()
+    remote = tmp_path / "sbx" / "repo"
+    digest, history = asyncio.run(
+        sandbox_seed.seed_shallow(
+            shell,
+            shallow,
+            repo_path=posix(remote),
+            patterns=[],
+            max_bytes=64 << 20,
+            timeout=120,
+        )
+    )
+    assert digest == sandbox_seed.SHALLOW
+    assert history is True
+    assert git(remote, "rev-parse", "--abbrev-ref", "HEAD") == "agent/workspace"
+    assert (remote / "README.md").is_file()
+
+    worktree = tmp_path / "wt-shallow"
+    asyncio.run(
+        sandbox_seed.ensure_worktree(
+            shell,
+            posix(remote),
+            path=posix(worktree),
+            branch="agent/ws_shallow-abcdef12",
+        )
+    )
+    assert (worktree / ".git").is_file()
 
 
 def test_seed_size_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

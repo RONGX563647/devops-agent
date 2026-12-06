@@ -216,6 +216,8 @@ def meta_of(
         "params_sha": prompt_meta["params_sha"],
         "model": active["target_model"],
         "judge_model": active["judge_model"],
+        # 同源裁判会系统性放水：记录事实，让报告与页面能显式告警。
+        "judge_same_as_model": active["judge_model"] == active["target_model"],
         "oj_version": oj_version,
         "config_id": cases[0].config_id if cases else "",
         "case_count": len(cases),

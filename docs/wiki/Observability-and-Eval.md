@@ -144,7 +144,7 @@ verdict 同时背了「模型好不好」「证据齐不齐」「测全了没有
 | `verdict` | 模型过没过 | 五态 |
 | `scope` | 测了哪些赛道 | `single_track` / `selected` / `full` + `unmeasured_tracks` |
 | `causes[]` | 为什么没过 | 每条带 `severity`：`blocking` 否决 / `advisory` 只提示 |
-| `evidence` | 凭什么这么说 | 裁判档位、校准样本量、实测赛道数 |
+| `evidence` | 凭什么这么说 | 裁判档位、校准样本量、实测赛道数、裁判是否与被测模型同源 |
 
 判法：`fail` 优先（规则失败或违规超限）；否则 `scope` 不是 `full` → `partial`
 （局部结论，不作发布门禁）；否则有 advisory（裁判没跑/未校准）→ `unvalidated`；
@@ -160,6 +160,10 @@ judge_uncalibrated` 都是 advisory；`soft` 只能把不达标降为 `unvalidat
 `off` 表示没有校准记录，裁判分只展示、结论只能是 `unvalidated`。页面上给的是
 升级进度，不假装已校准。`soft` 存在的意义就是让 `n≥30` 的人工标注能被用起来；
 旧实现把它写成「永远 unvalidated」，等于让 `pass` 只能依赖 `n≥100` 的 `hard`。
+
+**同源裁判告警**：当 `judge_model == model` 时，批次 `evidence.judge_same_as_model`
+为真，`causes` 增加一条 `judge_same_as_model` advisory，CLI 也会在 stderr 提示。
+它不改变 verdict（同源是配置事实，不是模型质量），但页面与报告必须让人看见。
 
 **规则通过率与判分通过率分开**：声明了裁判的用例，裁判没跑出来不得算 passed，
 但也不该被打成规则失败 —— 否则「忘了开裁判」会被读成「规则大面积坏掉」。

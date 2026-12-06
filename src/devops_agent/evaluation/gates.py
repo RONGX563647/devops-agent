@@ -36,7 +36,9 @@ MAX_PARETO = 20
 #: 阻断性原因：出现即不能判 pass。
 BLOCKING_CODES = frozenset({"sample_short", "pass_rate_below", "violations_above"})
 #: 提示性原因：只让结论降为 unvalidated，不否决规则门禁。
-ADVISORY_CODES = frozenset({"judge_missing", "judge_below", "judge_uncalibrated"})
+ADVISORY_CODES = frozenset(
+    {"judge_missing", "judge_below", "judge_uncalibrated", "judge_same_as_model"}
+)
 
 
 def track_stats(results: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

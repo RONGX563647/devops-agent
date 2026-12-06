@@ -26,18 +26,9 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from devops_agent.app.routes import install_routes
 from devops_agent.capability import CapabilityService
-from devops_agent.capability.adapters.http import router as capability_router
 from devops_agent.config import load_env, load_health, load_sandbox, mode
-from devops_agent.config.adapters.http import router as config_router
-from devops_agent.conversation.http import (
-    confirm_router,
-    context_router,
-    health_router,
-    model_config_router,
-    session_router,
-    stream_router,
-)
 from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
 from devops_agent.conversation.runtime.bootstrap import (
     describe_runtime,
@@ -52,22 +43,11 @@ from devops_agent.conversation.runtime.bootstrap import (
 # 兼容再导出：测试与旧代码从 `gateway.app` 取 `select_runtime`。
 from devops_agent.conversation.runtime.bootstrap import select_runtime as select_runtime
 from devops_agent.conversation.runtime.prompt import resolve_workdir
-from devops_agent.evaluation.adapters.http.edit import router as openjudge_edit_router
-from devops_agent.evaluation.adapters.http.memory import router as memory_eval_router
-from devops_agent.evaluation.adapters.http.read import router as openjudge_router
 from devops_agent.execution import LocalCapabilityRunner, SandboxCapabilityRunner
-from devops_agent.execution.adapters.http import router as sandbox_router
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
 from devops_agent.execution.subprocess_compat import report as subprocess_report
-from devops_agent.input.adapters.http import router as attachments_router
-from devops_agent.memory.adapters.http import router as memory_router
-from devops_agent.model.adapters.http import router as providers_router
-from devops_agent.security.adapters.http import router as secrets_router
 from devops_agent.telemetry import PendingStore, RunRecorder, reap_orphan_runs
-from devops_agent.telemetry.adapters.http import router as observability_router
-from devops_agent.tooling.adapters.http import router as tools_router
-from devops_agent.workspace.adapters.http import router as workspace_router
 
 APP_TITLE = "devops-agent"
 
@@ -235,35 +215,8 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
         return CapabilityService(runner=LocalCapabilityRunner(), sandbox_runner=sandbox_runner)
 
     application.state.capability_service_factory = capability_service
-    # 4) 路由：外部能力模块在前，网关自己的 HTTP 面在后（/health 先于流式端点）
-    for business_router in (
-        observability_router,
-        # 执行面状态 / 诊断 / 重试（SPEC-0023）
-        sandbox_router,
-        openjudge_router,
-        openjudge_edit_router,
-        memory_eval_router,
-        attachments_router,
-        secrets_router,
-        tools_router,
-        context_router,
-        # 多网关模型目录（SPEC-0018）：网关清单 / 模型列表 / 能力卡
-        providers_router,
-        # 模型参数三层可配（SPEC-0001）：部署默认 / 会话覆盖 / 只读凭据
-        model_config_router,
-        # 配置中心（ADR-0005）：health / input / memory / gateway 的部署旋钮
-        config_router,
-        memory_router,
-        # 工作区（SPEC-0021）：默认关闭，enabled=false 时全部 404
-        workspace_router,
-        # 能力中心（SPEC-0024）：Tool / MCP / Skill 的启停与执行位置
-        capability_router,
-    ):
-        application.include_router(business_router)
-    application.include_router(health_router)
-    application.include_router(stream_router)
-    application.include_router(confirm_router)
-    application.include_router(session_router)
+    # 4) 路由：清单与顺序在 `app/routes.py`，组合根只负责调用
+    install_routes(application)
     # 5) 启动告警：只喊一次，且不 fail-fast（缺 rg 不该拒绝启动）
     try:
         warn_missing_tools()

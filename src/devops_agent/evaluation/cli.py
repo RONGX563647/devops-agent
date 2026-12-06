@@ -116,6 +116,7 @@ async def _run(args: argparse.Namespace) -> int:
     )
     for track, stats in sorted(summary["tracks"].items()):
         print(f"  {track}: {stats['passed']}/{stats['total']} {stats['verdict']}")
+    _warn_same_source(summary)
     # step3: 组件门禁优先；否则按默认「非 pass 即 1」或 nightly 的「仅 fail 即 1」
     required = _tracks(args.gate_track)
     if required:
@@ -141,6 +142,16 @@ def _gate_exit_code(summary: dict[str, Any], required: list[str]) -> int:
         print(f"组件门禁未通过：{', '.join(bad)}", file=sys.stderr)
         return 1
     return 0
+
+
+def _warn_same_source(summary: dict[str, Any]) -> None:
+    evidence = summary.get("evidence") or {}
+    if evidence.get("judge_same_as_model"):
+        print(
+            "警告：裁判与被测模型同源，分数可能系统性偏松；"
+            "建议在「用例与模型」里配置独立裁判模型。",
+            file=sys.stderr,
+        )
 
 
 async def _grade(args: argparse.Namespace) -> int:
@@ -182,6 +193,7 @@ async def _grade(args: argparse.Namespace) -> int:
     )
     out_dir = Path(args.out_dir) if args.out_dir else Path("workspace/evals/openjudge/regrade")
     run.write_artifacts(out_dir, traces, summary)
+    _warn_same_source(summary)
     print(f"verdict={summary['verdict']} out={out_dir}")
     return 0 if summary["verdict"] == "pass" else 1
 

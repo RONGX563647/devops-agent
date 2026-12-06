@@ -689,6 +689,14 @@ def test_meta_records_semantic_prompt_and_fixture_sha(fixtures: Path) -> None:
     assert len(meta["prompt_sha"]) == 64
     assert meta["fixtures_sha"]
     assert meta["refs_sha"]
+    assert "judge_same_as_model" in meta
+
+
+def test_same_source_warning(capsys: pytest.CaptureFixture[str]) -> None:
+    cli._warn_same_source({"evidence": {"judge_same_as_model": True}})
+    assert "同源" in capsys.readouterr().err
+    cli._warn_same_source({"evidence": {"judge_same_as_model": False}})
+    assert capsys.readouterr().err == ""
 
 
 def test_compare_flags_model_and_prompt_changes(tmp_path: Path) -> None:

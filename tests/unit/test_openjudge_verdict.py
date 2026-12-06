@@ -130,6 +130,15 @@ def test_full_batch_with_hard_calibration_passes() -> None:
     assert summary["tracks"]["A"]["verdict"] == "pass"
 
 
+def test_same_source_judge_is_advisory_and_visible() -> None:
+    """同源裁判是可信度风险，必须出现在 evidence / causes，但不改变 verdict。"""
+    meta = {**hard_meta(), "judge_same_as_model": True}
+    summary = report.summarize([], [], full_batch(), meta=meta)
+    assert summary["evidence"]["judge_same_as_model"] is True
+    assert any(item["code"] == "judge_same_as_model" for item in summary["causes"])
+    assert summary["verdict"] == "pass"
+
+
 def test_missing_calibration_meta_is_unknown_not_valid() -> None:
     summary = report.summarize([], [], [row("a1", "A")], meta={})
     assert summary["calibration"]["checked"] is False

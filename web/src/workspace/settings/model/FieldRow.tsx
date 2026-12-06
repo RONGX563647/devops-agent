@@ -34,6 +34,8 @@ interface FieldRowProps {
   onToggleChain: () => void;
   onPatch: (patch: ModelPatch) => void;
   onReset: () => void;
+  /** 行获得焦点/被点击：右栏说明跟着切到这一项。 */
+  onFocusField: () => void;
 }
 
 /** 空值显示成「—」：它表示「跟随下层」，不是 0 也不是空字符串。 */
@@ -143,10 +145,13 @@ export function FieldRow({
   onToggleChain,
   onPatch,
   onReset,
+  onFocusField,
 }: FieldRowProps) {
   return (
     <div
       className={`mcd-row${dirty ? ' is-dirty' : ''}${highlight ? ' is-highlight' : ''}`}
+      onFocusCapture={onFocusField}
+      onClick={onFocusField}
     >
       <div className="mcd-row-head">
         <span className="mcd-row-label" id={`mcd-label-${spec.key}`}>

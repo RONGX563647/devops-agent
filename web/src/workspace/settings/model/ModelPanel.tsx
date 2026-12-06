@@ -31,7 +31,7 @@ import { docFor } from '../docs';
 import { PRESETS } from '../Tour';
 import { DocPanel } from './DocPanel';
 import { ModelForm } from './ModelForm';
-import { GROUPS, labelOf } from './groups';
+import { GROUPS, groupOf, labelOf } from './groups';
 import { useCatalog } from './useCatalog';
 import { boundError, dangersOf, errorText } from './validation';
 
@@ -58,6 +58,9 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
   // 迁移时不能顺手丢掉：它挡的不是误触，而是「不知道自己在改什么」。
   const [ack, setAck] = useState(false);
   const [activeField, setActiveField] = useState(initialField || 'context_size');
+  // 右栏说明可以收起：三栏在窄屏/专注编辑时是噪声，按钮常驻、鼠标可点。
+  const [showDoc, setShowDoc] = useState(true);
+  const activeGroup = groupOf(activeField);
   const catalog = useCatalog();
   const pendingField = useRef<string | null>(initialField ?? null);
 
@@ -230,23 +233,34 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
             这一页决定「用哪个模型、一次能跑多远」。值落盘在 config/model.local.yaml。
           </p>
         </div>
-        <div className="mp-scope" role="group" aria-label="保存范围">
+        <div className="mp-actions">
+          <div className="mp-scope" role="group" aria-label="保存范围">
+            <button
+              type="button"
+              className={`mp-scope-btn${scope === 'session' ? ' is-active' : ''}`}
+              aria-pressed={scope === 'session'}
+              disabled={!session}
+              onClick={() => switchScope('session')}
+            >
+              本次会话
+            </button>
+            <button
+              type="button"
+              className={`mp-scope-btn${scope === 'global' ? ' is-active' : ''}`}
+              aria-pressed={scope === 'global'}
+              onClick={() => switchScope('global')}
+            >
+              全局默认
+            </button>
+          </div>
           <button
             type="button"
-            className={`mp-scope-btn${scope === 'session' ? ' is-active' : ''}`}
-            aria-pressed={scope === 'session'}
-            disabled={!session}
-            onClick={() => switchScope('session')}
+            className="ghost-btn mp-doc-toggle"
+            aria-expanded={showDoc}
+            aria-controls="mp-doc-panel"
+            onClick={() => setShowDoc((value) => !value)}
           >
-            本次会话
-          </button>
-          <button
-            type="button"
-            className={`mp-scope-btn${scope === 'global' ? ' is-active' : ''}`}
-            aria-pressed={scope === 'global'}
-            onClick={() => switchScope('global')}
-          >
-            全局默认
+            {showDoc ? '收起说明' : '展开说明'}
           </button>
         </div>
       </header>
@@ -274,6 +288,28 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
         <span className="mp-presets-note">只填草稿，仍需保存</span>
       </div>
 
+      <nav className="mp-groups" aria-label="参数分组">
+        {GROUPS.map((group) => (
+          <button
+            key={group.id}
+            type="button"
+            className={`mp-group-chip${activeGroup === group.id ? ' is-active' : ''}`}
+            aria-current={activeGroup === group.id ? 'true' : undefined}
+            onClick={() => {
+              document
+                .getElementById(`mp-group-${group.id}`)
+                ?.scrollIntoView?.({ block: 'start' });
+              setActiveField(group.items[0]?.key ?? activeField);
+            }}
+          >
+            {group.label}
+            {changedByGroup.get(group.id) ? (
+              <span className="mp-group-count">{changedByGroup.get(group.id)}</span>
+            ) : null}
+          </button>
+        ))}
+      </nav>
+
       {config.isError ? (
         <div className="cfg-error" role="alert">
           <p>读取模型参数失败。</p>
@@ -286,26 +322,7 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
           <span /><span /><span /><span />
         </div>
       ) : (
-        <div className="mp-body">
-          <nav className="mp-nav" aria-label="参数分组">
-            {GROUPS.map((group) => (
-              <button
-                key={group.id}
-                type="button"
-                className="mp-nav-item"
-                onClick={() => {
-                  document.getElementById(`mp-group-${group.id}`)?.scrollIntoView?.({ block: 'start' });
-                  setActiveField(group.items[0]?.key ?? activeField);
-                }}
-              >
-                {group.label}
-                {changedByGroup.get(group.id) ? (
-                  <span className="mp-nav-count">{changedByGroup.get(group.id)}</span>
-                ) : null}
-              </button>
-            ))}
-          </nav>
-
+        <div className={`mp-body${showDoc ? '' : ' is-doc-hidden'}`}>
           <div className="mp-scroll">
             <ModelForm
               shown={shown}
@@ -343,6 +360,7 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
             catalog={config.data?.catalog}
             error={fieldError}
             live={dirtyKeys.includes(activeField)}
+            hidden={!showDoc}
           />
         </div>
       )}

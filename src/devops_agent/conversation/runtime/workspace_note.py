@@ -46,6 +46,7 @@ _SANDBOX = """本轮工作区：{name}（{source_label}，远端沙箱）。
 {tree_line}{branch_line}{remote_line}宿主副本（你看不到，只在同步时用）：{root}
 你的 shell 工作目录与文件工具路径基准是{exec_line}；相对于它的路径都基于它。
 这是远端沙箱里的副本：宿主那份不在你的可写范围内，改动要经过一次回灌才出现在宿主。
+沙箱内 git 的 origin 是本地 seed bundle，不是真实远端；不要尝试 push，改动通过回灌 patch 交付。
 回答「你在哪 / 代码放在哪」时区分这两者，不要拿宿主路径当成自己的工作目录。"""
 
 

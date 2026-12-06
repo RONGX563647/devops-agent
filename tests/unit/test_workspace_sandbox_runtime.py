@@ -480,6 +480,7 @@ def test_workspace_brief_switches_to_sandbox_paths() -> None:
     assert "/workspace/repo" in text
     assert "宿主副本" in text
     assert "/workspace/sessions/wt-12345678" in text
+    assert "不要尝试 push" in text
 
     unbound = WorkspaceRef(id="ws_2", root_path="/host/code", name="demo", source="local")
     plain = workspace_brief(unbound, "/host/code")

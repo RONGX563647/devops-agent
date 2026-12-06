@@ -10982,6 +10982,31 @@ a.workspace-chip:hover {
 .cap-page {
   max-width: 1180px;
 }
+/* 工具表宽、技能 / MCP 卡片窄：左侧 2 份、右侧 1 份；窄屏按 DOM 顺序堆叠。
+   `minmax(0, …)` 与 `.cap-col` 的 `min-inline-size: 0` 让长表格在栏内滚动，
+   而不是把栅格撑破（响应式表格指南：滚动容器自己负责 overflow）。 */
+.cap-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+  margin-bottom: var(--sp-6);
+}
+.cap-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-inline-size: 0;
+}
+/* 面板自带 margin-bottom；栏内用 gap 统一间距，避免叠成双倍 */
+.cap-col > .panel {
+  margin-bottom: 0;
+}
+@media (max-width: 1000px) {
+  .cap-columns {
+    grid-template-columns: 1fr;
+  }
+}
 .cap-stats {
   display: flex;
   flex-wrap: wrap;

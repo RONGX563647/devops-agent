@@ -31,7 +31,12 @@ from devops_agent.tooling.guard import build_guard
 from devops_agent.workspace import sandbox, sandbox_lifecycle, sandbox_seed, store
 from devops_agent.workspace.adapters import sandbox_runtime
 from devops_agent.workspace.errors import WorkspaceError
-from devops_agent.workspace.models import Workspace, WorkspaceSandbox
+from devops_agent.workspace.models import (
+    Workspace,
+    WorkspaceSandbox,
+    WorkspaceWorktree,
+    now_iso,
+)
 from devops_agent.workspace.service import WorkspaceService
 from tests.unit.sandbox_kit import Shell, git, make_repo, posix
 
@@ -793,6 +798,129 @@ def test_prepare_recovers_dead_cached_sandbox(
         row = store.get_sandbox(conn, workspace.id)
     assert row is not None
     assert row.state == sandbox.STATE_LOST
+
+
+def _git_workspace(service: WorkspaceService, repo: Path, name: str = "one") -> Workspace:
+    """标成 git 来源并打开 `detected_git`，让工作树逻辑真的走。"""
+    workspace = _workspace(service, repo, name)
+    with store.connect(service.db_path) as conn:
+        conn.execute(
+            "UPDATE workspace_repositories SET detected_git=1 WHERE workspace_id=?",
+            (workspace.id,),
+        )
+    return workspace
+
+
+def _worktree_target(shell: Any, repo: Path) -> Any:
+    return SimpleNamespace(
+        mode="opensandbox",
+        sandbox_id="sbx-1",
+        backend=shell,
+        tool_workdir=posix(repo),
+    )
+
+
+def test_worktree_cap_reclaims_idle_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """达到上限时，回收最久未用且干净的工作树，再给新会话建树。"""
+    service = _service(tmp_path)
+    repo = make_repo(tmp_path / "repo")
+    workspace = _git_workspace(service, repo)
+    shell = Shell()
+    monkeypatch.setattr(sandbox, "REPO_PATH", posix(repo))
+    monkeypatch.setattr(sandbox, "SESSION_WORKTREE_ROOT", posix(tmp_path / "wt"))
+    (tmp_path / "wt").mkdir()
+    monkeypatch.setattr(
+        sandbox_runtime,
+        "load_sandbox",
+        lambda: SimpleNamespace(opensandbox=SimpleNamespace(max_session_worktrees=1)),
+    )
+    target = _worktree_target(shell, repo)
+
+    asyncio.run(sandbox_runtime._ensure_worktree(service, workspace.id, target, "s1"))
+    asyncio.run(sandbox_runtime._ensure_worktree(service, workspace.id, target, "s2"))
+
+    with store.connect(service.db_path) as conn:
+        active = [row.session_id for row in store.list_worktrees(conn, workspace.id)]
+    assert active == ["s2"]
+
+
+def test_worktree_cap_refuses_when_all_trees_dirty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """没有可安全回收的树时拒绝新会话，不静默丢改动。"""
+    service = _service(tmp_path)
+    repo = make_repo(tmp_path / "repo")
+    workspace = _git_workspace(service, repo)
+    shell = Shell()
+    monkeypatch.setattr(sandbox, "REPO_PATH", posix(repo))
+    monkeypatch.setattr(sandbox, "SESSION_WORKTREE_ROOT", posix(tmp_path / "wt"))
+    (tmp_path / "wt").mkdir()
+    monkeypatch.setattr(
+        sandbox_runtime,
+        "load_sandbox",
+        lambda: SimpleNamespace(opensandbox=SimpleNamespace(max_session_worktrees=1)),
+    )
+    target = _worktree_target(shell, repo)
+    asyncio.run(sandbox_runtime._ensure_worktree(service, workspace.id, target, "s1"))
+    (tmp_path / "wt" / sandbox.worktree_name("s1") / "dirty.txt").write_text(
+        "x\n", encoding="utf-8"
+    )
+
+    with pytest.raises(WorkspaceError) as exc:
+        asyncio.run(sandbox_runtime._ensure_worktree(service, workspace.id, target, "s2"))
+    assert exc.value.code == "sandbox_worktree_limit"
+    with store.connect(service.db_path) as conn:
+        active = [row.session_id for row in store.list_worktrees(conn, workspace.id)]
+    assert active == ["s1"]
+
+
+def test_finish_session_syncs_then_removes_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """归档顺序：先回灌成 patch，再移除工作树并标记登记。"""
+    service = _service(tmp_path)
+    workspace = _git_workspace(service, make_repo(tmp_path / "repo"))
+    service.bind_session("s1", workspace.id)
+    with store.connect(service.db_path) as conn:
+        store.upsert_worktree(
+            conn,
+            WorkspaceWorktree(
+                session_id="s1",
+                workspace_id=workspace.id,
+                path="/workspace/sessions/wt-1",
+                branch="agent/ws-1",
+                base_commit="abc",
+                created_at=now_iso(),
+                last_used_at=now_iso(),
+            ),
+        )
+
+    calls: list[tuple[str, ...]] = []
+
+    async def fake_sync(
+        request: Any, workspace_id: str, *, session_id: str = "", reason: str = ""
+    ) -> dict[str, object]:
+        del request, workspace_id
+        calls.append(("sync", session_id, reason))
+        return {"path": "x.patch"}
+
+    async def fake_prepare(request: Any, workspace: Any, session_id: str = "") -> Any:
+        del request, workspace
+        calls.append(("prepare", session_id))
+        return SimpleNamespace(mode="opensandbox", backend=None, sandbox_id="sbx")
+
+    async def fake_remove(*_args: Any, **kwargs: Any) -> None:
+        calls.append(("remove", str(kwargs.get("path", ""))))
+
+    monkeypatch.setattr(sandbox_runtime, "sync_workspace", fake_sync)
+    monkeypatch.setattr(sandbox_runtime, "prepare", fake_prepare)
+    monkeypatch.setattr(sandbox_seed, "remove_worktree", fake_remove)
+
+    asyncio.run(sandbox_runtime.finish_session(_request_with(service, None), "s1"))
+    assert calls[0] == ("sync", "s1", "session_archive")
+    assert calls[-1][0] == "remove"
+    with store.connect(service.db_path) as conn:
+        assert store.list_worktrees(conn, workspace.id) == []
 
 
 def test_prepare_missing_root_is_409(tmp_path: Path) -> None:

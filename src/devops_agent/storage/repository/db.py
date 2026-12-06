@@ -315,6 +315,25 @@ CREATE INDEX IF NOT EXISTS idx_sandbox_orphans_open
 """
 _SCHEMA = _SCHEMA + _WORKSPACE_ORPHAN_SQL
 
+# 会话工作树登记（SPEC-0026 §8.1 / O-4）：沙箱是临时资源，工作树是它的子资源。
+# `removed_at` 是软删除：工作树移除后行保留，用于解释「这个会话曾经在沙箱里
+# 有过一棵树」以及 `max_session_worktrees` 的回收审计。
+_WORKSPACE_WORKTREE_SQL = """
+CREATE TABLE IF NOT EXISTS workspace_worktrees (
+    session_id   TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    path         TEXT NOT NULL,
+    branch       TEXT NOT NULL DEFAULT '',
+    base_commit  TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT NOT NULL,
+    removed_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_worktrees_ws
+    ON workspace_worktrees(workspace_id, removed_at);
+"""
+_SCHEMA = _SCHEMA + _WORKSPACE_WORKTREE_SQL
+
 # 能力中心（SPEC-0024）：四张表。软删除由 deleted_at 承担，审计不随删除消失。
 # 绑定行只存差异（scope + scope_id + enabled），不复制能力正文。
 _CAPABILITY_SQL = """

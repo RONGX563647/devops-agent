@@ -527,3 +527,25 @@ def test_sync_out_without_history(tmp_path: Path) -> None:
     )
     assert result["path"] == ""
     assert result["code"] == "sandbox_history_unavailable"
+
+
+def test_worktree_idle_gate_and_remove(tmp_path: Path) -> None:
+    """只有「干净且无新提交」的工作树才允许被上限回收。"""
+    shell = Shell()
+    repo = make_repo(tmp_path / "repo")
+    path = posix(tmp_path / "wt")
+    asyncio.run(sandbox_seed.ensure_worktree(shell, posix(repo), path=path, branch="agent/x"))
+    base = asyncio.run(sandbox_seed.repo_head(shell, posix(repo)))
+    assert base
+    assert asyncio.run(sandbox_seed.worktree_is_idle(shell, path=path, base_commit=base)) is True
+
+    (tmp_path / "wt" / "README.md").write_text("dirty\n", encoding="utf-8")
+    assert asyncio.run(sandbox_seed.worktree_is_idle(shell, path=path, base_commit=base)) is False
+    git(Path(path), "add", "-A")
+    git(Path(path), "commit", "-q", "-m", "change")
+    assert asyncio.run(sandbox_seed.worktree_is_idle(shell, path=path, base_commit=base)) is False
+
+    asyncio.run(
+        sandbox_seed.remove_worktree(shell, repo_path=posix(repo), path=path, branch="agent/x")
+    )
+    assert not (tmp_path / "wt").exists()

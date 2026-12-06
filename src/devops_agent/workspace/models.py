@@ -90,6 +90,24 @@ class WorkspaceSandbox:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceWorktree:
+    """沙箱里一棵会话工作树的登记（SPEC-0026 §8.1 / O-4）。
+
+    `base_commit` 是创建时的仓库 HEAD：只有「无未提交改动且没有新提交」的
+    工作树才允许被上限回收，否则宁可拒绝新会话，也不静默丢改动。
+    """
+
+    session_id: str
+    workspace_id: str
+    path: str
+    branch: str = ""
+    base_commit: str = ""
+    created_at: str = ""
+    last_used_at: str = ""
+    removed_at: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class WorkspaceRef:
     """运行期最小投影：执行目录 + 让模型知道自己「在哪个工作区」的身份字段。
 
@@ -142,6 +160,7 @@ __all__ = [
     "WorkspaceRef",
     "WorkspaceSandbox",
     "WorkspaceSession",
+    "WorkspaceWorktree",
     "new_id",
     "now_iso",
 ]

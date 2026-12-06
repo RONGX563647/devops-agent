@@ -35,7 +35,14 @@ from devops_agent.workspace import (
     sandbox_transfer,
     store,
 )
-from devops_agent.workspace.models import Repository, Workspace, WorkspaceRef, WorkspaceSandbox
+from devops_agent.workspace.models import (
+    Repository,
+    Workspace,
+    WorkspaceRef,
+    WorkspaceSandbox,
+    WorkspaceWorktree,
+    now_iso,
+)
 from devops_agent.workspace.service import WorkspaceService
 
 logger = logging.getLogger(__name__)
@@ -539,14 +546,78 @@ async def _seed_once(
 async def _ensure_worktree(
     service: WorkspaceService, workspace_id: str, target: Any, session_id: str
 ) -> None:
+    """确保会话工作树存在，并在登记表里记录基线；超上限时只回收空闲树。"""
     repository = repository_of(service, workspace_id)
     if repository is None or not repository.detected_git:
         return
-    await sandbox_seed.ensure_worktree(
-        target.backend,
-        sandbox.REPO_PATH,
-        path=sandbox.worktree_path(session_id),
-        branch=sandbox.branch_name(workspace_id, session_id),
+    path = sandbox.worktree_path(session_id)
+    branch = sandbox.branch_name(workspace_id, session_id)
+    with store.connect(service.db_path) as conn:
+        recorded = store.get_worktree(conn, session_id)
+    reusable = (
+        recorded is not None
+        and recorded.workspace_id == workspace_id
+        and recorded.removed_at is None
+    )
+    if reusable:
+        await sandbox_seed.ensure_worktree(
+            target.backend, sandbox.REPO_PATH, path=path, branch=branch
+        )
+        with store.connect(service.db_path) as conn:
+            store.touch_worktree(conn, session_id)
+        return
+
+    await _make_room(service, workspace_id, target, keep_path=path)
+    await sandbox_seed.ensure_worktree(target.backend, sandbox.REPO_PATH, path=path, branch=branch)
+    base = await sandbox_seed.repo_head(target.backend, sandbox.REPO_PATH)
+    now = now_iso()
+    with store.connect(service.db_path) as conn:
+        store.upsert_worktree(
+            conn,
+            WorkspaceWorktree(
+                session_id=session_id,
+                workspace_id=workspace_id,
+                path=path,
+                branch=branch,
+                base_commit=base,
+                created_at=now,
+                last_used_at=now,
+            ),
+        )
+
+
+async def _make_room(
+    service: WorkspaceService, workspace_id: str, target: Any, *, keep_path: str
+) -> None:
+    """上限内直接放行；满了只回收「干净且无新提交」的最久未用树。
+
+    有改动的树一律不回收：它可能还没回灌成 patch。全部有改动时拒绝新会话，
+    用户可以先归档/同步旧会话。
+    """
+    limit = int(load_sandbox().opensandbox.max_session_worktrees)
+    with store.connect(service.db_path) as conn:
+        rows = store.list_worktrees(conn, workspace_id)
+    if len(rows) < limit:
+        return
+    for row in rows:
+        if row.path == keep_path:
+            continue
+        if await sandbox_seed.worktree_is_idle(
+            target.backend, path=row.path, base_commit=row.base_commit
+        ):
+            await sandbox_seed.remove_worktree(
+                target.backend,
+                repo_path=sandbox.REPO_PATH,
+                path=row.path,
+                branch=row.branch,
+            )
+            with store.connect(service.db_path) as conn:
+                store.mark_worktree_removed(conn, row.session_id)
+            return
+    raise errors.WorkspaceError(
+        errors.SANDBOX_WORKTREE_LIMIT,
+        f"会话工作树已达上限 {limit}；先归档或同步旧会话",
+        limit=limit,
     )
 
 
@@ -627,6 +698,49 @@ async def sync_workspace(
         raise errors.WorkspaceError(code, "沙箱里没有可导出的 git 历史")
     _write(service, sandbox.touch_sync, workspace_id)
     return result
+
+
+async def finish_session(request: Any, session_id: str) -> None:
+    """会话归档前：回灌改动并移除它的工作树；非沙箱会话是 no-op。
+
+    顺序不能反：先 `sync_out` 再 `worktree remove`，否则归档后改动只剩平台 TTL
+    这段时间可以找回。回灌失败一律 409，不归档。
+    """
+    service = _service(request)
+    with store.connect(service.db_path) as conn:
+        binding = store.get_session_binding(conn, session_id)
+    if binding is None:
+        return
+    workspace = workspace_of(service, binding.workspace_id)
+    repository = repository_of(service, binding.workspace_id)
+    if repository is None or not repository.detected_git:
+        return
+    try:
+        await sync_workspace(
+            request, binding.workspace_id, session_id=session_id, reason="session_archive"
+        )
+    except errors.WorkspaceError as exc:
+        if exc.code != errors.SANDBOX_HISTORY_UNAVAILABLE:
+            raise errors.WorkspaceError(
+                errors.SANDBOX_SYNC_CONFLICT,
+                "会话改动未回灌，先同步再归档",
+                cause=exc.code,
+            ) from exc
+    target = await prepare(request, workspace, session_id)
+    if target is None or getattr(target, "mode", "") != "opensandbox":
+        return
+    try:
+        await sandbox_seed.remove_worktree(
+            target.backend,
+            repo_path=sandbox.REPO_PATH,
+            path=sandbox.worktree_path(session_id),
+            branch=sandbox.branch_name(binding.workspace_id, session_id),
+        )
+    except sandbox_transfer.SandboxTransferError:
+        # 树可能已经不在了；登记仍要标记，避免上限统计把它算进去。
+        logger.warning("会话 %s 的工作树移除失败", session_id, exc_info=True)
+    with store.connect(service.db_path) as conn:
+        store.mark_worktree_removed(conn, session_id)
 
 
 async def rebuild(request: Any, workspace_id: str) -> dict[str, object]:
@@ -739,6 +853,7 @@ def _api_key() -> str:
 __all__ = [
     "binding_active",
     "binding_of",
+    "finish_session",
     "manager_of",
     "pre_delete",
     "prepare",

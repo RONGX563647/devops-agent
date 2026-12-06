@@ -167,10 +167,17 @@ export interface ToolSchema {
   };
 }
 
-/** 按档位取 schema：放开档实际挂了 Write/Edit，写死只读会让 Schema 页签答错。 */
-export function fetchToolSchemas(profile?: string): Promise<ToolSchema[]> {
-  const suffix = profile ? `?profile=${encodeURIComponent(profile)}` : '';
-  return getJson<ToolSchema[]>(`/api/tools/schema${suffix}`);
+/** 按档位取 schema：放开档实际挂了 Write/Edit，写死只读会让 Schema 页签答错。
+ *
+ * 带 session 时后端会再合并能力域：只有开启且就绪的 MCP 工具才会出现在返回里，
+ * 会话页据此展示「这一轮真正挂上的工具」，而不是全量注册表。
+ */
+export function fetchToolSchemas(profile?: string, session?: string): Promise<ToolSchema[]> {
+  const params = new URLSearchParams();
+  if (profile) params.set('profile', profile);
+  if (session) params.set('session_id', session);
+  const text = params.toString();
+  return getJson<ToolSchema[]>(`/api/tools/schema${text ? `?${text}` : ''}`);
 }
 
 /** 一个工具在上下文里占多少，以及它完整声明了什么。 */

@@ -206,6 +206,30 @@ URL        [https://mcp.example.com/sse]
 - 切换写 `session` 绑定，**下一轮生效**；浮层顶部固定提示「下一轮生效」。
 - 浮层不提供新增/编辑，避免把配置操作塞进对话流。
 
+#### 5.5.1 实现记录（2026-12-06）：会话页「能力」视图
+
+落地形态改为**会话页顶栏的第三个视图**（对话 / 轨迹 / 能力），不是对话输入栏的浮层：
+
+- 浮层一行只放得下「开关 + 工具数」，回答不了「Grep 为什么一用就报错」「这个技能是谁导入的」。
+  这两类问题恰恰是「我这一轮到底有什么」的核心，需要可展开的列表。
+- **只读**：启停 / 探测 / 导入仍归能力中心（`web/src/pages/Capabilities.tsx` 尚未实现，写接口已在 API 层就绪）。
+  在会话页放开关会让「为什么这轮没有 X」多一个说不清的解释源。
+
+数据源（四个 GET，均不写状态）：
+
+| 区块 | 端点 | 为什么用它 |
+|---|---|---|
+| 工具 | `/api/tools/schema?profile=&session_id=` | 带 session 时后端已合并就绪的 MCP 工具，前端不再二次去重 |
+| 依赖就绪 | `/api/tools/preflight` | 按工具名小写对齐；缺二进制标黄并给安装提示，解释「声明存在但一用就 127」 |
+| 技能 / MCP | `/api/capabilities?session_id=` | 每项多一个 `effective`（本会话是否打开），与全局开关分开 |
+| 未生效原因 | `/api/capabilities/effective?session_id=&profile=` | `hidden[].reason`：`disabled` / `unhealthy` / `permission`，翻成人话展示 |
+
+实现文件：`web/src/types/capability.ts`、`web/src/api/capabilities.ts`、`web/src/workspace/CapabilityTab.tsx`；
+`fetchToolSchemas` 增加可选 `session` 参数（既有调用点不动）。
+
+降级：能力中心未装配（`capability_service_factory` 缺失 → 503）时，技能与 MCP 段显示「能力中心不可用」，
+工具段照常可读 —— 内置工具不依赖能力域。
+
 ### 5.6 状态与反馈
 
 | 状态 | 列表表现 | 详情表现 |

@@ -10909,3 +10909,143 @@ a.workspace-chip:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── 会话能力页：只读清单，折叠卡沿用原生 details ─────────────────── */
+.cap-page {
+  max-width: 1180px;
+}
+.cap-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.cap-chip {
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  background: var(--surface-muted);
+  border-radius: var(--radius-pill);
+}
+.cap-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.cap-card {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+}
+.cap-card > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-3) var(--sp-4);
+  cursor: pointer;
+  list-style: none;
+}
+.cap-card > summary::-webkit-details-marker {
+  display: none;
+}
+/* 自绘 chevron：去掉默认三角后必须补方向提示，否则展开态不可见 */
+.cap-card > summary::before {
+  content: '';
+  inline-size: 0.45em;
+  block-size: 0.45em;
+  border-right: 2px solid var(--ink-faint);
+  border-bottom: 2px solid var(--ink-faint);
+  rotate: -45deg;
+}
+.cap-card[open] > summary::before {
+  rotate: 45deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cap-card > summary::before {
+    transition: rotate 0.15s;
+  }
+}
+.cap-card-body {
+  padding: 0 var(--sp-4) var(--sp-4) calc(var(--sp-4) + 1em);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+.cap-card-body > p {
+  margin: 0 0 var(--sp-2);
+}
+.cap-card-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+.cap-tag {
+  padding: 1px 6px;
+  font-size: var(--text-2xs);
+  color: var(--ink-muted);
+  background: var(--surface-muted);
+  border-radius: var(--radius-sm);
+}
+.cap-tag.is-ok {
+  color: var(--ok-ink);
+  background: var(--ok-soft);
+}
+.cap-tag.is-warn {
+  color: var(--warn-ink);
+  background: var(--warn-soft);
+}
+.cap-state {
+  display: inline-flex;
+  flex-direction: column;
+  font-size: var(--text-xs);
+}
+.cap-state.is-ok {
+  color: var(--ok-ink);
+}
+.cap-state.is-warn {
+  color: var(--warn-ink);
+}
+.cap-hint {
+  font-size: var(--text-2xs);
+  color: var(--ink-faint);
+}
+.cap-desc {
+  display: block;
+  color: var(--ink-soft);
+}
+.cap-badge {
+  margin-inline-start: var(--sp-2);
+}
+.cap-kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--sp-4);
+  margin: var(--sp-3) 0;
+}
+.cap-kv dt {
+  color: var(--ink-muted);
+}
+.cap-kv dd {
+  margin: 0;
+}
+.cap-tool-list {
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+.cap-tool-list li {
+  margin-bottom: 2px;
+}
+.cap-hidden {
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--warn-soft);
+  border-radius: var(--radius-md);
+}
+.cap-hidden h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--warn-ink);
+}
+.cap-hidden ul {
+  margin: 0;
+  padding-left: var(--sp-5);
+  font-size: var(--text-sm);
+}

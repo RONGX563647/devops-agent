@@ -9,3 +9,4 @@ export * from './openjudge-edit';
 export * from './memory';
 export * from './sandbox';
 export * from './workspace';
+export * from './capability';

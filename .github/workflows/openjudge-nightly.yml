@@ -6,9 +6,10 @@ on:
     - cron: "30 3 * * *"
   workflow_dispatch:
 
-# 评测只需读代码与写运行期文件（报告走 artifact 上传），不需要写仓库。
+# 评测只需读代码与写运行期文件（报告走 artifact 上传）；失败时要在 issue 里留痕。
 permissions:
   contents: read
+  issues: write
 
 jobs:
   openjudge:
@@ -32,10 +33,13 @@ jobs:
           DEVOPS_AGENT_JUDGE_MODEL: ${{ secrets.DEVOPS_AGENT_JUDGE_MODEL }}
           DEVOPS_AGENT_OPENJUDGE_DB_PATH: workspace/evals/openjudge.db
         run: |
-          # 退出码即门禁：verdict=pass 才返回 0。阈值在 report.TRACK_RULES
-          # （A–E 各自的通过率与裁判下限），与页面上「赛道阈值」同源，不再有两份口径。
+          # 退出码口径：--exit-on fail 让 unvalidated / insufficient 只告警，
+          # 真正有 fail 才红。校准 n≥100 不可能自动满足，若仍用「非 pass 即 1」，
+          # nightly 会永远红——这不是门禁，只是噪音。
+          # 阈值在 report.TRACK_RULES（A–E 各自的通过率与裁判下限），与页面同源。
           python -m devops_agent.evaluation run \
             --concurrency 4 \
+            --exit-on fail \
             --out-dir workspace/evals/nightly
       - name: upload report
         if: always()
@@ -47,3 +51,16 @@ jobs:
             workspace/evals/nightly/report.md
             workspace/evals/nightly/traces.jsonl
           if-no-files-found: warn
+      - name: open/update failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="openjudge-nightly failure"
+          body="Nightly eval failed. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          existing="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

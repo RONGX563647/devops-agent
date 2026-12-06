@@ -7,15 +7,34 @@ from typing import Any
 from devops_agent.evaluation import stats
 
 
+def _meta(batch: dict[str, Any]) -> dict[str, Any]:
+    return (batch.get("summary") or {}).get("meta") or {}
+
+
+def _field(batch: dict[str, Any], key: str) -> Any:
+    """批次列优先；列里没有的（裁判模型 / 参数指纹 / trials）读 summary.meta。"""
+    if key in batch:
+        return batch.get(key)
+    return _meta(batch).get(key)
+
+
 def _compare_reasons(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
+    """任一影响分数的因子变化都判不可比；只比题库/计划会漏掉换模型。"""
     reasons: list[str] = []
     for key, label in (
         ("suite_sha", "题库"),
+        ("fixtures_sha", "Fixture 内容"),
         ("plan_sha", "判分计划"),
         ("rubric_sha", "Rubric"),
         ("refs_sha", "参考答案"),
+        ("prompt_sha", "提示词"),
+        ("params_sha", "模型参数"),
+        ("model", "被测模型"),
+        ("judge_model", "裁判模型"),
+        ("oj_version", "裁判框架版本"),
+        ("trials", "试验次数"),
     ):
-        if base.get(key) != head.get(key):
+        if _field(base, key) != _field(head, key):
             reasons.append(f"{label}变化（{key}）")
     return reasons
 

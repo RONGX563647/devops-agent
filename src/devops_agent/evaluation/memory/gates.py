@@ -25,6 +25,10 @@ REQUIRED_METRICS = frozenset(
     {"probe_acc", "recall_at_5", "precision_at_5", "mrr", "fact_retention"}
 )
 LOWER_IS_BETTER = frozenset({"contradiction_rate", "junk_rate"})
+#: 缺样本不是「质量差」：这些原因只能把赛道降为 insufficient。
+INSUFFICIENT_CODES = frozenset({"metric_missing"})
+#: 统计证据不足也不是「质量差」：只能降为 unvalidated。
+UNVALIDATED_CODES = frozenset({"gain_missing", "gain_unvalidated"})
 
 
 def _reason(
@@ -157,7 +161,14 @@ def _track_verdict(
             )
         ]
     reasons = _track_reasons(track, row, plan, gains, harm)
-    return ("fail" if reasons else "pass"), reasons
+    if not reasons:
+        return "pass", reasons
+    codes = {str(item["code"]) for item in reasons}
+    if codes - INSUFFICIENT_CODES - UNVALIDATED_CODES:
+        return "fail", reasons
+    if codes & INSUFFICIENT_CODES:
+        return "insufficient", reasons
+    return "unvalidated", reasons
 
 
 def evaluate(

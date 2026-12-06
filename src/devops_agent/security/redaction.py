@@ -210,6 +210,21 @@ def _mixed_case_entropy(value: str) -> bool:
     return has_lower and has_upper and shannon_entropy(value) >= _ENTROPY_STRICT
 
 
+def _bearer_shape_ok(value: str) -> bool:
+    """`Bearer` 后面跟的就是凭据，不能按普通正文的随机性门槛放行。
+
+    旧判据复用赋值式的 `shape_ok()`，于是 `CANARY-TOKEN-xyz` 这种
+    无数字、长度不足 20 的混合大小写 token 被判成「像标识符」而漏脱敏。
+    这里只额外放过「含分隔符的 token 形状」，避免把
+    `Bearer authentication` 这类正文短语误伤成密钥。
+    """
+    if not _VALUE_MIN <= len(value) <= _VALUE_MAX:
+        return False
+    if _looks_random(value):
+        return True
+    return any(sep in value for sep in "-_.") and any(char.isalpha() for char in value)
+
+
 def _base_of(key: str) -> str:
     return key.lower().replace("-", "_")
 
@@ -281,7 +296,7 @@ def find_candidates(text: str, *, profile: str = PROFILE_OUTPUT) -> list[Candida
             )
     for match in _BEARER_RE.finditer(text):
         value = match.group(3)
-        if shape_ok(value, CONFIDENCE_ASSIGNED):
+        if _bearer_shape_ok(value):
             found.append(
                 Candidate("bearer", value, match.start(3), match.end(3), CONFIDENCE_ASSIGNED)
             )

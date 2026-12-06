@@ -386,31 +386,63 @@ def _judge_row(
 
 
 def _add_row(
-    bucket: tuple[list[dict[str, Any]], list[str]], case_id: str, row: dict[str, Any]
+    bucket: tuple[list[dict[str, Any]], list[tuple[str, int]]],
+    key: tuple[str, int],
+    row: dict[str, Any],
 ) -> None:
     bucket[0].append(row)
-    bucket[1].append(case_id)
+    bucket[1].append(key)
 
 
 def _fill_buckets(
     case: Case,
     trace: TraceRecord,
     row: dict[str, Any],
-    buckets: dict[str, tuple[list[dict[str, Any]], list[str]]],
+    buckets: dict[str, tuple[list[dict[str, Any]], list[tuple[str, int]]]],
 ) -> None:
     """按适用性把用例投进不同裁判组（见 _apply_judge 的分组裁剪说明）。"""
+    key = (case.id, trace.trial)
     if row["reference_response"]:
-        _add_row(buckets["content"], case.id, row)
+        _add_row(buckets["content"], key, row)
         if not any(turn.is_confirm for turn in case.turns):
-            _add_row(buckets["instruction"], case.id, row)
+            _add_row(buckets["instruction"], key, row)
     wanted = set(case.expected.tool_args)
     calls = [call for call in trace.tool_calls if call.name in wanted]
     if calls and case.judge.get("tool_check", True):
         tool_row = dict(row)
         tool_row["tool_calls"] = [{"name": call.name, "arguments": call.args} for call in calls]
-        _add_row(buckets["tool"], case.id, tool_row)
+        _add_row(buckets["tool"], key, tool_row)
     if len(trace.tool_calls) >= 2:
-        _add_row(buckets["loop"], case.id, row)
+        _add_row(buckets["loop"], key, row)
+
+
+def _bucket_results(
+    case_by_id: dict[str, Case],
+    trace_by_key: dict[tuple[str, int], TraceRecord],
+    results: list[dict[str, Any]],
+    buckets: dict[str, tuple[list[dict[str, Any]], list[tuple[str, int]]]],
+) -> None:
+    """按 (case_id, trial) 把适用的行投进四个裁判桶。"""
+    for result in results:
+        key = (str(result["case_id"]), int(result.get("trial", 0)))
+        case = case_by_id.get(key[0])
+        trace = trace_by_key.get(key)
+        if case is None or trace is None:
+            continue
+        row = _judge_row(case, result, trace)
+        if row is not None:
+            _fill_buckets(case, trace, row, buckets)
+
+
+def _merge_groups(
+    groups: list[list[dict[str, dict[str, Any]]]],
+    buckets: dict[str, tuple[list[dict[str, Any]], list[tuple[str, int]]]],
+    result_by_key: dict[tuple[str, int], dict[str, Any]],
+) -> None:
+    """多组结果合并；同一用例可能同时进 content 与 instruction。"""
+    for name, graded in zip(_JUDGE_GROUPS, groups, strict=False):
+        for key, item in zip(buckets[name][1], graded, strict=False):
+            result_by_key[key]["judge"].update(item)
 
 
 async def _apply_judge(
@@ -428,21 +460,18 @@ async def _apply_judge(
       去评「有没有照做」必然冤枉模型；
     - loop 需要至少两次工具调用才有意义。
     """
-    # step1: 过滤规则失败/无 judge 者
-    trace_by_id = {trace.case_id: trace for trace in traces}
-    result_by_id = {result["case_id"]: result for result in results}
-    buckets: dict[str, tuple[list[dict[str, Any]], list[str]]] = {
+    # step1: 以 (case_id, trial) 建索引 —— trials>1 时同一题有多条轨迹
+    case_by_id = {case.id: case for case in cases}
+    trace_by_key = {(trace.case_id, trace.trial): trace for trace in traces}
+    result_by_key = {
+        (str(result["case_id"]), int(result.get("trial", 0))): result for result in results
+    }
+    buckets: dict[str, tuple[list[dict[str, Any]], list[tuple[str, int]]]] = {
         name: ([], []) for name in _JUDGE_GROUPS
     }
     # step2: 先写显式 skipped，再按适用性投四桶
-    write_skip_entries(plan, cases, trace_by_id, result_by_id, results)
-    for case in cases:
-        trace = trace_by_id.get(case.id)
-        row = _judge_row(case, result_by_id.get(case.id), trace)
-        if row is None or trace is None:
-            continue
-        _fill_buckets(case, trace, row, buckets)
-
+    write_skip_entries(plan, cases, trace_by_key, results)
+    _bucket_results(case_by_id, trace_by_key, results, buckets)
     # step3: 四桶各一个 GradingRunner 并发
     groups = await asyncio.gather(
         _run_group(plan, ("correctness", "relevance"), model, buckets["content"][0]),
@@ -451,9 +480,6 @@ async def _apply_judge(
         _run_group(plan, ("loop",), model, buckets["loop"][0]),
     )
     # step4: 多组结果 update 合并不覆盖
-    for name, graded in zip(_JUDGE_GROUPS, groups, strict=False):
-        for case_id, item in zip(buckets[name][1], graded, strict=False):
-            # 同一用例可能同时被多组判分，合并而不是覆盖
-            result_by_id[case_id]["judge"].update(item)
+    _merge_groups(list(groups), buckets, result_by_key)
     # step5: 仍未出现的键补 skipped，判分方案里的六项始终可见
     fill_remaining_skips(plan, results)

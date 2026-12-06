@@ -85,6 +85,20 @@ def off_meta() -> dict[str, Any]:
     }
 
 
+def soft_meta() -> dict[str, Any]:
+    return {
+        "calibration": {
+            "checked": True,
+            "valid": False,
+            "level": "soft",
+            "missing": ["correctness"],
+            "n": 40,
+            "spearman": 0.65,
+        },
+        "judge_model": "judge-a",
+    }
+
+
 # ---------------------------------------------------------------- P0 判决语义
 
 
@@ -114,6 +128,33 @@ def test_full_batch_with_hard_calibration_passes() -> None:
     summary = report.summarize([], [], full_batch(), meta=hard_meta())
     assert summary["verdict"] == "pass"
     assert summary["tracks"]["A"]["verdict"] == "pass"
+
+
+def test_missing_calibration_meta_is_unknown_not_valid() -> None:
+    summary = report.summarize([], [], [row("a1", "A")], meta={})
+    assert summary["calibration"]["checked"] is False
+    assert summary["calibration"]["valid"] is False
+    assert summary["evidence"]["judge_level"] == "off"
+
+
+def test_soft_calibration_passes_when_judge_is_above_threshold() -> None:
+    """soft 是「有部分证据」而不是「永远未证实」：达标就允许 pass。"""
+    summary = report.summarize([], [], full_batch(), meta=soft_meta())
+    assert summary["evidence"]["judge_level"] == "soft"
+    assert summary["tracks"]["A"]["verdict"] == "pass"
+    assert summary["verdict"] == "pass"
+    assert not any(item["code"] == "judge_uncalibrated" for item in summary["causes"])
+
+
+def test_soft_calibration_downgrades_low_judge_without_failing() -> None:
+    rows = full_batch()
+    for item in rows:
+        if item["track"] == "A":
+            item["judge_norm"] = 0.2
+            item["judge"] = {"correctness": {"normalized": 0.2, "weight": 1.0}}
+    summary = report.summarize([], [], rows, meta=soft_meta())
+    assert summary["tracks"]["A"]["verdict"] == "unvalidated"
+    assert summary["verdict"] == "unvalidated"
 
 
 def test_judge_missing_is_unvalidated_and_not_counted_as_passed() -> None:

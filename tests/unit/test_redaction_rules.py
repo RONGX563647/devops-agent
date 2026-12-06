@@ -94,6 +94,22 @@ def test_entropy_requires_value_position() -> None:
     assert [item.value for item in find_secrets(assigned)] == [RANDOM]
 
 
+def test_bearer_token_bypasses_identifier_shape_gate() -> None:
+    """`Bearer` 后的值就是凭据，即使没有数字、长度 < 20 也要脱敏。"""
+    text = "Authorization: Bearer CANARY-TOKEN-xyz"
+    out, applied = rules.redact(text, profile=rules.PROFILE_INPUT, name_for=_name)
+    assert "CANARY-TOKEN-xyz" not in out
+    assert applied[0].base == "bearer"
+
+
+def test_bearer_prose_word_is_not_a_secret() -> None:
+    """正文里的 `Bearer authentication` 不是 token，不能被误伤。"""
+    text = "The Bearer authentication scheme is described here."
+    out, applied = rules.redact(text, profile=rules.PROFILE_INPUT, name_for=_name)
+    assert out == text
+    assert applied == []
+
+
 def test_existing_placeholder_is_idempotent() -> None:
     text = "Authorization: Bearer {{secret:token}}"
     out, applied = rules.redact(text, profile=rules.PROFILE_INPUT, name_for=_name)

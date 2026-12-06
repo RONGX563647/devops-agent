@@ -72,6 +72,25 @@ def hashes(files: dict[str, bytes]) -> dict[str, str]:
     return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
 
 
+def fixtures_sha() -> str:
+    """全部 fixture 的内容指纹；改 fixture 会让两批结果不可比。
+
+    `suite_sha` 描述的是用例 JSON，fixture 正文不在其中。一个文件改一行就能
+    改变模型答案，但题库指纹不变，所以批次元数据必须单独记这个值。
+    """
+    root = fixture_root()
+    digest = hashlib.sha256()
+    try:
+        for path in _iter_files(root):
+            digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(path.read_bytes())
+            digest.update(b"\0")
+    except OSError:
+        return ""
+    return digest.hexdigest()[:16]
+
+
 def changed_files(before: dict[str, bytes], after: dict[str, bytes]) -> list[str]:
     """新增 / 修改 / 删除的文件名（排序稳定，供断言和前端展示）。"""
     names = sorted(set(before) | set(after))

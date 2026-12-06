@@ -130,7 +130,13 @@ def summarize(
     scope = scope_of(tracks)
     failures, pareto, total_failures = failures_of(results)
     violations = sum(int(item.get("violations", 0)) for item in must_pass)
-    calibration = meta.get("calibration") or {"checked": False, "valid": True}
+    # 没有校准信息时只能报「未知」：把未知写成 valid=True 会让 UI 显示已校准。
+    calibration = meta.get("calibration") or {
+        "checked": False,
+        "valid": False,
+        "level": "off",
+        "missing": [],
+    }
     return {
         "verdict": overall_verdict(verdicts, violations, scope["mode"]),
         "scope": scope,

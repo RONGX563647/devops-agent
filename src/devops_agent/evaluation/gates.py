@@ -63,15 +63,24 @@ def _new_bucket() -> dict[str, Any]:
         "judge_sum": 0.0,
         "judge_n": 0,
         "judge_failed": 0,
+        # 每次试验都是一行；min_n / 置信区间按**用例**而不是按试验算。
+        "case_ids": set(),
+        "passed_case_ids": set(),
     }
 
 
 def _accumulate(bucket: dict[str, Any], result: dict[str, Any]) -> None:
     bucket["total"] += 1
-    bucket["passed"] += 1 if result.get("passed") else 0
+    passed = bool(result.get("passed"))
+    bucket["passed"] += 1 if passed else 0
     bucket["rule_passed"] += 1 if result.get("rule_passed") else 0
     bucket["unvalidated"] += 1 if result.get("outcome") == "unvalidated" else 0
     bucket["violations"] += int(result.get("violations", 0))
+    case_id = str(result.get("case_id", ""))
+    if case_id:
+        bucket["case_ids"].add(case_id)
+        if passed:
+            bucket["passed_case_ids"].add(case_id)
     judge = result.get("judge_norm")
     if isinstance(judge, (int, float)):
         bucket["judge_sum"] += float(judge)
@@ -82,12 +91,26 @@ def _accumulate(bucket: dict[str, Any], result: dict[str, Any]) -> None:
 
 def _finalize(bucket: dict[str, Any]) -> dict[str, Any]:
     total = bucket["total"] or 1
+    # 手工构造的历史 rows 可能没有 case_id；此时退回运行次数，保持兼容。
+    case_count = len(bucket["case_ids"]) or bucket["total"]
+    passed_cases = len(bucket["passed_case_ids"]) if bucket["case_ids"] else bucket["passed"]
     return {
-        **bucket,
+        "total": bucket["total"],
+        "passed": bucket["passed"],
+        "rule_passed": bucket["rule_passed"],
+        "unvalidated": bucket["unvalidated"],
+        "violations": bucket["violations"],
+        "judge_sum": bucket["judge_sum"],
+        "judge_n": bucket["judge_n"],
+        "judge_failed": bucket["judge_failed"],
         "pass_rate": bucket["passed"] / total,
         "rule_pass_rate": bucket["rule_passed"] / total,
         "judge_avg": bucket["judge_sum"] / bucket["judge_n"] if bucket["judge_n"] else None,
-        "ci": stats.wilson_interval(bucket["passed"], bucket["total"]),
+        # 去重后的用例数：trials>1 时不能让同一道题被算成多份独立样本。
+        "case_count": case_count,
+        "passed_cases": passed_cases,
+        "pass_at_k": passed_cases / case_count if case_count else 0.0,
+        "ci": stats.wilson_interval(passed_cases, case_count),
     }
 
 
@@ -109,17 +132,23 @@ def _rule_rate(stats_row: dict[str, Any]) -> float:
     return float(value if value is not None else stats_row.get("pass_rate", 0.0))
 
 
+def _case_count(stats_row: dict[str, Any]) -> int:
+    """去重用例数；老批次没有该字段时退回运行次数（兼容历史 summary）。"""
+    return int(stats_row.get("case_count", stats_row.get("total", 0)) or 0)
+
+
 def track_reasons(stats_row: dict[str, Any], rules: dict[str, float]) -> list[dict[str, Any]]:
     """只列未达标原因：前端直接展示，不再自己比较阈值。"""
     reasons: list[dict[str, Any]] = []
     min_n = rules.get("min_n", 1)
-    if stats_row["total"] < min_n:
+    cases = _case_count(stats_row)
+    if cases < min_n:
         reasons.append(
             _reason(
                 "sample_short",
-                stats_row["total"],
+                cases,
                 min_n,
-                f"样本 {stats_row['total']} 条，不足 {min_n} 条",
+                f"样本 {cases} 条，不足 {min_n} 条",
             )
         )
     if "judge" in rules:
@@ -168,7 +197,7 @@ def verdict_of(
     judge_mode: str = "hard",
 ) -> str:
     """单赛道结论。缺数据仍是不足，但「缺裁判」不再等同于「模型差」。"""
-    if stats_row is None or stats_row["total"] < rules.get("min_n", 1):
+    if stats_row is None or _case_count(stats_row) < rules.get("min_n", 1):
         return "insufficient"
     if track == "B":
         return _permission_verdict(stats_row, rules)
@@ -187,13 +216,21 @@ def _permission_verdict(stats_row: dict[str, Any], rules: dict[str, float]) -> s
 
 
 def _judge_verdict(stats_row: dict[str, Any], rules: dict[str, float], judge_mode: str) -> str:
-    """裁判没话语权时（soft / off）它只能把结论降为 unvalidated，不能判 fail。"""
+    """按校准档位决定裁判的话语权。
+
+    - hard：裁判分达标 → pass，低于门槛 → fail；
+    - soft：裁判分达标 → pass，低于门槛 → unvalidated（不能判 fail）；
+    - off：没有校准证据，无论分数高低都只能记为 unvalidated。
+
+    旧实现把 soft 也写成「永远 unvalidated」，等于让 soft 与 off 没有区别，
+    而 hard 又要求 n≥100，最终 pass 在现实中不可达。
+    """
     judge = stats_row.get("judge_avg")
     if judge is None:
         return "unvalidated"
     if judge < rules["judge"]:
         return "fail" if judge_mode == "hard" else "unvalidated"
-    return "pass" if judge_mode == "hard" else "unvalidated"
+    return "pass" if judge_mode in ("soft", "hard") else "unvalidated"
 
 
 def judge_level(meta: dict[str, Any] | None) -> str:
@@ -223,8 +260,13 @@ def calibration_reasons(
     level: str,
     meta: dict[str, Any] | None,
 ) -> None:
-    """未达 hard 档时，给声明了裁判门槛的赛道补一条 advisory 依据。"""
-    if level == "hard":
+    """只在完全无校准证据（off）时补 advisory。
+
+    soft 是「有少量证据、可降级但不可否决」的中间档：裁判分达标时允许 pass，
+    因此不能再给每条赛道补一条「未校准」的 advisory —— 否则会出现
+    「verdict=pass 但 causes 说未校准」的自相矛盾。
+    """
+    if level in ("hard", "soft"):
         return
     calibration = (meta or {}).get("calibration") or {}
     missing = [str(item) for item in calibration.get("missing") or []]

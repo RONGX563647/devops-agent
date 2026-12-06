@@ -96,17 +96,21 @@ def skip_map(
 def write_skip_entries(
     plan: Plan,
     cases: list[Case],
-    trace_by_id: dict[str, TraceRecord],
-    result_by_id: dict[str, dict[str, Any]],
+    trace_by_key: dict[tuple[str, int], TraceRecord],
     results: list[dict[str, Any]],
 ) -> None:
-    """规则失败 / 不适用 / 未声明裁判的用例，先写显式 skipped。"""
+    """规则失败 / 不适用 / 未声明裁判的用例，先写显式 skipped。
+
+    键必须带 `trial`：trials>1 时同一 `case_id` 会对应多条轨迹，
+    只按 `case_id` 建索引会把前 k-1 次试验全部覆盖掉。
+    """
     case_by_id = {case.id: case for case in cases}
     for result in results:
         case = case_by_id.get(result["case_id"])
         if case is not None:
+            key = (case.id, int(result.get("trial", 0)))
             result["judge"].update(
-                skip_map(case, trace_by_id.get(case.id), result["rule_passed"], plan)
+                skip_map(case, trace_by_key.get(key), result["rule_passed"], plan)
             )
 
 

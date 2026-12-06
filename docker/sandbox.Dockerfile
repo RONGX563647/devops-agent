@@ -17,7 +17,10 @@ FROM node:24-bookworm-slim AS node
 FROM python:3.11-slim
 
 # 与运行时锁定的 agentscope 版本保持一致；升级时两处一起改。
-ARG AGENTSCOPE_VERSION=2.0.10
+ARG AGENTSCOPE_VERSION=2.0.12
+# 可选镜像源：国内部署可用 --build-arg UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple
+ARG UV_INDEX_URL=https://pypi.org/simple
+ENV UV_INDEX_URL=$UV_INDEX_URL
 
 ENV GATEWAY_HOME=/root/.agentscope \
     UV_LINK_MODE=copy \

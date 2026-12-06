@@ -107,6 +107,24 @@ describe('会话能力页', () => {
     expect(screen.getByText('github')).toBeTruthy();
   });
 
+  it('工具在左栏，技能 / MCP 在右栏', async () => {
+    vi.mocked(fetchContext).mockResolvedValue({ profile: 'workspace', profile_label: '' } as never);
+    vi.mocked(fetchToolSchemas).mockResolvedValue([tool('Bash', '执行命令行')]);
+    vi.mocked(fetchToolPreflight).mockResolvedValue({ ok: true, tools: [], missing: [] });
+    vi.mocked(fetchCapabilities).mockResolvedValue({
+      items: [capabilityOf({ id: 's1', kind: 'skill', name: 'demo' })],
+    });
+    vi.mocked(fetchEffectiveCapabilities).mockResolvedValue({ tools: [], skills: [], hidden: [] });
+
+    renderTab();
+
+    const table = await screen.findByRole('region', { name: '本轮可用工具' });
+    const skills = screen.getByRole('heading', { name: '技能' });
+    expect(table.closest('.cap-col-main')).toBeTruthy();
+    expect(skills.closest('.cap-col-aside')).toBeTruthy();
+    expect(table.closest('.cap-col')).not.toBe(skills.closest('.cap-col'));
+  });
+
   it('缺依赖的工具标出缺哪个二进制，并说明装完即可恢复', async () => {
     vi.mocked(fetchContext).mockResolvedValue({ profile: 'workspace', profile_label: '' } as never);
     vi.mocked(fetchToolSchemas).mockResolvedValue([tool('Grep', '检索内容')]);

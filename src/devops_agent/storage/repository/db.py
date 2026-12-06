@@ -284,6 +284,10 @@ CREATE TABLE IF NOT EXISTS workspace_sandboxes (
     seeded_at      TEXT,
     last_sync_at   TEXT,
     error_code     TEXT NOT NULL DEFAULT '',
+    -- 跨进程收敛租约：owner 是「进程 id + 随机后缀」，until 是过期时刻。
+    -- 空串 = 无人持有；过期后允许抢占，避免进程崩溃把工作区永久锁死。
+    lease_owner    TEXT NOT NULL DEFAULT '',
+    lease_until    TEXT NOT NULL DEFAULT '',
     updated_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_sandboxes_sid
@@ -418,6 +422,12 @@ _WORKSPACE_SESSION_COLUMNS: tuple[tuple[str, str], ...] = (
     ("archived_at", "TEXT"),
 )
 
+# workspace_sandboxes 上后加的列：跨进程收敛租约（SPEC-0026 §5.4）。
+_WORKSPACE_SANDBOX_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("lease_owner", "TEXT NOT NULL DEFAULT ''"),
+    ("lease_until", "TEXT NOT NULL DEFAULT ''"),
+)
+
 # session_memories 上后加的列：仅审计（中期仍按 session_id 隔离，不跨会话读）。
 _MEMORY_COLUMNS: tuple[tuple[str, str], ...] = (("workspace_id", "TEXT NOT NULL DEFAULT ''"),)
 
@@ -491,6 +501,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     _ensure_columns(conn, "session_states", _SESSION_COLUMNS)
     _ensure_columns(conn, "session_memories", _MEMORY_COLUMNS)
     _ensure_columns(conn, "workspace_sessions", _WORKSPACE_SESSION_COLUMNS)
+    _ensure_columns(conn, "workspace_sandboxes", _WORKSPACE_SANDBOX_COLUMNS)
     # 老库的 source CHECK 只有 local/git：新增 worktree 要重建表
     _ensure_repository_sources(conn)
 

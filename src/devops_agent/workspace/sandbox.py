@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -146,6 +147,37 @@ def record_state(
     return store.update_sandbox(conn, workspace_id, **fields)
 
 
+def set_error(conn: Any, workspace_id: str, error_code: str) -> WorkspaceSandbox:
+    """只改原因码，不动状态与 `seeded_at`。
+
+    用于「宿主脏」这类不触发重播、但会随宿主状态变化的标记。
+    """
+    return store.update_sandbox(conn, workspace_id, error_code=error_code, updated_at=now_iso())
+
+
+def claim(conn: Any, workspace_id: str, *, owner: str, ttl_seconds: float) -> bool:
+    """抢收敛租约；跨进程互斥，进程崩溃后靠 `lease_until` 自动过期。"""
+    now = datetime.now(UTC)
+    until = (now + timedelta(seconds=max(float(ttl_seconds), 1.0))).isoformat(timespec="seconds")
+    return store.claim_sandbox(
+        conn,
+        workspace_id,
+        owner=owner,
+        until=until,
+        now=now.isoformat(timespec="seconds"),
+    )
+
+
+def release(conn: Any, workspace_id: str, *, owner: str) -> None:
+    """释放自己持有的租约；别人的锁不会被误放。"""
+    store.release_sandbox(conn, workspace_id, owner=owner, now=now_iso())
+
+
+def clear_error(conn: Any, workspace_id: str) -> WorkspaceSandbox:
+    """只清原因码，不动状态与 `seeded_at`。"""
+    return set_error(conn, workspace_id, "")
+
+
 def mark_lost(conn: Any, workspace_id: str, *, reason: str = "") -> WorkspaceSandbox:
     """平台回收 / 换镜像：`epoch+1` 并清空 seed 指纹，下次必须重播。"""
     current = store.get_sandbox(conn, workspace_id)
@@ -266,19 +298,45 @@ def counts(conn: Any) -> dict[str, object]:
     `orphan_risk` 是布尔而不是计数：它要回答的是「有没有可能还在计费的实例
     没被确认销毁」，一个 true 就够报警，几个并不改变处置。
     """
-    from devops_agent.workspace.sandbox_seed import SEED_BEHIND  # noqa: PLC0415 - 避免包初始化环
+    from devops_agent.workspace.sandbox_seed import (  # noqa: PLC0415 - 避免包初始化环
+        HOST_DIRTY,
+        SEED_BEHIND,
+    )
 
-    rows = store.list_sandboxes(conn)
-    open_orphans = store.count_orphans(conn)
-    return {
-        "bound_workspaces": sum(1 for row in rows if row.bounded),
-        "lost_workspaces": sum(1 for row in rows if row.state == STATE_LOST),
-        "behind_workspaces": sum(1 for row in rows if row.error_code == SEED_BEHIND),
-        # 绑定行之外的独立记录也要计入：删除工作区会级联删掉绑定行，
-        # 只数 `deleting` 会把「已删工作区但沙箱没确认销毁」漏掉。
-        "orphan_risk": any(row.state == STATE_DELETING for row in rows) or open_orphans > 0,
+    return _tally(
+        store.list_sandboxes(conn),
+        store.count_orphans(conn),
+        behind=SEED_BEHIND,
+        dirty=HOST_DIRTY,
+    )
+
+
+def _tally(
+    rows: list[WorkspaceSandbox],
+    open_orphans: int,
+    *,
+    behind: str,
+    dirty: str,
+) -> dict[str, object]:
+    """逐行计数；循环而不是五个 `sum`，既省一遍遍历也压住分支复杂度。"""
+    tally: dict[str, Any] = {
+        "bound_workspaces": 0,
+        "lost_workspaces": 0,
+        "behind_workspaces": 0,
+        "dirty_workspaces": 0,
+        "orphan_risk": open_orphans > 0,
         "open_orphans": open_orphans,
     }
+    for row in rows:
+        tally["bound_workspaces"] += int(row.bounded)
+        tally["lost_workspaces"] += int(row.state == STATE_LOST)
+        tally["behind_workspaces"] += int(row.error_code == behind)
+        tally["dirty_workspaces"] += int(row.error_code == dirty)
+        # 绑定行之外的独立记录也要计入：删除工作区会级联删掉绑定行，
+        # 只数 `deleting` 会把「已删工作区但沙箱没确认销毁」漏掉。
+        if row.state == STATE_DELETING:
+            tally["orphan_risk"] = True
+    return tally
 
 
 def health(enabled: bool, mode: str) -> dict[str, object]:
@@ -294,6 +352,7 @@ def health(enabled: bool, mode: str) -> dict[str, object]:
         "bound_workspaces": 0,
         "lost_workspaces": 0,
         "behind_workspaces": 0,
+        "dirty_workspaces": 0,
         "orphan_risk": False,
         "open_orphans": 0,
     }
@@ -319,6 +378,8 @@ __all__ = [
     "STATE_READY",
     "bind_key_for",
     "branch_name",
+    "claim",
+    "clear_error",
     "counts",
     "ensure_row",
     "execution_mode",
@@ -328,7 +389,9 @@ __all__ = [
     "mark_lost",
     "mark_seeded",
     "record_state",
+    "release",
     "repo_path_of",
+    "set_error",
     "summary",
     "touch_sync",
     "worktree_name",

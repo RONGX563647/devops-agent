@@ -284,6 +284,15 @@ def delete_long_term(conn: Any, scope_id: str) -> int:
     return repo.delete_long_term_scope(conn, "workspace", scope_id)
 
 
+def claim_sandbox(conn: Any, workspace_id: str, *, owner: str, until: str, now: str) -> bool:
+    """抢占绑定行的跨进程租约；返回是否抢到（条件 UPDATE 的 rowcount）。"""
+    return repo.claim_workspace_sandbox(conn, workspace_id, owner=owner, until=until, now=now)
+
+
+def release_sandbox(conn: Any, workspace_id: str, *, owner: str, now: str) -> None:
+    repo.release_workspace_sandbox(conn, workspace_id, owner=owner, now=now)
+
+
 def record_orphan(
     conn: Any,
     *,
@@ -320,6 +329,7 @@ def count_orphans(conn: Any) -> int:
 
 __all__ = [
     "bind_session",
+    "claim_sandbox",
     "connect",
     "count_long_term",
     "count_orphans",
@@ -342,6 +352,7 @@ __all__ = [
     "list_sessions",
     "list_workspaces",
     "record_orphan",
+    "release_sandbox",
     "rename_session",
     "resolve_orphan",
     "session_stat",

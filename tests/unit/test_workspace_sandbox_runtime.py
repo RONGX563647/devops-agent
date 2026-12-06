@@ -232,7 +232,11 @@ def test_needs_seed_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert sandbox_runtime._needs_seed(service, workspace.id, row(sandbox_seed.NO_COMMITS)) is True
     original = sandbox_seed.digest_of(root)
     assert sandbox_runtime._needs_seed(service, workspace.id, row(original)) is False
-    (root / "README.md").write_text("changed\n", encoding="utf-8")
+    # 未提交改动不进指纹：bundle 只带 refs，改了也播不过去。
+    (root / "README.md").write_text("dirty\n", encoding="utf-8")
+    assert sandbox_seed.digest_of(root) == original
+    assert sandbox_runtime._needs_seed(service, workspace.id, row(original)) is False
+    git(root, "commit", "-q", "-am", "changed")
     assert sandbox_seed.digest_of(root) != original
     assert sandbox_runtime._needs_seed(service, workspace.id, row(original)) is True
 
@@ -319,6 +323,43 @@ def test_converge_preserves_behind_error(tmp_path: Path, monkeypatch: pytest.Mon
         row = store.get_sandbox(conn, workspace.id)
     assert row is not None
     assert row.error_code == "sandbox_seed_behind"
+
+
+def test_converge_marks_host_dirty_and_clears_after_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """宿主未提交改动播不进沙箱：写 `workspace_dirty`，提交后自动清掉。"""
+    service = _service(tmp_path)
+    root = make_repo(tmp_path / "repo")
+    workspace = _workspace(service, root)
+    with store.connect(service.db_path) as conn:
+        entry = sandbox.ensure_row(conn, workspace)
+
+    shell = Shell()
+    remote = tmp_path / "sbx" / "repo"
+    monkeypatch.setattr(sandbox, "REPO_PATH", posix(remote))
+    monkeypatch.setattr(sandbox_seed, "BUNDLE", posix(tmp_path / "seed.bundle"))
+    target = SimpleNamespace(
+        mode="opensandbox",
+        sandbox_id="sbx-1",
+        backend=shell,
+        tool_workdir=posix(remote),
+    )
+    asyncio.run(sandbox_runtime._converge(service, entry, target, ""))
+
+    (root / "README.md").write_text("dirty\n", encoding="utf-8")
+    asyncio.run(sandbox_runtime._converge(service, entry, target, ""))
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace.id)
+    assert row is not None
+    assert row.error_code == sandbox_seed.HOST_DIRTY
+
+    git(root, "commit", "-q", "-am", "commit it")
+    asyncio.run(sandbox_runtime._converge(service, entry, target, ""))
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace.id)
+    assert row is not None
+    assert row.error_code == ""
 
 
 def test_pre_delete_syncs_before_destroying(
@@ -567,6 +608,21 @@ def test_workspace_brief_switches_to_sandbox_paths() -> None:
     assert "/workspace/sessions/wt-12345678" in text
     assert "不要尝试 push" in text
 
+    dirty = WorkspaceRef(
+        id="ws_3",
+        root_path="/host/code",
+        name="demo",
+        source="git",
+        branch="main",
+        sandbox_state="ready",
+        sandbox_id="sbx-1",
+        repo_path="/workspace/repo",
+        sandbox_error="workspace_dirty",
+    )
+    dirty_text = workspace_brief(dirty, "/workspace/repo")
+    assert "未提交" in dirty_text
+    assert "沙箱里只有已提交内容" in dirty_text
+
     unbound = WorkspaceRef(id="ws_2", root_path="/host/code", name="demo", source="local")
     plain = workspace_brief(unbound, "/host/code")
     assert "/host/code" in plain
@@ -676,6 +732,31 @@ def test_prepare_binding_threads_bind_key_and_workdir(
     assert kwargs["sandbox_state"] == sandbox.STATE_NONE
     assert kwargs["tool_workdir"] == sandbox.worktree_path("s-1")
     assert converged == [f"{workspace.id}:s-1"]
+    with store.connect(service.db_path) as conn:
+        lease = conn.execute(
+            "SELECT lease_owner FROM workspace_sandboxes WHERE workspace_id=?",
+            (workspace.id,),
+        ).fetchone()
+    assert lease is not None
+    assert lease[0] == ""  # 收敛结束后必须释放，否则别的 worker 永远抢不到
+
+
+def test_prepare_reports_provisioning_when_lease_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """另一个进程正在收敛：短暂等待后返回 503，不并发再跑一次 seed。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    with store.connect(service.db_path) as conn:
+        sandbox.ensure_row(conn, workspace)
+        assert sandbox.claim(conn, workspace.id, owner="other", ttl_seconds=60)
+    monkeypatch.setattr(sandbox_runtime, "_LEASE_WAIT_S", 0.0)
+    manager = _RecordingManager()
+
+    with pytest.raises(WorkspaceError) as exc:
+        asyncio.run(sandbox_runtime.prepare(_request_with(service, manager), workspace, "s-1"))
+    assert exc.value.code == "sandbox_provisioning"
+    assert manager.calls == []
 
 
 def test_prepare_recovers_dead_cached_sandbox(

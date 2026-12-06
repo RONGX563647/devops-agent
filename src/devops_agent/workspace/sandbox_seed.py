@@ -49,6 +49,10 @@ SHALLOW = "shallow-snapshot"
 # 记录，否则界面会一直显示 ready，用户以为模型看到的是最新代码。
 SEED_BEHIND = "sandbox_seed_behind"
 
+# 宿主工作树有未提交改动：bundle 只播已提交状态，沙箱看不到这些改动。
+# 这不是 seed 失败，但必须显式标记，否则模型会把「旧代码」当成当前代码回答。
+HOST_DIRTY = "workspace_dirty"
+
 
 class SeedError(RuntimeError):
     """seed 失败：带稳定错误码，由适配层翻成 HTTP。"""
@@ -134,16 +138,21 @@ def _match(path: str, patterns: list[str]) -> bool:
 
 
 def digest_of(root: Path) -> str:
-    """seed 指纹：`HEAD` + 工作区脏文件数。
+    """seed 指纹：只取 `HEAD`。
 
-    只取 HEAD 会把「未提交但已改」当成无需重播，模型在沙箱里看到的还是旧代码；
-    只取脏文件列表则每次 seed 指纹都变，等于每轮都重推。
+    bundle 只带 refs，**不带工作树**；把脏文件数算进指纹会造出「指纹变了、
+    内容没进去」的假同步。未提交改动由 `HOST_DIRTY` 显式标记，宿主提交后
+    HEAD 变化才触发下一次 seed。
     """
     head = _git(root, "rev-parse", "HEAD")
-    dirty = _git(root, "status", "--porcelain")
     commit = head.stdout.strip() if head.returncode == 0 else "no-head"
-    raw = f"{commit}:{len(dirty.stdout.splitlines())}"
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(commit.encode("utf-8")).hexdigest()[:16]
+
+
+def is_dirty(root: Path) -> bool:
+    """宿主工作树是否有未提交改动（含未跟踪、不含被忽略）；非 git 返回 False。"""
+    result = _git(root, "status", "--porcelain", "--untracked-files=all")
+    return result.returncode == 0 and bool(result.stdout.strip())
 
 
 def create_bundle(root: Path, dest: Path, *, timeout: float = 120.0, ref: str = "") -> int:
@@ -434,6 +443,7 @@ __all__ = [
     "AGENT_EMAIL",
     "AGENT_NAME",
     "BUNDLE",
+    "HOST_DIRTY",
     "NO_COMMITS",
     "SEED_BEHIND",
     "SHALLOW",
@@ -442,6 +452,7 @@ __all__ = [
     "digest_of",
     "ensure_worktree",
     "has_commits",
+    "is_dirty",
     "is_git_repo",
     "is_shallow",
     "leak_paths",

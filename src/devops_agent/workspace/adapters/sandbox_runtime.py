@@ -19,6 +19,7 @@ import asyncio
 import logging
 import os
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -39,8 +40,14 @@ from devops_agent.workspace.service import WorkspaceService
 
 logger = logging.getLogger(__name__)
 
-# 每工作区一把锁：并发会话同时首轮时，只允许一个去 seed
+# 每工作区一把锁：进程内并发会话同时首轮时，只允许一个去 seed
 _LOCKS: dict[str, asyncio.Lock] = {}
+
+# 跨进程租约：模块级 owner 让同一进程内所有请求共享身份；`uuid` 后缀避免
+# 多进程同 pid（容器里常见）互相认成自己。租约时长覆盖一次 seed 的最坏耗时。
+_LEASE_OWNER = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
+_LEASE_WAIT_S = 5.0
+_LEASE_POLL_S = 0.5
 
 # 孤儿收敛的节流：它是后台语义，不该每轮请求都扫一遍表
 _REAP_EVERY_S = 600.0
@@ -54,6 +61,28 @@ _PROBED: dict[tuple[str, str], float] = {}
 
 def _lock(workspace_id: str) -> asyncio.Lock:
     return _LOCKS.setdefault(workspace_id, asyncio.Lock())
+
+
+async def _claim(service: WorkspaceService, workspace_id: str) -> bool:
+    """尝试拿跨进程租约；拿不到短暂轮询，仍失败就交给调用方报 503。
+
+    租约覆盖 ensure + seed + worktree 的整段时间；进程崩溃时靠 `lease_until`
+    过期，不依赖 finally 一定跑到。
+    """
+    ttl = float(load_workspace().seed_timeout_sec) + 120.0
+    deadline = time.monotonic() + _LEASE_WAIT_S
+    while True:
+        with store.connect(service.db_path) as conn:
+            if sandbox.claim(conn, workspace_id, owner=_LEASE_OWNER, ttl_seconds=ttl):
+                return True
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(_LEASE_POLL_S)
+
+
+def _release(service: WorkspaceService, workspace_id: str) -> None:
+    with store.connect(service.db_path) as conn:
+        sandbox.release(conn, workspace_id, owner=_LEASE_OWNER)
 
 
 async def _probe_alive(workspace_id: str, target: Any) -> bool:
@@ -154,10 +183,20 @@ def ref_of(service: WorkspaceService, workspace: Workspace) -> WorkspaceRef:
         source=repository.source if repository is not None else "",
         remote_url=repository.remote_url if repository is not None else "",
         branch=repository.branch if repository is not None else "",
-        sandbox_state="" if local or row is None else row.state,
-        sandbox_id="" if local or row is None else row.sandbox_id,
-        repo_path="" if local else sandbox.repo_path_of(row),
+        **_sandbox_fields(local, row),
     )
+
+
+def _sandbox_fields(local: bool, row: WorkspaceSandbox | None) -> dict[str, str]:
+    """投影的沙箱字段；本地来源或未绑定时全部给空串（提示词据此走宿主路径）。"""
+    if local or row is None:
+        return {"sandbox_state": "", "sandbox_id": "", "repo_path": "", "sandbox_error": ""}
+    return {
+        "sandbox_state": row.state,
+        "sandbox_id": row.sandbox_id,
+        "repo_path": sandbox.repo_path_of(row),
+        "sandbox_error": row.error_code,
+    }
 
 
 async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | None:
@@ -190,6 +229,27 @@ async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | N
 
     entry = _entry(service, workspace if isinstance(workspace, Workspace) else None, root)
     cwd = _tool_workdir(service, entry, session_id)
+    if not await _claim(service, entry.workspace_id):
+        raise errors.WorkspaceError(
+            errors.SANDBOX_PROVISIONING,
+            "沙箱正在由另一个进程准备，请稍后重试",
+        )
+    try:
+        return await _provision(service, manager, entry, root, workspace, cwd, session_id)
+    finally:
+        _release(service, entry.workspace_id)
+
+
+async def _provision(
+    service: WorkspaceService,
+    manager: Any,
+    entry: WorkspaceSandbox,
+    root: Path,
+    workspace: Any,
+    cwd: str,
+    session_id: str,
+) -> Any:
+    """在已持有租约的前提下完成 ensure → 探活 → 收敛。"""
     target = await manager.ensure(
         root,
         bind_key=entry.bind_key,
@@ -285,13 +345,20 @@ async def _converge(
     if row.sandbox_id and row.sandbox_id != target.sandbox_id:
         # 平台换了实例（回收后重建 / 换镜像）：旧 seed 随旧沙箱消失
         row = _write(service, sandbox.mark_lost, entry.workspace_id, reason="sandbox_replaced")
-    # `_needs_seed` 内部跑 `git rev-parse` / `git status`；直接调用会阻塞事件循环，
-    # 把 SSE 心跳和其它会话一起拖住。整个判定放进线程，读的是独立连接。
-    if await asyncio.to_thread(_needs_seed, service, entry.workspace_id, row):
+    # `_needs_seed` / `is_dirty` 内部跑 git；直接调用会阻塞事件循环，把 SSE 心跳
+    # 和其它会话一起拖住。判定整体放进线程，读的是独立连接。
+    needs, dirty = await asyncio.to_thread(_seed_decision, service, entry.workspace_id, row)
+    if needs:
         row = await _seed(service, entry.workspace_id, target, row)
-    # `record_state(READY)` 默认清空原因码；「落后宿主」是收敛成功后仍需保留的事实，
-    # 否则下一次收敛会把它抹掉，界面又变成一切正常。
-    behind = row.error_code if row.error_code == sandbox_seed.SEED_BEHIND else ""
+    else:
+        row = _sync_dirty_marker(service, entry.workspace_id, row, dirty)
+    # `record_state(READY)` 默认清空原因码；「落后宿主」「宿主脏」是收敛成功后
+    # 仍需保留的事实，否则下一次收敛会把它抹掉，界面又变成一切正常。
+    preserved = (
+        row.error_code
+        if row.error_code in (sandbox_seed.SEED_BEHIND, sandbox_seed.HOST_DIRTY)
+        else ""
+    )
     _write(
         service,
         sandbox.record_state,
@@ -300,11 +367,37 @@ async def _converge(
         image=_image(),
         epoch=row.epoch,
         sandbox_id=target.sandbox_id,
-        error_code=behind,
+        error_code=preserved,
     )
     if session_id:
         await _ensure_worktree(service, entry.workspace_id, target, session_id)
     _maybe_reap(service)
+
+
+def _seed_decision(
+    service: WorkspaceService, workspace_id: str, row: WorkspaceSandbox
+) -> tuple[bool, bool]:
+    """返回 `(是否需要 seed, 宿主是否脏)`；两个 git 调用都在同一个线程里跑。"""
+    if _needs_seed(service, workspace_id, row):
+        return True, False
+    workspace = workspace_of(service, workspace_id)
+    return False, sandbox_seed.is_dirty(Path(workspace.root_path))
+
+
+def _sync_dirty_marker(
+    service: WorkspaceService,
+    workspace_id: str,
+    row: WorkspaceSandbox,
+    dirty: bool,
+) -> WorkspaceSandbox:
+    """不重播时同步「宿主脏」标记；`sandbox_seed_behind` 优先级更高，保持不动。"""
+    if row.error_code == sandbox_seed.SEED_BEHIND:
+        return row
+    if dirty and row.error_code != sandbox_seed.HOST_DIRTY:
+        return _write(service, sandbox.set_error, workspace_id, sandbox_seed.HOST_DIRTY)
+    if not dirty and row.error_code == sandbox_seed.HOST_DIRTY:
+        return _write(service, sandbox.clear_error, workspace_id)
+    return row
 
 
 def _needs_seed(service: WorkspaceService, workspace_id: str, row: WorkspaceSandbox) -> bool:
@@ -316,8 +409,9 @@ def _needs_seed(service: WorkspaceService, workspace_id: str, row: WorkspaceSand
     * 空仓哨兵：宿主还没有第一个提交 → 等它有了再播，别每轮 `git init`。
     * 浅克隆哨兵：沙箱里是快照合成提交，增量不可比 → 不重播（重播会抹掉改动）。
     * 非 git：快照没有增量语义，播过一次就够，否则每轮重推整棵树。
-    * git：宿主 `HEAD`/脏文件数变了就按 `ff-only` 追一次 —— 这正是
-      「不静默 reset」的落点：追不上就留着沙箱现状，等 patch 回灌。
+    * git：宿主 `HEAD` 变了就按 `ff-only` 追一次 —— 这正是「不静默 reset」的
+      落点：追不上就留着沙箱现状，等 patch 回灌。未提交改动不进指纹，由
+      `HOST_DIRTY` 标记说明沙箱只包含已提交内容。
     """
     if not row.seed_digest:
         return True
@@ -389,6 +483,17 @@ async def _seed(
             workspace_id,
             sandbox.STATE_READY,
             error_code=sandbox_seed.SEED_BEHIND,
+        )
+    if await asyncio.to_thread(sandbox_seed.is_dirty, root):
+        # bundle 只带 refs：宿主未提交改动没进沙箱。这不是失败，但必须让界面和
+        # 模型知道「沙箱里的代码不是宿主当前工作树」。
+        logger.info("工作区 %s 宿主有未提交改动：沙箱只包含已提交内容", workspace_id)
+        return _write(
+            service,
+            sandbox.record_state,
+            workspace_id,
+            sandbox.STATE_READY,
+            error_code=sandbox_seed.HOST_DIRTY,
         )
     return seeded
 

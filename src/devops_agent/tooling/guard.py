@@ -2,12 +2,17 @@
 
 为什么需要这一层（实测见 docs/specs/0010）：permission 引擎拿到的是「一串
 `rule_content` + 工具自己实现的 `match_rule`」，语义被钉死成子串或 fnmatch：
-`.git/config` 的相对形式所有 glob 候选都漏、`.ENV` 因大小写全漏、Bash 只有子串
-匹配可被构造写法绕过。中间件拿到的是**结构化入参 + 真实文件系统**，是唯一能做
-realpath 归一化的位置。两层叠加才是完整防线，缺任何一层都有洞：
+`.git/config` 的相对形式所有 glob 候选都漏、`.ENV` 因大小写全漏。中间件拿到的是
+**结构化入参 + 真实文件系统**，是唯一能做 realpath 归一化的位置。
 
-- 只留声明式：Read/Grep 读 `.env`（五档全 allow）、bypass 档写 `.git/config`；
-- 只留中间件：没有可审的声明，出问题时不知道拦了什么。
+两层分工：
+
+- 文件工具（Read/Write/Edit/Glob/Grep）：声明式 glob 规则 + 本中间件共同防御；
+  缺任一层的具体漏洞见 docs/specs/0010。
+- Bash：**声明式层不生成敏感路径规则**。字符串/glob 匹配无法区分「路径参数」与
+  「grep 模式 / find 排除模式」，会把 `grep -e '.env'`、`find -not -path
+  '*/.git/*'` 整条拒绝；因此 Bash 的路径语义统一由这里的分词判定负责。
+  危险命令（`rm -rf` / `python -c` 等）仍由声明式层负责。
 
 挂载点固定在 `tools/catalog.build_toolkit_for`：漏挂一次就有一条绕过路径，
 「安全默认」必须是默认，而不是调用方记得传。
@@ -322,14 +327,25 @@ def _conservative_find_tokens(command: str) -> list[str]:
 
 
 def _split(command: str) -> list[str]:
-    """按 shell 元字符切词；引号不闭合时退回朴素切分。"""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+    """按 shell 元字符切词，保留 Windows 反斜杠路径。
+
+    `posix=True` 会把 `C:\\repo\\.env` 的 `\\` 当转义吃掉，Windows 路径就永远
+    匹配不到 `.env`；改用 `posix=False` 再剥掉包裹 token 的引号。反斜杠在
+    `paths.normalize` 里本来就会统一成 `/`，所以 Windows 路径语义不受影响。
+    """
+    lexer = shlex.shlex(command, posix=False, punctuation_chars=";&|")
     lexer.whitespace_split = True
     lexer.commenters = ""
     try:
-        return list(lexer)
+        return [_unquote(item) for item in lexer]
     except ValueError:
         return command.split()
+
+
+def _unquote(token: str) -> str:
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in "'\"":
+        return token[1:-1]
+    return token
 
 
 def _command_name(token: str) -> str:

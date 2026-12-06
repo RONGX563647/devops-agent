@@ -180,9 +180,28 @@ def test_bypass_does_not_deny_github_listing_by_rule(tmp_path: Path) -> None:
         "grep -r token .ssh/",
     ],
 )
-def test_engine_still_denies_real_sensitive_paths(tmp_path: Path, command: str) -> None:
-    """收紧边界不能把真正的敏感路径也放过：文件、目录、Windows 写法都要拦住。"""
-    assert bash_decision(PROFILES["unrestricted"], command, tmp_path) == "deny", command
+def test_guard_still_denies_real_sensitive_paths(tmp_path: Path, command: str) -> None:
+    """Bash 路径规则移到 guard 后，仍然要拦住真正的敏感路径。"""
+    guard = SensitivePathGuard(workdir=tmp_path, scope="workspace")
+    assert guard.verdict("Bash", {"command": command}).denied, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "find . -name '*.pem'",
+        "grep -e '.env' file.txt",
+        "find . -not -path '*/.git/*'",
+        "grep -v '^./.git'",
+        "rg --glob '!**/.env/**' pattern .",
+        "find /workspace/repo -iname '*mcp*' -not -path '*/.git/*' 2>/dev/null | head -20",
+        "grep -rliE 'mcp' --include='*.md' . | grep -v '^./.git' | head -15",
+    ],
+)
+def test_engine_does_not_deny_pattern_arguments(tmp_path: Path, command: str) -> None:
+    """Bash 声明式层不再做路径子串匹配：模式参数不能被当成敏感路径拒绝。"""
+    assert bash_decision(PROFILES["unrestricted"], command, tmp_path) == "allow", command
+    assert bash_decision(PROFILES["workspace"], command, tmp_path) != "deny", command
 
 
 # ---------------------------------------------------------------- bypass 档兜底

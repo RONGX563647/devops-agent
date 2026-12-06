@@ -35,6 +35,7 @@ from devops_agent.tooling.catalog import (
     WRITE_TOOL_NAMES,
     build_toolkit_for,
 )
+from devops_agent.tooling.guard import SensitivePathGuard
 
 
 @pytest.fixture(autouse=True)
@@ -187,28 +188,23 @@ def test_resolve_is_stable_within_one_env(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_builtin_deny_injected_in_every_mode() -> None:
-    """builtin deny（.git/、.env）对所有档位无条件生效。
-
-    旧实现只给 hard_deny 档装配，导致 auto(dont_ask) 对工作区内的 .env 直接
-    allow —— 无人值守档反而能读密钥文件。框架 deny 优先于 allow/ask，
-    所以五档都必须带上这层硬约束。
-    """
+    """builtin deny 对所有档位无条件生效：文件工具仍由声明式规则兜底。"""
     for key in ("readonly", "workspace", "execute", "unrestricted", "auto"):
         context = compile_context(PROFILES[key])
         assert context.deny_rules, f"{key} 档缺少 builtin deny"
-        bash_deny = [str(rule.rule_content) for rule in context.deny_rules.get("Bash", [])]
-        assert any(".env" in pattern for pattern in bash_deny), f"{key} 档的 Bash 未禁 .env"
-        assert any(".git" in pattern for pattern in bash_deny), f"{key} 档的 Bash 未禁 .git"
-        # 引擎实判：auto(dont_ask) 在旧实现下对工作区内的 .env 直接 allow，
-        # 这是最需要锁死的一档。
-        assert bash_decision(PROFILES[key], "cat .env", Path.cwd()) == "deny"
+        write_deny = [str(rule.rule_content) for rule in context.deny_rules.get("Write", [])]
+        assert any(".env" in pattern for pattern in write_deny), f"{key} 档的 Write 未禁 .env"
+        assert any(".git" in pattern for pattern in write_deny), f"{key} 档的 Write 未禁 .git"
+        # Bash 不走声明式路径规则，由 guard 的分词判定负责；这里锁住它仍然拒绝。
+        guard = SensitivePathGuard(workdir=Path.cwd(), scope=PROFILES[key].scope)
+        assert guard.verdict("Bash", {"command": "cat .env"}).denied
 
 
 def test_context_for_unrestricted_carries_profile_deny_rules() -> None:
     context = compile_context(PROFILES["unrestricted"])
     assert context.mode == PermissionMode.BYPASS
     contents = [str(rule.rule_content) for rule in context.deny_rules.get("Bash", [])]
-    assert any(".git" in pattern for pattern in contents)
+    assert any("rm -rf" in pattern for pattern in contents)
 
 
 def test_context_for_execute_injects_command_allowlist() -> None:
@@ -231,11 +227,7 @@ def test_whitelist_belongs_to_execute_only() -> None:
 
 
 def test_custom_deny_appends_to_builtin() -> None:
-    """传自定义 deny 是追加而非替换：内置 .git/、.env 必须还在。
-
-    旧实现 `deny_rules if deny_rules is not None else ...` 会让调用方一传
-    就整体顶掉 builtin deny——而那是所有档位唯一的点防御兜底。
-    """
+    """传自定义 deny 是追加而非替换：内置文件工具规则必须还在。"""
     whole_tool = PermissionRule(
         tool_name="Bash",
         rule_content=None,
@@ -243,9 +235,10 @@ def test_custom_deny_appends_to_builtin() -> None:
         source="caller",
     )
     context = compile_context(PROFILES["auto"], extra_deny={"Bash": [whole_tool]})
+    write_deny = [rule.rule_content for rule in context.deny_rules["Write"]]
+    assert any(pattern and ".env" in pattern for pattern in write_deny)
+    assert any(pattern and ".git" in pattern for pattern in write_deny)
     raw = [rule.rule_content for rule in context.deny_rules["Bash"]]
-    assert any(pattern and ".env" in pattern for pattern in raw)
-    assert any(pattern and ".git" in pattern for pattern in raw)
     assert None in raw  # caller 的整工具拒绝也保留
 
 

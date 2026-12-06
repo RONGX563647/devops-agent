@@ -264,6 +264,37 @@ def test_needs_seed_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert sandbox_runtime._needs_seed(service, plain_ws.id, plain_row) is False
 
 
+def test_seed_marks_provisioning_before_pushing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """seed 期间状态是 `provisioning`：界面不能显示「ready 但没代码」。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    with store.connect(service.db_path) as conn:
+        entry = sandbox.ensure_row(conn, workspace)
+
+    seen: list[str] = []
+
+    async def fake_seed_once(*_args: Any, **_kwargs: Any) -> tuple[str, bool, bool]:
+        with store.connect(service.db_path) as conn:
+            seen.append(store.get_sandbox(conn, workspace.id).state)
+        return "d1", True, True
+
+    monkeypatch.setattr(sandbox_runtime, "_seed_once", fake_seed_once)
+    target = SimpleNamespace(
+        mode="opensandbox",
+        sandbox_id="sbx-1",
+        backend=None,
+        tool_workdir=sandbox.REPO_PATH,
+    )
+    asyncio.run(sandbox_runtime._converge(service, entry, target, ""))
+    assert seen == [sandbox.STATE_PROVISIONING]
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace.id)
+    assert row is not None
+    assert row.state == sandbox.STATE_READY
+
+
 def test_converge_seeds_once_and_records_digest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

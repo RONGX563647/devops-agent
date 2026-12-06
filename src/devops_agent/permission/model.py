@@ -218,21 +218,17 @@ _WRITE_DIR_TOOLS: tuple[str, ...] = ("Write", "Edit")
 
 
 def _file_rules(name: str) -> list[Rule]:
-    """一个敏感文件名 → 文件类工具的 glob 规则 + Bash 的子串规则。"""
-    rules = [Rule(tool=tool, pattern=p) for p in paths.file_patterns(name) for tool in _FILE_TOOLS]
-    rules.extend(Rule(tool="Bash", pattern=p) for p in paths.bash_patterns(name, kind="file"))
-    return rules
+    """一个敏感文件名 → 文件类工具的 glob 规则（Bash 由 guard 分词判定）。"""
+    return [Rule(tool=tool, pattern=p) for p in paths.file_patterns(name) for tool in _FILE_TOOLS]
 
 
 def _dir_rules(name: str, tools: tuple[str, ...]) -> list[Rule]:
-    """一个敏感目录 → 指定工具的 glob 规则 + Bash 的子串规则。"""
-    rules = [Rule(tool=tool, pattern=p) for p in paths.dir_glob_patterns(name) for tool in tools]
-    rules.extend(Rule(tool="Bash", pattern=p) for p in paths.bash_patterns(name, kind="dir"))
-    return rules
+    """一个敏感目录 → 指定工具的 glob 规则（Bash 由 guard 分词判定）。"""
+    return [Rule(tool=tool, pattern=p) for p in paths.dir_glob_patterns(name) for tool in tools]
 
 
 def _deny_rules() -> tuple[Rule, ...]:
-    """由敏感名单生成 builtin deny（六个工具 × 各自需要的拼写形式）。"""
+    """由敏感名单生成 builtin deny（文件工具 glob + Bash 危险命令）。"""
     rules: list[Rule] = []
     for name in sorted(paths.SENSITIVE_FILES):
         rules.extend(_file_rules(name))
@@ -249,5 +245,9 @@ def _deny_rules() -> tuple[Rule, ...]:
 
 
 # builtin deny：对所有档位无条件装配（框架层 deny 优先于 allow/ask）。
-# 这是点防御，不是隔离：Bash 侧仍是子串匹配，真正的边界在 tools/guard.py。
+# 文件工具（Read/Write/Edit/Glob/Grep）按结构化路径参数生成 glob 规则；
+# **Bash 不在这里生成敏感路径规则**：字符串/glob 匹配无法区分「路径参数」与
+# 「grep 模式 / find 排除模式」，会把 `grep -e '.env'`、`find -not -path '*/.git/*'`
+# 整条拒绝。Bash 的路径语义统一由 tools/guard.py 的分词判定负责（它拿到结构化
+# 命令后跳过模式/选项值，只检查真正的路径和重定向目标）。危险命令规则仍在下面。
 BUILTIN_DENY: tuple[Rule, ...] = _deny_rules()

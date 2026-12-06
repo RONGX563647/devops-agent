@@ -10,6 +10,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import { fetchContext, fetchToolSchemas, type ToolSchema } from '../api/client';
 import {
   fetchCapabilities,
@@ -18,7 +19,11 @@ import {
 } from '../api/capabilities';
 import type { CapabilityItem, ToolPreflight, ToolReadiness } from '../types';
 import { AddCapability } from './capabilities/AddCapability';
-import { CapabilityCard } from './capabilities/CapabilityCard';
+import {
+  CapabilityCard,
+  healthLabel,
+  healthTone,
+} from './capabilities/CapabilityCard';
 
 /** 三重闸门的三种未通过原因；未知值原样透出，不假装成「未启用」。 */
 const HIDDEN_REASON: Record<string, string> = {
@@ -34,7 +39,69 @@ function readinessMap(preflight: ToolPreflight | undefined): Map<string, ToolRea
   return map;
 }
 
-function ToolRow({
+type Selection =
+  | { kind: 'tool'; name: string }
+  | { kind: 'skill' | 'mcp'; id: string };
+
+function toolKey(schema: ToolSchema): string {
+  return `tool:${schema.function.name}`;
+}
+
+function capabilityKey(item: CapabilityItem): string {
+  return `${item.kind}:${item.id}`;
+}
+
+function NavItem({
+  active,
+  title,
+  meta,
+  onSelect,
+}: {
+  active: boolean;
+  title: string;
+  meta: ReactNode;
+  onSelect: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className={`cap-nav-item${active ? ' is-active' : ''}`}
+        aria-current={active ? 'true' : undefined}
+        onClick={onSelect}
+      >
+        <span className="cap-nav-name mono">{title}</span>
+        <span className="cap-nav-meta">{meta}</span>
+      </button>
+    </li>
+  );
+}
+
+function NavGroup({
+  id,
+  title,
+  count,
+  empty,
+  children,
+}: {
+  id: string;
+  title: string;
+  count: number;
+  empty: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="cap-group" aria-labelledby={id}>
+      <h3 id={id}>
+        {title}
+        <span className="cap-count">{count}</span>
+      </h3>
+      {count === 0 ? <p className="muted cap-nav-empty">{empty}</p> : <ul>{children}</ul>}
+    </section>
+  );
+}
+
+function ToolDetail({
   schema,
   ready,
   fromMcp,
@@ -43,53 +110,35 @@ function ToolRow({
   ready: ToolReadiness | undefined;
   fromMcp: boolean;
 }) {
-  const name = schema.function.name;
   const missing = ready && !ready.available ? ready : null;
   return (
-    <tr>
-      <td className="mono">{name}</td>
-      <td className="cap-desc">
-        {schema.function.description || '（无说明）'}
-        {fromMcp && <span className="badge cap-badge">MCP</span>}
-      </td>
-      <td>
+    <>
+      <h2 className="cap-detail-title mono">{schema.function.name}</h2>
+      <div className="cap-tags">
+        <span className="cap-tag">{fromMcp ? 'MCP 工具' : '内置工具'}</span>
         {missing ? (
-          <span className="cap-state is-warn">
-            缺 {missing.binary}
-            <span className="cap-hint">{missing.install_hint}</span>
-          </span>
+          <span className="cap-tag is-warn">缺 {missing.binary}</span>
         ) : (
-          <span className="cap-state is-ok">就绪</span>
+          <span className="cap-tag is-ok">就绪</span>
         )}
-      </td>
-    </tr>
-  );
-}
-
-function CapabilitySection({
-  kind,
-  heading,
-  items,
-  session,
-  empty,
-}: {
-  kind: 'skill' | 'mcp';
-  heading: string;
-  items: CapabilityItem[];
-  session: string | null;
-  empty: string;
-}) {
-  const id = `cap-${kind}-heading`;
-  return (
-    <section className="panel" aria-labelledby={id}>
-      <h2 id={id}>{heading}</h2>
-      {items.length === 0 && <p className="muted">{empty}</p>}
-      <div className="cap-list">
-        {items.map((item) => (
-          <CapabilityCard key={item.id} item={item} effective={item.effective} session={session} />
-        ))}
       </div>
-    </section>
+      <p className="cap-detail-desc">{schema.function.description || '（无说明）'}</p>
+      <dl className="cap-kv">
+        <dt>依赖</dt>
+        <dd>
+          {missing ? (
+            <span className="cap-state is-warn">
+              缺 {missing.binary}
+              <span className="cap-hint">{missing.install_hint}</span>
+            </span>
+          ) : (
+            <span className="cap-state is-ok">依赖齐全</span>
+          )}
+        </dd>
+        <dt>来源</dt>
+        <dd>{fromMcp ? 'MCP 服务器提供' : '框架内置'}</dd>
+      </dl>
+    </>
   );
 }
 
@@ -124,6 +173,7 @@ export function CapabilityTab({ session }: { session: string | null }) {
       fetchEffectiveCapabilities({ sessionId: session ?? '', profile: profile || 'workspace' }),
     retry: 0,
   });
+  const [selected, setSelected] = useState<Selection | null>(null);
 
   const items = capabilities.data?.items ?? [];
   const skills = items.filter((item) => item.kind === 'skill');
@@ -134,98 +184,147 @@ export function CapabilityTab({ session }: { session: string | null }) {
   const hidden = effective.data?.hidden ?? [];
   const nameOf = (id: string): string => items.find((item) => item.id === id)?.name ?? id;
 
+  // 左栏是简介、右栏是详情：选中项用稳定 key 记录，数据刷新后仍能指回同一条。
+  const toolEntries = toolList.map((schema) => ({
+    kind: 'tool' as const,
+    key: toolKey(schema),
+    schema,
+  }));
+  const skillEntries = skills.map((item) => ({
+    kind: 'skill' as const,
+    key: capabilityKey(item),
+    item,
+  }));
+  const mcpEntries = servers.map((item) => ({
+    kind: 'mcp' as const,
+    key: capabilityKey(item),
+    item,
+  }));
+  const entries = [...toolEntries, ...skillEntries, ...mcpEntries];
+  const selectedKey =
+    selected === null
+      ? ''
+      : selected.kind === 'tool'
+        ? `tool:${selected.name}`
+        : `${selected.kind}:${selected.id}`;
+  const active = entries.find((entry) => entry.key === selectedKey) ?? entries[0] ?? null;
+  const activeTitle =
+    active === null
+      ? '能力详情'
+      : active.kind === 'tool'
+        ? active.schema.function.name
+        : active.item.name;
+
+  const toolNav = toolEntries.map((entry) => {
+    const readiness = ready.get(entry.schema.function.name.toLowerCase());
+    const missing = readiness && !readiness.available ? readiness : null;
+    return (
+      <NavItem
+        key={entry.key}
+        active={active?.key === entry.key}
+        title={entry.schema.function.name}
+        onSelect={() => setSelected({ kind: 'tool', name: entry.schema.function.name })}
+        meta={
+          <>
+            {missing ? (
+              <span className="cap-tag is-warn">缺 {missing.binary}</span>
+            ) : (
+              <span className="cap-tag is-ok">就绪</span>
+            )}
+            {mcpToolNames.has(entry.schema.function.name) && <span className="cap-tag">MCP</span>}
+          </>
+        }
+      />
+    );
+  });
+
+  const capabilityNav = (list: CapabilityItem[]) =>
+    list.map((item) => (
+      <NavItem
+        key={capabilityKey(item)}
+        active={active?.key === capabilityKey(item)}
+        title={item.name}
+        onSelect={() => setSelected({ kind: item.kind, id: item.id })}
+        meta={
+          <>
+            <span className={`cap-tag ${healthTone(item.health)}`}>{healthLabel(item.health)}</span>
+            {!item.effective && <span className="cap-tag is-warn">本会话未生效</span>}
+          </>
+        }
+      />
+    ));
+
   return (
     <div className="cap-page">
-      <section className="panel">
-        <h2>本轮装备</h2>
-        <p className="hint">
-          模型这一轮真正能调用的东西。工具随权限档位变化，技能与 MCP 由能力中心按会话绑定启用；
-          关掉某一项只影响下一轮装配。
-        </p>
-        <div className="cap-stats">
-          <span className="cap-chip">{toolList.length} 个工具</span>
-          <span className="cap-chip">{skills.length} 个技能</span>
-          <span className="cap-chip">{servers.length} 个 MCP</span>
-          <span className="cap-chip" title="权限档位决定内置工具集">
-            {context.data?.profile_label || profile || '默认档'}
-          </span>
-        </div>
-      </section>
-
       <AddCapability session={session} />
 
-      <div className="cap-columns">
-        <div className="cap-col cap-col-main">
-          <section className="panel" aria-labelledby="cap-tools-heading">
-            <h2 id="cap-tools-heading">工具</h2>
-            {schemas.isError && <p className="error-text">工具清单读取失败。</p>}
-            {!schemas.isError && toolList.length === 0 && (
-              <p className="muted">{schemas.isLoading ? '正在读取…' : '这个档位下没有可用工具。'}</p>
-            )}
-            {toolList.length > 0 && (
-              <div className="table-scroll" tabIndex={0} role="region" aria-label="本轮可用工具">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>工具</th>
-                      <th>说明</th>
-                      <th>依赖</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {toolList.map((schema) => (
-                      <ToolRow
-                        key={schema.function.name}
-                        schema={schema}
-                        ready={ready.get(schema.function.name.toLowerCase())}
-                        fromMcp={mcpToolNames.has(schema.function.name)}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+      <div className="cap-split">
+        <aside className="cap-list-pane" aria-label="能力简介">
+          <section className="panel cap-summary">
+            <h2>本轮装备</h2>
+            <p className="hint">
+              模型这一轮真正能调用的东西。工具随权限档位变化，技能与 MCP 由能力中心按会话绑定启用；
+              关掉某一项只影响下一轮装配。
+            </p>
+            <div className="cap-stats">
+              <span className="cap-chip">{toolList.length} 个工具</span>
+              <span className="cap-chip">{skills.length} 个技能</span>
+              <span className="cap-chip">{servers.length} 个 MCP</span>
+              <span className="cap-chip" title="权限档位决定内置工具集">
+                {context.data?.profile_label || profile || '默认档'}
+              </span>
+            </div>
             {preflight.data?.missing.length ? (
               <p className="hint">
                 缺依赖的工具不是「坏了」：装上可执行文件（{preflight.data.missing.join('、')}）后下一轮就会恢复。
               </p>
             ) : null}
           </section>
-        </div>
 
-        <div className="cap-col cap-col-aside">
-          {capabilities.isError ? (
-            <section className="panel" aria-labelledby="cap-skills-heading">
-              <h2 id="cap-skills-heading">技能与 MCP</h2>
+          <nav className="cap-nav" aria-label="能力清单">
+            <NavGroup
+              id="cap-group-tools"
+              title="工具"
+              count={toolList.length}
+              empty={
+                schemas.isLoading
+                  ? '正在读取…'
+                  : schemas.isError
+                    ? '工具清单读取失败。'
+                    : '这个档位下没有可用工具。'
+              }
+            >
+              {toolNav}
+            </NavGroup>
+
+            {capabilities.isError ? (
               <p className="error-text">
-                能力中心不可用（未装配或数据库未就绪），这里读不到技能与 MCP，也加不了新的。
+                能力中心不可用（未装配或数据库未就绪），这里读不到技能与 MCP。
               </p>
-            </section>
-          ) : (
-            <>
-              <CapabilitySection
-                kind="skill"
-                heading="技能"
-                items={skills}
-                session={session}
-                empty={capabilities.isLoading ? '正在读取…' : '还没有技能。'}
-              />
-              <CapabilitySection
-                kind="mcp"
-                heading="MCP"
-                items={servers}
-                session={session}
-                empty={
-                  capabilities.isLoading
-                    ? '正在读取…'
-                    : '还没有 MCP 服务器；上面可以添加，或用链接安装。'
-                }
-              />
-            </>
-          )}
+            ) : (
+              <>
+                <NavGroup
+                  id="cap-group-skills"
+                  title="技能"
+                  count={skills.length}
+                  empty={capabilities.isLoading ? '正在读取…' : '还没有技能。'}
+                >
+                  {capabilityNav(skills)}
+                </NavGroup>
+                <NavGroup
+                  id="cap-group-mcp"
+                  title="MCP"
+                  count={servers.length}
+                  empty={capabilities.isLoading ? '正在读取…' : '还没有 MCP 服务器。'}
+                >
+                  {capabilityNav(servers)}
+                </NavGroup>
+              </>
+            )}
+          </nav>
 
           {hidden.length > 0 && (
-            <section className="panel" aria-labelledby="cap-hidden-heading">
+            <section className="panel cap-hidden" aria-labelledby="cap-hidden-heading">
               <h2 id="cap-hidden-heading">没进来的能力</h2>
               <div className="cap-hidden">
                 <ul>
@@ -241,7 +340,30 @@ export function CapabilityTab({ session }: { session: string | null }) {
               </div>
             </section>
           )}
-        </div>
+        </aside>
+
+        <section className="panel cap-detail-pane" aria-label={activeTitle}>
+          <p className="sr-only" aria-live="polite">
+            当前详情：{activeTitle}
+          </p>
+          {active === null ? (
+            <p className="muted">没有可展示的能力。</p>
+          ) : active.kind === 'tool' ? (
+            <ToolDetail
+              schema={active.schema}
+              ready={ready.get(active.schema.function.name.toLowerCase())}
+              fromMcp={mcpToolNames.has(active.schema.function.name)}
+            />
+          ) : (
+            <CapabilityCard
+              key={active.item.id}
+              item={active.item}
+              effective={active.item.effective}
+              session={session}
+              variant="pane"
+            />
+          )}
+        </section>
       </div>
     </div>
   );

@@ -24,27 +24,26 @@ import asyncio
 import logging
 import subprocess
 import sys
-from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 _SUBPROCESS_HINT = "doesn't support subprocesses"
 _installed = False
+# 由 `_backend_module()` 在同一条 import 语句里填入；线程回落要靠框架类。
+_exec_result_type: Any = None
 
 
-@dataclass(slots=True)
-class ExecResult:
-    """与框架 `ExecResult` 同形的返回值（exit_code / stdout / stderr）。
+def _exec_result(*, exit_code: int, stdout: bytes, stderr: bytes) -> Any:
+    """构造框架公开的 `ExecResult`，供线程回落路径返回。
 
-    刻意不 import 框架的私有类：`agentscope.tool._builtin._backend.ExecResult`
-    在小版本升级时可能改名。工具层只按这三个字段消费，本地同形对象足以满足
-    鸭子类型，且把「私有面」缩到只剩 patch 的类本身。
+    不能手搓同形 dataclass：工具层会调 `result.ok()`，缺这个方法时 Bash / Glob
+    在 Windows + Selector 循环下直接报 `'ExecResult' object has no attribute 'ok'`。
+    `agentscope.tool.ExecResult` 是公开导出，与私有模块里的是同一个类。
     """
-
-    exit_code: int
-    stdout: bytes
-    stderr: bytes
+    if _exec_result_type is None:
+        raise RuntimeError("执行面未安装：请先调用 install()")
+    return _exec_result_type(exit_code=exit_code, stdout=stdout, stderr=stderr)
 
 
 def supports_subprocess() -> bool:
@@ -67,7 +66,7 @@ def loop_kind() -> str:
 
 
 async def _run_via_thread(command: list[str], cwd: str | None, timeout: float | None) -> Any:
-    """线程里跑 `subprocess.run`，返回与 `ExecResult` 同形的对象。
+    """线程里跑 `subprocess.run`，返回框架 `ExecResult`。
 
     只在没有子进程支持的循环上用。`asyncio.to_thread` 依赖线程池，任何循环都有。
     """
@@ -89,11 +88,11 @@ async def _run_via_thread(command: list[str], cwd: str | None, timeout: float | 
     try:
         done = await asyncio.to_thread(_call)
     except subprocess.TimeoutExpired:
-        return ExecResult(exit_code=-1, stdout=b"", stderr=b"timed out")
+        return _exec_result(exit_code=-1, stdout=b"", stderr=b"timed out")
     except (FileNotFoundError, NotADirectoryError, OSError) as exc:
         # 与原生实现一致：可执行文件找不到等同于 shell 的 127
-        return ExecResult(exit_code=127, stdout=b"", stderr=str(exc).encode("utf-8"))
-    return ExecResult(
+        return _exec_result(exit_code=127, stdout=b"", stderr=str(exc).encode("utf-8"))
+    return _exec_result(
         exit_code=done.returncode or 0,
         stdout=done.stdout or b"",
         stderr=done.stderr or b"",
@@ -101,14 +100,17 @@ async def _run_via_thread(command: list[str], cwd: str | None, timeout: float | 
 
 
 def _backend_module() -> Any:
-    """惰性导入公开的 `LocalBackend`；单独成函数以便测试替换导入结果。
+    """惰性导入公开的 `LocalBackend`，顺带缓存 `ExecResult`；单独成函数以便测试替换导入结果。
 
     不再走 `agentscope.tool._builtin._backend`：那是私有模块，改名后兼容层会
-    静默失效。`agentscope.tool.LocalBackend` 与私有模块里的是同一个类对象，
-    所以 patch 行为不变，但依赖面从未公开 API 收回到公开 API。
+    静默失效。两者与私有模块里的是同一个类对象，所以 patch 行为不变，但依赖面
+    从未公开 API 收回到公开 API。`ExecResult` 走同一条 import，避免新增框架表面
+    的 import 点（架构棘轮按 import 语句计数）。
     """
-    from agentscope.tool import LocalBackend  # noqa: PLC0415 - 依赖可选
+    global _exec_result_type
+    from agentscope.tool import ExecResult, LocalBackend  # noqa: PLC0415 - 依赖可选
 
+    _exec_result_type = ExecResult
     return LocalBackend
 
 

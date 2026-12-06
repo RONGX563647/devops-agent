@@ -10,6 +10,9 @@ FastAPI 的依赖注入就是这一层的全部机制，不额外包一层容器
 
 from __future__ import annotations
 
+import asyncio
+import logging
+from collections.abc import AsyncIterator
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -27,6 +30,9 @@ from devops_agent.ports import (
     container_of,
 )
 from devops_agent.workspace import (
+    errors as workspace_errors,
+)
+from devops_agent.workspace import (
     execution_for as _execution_for,
 )
 from devops_agent.workspace import (
@@ -35,6 +41,9 @@ from devops_agent.workspace import (
 from devops_agent.workspace import (
     workspace_service_of as workspace_service_of,
 )
+from devops_agent.workspace.adapters import sandbox_runtime
+
+logger = logging.getLogger(__name__)
 
 
 def profile_or_403(name: str | None) -> PermissionProfile:
@@ -134,3 +143,50 @@ def sandbox_ready(request: Request) -> None:
         raise sandbox_http_error(code, getattr(error, "message", ""))
     if status.sandbox_pending:
         raise sandbox_http_error("sandbox_initializing", "执行环境正在初始化，请稍后重试")
+
+
+async def _sync_after_run(request: Any, workspace_id: str, session_id: str) -> None:
+    """run 终态后的回灌：失败只记日志，不影响已经落库的 run。"""
+    try:
+        await sandbox_runtime.sync_workspace(
+            request, workspace_id, session_id=session_id, reason="run_end"
+        )
+    except workspace_errors.WorkspaceError as exc:
+        if exc.code != workspace_errors.SANDBOX_HISTORY_UNAVAILABLE:
+            logger.warning("run 结束回灌失败 workspace=%s code=%s", workspace_id, exc.code)
+    except Exception:  # noqa: BLE001 - 后台收尾不能把异常抛回已结束的流
+        logger.warning("run 结束回灌异常 workspace=%s", workspace_id, exc_info=True)
+
+
+def schedule_run_end_sync(
+    request: Any, workspace: Any | None, session_id: str, execution: Any | None
+) -> None:
+    """远端沙箱的 run 结束后异步回灌一次；local/docker 与未绑定会话直接跳过。"""
+    if workspace is None or not session_id:
+        return
+    if str(getattr(execution, "mode", "")) != "opensandbox":
+        return
+    workspace_id = str(getattr(workspace, "id", "") or "")
+    if not workspace_id:
+        return
+    try:
+        asyncio.get_running_loop().create_task(_sync_after_run(request, workspace_id, session_id))
+    except RuntimeError:
+        # 没有事件循环（同步测试 / 已关闭）：回灌是尽力而为，不在这里失败。
+        logger.debug("没有运行中的事件循环，跳过 run_end 回灌")
+
+
+async def with_end_sync(
+    source: AsyncIterator[str],
+    *,
+    request: Any,
+    workspace: Any | None,
+    session_id: str,
+    execution: Any | None,
+) -> AsyncIterator[str]:
+    """转发 SSE 帧，并在流结束（含断连）后调度一次 run_end 回灌。"""
+    try:
+        async for frame in source:
+            yield frame
+    finally:
+        schedule_run_end_sync(request, workspace, session_id, execution)

@@ -508,6 +508,20 @@ async def _destroy_remote(
     )
     outcome = await sandbox_lifecycle.destroy(target_id, config=config)
     with store.connect(service.db_path) as conn:
+        if outcome == "destroyed":
+            # 重试成功：把之前可能留下的孤儿记录关掉，但保留行供审计。
+            store.resolve_orphan(conn, target_id)
+        else:
+            # 工作区即将被删除，绑定行会被级联清掉；孤儿记录必须独立存活，
+            # 否则「可能还在计费的实例」会随 404 一起从 /health 消失。
+            store.record_orphan(
+                conn,
+                sandbox_id=target_id,
+                workspace_id=workspace.id,
+                image=osb.image,
+                epoch=row.epoch if row is not None else 0,
+                reason=f"sandbox_{outcome}",
+            )
         sandbox.mark_deleting(conn, workspace.id, reason=f"sandbox_{outcome}")
     return outcome
 

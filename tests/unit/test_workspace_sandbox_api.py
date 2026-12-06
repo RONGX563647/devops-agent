@@ -140,6 +140,31 @@ def test_delete_runs_pre_delete_first(tmp_path: Path, monkeypatch: pytest.Monkey
     assert called == [workspace_id]
 
 
+def test_delete_preflight_blocks_before_touching_remote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """仍有会话绑定时，先 409，绝不先销毁沙箱。
+
+    这是「先销毁再校验」的直接回归：旧顺序下 pre_delete 已经跑了，用户拿到的
+    却是一个沙箱没了、工作区还在的半成品。
+    """
+    client, service = _client(tmp_path)
+    workspace_id = _workspace(service, tmp_path)
+    service.bind_session("s1", workspace_id)
+    called: list[str] = []
+
+    async def fake_pre_delete(request: Any, target: str) -> dict[str, object]:
+        del request
+        called.append(target)
+        return {"synced": None, "destroyed": "none"}
+
+    monkeypatch.setattr(sandbox_runtime, "pre_delete", fake_pre_delete)
+    resp = client.delete(f"/api/workspaces/{workspace_id}")
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "workspace_in_use"
+    assert called == []
+
+
 def test_sync_conflict_is_409(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """回灌失败 → 409 `sandbox_sync_conflict`，宿主目录原封不动。"""
     client, service = _client(tmp_path)

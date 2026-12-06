@@ -241,6 +241,50 @@ def list_workspace_sandboxes(
     return [_sandbox_row(row) for row in rows]
 
 
+def record_sandbox_orphan(
+    conn: sqlite3.Connection,
+    *,
+    sandbox_id: str,
+    workspace_id: str,
+    image: str,
+    epoch: int,
+    reason: str,
+    now: str,
+) -> None:
+    """记一条未确认销毁的沙箱；同一 id 再次失败时刷新原因并重新打开。
+
+    这张表**没有外键**：它的唯一用途就是在工作区行被删掉之后仍然留下线索。
+    """
+    conn.execute(
+        """INSERT INTO sandbox_orphans
+           (sandbox_id, workspace_id, image, epoch, reason, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(sandbox_id) DO UPDATE SET
+             workspace_id=excluded.workspace_id,
+             image=excluded.image,
+             epoch=excluded.epoch,
+             reason=excluded.reason,
+             created_at=excluded.created_at,
+             resolved_at=NULL""",
+        (sandbox_id, workspace_id, image, int(epoch), reason, now),
+    )
+
+
+def resolve_sandbox_orphan(conn: sqlite3.Connection, sandbox_id: str, *, now: str) -> None:
+    """确认销毁成功：只标记 resolved_at，保留审计痕迹。"""
+    conn.execute(
+        """UPDATE sandbox_orphans SET resolved_at=?
+           WHERE sandbox_id=? AND resolved_at IS NULL""",
+        (now, sandbox_id),
+    )
+
+
+def count_sandbox_orphans(conn: sqlite3.Connection) -> int:
+    """仍未确认销毁的沙箱数；`/health.sandbox.orphan_risk` 的判据之一。"""
+    row = conn.execute("SELECT COUNT(*) FROM sandbox_orphans WHERE resolved_at IS NULL").fetchone()
+    return int(row[0]) if row is not None else 0
+
+
 def bind_session(
     conn: sqlite3.Connection,
     *,

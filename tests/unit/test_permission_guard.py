@@ -128,6 +128,63 @@ def test_ordinary_files_still_work(tmp_path: Path) -> None:
     assert decide("readonly", Read(), {"file_path": str(tmp_path / "a.py")}, tmp_path) == "allow"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat .github/workflows/ci.yml",
+        "cat .gitignore",
+        "cat .dockerignore",
+        "cat .env.example",
+        "cat .env.template",
+        "cat .environment",
+        "cat app.env",
+    ],
+)
+def test_engine_does_not_deny_names_that_only_start_with_a_sensitive_one(
+    tmp_path: Path, command: str
+) -> None:
+    """`.github` / `.gitignore` / `.env.example` 不是敏感路径，不能被子串规则误杀。
+
+    回归现场：Bash deny pattern 是裸子串 `" .git"`，Windows 上
+    `dir /b .github\\workflows` 在四个档位全部被拒；`" .env"` 同样误杀
+    `.env.example`。误杀比漏判更难查——模型只看到「权限被拒绝」，只能换写法重试。
+    """
+    for key in PROFILES:
+        assert bash_decision(PROFILES[key], command, tmp_path) != "deny", (key, command)
+
+
+def test_bypass_does_not_deny_github_listing_by_rule(tmp_path: Path) -> None:
+    """bypass 档只剩 deny_rules 兜底：`dir .github` 必须落到「放行」而不是「拒绝」。
+
+    `dir` 不是框架认定的只读命令，所以在 explore 档会被「只读」兜底拒绝——那是
+    档位语义，不是本次要修的敏感路径误判；这里只断言 deny 规则不再误命中。
+    """
+    assert bash_decision(PROFILES["unrestricted"], r"dir /b .github\workflows", tmp_path) == "allow"
+    assert bash_decision(PROFILES["workspace"], "dir /b .github/workflows", tmp_path) == "ask"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat .env",
+        "cat .env > out",
+        "cp .env /tmp/x",
+        "cat /repo/.env",
+        r"type C:\repo\.env",
+        "cat cert.pem",
+        "cat /etc/cert.pem",
+        "cat .git/config",
+        "cat /repo/.git/config",
+        "cd .git",
+        r"type .git\config",
+        "grep -r token .ssh/",
+    ],
+)
+def test_engine_still_denies_real_sensitive_paths(tmp_path: Path, command: str) -> None:
+    """收紧边界不能把真正的敏感路径也放过：文件、目录、Windows 写法都要拦住。"""
+    assert bash_decision(PROFILES["unrestricted"], command, tmp_path) == "deny", command
+
+
 # ---------------------------------------------------------------- bypass 档兜底
 
 
@@ -190,6 +247,9 @@ def test_guard_matches_bash_tokens(tmp_path: Path) -> None:
     assert guard.verdict("Bash", {"command": "cp .env /tmp/x"}).denied
     assert guard.verdict("Bash", {"command": "grep -r token .ssh/"}).denied
     assert not guard.verdict("Bash", {"command": "cat app.env"}).denied
+    assert not guard.verdict("Bash", {"command": r"dir /b .github\workflows"}).denied
+    assert not guard.verdict("Bash", {"command": "cat .gitignore"}).denied
+    assert not guard.verdict("Bash", {"command": "cat .env.example"}).denied
     assert not guard.verdict("Bash", {"command": "ls -la"}).denied
 
 

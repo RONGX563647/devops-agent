@@ -90,22 +90,32 @@ def _secret(text: str) -> str:
     return text
 
 
+def _explicit(source: str, value: str) -> KeyInput:
+    """来源已由表单指明：不做形状猜测，只按来源校验。"""
+    if source == "none":
+        return KeyInput("none")
+    if source == "env":
+        return KeyInput("env", _env_name(value))
+    return KeyInput("secret", _secret(value))
+
+
+def _guess(value: str) -> KeyInput:
+    """老接口/CLI 没带来源时按形状猜：`env:` 前缀或合法变量名 → 变量名。"""
+    if not value or value.lower() == "none":
+        return KeyInput("none")
+    if value.startswith("env:") or ENV_NAME.match(value):
+        return KeyInput("env", _env_name(value))
+    return KeyInput("secret", _secret(value))
+
+
 def classify(text: str, *, source: str = "auto") -> KeyInput:
     """把输入框内容归一成 `KeyInput`；`auto` 时按形状判断。"""
     if source not in SOURCES:
         raise KeyInputError(f"未知的密钥来源 {source!r}；可选：{', '.join(SOURCES)}")
     value = (text or "").strip()
-    if source == "none" or (source == "auto" and not value):
-        return KeyInput("none")
-    if source == "env":
-        return KeyInput("env", _env_name(value))
-    if source == "secret":
-        return KeyInput("secret", _secret(value))
-    if value.lower() == "none":
-        return KeyInput("none")
-    if value.startswith("env:") or ENV_NAME.match(value):
-        return KeyInput("env", _env_name(value))
-    return KeyInput("secret", _secret(value))
+    if source == "auto":
+        return _guess(value)
+    return _explicit(source, value)
 
 
 def to_ref(key: KeyInput, *, provider_id: str) -> tuple[str, str]:

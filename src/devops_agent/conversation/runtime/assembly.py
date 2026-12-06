@@ -343,6 +343,9 @@ def _build_agent(parts: RuntimeParts) -> RuntimeParts:
             tool_cwd=parts.tool_workdir or None,
             skills=parts.skill_paths or None,
             decision_sink=parts.decision_sink,
+            glob_helper_path=(
+                parts.execution.glob_helper_path if parts.execution is not None else ""
+            ),
         ),
         middlewares=[
             note_mw,

@@ -40,6 +40,7 @@ def _execution(host: str) -> SimpleNamespace:
         uses_shared_backend=False,
         backend_factory=None,
         mode="local",
+        glob_helper_path="",
     )
 
 

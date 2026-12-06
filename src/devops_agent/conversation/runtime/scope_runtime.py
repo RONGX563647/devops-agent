@@ -219,6 +219,9 @@ class AgentScopeRuntime:
             backend_factory=self._backend_factory,
             tool_cwd=self._tool_workdir,
             decision_sink=self._decision_sink,
+            glob_helper_path=(
+                self._execution.glob_helper_path if self._execution is not None else ""
+            ),
         )
         return toolkit, inventory
 

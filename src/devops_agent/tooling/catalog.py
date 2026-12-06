@@ -94,6 +94,7 @@ def _factories(
     decision_sink: DecisionBuffer | None = None,
     *,
     container: bool = False,
+    glob_helper_path: str = "",
 ) -> dict[str, Callable[[], ToolBase]]:
     """工具名 → 构造器。用惰性构造避免为没选中的工具白建 backend。
 
@@ -109,6 +110,11 @@ def _factories(
 
     `extra` 是调用方已构造好的工具实例（目前只有 `web_search`）：它的预算要跨轮
     `reset()`，所以不能每次装配都 new 一个新的，必须由运行时持有同一个对象。
+
+    `glob_helper_path` 必须由容器模式显式传入：`Glob` 省略它时会用
+    `importlib.resources` 解析脚本位置——那是**宿主**上的路径。容器里
+    backend 不是 `LocalBackend`，`Glob` 会用 `python3 <该路径>` 执行，
+    于是得到 `_glob_helper.py: No such file or directory`。
     """
 
     def backend() -> BackendBase:
@@ -132,7 +138,11 @@ def _factories(
     factories: dict[str, Callable[[], ToolBase]] = {
         "bash": lambda: Bash(cwd=cwd, middlewares=mws, backend=backend()),
         "read": lambda: Read(middlewares=mws, backend=backend()),
-        "glob": lambda: Glob(middlewares=mws, backend=backend()),
+        "glob": lambda: Glob(
+            middlewares=mws,
+            backend=backend(),
+            glob_helper_path=glob_helper_path or None,
+        ),
         "grep": lambda: Grep(middlewares=mws, backend=backend()),
         "write": lambda: Write(middlewares=mws, backend=backend()),
         "edit": lambda: Edit(middlewares=mws, backend=backend()),
@@ -153,6 +163,7 @@ def build_toolkit_for(
     tool_cwd: str | None = None,
     skills: Sequence[str] | None = None,
     decision_sink: DecisionBuffer | None = None,
+    glob_helper_path: str = "",
 ) -> Toolkit:
     """按名字装配工具集（档位切换的唯一入口）。
 
@@ -161,8 +172,9 @@ def build_toolkit_for(
     `scope` 决定敏感路径守卫是否把「工作区内」当硬边界（只有 readonly 档是）。
 
     `tool_cwd` 覆盖工具与 guard 使用的路径（docker 模式传 `/workspace`）；
-    `backend_factory` 覆盖 backend 来源（docker 模式传入共享的 DockerBackend）。
-    两者省略时行为与本机模式逐字节一致。
+    `backend_factory` 覆盖 backend 来源（docker 模式传入共享的 DockerBackend）；
+    `glob_helper_path` 传容器内的 `_glob_helper.py`（docker / opensandbox）。
+    三者省略时行为与本机模式逐字节一致。
     """
     cwd = tool_cwd or str(Path(workdir).resolve())
     factories = _factories(
@@ -173,6 +185,7 @@ def build_toolkit_for(
         backend_factory,
         decision_sink,
         container=bool(tool_cwd),
+        glob_helper_path=glob_helper_path,
     )
     unknown = [name for name in names if name not in factories]
     if unknown:

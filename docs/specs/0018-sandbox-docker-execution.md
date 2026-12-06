@@ -213,9 +213,12 @@ sandbox:
 | 权限 `working_directories` | 宿主 workdir | `/workspace` | 权限引擎在宿主侧读取工具入参 |
 | guard 敏感路径边界 | 宿主 workdir | `/workspace` | 同上 |
 | 挂载 / 审计 / 文件归属 | 宿主 workdir | 宿主 workdir | bind mount 的真实来源 |
+| `Glob` 的 `_glob_helper.py` | 宿主包内路径（`importlib.resources` 解析） | `/root/.agentscope/_glob_helper.py` | 省略时框架退回宿主路径，容器里必然找不到脚本 |
 | 观测事件 `workdir` | 宿主 | 同时记录 `host_workdir` 与 `tool_workdir` | 排障时要能对上两边 |
 
 禁止：把 `/workspace` 当作宿主路径做 `Path.resolve()` 后去读写；也禁止把宿主路径直接交给容器内工具。两者都表现为「路径看起来对、文件就是找不到」。
+
+前者之外的同一类错误还有一处：`Glob` 的 helper 脚本路径。`Glob` 由本仓库自己构造（不走 `workspace.list_tools()`），漏传 `glob_helper_path` 时它会用 `importlib.resources` 在**宿主**上定位脚本，再以 `python3 <宿主路径>` 交给容器执行，报 `_glob_helper.py: No such file or directory`。容器模式由 `ExecutionTarget.glob_helper_path` 显式给出沙箱侧路径（取 workspace 的同一属性，取不到则回落到镜像烘焙位置）。
 
 ## 8. 失败语义矩阵
 

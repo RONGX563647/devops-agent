@@ -24,6 +24,11 @@ from devops_agent.contract import shell_name
 CONTAINER_WORKDIR = "/workspace"
 CONTAINER_SHELL = "/bin/sh"
 
+# 容器内的 glob helper：与镜像的 `GATEWAY_HOME` 同源（`docker/sandbox.Dockerfile`
+# 把两个脚本烘焙到 `/root/.agentscope`，未烘焙的镜像由 bootstrap 写同一位置）。
+# 这是兜底值，正常路径由 workspace 自己给出。
+CONTAINER_GLOB_HELPER = "/root/.agentscope/_glob_helper.py"
+
 # 隔离级别：前端必须同时展示它与 mode，否则会把 local 当成沙箱。
 _ISOLATION: dict[str, str] = {
     "local": "none",
@@ -52,6 +57,8 @@ class ExecutionTarget:
         sandbox_id: 远程沙箱实例标识（opensandbox 才有；未知时为空串）。
         init_ms: `ensure()` 创建 / 初始化耗时，用于验证预配置镜像的收益。
         isolation: 隔离级别（none / container / remote），由本模块唯一给出。
+        glob_helper_path: 容器内 `_glob_helper.py` 路径；local 为空串（回落到
+            宿主自带的那份）。
     """
 
     mode: Literal["local", "docker", "opensandbox"]
@@ -64,6 +71,7 @@ class ExecutionTarget:
     sandbox_id: str = ""
     init_ms: int = 0
     isolation: str = "none"
+    glob_helper_path: str = ""
 
     @property
     def uses_shared_backend(self) -> bool:
@@ -82,6 +90,21 @@ class ExecutionTarget:
         这里（保持既有 `_WorkdirBackend` 逐工具实例的语义）。
         """
         return self.backend
+
+
+def _glob_helper_path(workspace: WorkspaceBase) -> str:
+    """容器内 glob helper 路径（沙箱侧，不是宿主路径）。
+
+    框架只在私有属性 `_glob_helper_path` 上暴露这个值 —— 它自己装配工具时读的
+    也是这一处；本仓库不走 `workspace.list_tools()`，所以在这里等价地取一次。
+    取不到就回落到镜像烘焙位置：宁可猜一个容器内路径，也不能让 `Glob` 退回
+    `importlib.resources` 解析出的**宿主**路径（在 Linux 容器里等于必失败）。
+    """
+    try:
+        value = getattr(workspace, "_glob_helper_path", "")
+    except (AttributeError, RuntimeError):
+        return CONTAINER_GLOB_HELPER
+    return value if isinstance(value, str) and value else CONTAINER_GLOB_HELPER
 
 
 def build_target(
@@ -114,6 +137,7 @@ def build_target(
             sandbox_id=workspace.sandbox_id or "",
             init_ms=init_ms,
             isolation=isolation_of("opensandbox"),
+            glob_helper_path=_glob_helper_path(workspace),
         )
     if isinstance(workspace, DockerWorkspace):
         return ExecutionTarget(
@@ -126,6 +150,7 @@ def build_target(
             degraded_reason=degraded_reason,
             init_ms=init_ms,
             isolation=isolation_of("docker"),
+            glob_helper_path=_glob_helper_path(workspace),
         )
     return ExecutionTarget(
         mode="local",
@@ -141,6 +166,7 @@ def build_target(
 
 
 __all__ = [
+    "CONTAINER_GLOB_HELPER",
     "CONTAINER_SHELL",
     "CONTAINER_WORKDIR",
     "ExecutionTarget",

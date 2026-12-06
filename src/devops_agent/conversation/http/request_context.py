@@ -30,7 +30,7 @@ from devops_agent.ports import (
     container_of,
 )
 from devops_agent.workspace import (
-    errors as workspace_errors,
+    WorkspaceError,
 )
 from devops_agent.workspace import (
     execution_for as _execution_for,
@@ -39,9 +39,11 @@ from devops_agent.workspace import (
     resolve_workspace as resolve_workspace,
 )
 from devops_agent.workspace import (
+    sync_workspace as sync_workspace,
+)
+from devops_agent.workspace import (
     workspace_service_of as workspace_service_of,
 )
-from devops_agent.workspace.adapters import sandbox_runtime
 
 logger = logging.getLogger(__name__)
 
@@ -148,11 +150,10 @@ def sandbox_ready(request: Request) -> None:
 async def _sync_after_run(request: Any, workspace_id: str, session_id: str) -> None:
     """run 终态后的回灌：失败只记日志，不影响已经落库的 run。"""
     try:
-        await sandbox_runtime.sync_workspace(
-            request, workspace_id, session_id=session_id, reason="run_end"
-        )
-    except workspace_errors.WorkspaceError as exc:
-        if exc.code != workspace_errors.SANDBOX_HISTORY_UNAVAILABLE:
+        await sync_workspace(request, workspace_id, session_id=session_id, reason="run_end")
+    except WorkspaceError as exc:
+        # 非 git 会话没有 patch 可导出；这是事实，不是回灌失败。
+        if exc.code != "sandbox_history_unavailable":
             logger.warning("run 结束回灌失败 workspace=%s code=%s", workspace_id, exc.code)
     except Exception:  # noqa: BLE001 - 后台收尾不能把异常抛回已结束的流
         logger.warning("run 结束回灌异常 workspace=%s", workspace_id, exc_info=True)

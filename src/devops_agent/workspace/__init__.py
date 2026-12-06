@@ -12,6 +12,7 @@ from devops_agent.workspace.adapters.bindings import (
 from devops_agent.workspace.adapters.bindings import (
     workspace_service_of as workspace_service_of,
 )
+from devops_agent.workspace.adapters.sandbox_runtime import sync_workspace as sync_workspace
 from devops_agent.workspace.errors import WorkspaceError
 from devops_agent.workspace.models import (
     RepoInfo,
@@ -36,5 +37,6 @@ __all__ = [
     "execution_for",
     "resolve_workspace",
     "sandbox_health",
+    "sync_workspace",
     "workspace_service_of",
 ]

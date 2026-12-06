@@ -14,7 +14,7 @@ AgentScope 单测，也把「框架升级」的影响关在本包内。
 from __future__ import annotations
 
 from devops_agent.model.catalog.catalog import Catalog, get_catalog, reset
-from devops_agent.model.catalog.discover import discover, discover_many
+from devops_agent.model.catalog.discover import discover, discover_many, probe
 from devops_agent.model.catalog.kinds import (
     EXTRA_BODY_KINDS,
     KINDS,
@@ -98,5 +98,6 @@ __all__ = [
     "get_catalog",
     "load_registry",
     "merge",
+    "probe",
     "reset_catalog",
 ]

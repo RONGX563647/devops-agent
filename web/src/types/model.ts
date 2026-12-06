@@ -230,9 +230,21 @@ export interface ProviderDraft {
   kind: string;
   label: string;
   base_url: string;
-  /** 环境变量名或 `none`；服务端拼成 `env:NAME` 写盘。 */
+  /** 变量名、`none`，或用户直接粘贴的密钥原文（只会写进本地 `.env`）。 */
   api_key_ref: string;
+  /** `secret` / `env` / `none`；省略表示由服务端按形状判断（老接口兼容）。 */
+  api_key_source?: string;
   discover: 'models' | 'manual' | 'off' | string;
+}
+
+/** `POST /api/providers/probe`：保存前的草稿探活，不落任何盘。 */
+export interface ProviderProbeResult {
+  code: string;
+  http_status: number | null;
+  latency_ms: number;
+  total: number;
+  /** 前几个模型 id，用来让人一眼确认「连的是不是那台网关」。 */
+  sample: string[];
 }
 
 /** `GET /api/models` 的一项：跨网关后的模型。 */

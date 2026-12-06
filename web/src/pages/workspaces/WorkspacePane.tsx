@@ -6,9 +6,11 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  applyWorkspaceArtifact,
   archiveWorkspace,
   deleteWorkspace,
   fetchWorkspace,
+  fetchWorkspaceArtifacts,
   fetchWorkspaceMemory,
   fetchWorkspaceSessions,
   rebuildWorkspaceSandbox,
@@ -44,6 +46,13 @@ export function WorkspacePane({ workspaceId, onRemoved }: Props) {
     retry: 0,
     staleTime: 15_000,
   });
+  // 补丁列表：改动每轮结束后落成新文件，所以要跟详情一起失效。
+  const artifacts = useQuery({
+    queryKey: ['workspace-artifacts', workspaceId],
+    queryFn: () => fetchWorkspaceArtifacts(workspaceId),
+    retry: 0,
+    staleTime: 15_000,
+  });
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['workspaces'] });
@@ -72,6 +81,7 @@ export function WorkspacePane({ workspaceId, onRemoved }: Props) {
   async function onSync() {
     await syncWorkspaceSandbox(workspaceId, { reason: 'manual' });
     await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] });
+    await queryClient.invalidateQueries({ queryKey: ['workspace-artifacts', workspaceId] });
   }
 
   async function onRebuild() {
@@ -84,6 +94,12 @@ export function WorkspacePane({ workspaceId, onRemoved }: Props) {
     await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] });
   }
 
+  /** 应用补丁只改宿主工作树，列表不变；详情里的「工作树脏了」要跟上。 */
+  async function onApplyArtifact(name: string) {
+    await applyWorkspaceArtifact(workspaceId, name);
+    await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] });
+  }
+
   return (
     <WorkspaceDetail
       key={workspaceId}
@@ -93,6 +109,9 @@ export function WorkspacePane({ workspaceId, onRemoved }: Props) {
       memoriesLoading={memories.isLoading}
       sessions={sessions.data?.items ?? []}
       sessionsLoading={sessions.isLoading}
+      artifacts={artifacts.data?.items ?? []}
+      artifactsLoading={artifacts.isLoading}
+      onApplyArtifact={onApplyArtifact}
       onArchive={onArchive}
       onRestore={onRestore}
       onDelete={onDelete}

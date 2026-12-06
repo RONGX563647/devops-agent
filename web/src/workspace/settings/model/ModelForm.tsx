@@ -132,6 +132,7 @@ export function ModelForm(props: Props) {
                 onToggleChain={() => onFocusField(spec.key)}
                 onPatch={onPatch}
                 onReset={() => onReset(spec.key)}
+                onFocusField={() => onFocusField(spec.key)}
               />
             </div>
           ))}

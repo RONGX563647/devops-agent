@@ -445,6 +445,9 @@ async def _seed(
     repository = repository_of(service, workspace_id)
     policy = load_workspace()
     backend = target.backend
+    # 先记 provisioning：seed 可能要几十秒，这段时间界面该显示「准备中」而不是
+    # 「ready 但没代码」。状态由这一处统一记账，末尾再推回 ready。
+    _write(service, sandbox.record_state, workspace_id, sandbox.STATE_PROVISIONING)
     try:
         digest, history, advanced = await asyncio.wait_for(
             _seed_once(backend, root, repository, policy),

@@ -50,10 +50,12 @@ interface CardProps {
   /** 本会话是否生效（三重闸门之后的结果）。 */
   effective: boolean;
   session: string | null;
+  /** `pane` 用于右侧详情：常开、不渲染折叠按钮；默认是列表里的折叠卡。 */
+  variant?: 'card' | 'pane';
 }
 
-export function CapabilityCard({ item, effective, session }: CardProps) {
-  const [open, setOpen] = useState(false);
+export function CapabilityCard({ item, effective, session, variant = 'card' }: CardProps) {
+  const [open, setOpen] = useState(variant === 'pane');
   const [confirming, setConfirming] = useState(false);
   const panelId = `cap-panel-${item.id}`;
   const override = session
@@ -98,18 +100,22 @@ export function CapabilityCard({ item, effective, session }: CardProps) {
   const busy = toggle.isPending || bind.isPending || unbind.isPending;
 
   return (
-    <article className="cap-card">
+    <article className={`cap-card${variant === 'pane' ? ' cap-card-pane' : ''}`}>
       <div className="cap-card-head">
-        <button
-          type="button"
-          className="cap-disclosure"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <span className={`cap-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
+        {variant === 'pane' ? (
           <span className="cap-card-name">{item.name}</span>
-        </button>
+        ) : (
+          <button
+            type="button"
+            className="cap-disclosure"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <span className={`cap-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
+            <span className="cap-card-name">{item.name}</span>
+          </button>
+        )}
         <span className="cap-tags">
           <span className={`cap-tag ${healthTone(item.health)}`}>{healthLabel(item.health)}</span>
           <span className="cap-tag">{placementOf(item)}</span>

@@ -453,6 +453,8 @@ docker run --rm devops-agent-sandbox:<ver> sh -c \
 - manager：未安装 SDK 的 `required` 503 / `auto` 回落；初始化异常分类；失败不缓存；
   并发只初始化一次；image 变化产生新缓存键；
 - 注入：opensandbox 模式六工具共享同一 backend；提示词/权限只出现 `/workspace`；
+- `Glob` 的 hook：容器 backend 用沙箱侧 helper 路径 + `python3`，本机 backend
+  （含由工厂注入的）用宿主路径 + 当前解释器 —— 防「宿主路径进 Linux 命令」回归；
 - `/health.sandbox` 字段与降级原因。
 
 集成（`@pytest.mark.opensandbox`，无包/无服务自动 skip）：

@@ -293,6 +293,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_workspace_sandboxes_bind
 """
 _SCHEMA = _SCHEMA + _WORKSPACE_SANDBOX_SQL
 
+# 孤儿沙箱（SPEC-0026 §7.4）：销毁请求已发出但平台未确认时保留的独立记录。
+# 不能放进 `workspace_sandboxes`：删除工作区会级联删掉绑定行，告警随之消失，
+# 而那台沙箱可能仍在跑、仍在计费。`sandbox_id` 即主键，重复记录按最新一次覆盖。
+_WORKSPACE_ORPHAN_SQL = """
+CREATE TABLE IF NOT EXISTS sandbox_orphans (
+    sandbox_id   TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL DEFAULT '',
+    image        TEXT NOT NULL DEFAULT '',
+    epoch        INTEGER NOT NULL DEFAULT 0,
+    reason       TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    resolved_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sandbox_orphans_open
+    ON sandbox_orphans(resolved_at) WHERE resolved_at IS NULL;
+"""
+_SCHEMA = _SCHEMA + _WORKSPACE_ORPHAN_SQL
+
 # 能力中心（SPEC-0024）：四张表。软删除由 deleted_at 承担，审计不随删除消失。
 # 绑定行只存差异（scope + scope_id + enabled），不复制能力正文。
 _CAPABILITY_SQL = """

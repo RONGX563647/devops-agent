@@ -10982,28 +10982,122 @@ a.workspace-chip:hover {
 .cap-page {
   max-width: 1180px;
 }
-/* 工具表宽、技能 / MCP 卡片窄：左侧 2 份、右侧 1 份；窄屏按 DOM 顺序堆叠。
-   `minmax(0, …)` 与 `.cap-col` 的 `min-inline-size: 0` 让长表格在栏内滚动，
+/* 左简介 / 右详情：左栏固定窄、右栏吃掉余量；窄屏按 DOM 顺序堆叠。
+   `minmax(0, …)` 与两栏的 `min-inline-size: 0` 让长工具名 / 说明在栏内截断或换行，
    而不是把栅格撑破（响应式表格指南：滚动容器自己负责 overflow）。 */
-.cap-columns {
+.cap-split {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
   gap: var(--sp-5);
   align-items: start;
   margin-bottom: var(--sp-6);
 }
-.cap-col {
+.cap-list-pane {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
+  gap: var(--sp-4);
   min-inline-size: 0;
 }
-/* 面板自带 margin-bottom；栏内用 gap 统一间距，避免叠成双倍 */
-.cap-col > .panel {
+.cap-detail-pane {
+  min-inline-size: 0;
+}
+/* 面板自带 margin-bottom；左栏用 gap 统一间距，避免叠成双倍 */
+.cap-list-pane > .panel {
   margin-bottom: 0;
 }
+.cap-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.cap-group h3 {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  margin: 0 0 var(--sp-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.cap-count {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.cap-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cap-nav-item {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  text-align: start;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cap-nav-item:hover {
+  color: var(--ink);
+  background: var(--surface-muted);
+}
+.cap-nav-item.is-active {
+  color: var(--ink);
+  background: var(--surface-muted);
+  border-color: var(--line);
+}
+.cap-nav-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cap-nav-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+.cap-nav-empty {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+.cap-detail-title {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.cap-detail-desc {
+  margin: var(--sp-3) 0 var(--sp-4);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+/* 详情里的能力卡不再画第二层边框；开关与操作保留。 */
+.cap-card-pane {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.cap-card-pane .cap-card-head {
+  padding: 0 0 var(--sp-3);
+}
+.cap-card-pane .cap-card-body {
+  padding: 0;
+}
 @media (max-width: 1000px) {
-  .cap-columns {
+  .cap-split {
     grid-template-columns: 1fr;
   }
 }

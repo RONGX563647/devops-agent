@@ -308,6 +308,8 @@ async def delete_workspace(
     """
     service = _service(request)
     try:
+        # 只读前置校验必须在销毁远端之前：否则 409 时沙箱已经没了。
+        service.preflight_delete(workspace_id, force=force)
         await sandbox_runtime.pre_delete(request, workspace_id)
         return service.delete(workspace_id, force=force)
     except WorkspaceError as exc:

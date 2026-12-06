@@ -112,6 +112,7 @@ from .spans import (
 )
 from .workspaces import (
     bind_session,
+    count_sandbox_orphans,
     count_workspace_sessions,
     count_workspaces,
     delete_workspace,
@@ -129,6 +130,8 @@ from .workspaces import (
     list_workspace_session_stats,
     list_workspace_sessions,
     list_workspaces,
+    record_sandbox_orphan,
+    resolve_sandbox_orphan,
     session_stat,
     set_session_archived,
     set_session_title,
@@ -143,6 +146,7 @@ __all__ = [
     "MODEL_CONFIG_KEY",
     "add_audit",
     "count_bindings",
+    "count_sandbox_orphans",
     "delete_binding",
     "find_capability_by_name",
     "get_binding",
@@ -229,6 +233,8 @@ __all__ = [
     "park_run",
     "query_runs",
     "reap_orphan_runs",
+    "record_sandbox_orphan",
+    "resolve_sandbox_orphan",
     "set_run_web_access",
     "session_stat",
     "set_session_archived",

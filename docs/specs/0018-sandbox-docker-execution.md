@@ -213,9 +213,12 @@ sandbox:
 | 权限 `working_directories` | 宿主 workdir | `/workspace` | 权限引擎在宿主侧读取工具入参 |
 | guard 敏感路径边界 | 宿主 workdir | `/workspace` | 同上 |
 | 挂载 / 审计 / 文件归属 | 宿主 workdir | 宿主 workdir | bind mount 的真实来源 |
+| `Glob` 的 `_glob_helper.py` | 宿主包内路径（`importlib.resources` 解析） | `/root/.agentscope/_glob_helper.py` | 省略时框架退回宿主路径，容器里必然找不到脚本；判据必须与「用哪个解释器」同源（`isinstance(backend, LocalBackend)`） |
 | 观测事件 `workdir` | 宿主 | 同时记录 `host_workdir` 与 `tool_workdir` | 排障时要能对上两边 |
 
 禁止：把 `/workspace` 当作宿主路径做 `Path.resolve()` 后去读写；也禁止把宿主路径直接交给容器内工具。两者都表现为「路径看起来对、文件就是找不到」。
+
+同一类错误还有一副面孔：**路径与解释器不同源**。`Glob` 自己按 `isinstance(backend, LocalBackend)` 决定用 `sys.executable` 还是 `python3`，而 helper 脚本路径由装配方给。若装配方另用一套判据（例如「有没有注入 backend 工厂」）决定路径，就会出现「本机解释器 + 容器路径」或「容器解释器 + 宿主路径」，两种组合的报错都是 `_glob_helper.py: No such file or directory`。因此 `tooling/catalog` 在同一次工厂调用里同时决定 backend 与 helper 路径。
 
 ## 8. 失败语义矩阵
 

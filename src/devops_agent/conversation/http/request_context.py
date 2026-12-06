@@ -10,16 +10,22 @@ FastAPI 的依赖注入就是这一层的全部机制，不额外包一层容器
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
 from fastapi import HTTPException, Request
 
 from devops_agent.contract import ErrorCode, http_error, status_for
+from devops_agent.conversation.ports import AgentRuntime
 from devops_agent.conversation.sessions import SessionRegistry
 from devops_agent.conversation.settings import Settings
 from devops_agent.execution import describe_failure
 from devops_agent.permission import PermissionProfile, UnknownProfile, resolve
-from devops_agent.ports import PendingRunStore, RunTrackerFactory
+from devops_agent.ports import (
+    AppStatus,
+    PendingRunStore,
+    RunTrackerFactory,
+    container_of,
+)
 from devops_agent.workspace import (
     execution_for as _execution_for,
 )
@@ -55,7 +61,7 @@ def registry_for(request: Any) -> SessionRegistry:
         session_runtime_factory,  # 避开循环 import
     )
 
-    base = getattr(request.app.state, "runtime", None)
+    base: AgentRuntime = container_of(request).resolve(AgentRuntime)
     registry = getattr(request.app.state, "sessions", None)
     if registry is None or getattr(request.app.state, "sessions_base", None) is not base:
         registry = SessionRegistry(session_runtime_factory(base))
@@ -70,25 +76,18 @@ def registry_of(request: Request) -> SessionRegistry:
 
 
 def settings_of(request: Request) -> Settings:
-    """取本进程的网关设置；未装配时回落到配置默认（测试替身友好）。"""
-    found = getattr(request.app.state, "settings", None)
-    return found if isinstance(found, Settings) else Settings.load()
+    """取本进程的网关设置（容器注册的实例；测试可替换同一状态字段）。"""
+    return container_of(request).resolve(Settings)
 
 
 def run_tracker_factory_of(request: Request) -> RunTrackerFactory:
-    """取装配根注入的记录器工厂；缺装配是编排错误，直接报而不是静默降级。"""
-    factory = getattr(request.app.state, "run_tracker_factory", None)
-    if factory is None:
-        raise RuntimeError("run_tracker_factory 未装配：请通过 create_app() 启动应用")
-    return cast(RunTrackerFactory, factory)
+    """取装配根注入的记录器工厂；缺装配由容器抛 `ServiceMissing`，不静默降级。"""
+    return container_of(request).resolve(RunTrackerFactory)
 
 
 def pending_store_of(request: Request) -> PendingRunStore:
-    """取装配根注入的挂起态存储；缺装配是编排错误，直接报。"""
-    store = getattr(request.app.state, "pending_store", None)
-    if store is None:
-        raise RuntimeError("pending_store 未装配：请通过 create_app() 启动应用")
-    return cast(PendingRunStore, store)
+    """取装配根注入的挂起态存储；缺装配由容器抛 `ServiceMissing`。"""
+    return container_of(request).resolve(PendingRunStore)
 
 
 def sandbox_http_error(code: str, message: str = "") -> HTTPException:
@@ -128,10 +127,10 @@ def sandbox_ready(request: Request) -> None:
     两种情况都拒绝：`required=true` 初始化失败（带原因码），以及远程模式仍在
     后台初始化（`sandbox_initializing`）。前端据此区分「坏了」与「再等等」。
     """
-    state = request.app.state
-    error = getattr(state, "sandbox_error", None)
+    status: AppStatus = container_of(request).resolve(AppStatus)
+    error = status.sandbox_error
     if error is not None:
         code = getattr(error, "code", "sandbox_unavailable")
         raise sandbox_http_error(code, getattr(error, "message", ""))
-    if getattr(state, "sandbox_pending", False):
+    if status.sandbox_pending:
         raise sandbox_http_error("sandbox_initializing", "执行环境正在初始化，请稍后重试")

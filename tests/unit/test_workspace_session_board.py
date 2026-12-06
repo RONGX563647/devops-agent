@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.config import WorkspacePolicy
 from devops_agent.records import RunRecord
 from devops_agent.storage.repository import runs as runs_repo
@@ -32,7 +33,7 @@ def _client(tmp_path: Path) -> tuple[TestClient, WorkspaceService]:
         db_path=tmp_path / "obs.db",
     )
     app = FastAPI()
-    app.state.workspace_service = service
+    ApplicationContainer.install(app, workspace_service=service)
     app.include_router(router)
     return TestClient(app), service
 

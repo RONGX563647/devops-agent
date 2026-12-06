@@ -10,6 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.capability import CapabilityError, CapabilityService
 from devops_agent.capability.adapters.http import router
 from devops_agent.config import CapabilityPolicy
@@ -254,7 +255,7 @@ def test_http_create_and_probe(tmp_path: Path) -> None:
     """HTTP 契约：创建 → 探测 → 列表；错误码保持结构化 detail。"""
     service = _service(tmp_path)
     app = FastAPI()
-    app.state.capability_service_factory = lambda: service
+    ApplicationContainer.install(app, capability_service_factory=lambda: service)
     app.include_router(router)
     client = TestClient(app)
 
@@ -317,3 +318,27 @@ def test_tools_schema_merges_enabled_mcp(tmp_path: Path, monkeypatch: pytest.Mon
     )
     hidden = client.get("/api/tools/schema", params={"session_id": "sess-1"}).json()
     assert not [item for item in hidden if item["function"]["name"].startswith("mcp__")]
+
+
+def test_describe_adds_tool_schema_and_mcp_config(tmp_path: Path) -> None:
+    """详情比列表多两样：工具入参、启动方式与凭据名（值仍然不出现）。"""
+
+    async def scenario() -> None:
+        service = _service(tmp_path)
+        created = await _create(service)
+        detail = service.describe(created["id"])
+
+        block = detail["detail"]
+        assert block["command"] == "npx"
+        assert block["args"] == ["-y", "server"]
+        # 只给键名：`env` 的真实值不进任何响应
+        assert block["env_keys"] == ["GITHUB_TOKEN"]
+        assert "vault://github-token" not in str(block)
+
+        # 详情里的工具带入参；列表里不带（体积与列表无关）
+        assert detail["tools"][0]["input_schema"] == {"type": "object"}
+        listed = service.list_capabilities()["items"][0]
+        assert "input_schema" not in listed["tools"][0]
+        assert "detail" not in listed
+
+    asyncio.run(scenario())

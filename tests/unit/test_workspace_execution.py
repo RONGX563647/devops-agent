@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.conversation.runtime import assembly
 from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime
 from devops_agent.conversation.runtime.workspace_note import workspace_brief
@@ -43,7 +44,9 @@ def _execution(host: str) -> SimpleNamespace:
 
 
 def _request(manager: Any) -> Any:
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(sandbox_manager=manager)))
+    app = SimpleNamespace()
+    ApplicationContainer.install(app, sandbox_manager=manager)
+    return SimpleNamespace(app=app)
 
 
 class _Manager:

@@ -12,9 +12,10 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from devops_agent.capability import CapabilityError, CapabilityService
+from devops_agent.capability import CapabilityError, CapabilityService, CapabilityServiceFactory
 from devops_agent.capability import load_skill_dir as load_skill_dir
 from devops_agent.capability import load_skill_zip as load_skill_zip
+from devops_agent.ports import ServiceMissing, container_of
 
 router = APIRouter(prefix="/api", tags=["capabilities"])
 
@@ -61,9 +62,10 @@ class LinkBody(BaseModel):
 
 
 def _service(request: Request) -> CapabilityService:
-    factory = getattr(request.app.state, "capability_service_factory", None)
-    if factory is None:
-        raise HTTPException(status_code=503, detail="capability_unavailable")
+    try:
+        factory: CapabilityServiceFactory = container_of(request).resolve(CapabilityServiceFactory)
+    except ServiceMissing:
+        raise HTTPException(status_code=503, detail="capability_unavailable") from None
     service: CapabilityService = factory()
     return service
 
@@ -170,9 +172,9 @@ async def import_link(request: Request, body: LinkBody) -> dict[str, Any]:
 def get_capability(
     request: Request, capability_id: str, audit: int = Query(10, ge=1, le=100)
 ) -> dict[str, Any]:
-    """详情：能力、工具、绑定与最近审计。"""
+    """详情：能力、工具入参、绑定、磁盘上的真实内容与最近审计。"""
     try:
-        return _service(request).get(capability_id, audit_limit=audit)
+        return _service(request).describe(capability_id, audit_limit=audit)
     except CapabilityError as exc:
         raise _fail(exc) from None
 

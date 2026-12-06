@@ -21,6 +21,57 @@ export interface CapabilityTool {
   read_only: boolean;
 }
 
+/** 工具入参 schema：只建模详情页要读的几个键，未知部分原样保留。 */
+export interface ToolInputSchema {
+  type?: string;
+  properties?: Record<string, { type?: string; description?: string }>;
+  required?: string[];
+  [key: string]: unknown;
+}
+
+/** 详情里的工具：比列表多一份入参，用来回答「这个工具要传什么」。 */
+export interface CapabilityToolDetail extends CapabilityTool {
+  input_schema: ToolInputSchema;
+}
+
+/** 技能落在宿主上的一个文件；`size` 读不到时为 `null`（不假装是 0）。 */
+export interface CapabilityFile {
+  path: string;
+  sha256: string;
+  size: number | null;
+}
+
+/** 技能的具体信息：装在哪、有哪些文件、SKILL.md 写了什么。 */
+export interface SkillDetail {
+  local_path: string;
+  entry: string;
+  source: string;
+  has_scripts: boolean;
+  required_tools: string[];
+  files: CapabilityFile[];
+  content: string;
+  content_truncated: boolean;
+  /** SKILL.md 是否真的读到了（导入后被删、权限不足都会是 false）。 */
+  readable: boolean;
+}
+
+/** MCP 的具体信息：怎么起来的、要哪些环境变量与请求头（值永远不出现）。 */
+export interface McpDetail {
+  command: string;
+  args: string[];
+  url: string;
+  env_keys: string[];
+  header_keys: string[];
+}
+
+interface CapabilityDetailBase extends Omit<CapabilityItem, 'tools' | 'kind'> {
+  tools: CapabilityToolDetail[];
+}
+
+/** 详情：`detail` 的形状由 `kind` 决定，调用方按 kind 收窄后不必再判空。 */
+export type CapabilityDetail = CapabilityDetailBase &
+  ({ kind: 'skill'; detail: SkillDetail } | { kind: 'mcp'; detail: McpDetail });
+
 /** 一条能力注册记录：技能与 MCP 共用同一形状，靠 `kind` 分开。 */
 export interface CapabilityItem {
   id: string;

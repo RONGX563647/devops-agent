@@ -109,6 +109,9 @@ class WorkspaceRef:
     sandbox_state: str = ""
     sandbox_id: str = ""
     repo_path: str = ""
+    # 最近一次收敛留下的原因码（`workspace_dirty` / `sandbox_seed_behind`）。
+    # 提示词据此告诉模型「沙箱里的代码不是宿主当前状态」。
+    sandbox_error: str = ""
 
 
 @dataclass(frozen=True, slots=True)

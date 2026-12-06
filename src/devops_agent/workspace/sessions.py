@@ -115,6 +115,7 @@ def _ref(conn: Any, workspace: Any) -> WorkspaceRef:
         sandbox_state=row.state if row is not None else "",
         sandbox_id=row.sandbox_id if row is not None else "",
         repo_path=sandbox.repo_path_of(row),
+        sandbox_error=row.error_code if row is not None else "",
     )
 
 

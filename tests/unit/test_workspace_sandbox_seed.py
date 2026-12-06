@@ -158,6 +158,27 @@ def test_seed_shallow_builds_synthetic_git_repo(tmp_path: Path) -> None:
     assert (worktree / ".git").is_file()
 
 
+def test_digest_ignores_working_tree_changes(tmp_path: Path) -> None:
+    """指纹只认提交：未提交改动播不进 bundle，不能触发「已同步」的假象。"""
+    host = make_repo(tmp_path / "host")
+    before = sandbox_seed.digest_of(host)
+    (host / "README.md").write_text("dirty\n", encoding="utf-8")
+    assert sandbox_seed.digest_of(host) == before
+    git(host, "commit", "-q", "-am", "commit it")
+    assert sandbox_seed.digest_of(host) != before
+
+
+def test_is_dirty_ignores_gitignored_files(tmp_path: Path) -> None:
+    """未跟踪的普通文件算脏；被 `.gitignore` 排除的不算。"""
+    host = make_repo(tmp_path / "host", extra={".gitignore": "ignored.txt\n"})
+    assert sandbox_seed.is_dirty(host) is False
+    (host / "new.txt").write_text("new\n", encoding="utf-8")
+    assert sandbox_seed.is_dirty(host) is True
+    (host / "new.txt").unlink()
+    (host / "ignored.txt").write_text("ignored\n", encoding="utf-8")
+    assert sandbox_seed.is_dirty(host) is False
+
+
 def test_seed_size_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """包太大就 400 并指出上限；不推分块（否则白传一遍）。"""
     shell = Shell()

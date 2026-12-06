@@ -16,6 +16,7 @@ import stat
 import subprocess
 import tempfile
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from devops_agent.workspace import errors
@@ -261,7 +262,8 @@ def artifacts_dir(workspace_id: str) -> Path:
 def write_delete_patch(root: Path, workspace_id: str, *, timeout: int = 20) -> Path:
     """把脏克隆的改动落成 patch，再允许删除目录（§8.2）。"""
     target = artifacts_dir(workspace_id) / f"delete-{int(time.time())}.patch"
-    target.write_text(diff(root, timeout=timeout), encoding="utf-8")
+    # `newline=""`：Windows 上默认写会把 diff 的 LF 变成 CRLF，patch 直接 corrupt。
+    target.write_text(diff(root, timeout=timeout), encoding="utf-8", newline="")
     return target
 
 
@@ -290,8 +292,95 @@ def remove_managed_dir(root: Path) -> None:
     shutil.rmtree(root)
 
 
+_PARTIAL_SUFFIX = ".patch.partial"
+_PATCH_SUFFIX = ".patch"
+
+
+def _patch_files(workspace_id: str) -> list[Path]:
+    root = artifacts_dir(workspace_id)
+    return [
+        path
+        for path in root.iterdir()
+        if path.is_file()
+        and (path.name.endswith(_PATCH_SUFFIX) or path.name.endswith(_PARTIAL_SUFFIX))
+    ]
+
+
+def list_artifacts(workspace_id: str) -> list[dict[str, object]]:
+    """列出该工作区的 patch；截断文件单独标记，前端据此禁用「应用」。"""
+    items: list[dict[str, object]] = []
+    for path in _patch_files(workspace_id):
+        stat = path.stat()
+        items.append(
+            {
+                "name": path.name,
+                "bytes": stat.st_size,
+                "modified_at": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(
+                    timespec="seconds"
+                ),
+                "partial": path.name.endswith(_PARTIAL_SUFFIX),
+            }
+        )
+    return sorted(items, key=lambda item: str(item["modified_at"]), reverse=True)
+
+
+def _resolve_patch(workspace_id: str, name: str) -> Path:
+    """只认 artifacts 目录里的裸文件名：拒绝路径分隔符与 `..`。"""
+    if not name or name in (".", "..") or "/" in name or "\\" in name:
+        raise errors.WorkspaceError(errors.SANDBOX_PATCH_NOT_FOUND, "patch 不存在")
+    path = artifacts_dir(workspace_id) / name
+    if not path.is_file():
+        raise errors.WorkspaceError(errors.SANDBOX_PATCH_NOT_FOUND, "patch 不存在")
+    if name.endswith(_PARTIAL_SUFFIX):
+        raise errors.WorkspaceError(
+            errors.SANDBOX_PATCH_PARTIAL, "截断的 patch 不能直接应用", name=name
+        )
+    return path
+
+
+def apply_artifact(
+    workspace_id: str, name: str, root: Path, *, timeout: int = 60
+) -> dict[str, object]:
+    """把 patch 应用到宿主工作树；先 `--check`，冲突就 409 不落盘。"""
+    patch = _resolve_patch(workspace_id, name)
+    if not root.is_dir():
+        raise errors.WorkspaceError(errors.ROOT_MISSING, "工作区目录不存在")
+    check = _run(["git", "-C", str(root), "apply", "--check", str(patch)], timeout=min(timeout, 30))
+    if check.returncode != 0:
+        raise errors.WorkspaceError(
+            errors.SANDBOX_PATCH_CONFLICT,
+            "宿主工作树与 patch 冲突，先用 git apply --check 检查",
+            stderr=(check.stderr or "").strip()[-1000:],
+        )
+    done = _run(["git", "-C", str(root), "apply", str(patch)], timeout=timeout)
+    if done.returncode != 0:
+        raise errors.WorkspaceError(
+            errors.SANDBOX_PATCH_CONFLICT,
+            "patch 应用失败",
+            stderr=(done.stderr or "").strip()[-1000:],
+        )
+    return {"name": name, "applied": True, "bytes": patch.stat().st_size}
+
+
+def prune_artifacts(workspace_id: str, *, older_than_days: int) -> list[str]:
+    """删除超过保留期的 patch；返回被删文件名（含 partial）。"""
+    cutoff = time.time() - older_than_days * 86400
+    removed: list[str] = []
+    for path in _patch_files(workspace_id):
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink(missing_ok=True)
+                removed.append(path.name)
+        except OSError:
+            continue
+    return removed
+
+
 __all__ = [
+    "apply_artifact",
     "artifacts_dir",
+    "list_artifacts",
+    "prune_artifacts",
     "clone",
     "detect",
     "diff",

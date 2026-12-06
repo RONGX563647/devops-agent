@@ -28,11 +28,14 @@ _PATCH = "/tmp/sync.patch"
 _ADD = ("add", "-A")
 
 
-def patch_name(reason: str, session_id: str, stamp: str | None = None) -> str:
-    """`<reason>-<sid>-<ts>.patch`；会话 id 取短哈希，避免文件名过长。"""
+def patch_name(
+    reason: str, session_id: str, stamp: str | None = None, *, partial: bool = False
+) -> str:
+    """`<reason>-<sid>-<ts>.patch`；截断文件加 `.partial`，禁止被误 apply。"""
     when = stamp or datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
     tag = _short(session_id)
-    return f"{reason or 'sync'}-{tag}-{when}.patch"
+    suffix = ".patch.partial" if partial else ".patch"
+    return f"{reason or 'sync'}-{tag}-{when}{suffix}"
 
 
 def _short(session_id: str) -> str:
@@ -93,8 +96,8 @@ async def sync_out(
         )
 
     artifacts.mkdir(parents=True, exist_ok=True)
-    target = artifacts / patch_name(reason, session_id)
-    staging = target.with_suffix(".patch.tmp")
+    target = artifacts / patch_name(reason, session_id, partial=truncated)
+    staging = target.with_name(f"{target.name}.tmp")
     await transfer.pull_file(backend, _PATCH, staging)
     if truncated:
         _prepend_stat(staging, stat)

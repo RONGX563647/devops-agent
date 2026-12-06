@@ -47,6 +47,10 @@ SANDBOX_SYNC_CONFLICT = "sandbox_sync_conflict"
 SANDBOX_HISTORY_UNAVAILABLE = "sandbox_history_unavailable"
 # 会话工作树达到上限，且没有可安全回收的空闲树：先归档/同步旧会话
 SANDBOX_WORKTREE_LIMIT = "sandbox_worktree_limit"
+# 回灌 patch 的取用闭环（SPEC-0026 §6.3）
+SANDBOX_PATCH_NOT_FOUND = "sandbox_patch_not_found"
+SANDBOX_PATCH_PARTIAL = "sandbox_patch_partial"
+SANDBOX_PATCH_CONFLICT = "sandbox_patch_conflict"
 SANDBOX_SEED_TIMEOUT = "sandbox_seed_timeout"
 SANDBOX_SEED_CONTAINS_SECRET = "sandbox_seed_contains_secret"
 
@@ -66,6 +70,9 @@ __all__ = [
     "PATH_TAKEN",
     "ROOT_MISSING",
     "SANDBOX_HISTORY_UNAVAILABLE",
+    "SANDBOX_PATCH_CONFLICT",
+    "SANDBOX_PATCH_NOT_FOUND",
+    "SANDBOX_PATCH_PARTIAL",
     "SANDBOX_PROVISIONING",
     "SANDBOX_SEED_CONTAINS_SECRET",
     "SANDBOX_SEED_TIMEOUT",

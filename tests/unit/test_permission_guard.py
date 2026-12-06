@@ -246,11 +246,37 @@ def test_guard_matches_bash_tokens(tmp_path: Path) -> None:
     assert guard.verdict("Bash", {"command": "cat .env"}).denied
     assert guard.verdict("Bash", {"command": "cp .env /tmp/x"}).denied
     assert guard.verdict("Bash", {"command": "grep -r token .ssh/"}).denied
+    assert guard.verdict("Bash", {"command": "cat *.pem"}).denied
+    assert guard.verdict("Bash", {"command": "echo x > .env"}).denied
     assert not guard.verdict("Bash", {"command": "cat app.env"}).denied
     assert not guard.verdict("Bash", {"command": r"dir /b .github\workflows"}).denied
     assert not guard.verdict("Bash", {"command": "cat .gitignore"}).denied
     assert not guard.verdict("Bash", {"command": "cat .env.example"}).denied
     assert not guard.verdict("Bash", {"command": "ls -la"}).denied
+
+
+def test_guard_ignores_pattern_arguments(tmp_path: Path) -> None:
+    """命令里“提到”敏感路径 ≠ “访问”敏感路径：grep 模式/find 排除串不能误杀。"""
+    guard = _guard(tmp_path)
+    for command in (
+        "grep -v '^./.git'",
+        "grep -e '.env' file.txt",
+        "find . -not -path '*/.git/*'",
+        "find . -name '*.pem'",
+        "find . -not -path '*/.git/*' -name '*.pem'",
+        "sed -n 's/.git/x/p' file.txt",
+        "rg --glob '!**/.git/**' pattern .",
+        "find /workspace/repo -iname '*mcp*' -not -path '*/.git/*' 2>/dev/null | head -20",
+        "grep -rliE 'mcp' --include='*.md' . | grep -v '^./.git' | head -15",
+        "find / -maxdepth 5 -name '*.json' -not -path '*/node_modules/*' 2>/dev/null | head -20",
+        "ls -a /root/.agentscope 2>&1 | head",
+    ):
+        assert not guard.verdict("Bash", {"command": command}).denied, command
+    # 真正的路径参数仍然要拦。
+    assert guard.verdict("Bash", {"command": "grep -r token .git/config"}).denied
+    assert guard.verdict("Bash", {"command": "find . -path .env -delete"}).denied
+    # 破坏性 find 退回保守口径：即使命中来自 glob 模式也不放过。
+    assert guard.verdict("Bash", {"command": "find . -path '*/.git/*' -delete"}).denied
 
 
 async def _drain(agen: AsyncGenerator[ToolChunk, None]) -> list[ToolChunk]:

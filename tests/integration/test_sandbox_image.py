@@ -22,6 +22,8 @@ _FAST_PATH_SCRIPT = (
     "test -f /root/.agentscope/_mcp_gateway_app.py && "
     "test -f /root/.agentscope/_glob_helper.py && "
     "test -x /root/.agentscope/.venv/bin/python && "
+    "python3 /root/.agentscope/_glob_helper.py --pattern='**/*' --base-dir=/workspace "
+    ">/dev/null && "
     "rg --version >/dev/null && pwd"
 )
 

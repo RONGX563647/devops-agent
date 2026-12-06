@@ -199,25 +199,42 @@ async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | N
     )
     if getattr(target, "mode", "") != "opensandbox":
         return target
-    if not await _probe_alive(entry.workspace_id, target):
-        # 平台已按 TTL 回收：缓存里的句柄不可用。记 lost、清缓存，再按同一
-        # bind_key 重建；`_converge` 会看到空指纹并重播代码。
-        with store.connect(service.db_path) as conn:
-            sandbox.mark_lost(conn, entry.workspace_id, reason="sandbox_probe_failed")
-        await manager.close(root)
-        entry = _entry(service, workspace if isinstance(workspace, Workspace) else None, root)
-        target = await manager.ensure(
-            root,
-            bind_key=entry.bind_key,
-            tool_workdir=cwd,
-            sandbox_state=sandbox.STATE_LOST,
-            binding=True,
-        )
-        if getattr(target, "mode", "") != "opensandbox":
-            return target
+    target, entry = await _recover_if_dead(service, manager, entry, root, workspace, cwd, target)
+    if getattr(target, "mode", "") != "opensandbox":
+        return target
     async with _lock(entry.workspace_id):
         await _converge(service, entry, target, session_id)
     return target
+
+
+async def _recover_if_dead(
+    service: WorkspaceService,
+    manager: Any,
+    entry: WorkspaceSandbox,
+    root: Path,
+    workspace: Any,
+    cwd: str,
+    target: Any,
+) -> tuple[Any, WorkspaceSandbox]:
+    """探活失败就记 lost、清缓存并按同一 bind_key 重建；返回 (target, entry)。
+
+    平台按 TTL 回收后进程内仍可能留着旧句柄；`sandbox_id` 没变时 `_converge`
+    的 id 对比检测不到，必须在复用前主动探一次。
+    """
+    if await _probe_alive(entry.workspace_id, target):
+        return target, entry
+    with store.connect(service.db_path) as conn:
+        sandbox.mark_lost(conn, entry.workspace_id, reason="sandbox_probe_failed")
+    await manager.close(root)
+    entry = _entry(service, workspace if isinstance(workspace, Workspace) else None, root)
+    rebuilt = await manager.ensure(
+        root,
+        bind_key=entry.bind_key,
+        tool_workdir=cwd,
+        sandbox_state=sandbox.STATE_LOST,
+        binding=True,
+    )
+    return rebuilt, entry
 
 
 def _workspace_id(service: WorkspaceService, workspace: Any, root: Path) -> str:

@@ -189,13 +189,50 @@ def dir_glob_patterns(name: str) -> tuple[str, ...]:
     return (f"{name}/**", f"**/{name}/**", f"{name}", f"**/{name}")
 
 
-def bash_patterns(name: str, *, kind: str) -> tuple[str, ...]:
-    """敏感名的 Bash 子串形式。
+# match_rule 把 `\*` 当转义的字面星号；要表达「Windows 分隔符 + 通配」必须写两个
+# 反斜杠（转换后是正则的字面反斜杠）。单独定义，免得在 f-string 里数斜杠。
+_WIN_SEP = "\\\\"
 
-    Bash 的 `match_rule` 只有「子串 / 通配 / `:*` 前缀」三种语义，没有分词，
-    所以这里刻意带上分隔符：`" .env"` 能匹配 `cat .env` 而不会误伤 `cat app.env`
-    （后者历史上被 `.env` 裸子串误杀过）。
+
+def bash_patterns(name: str, *, kind: str) -> tuple[str, ...]:
+    """敏感名的 Bash 规则形式，按 token 边界生成，不做裸子串匹配。
+
+    框架 `Bash.match_rule` 的语义不对称：无 `*` 的 pattern 是**子串**匹配，含 `*`
+    的是整串 `re.fullmatch`。旧实现只写 `" .git"` 这种裸子串，于是 `.github`、
+    `.gitignore` 都命中——Windows 上 `dir /b .github\\workflows` 因此被整条拒绝；
+    同理 `" .env"` 误杀 `.env.example` / `.environment`。这类误杀比漏判更难查：
+    消息只说「权限被拒」，模型只能换写法反复重试。
+
+    现在的形式都带边界：token 前后是空白、路径分隔符或引号；命令结尾用 `*`
+    通配锚定整个子命令。裸 token 紧贴重定向等写法（`cat .env>x`）不在这里覆盖，
+    由 `tooling/guard.py` 的分词判定兜底——那层按归一化后的路径段精确比对。
     """
+    if "*" in name:
+        # `*.pem` / `*.key`：通配已让 match_rule 走 fullmatch，只需补边界。
+        return (
+            f"* {name}",
+            f"* {name} *",
+            f"* '{name}'",
+            f"* '{name}' *",
+            f'* "{name}"',
+            f'* "{name}" *',
+        )
+
+    patterns = [
+        f"* {name}",  # 独立 token 在末尾：`cat .env`
+        f"* {name} *",  # 独立 token 后还有参数：`cat .env > x`
+        f"*/{name}",  # 路径最后一段：`cat /repo/.env`
+        f"*/{name} *",
+        f"*{_WIN_SEP}{name}",  # Windows 路径最后一段：`type C:\\repo\\.env`
+        f"*{_WIN_SEP}{name} *",
+        f"*'{name}'*",  # 引号包裹的 token
+        f'*"{name}"*',
+    ]
     if kind == "dir":
-        return (f"/{name}", f" {name}/", f" {name}")
-    return (f" {name}", f"/{name}", f"'{name}", f'"{name}')
+        patterns += [
+            f"* {name}/**",  # 目录后接内容：`cat .git/config`
+            f"*/{name}/**",  # 绝对路径中的目录：`cat /repo/.git/config`
+            f"* {name}{_WIN_SEP}**",  # Windows：`type .git\\config`
+            f"*{_WIN_SEP}{name}{_WIN_SEP}**",  # Windows 绝对路径
+        ]
+    return tuple(patterns)

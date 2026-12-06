@@ -31,6 +31,7 @@ from devops_agent.workspace import (
     sandbox_lifecycle,
     sandbox_seed,
     sandbox_sync,
+    sandbox_transfer,
     store,
 )
 from devops_agent.workspace.models import Repository, Workspace, WorkspaceRef, WorkspaceSandbox
@@ -45,9 +46,37 @@ _LOCKS: dict[str, asyncio.Lock] = {}
 _REAP_EVERY_S = 600.0
 _last_reap = 0.0
 
+# 缓存里的 opensandbox 句柄不会自己失效：平台按 TTL 回收后，进程仍可能把它
+# 当成 ready 复用。复用前做一次轻量探测；同一 (工作区, sandbox_id) 30 秒内只探一次。
+_PROBE_TTL_S = 30.0
+_PROBED: dict[tuple[str, str], float] = {}
+
 
 def _lock(workspace_id: str) -> asyncio.Lock:
     return _LOCKS.setdefault(workspace_id, asyncio.Lock())
+
+
+async def _probe_alive(workspace_id: str, target: Any) -> bool:
+    """沙箱是否还能执行命令；非 opensandbox 或没有 backend 时按存活处理。"""
+    if getattr(target, "mode", "") != "opensandbox":
+        return True
+    backend = getattr(target, "backend", None)
+    if backend is None:
+        return True
+    key = (workspace_id, str(getattr(target, "sandbox_id", "")))
+    now = time.monotonic()
+    if now - _PROBED.get(key, 0.0) < _PROBE_TTL_S:
+        return True
+    try:
+        await asyncio.wait_for(
+            sandbox_transfer.run(backend, ["/bin/sh", "-c", "true"]),
+            timeout=10,
+        )
+    except Exception:  # noqa: BLE001 - 任何失败都按失联处理
+        _PROBED.pop(key, None)
+        return False
+    _PROBED[key] = now
+    return True
 
 
 def manager_of(request: Any) -> Any | None:
@@ -170,6 +199,22 @@ async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | N
     )
     if getattr(target, "mode", "") != "opensandbox":
         return target
+    if not await _probe_alive(entry.workspace_id, target):
+        # 平台已按 TTL 回收：缓存里的句柄不可用。记 lost、清缓存，再按同一
+        # bind_key 重建；`_converge` 会看到空指纹并重播代码。
+        with store.connect(service.db_path) as conn:
+            sandbox.mark_lost(conn, entry.workspace_id, reason="sandbox_probe_failed")
+        await manager.close(root)
+        entry = _entry(service, workspace if isinstance(workspace, Workspace) else None, root)
+        target = await manager.ensure(
+            root,
+            bind_key=entry.bind_key,
+            tool_workdir=cwd,
+            sandbox_state=sandbox.STATE_LOST,
+            binding=True,
+        )
+        if getattr(target, "mode", "") != "opensandbox":
+            return target
     async with _lock(entry.workspace_id):
         await _converge(service, entry, target, session_id)
     return target
@@ -225,14 +270,18 @@ async def _converge(
         row = _write(service, sandbox.mark_lost, entry.workspace_id, reason="sandbox_replaced")
     if _needs_seed(service, entry.workspace_id, row):
         row = await _seed(service, entry.workspace_id, target, row)
+    # `record_state(READY)` 默认清空原因码；「落后宿主」是收敛成功后仍需保留的事实，
+    # 否则下一次收敛会把它抹掉，界面又变成一切正常。
+    behind = row.error_code if row.error_code == sandbox_seed.SEED_BEHIND else ""
     _write(
         service,
         sandbox.record_state,
         entry.workspace_id,
         sandbox.STATE_READY,
-        sandbox_id=target.sandbox_id,
         image=_image(),
         epoch=row.epoch,
+        sandbox_id=target.sandbox_id,
+        error_code=behind,
     )
     if session_id:
         await _ensure_worktree(service, entry.workspace_id, target, session_id)
@@ -275,7 +324,7 @@ async def _seed(
     policy = load_workspace()
     backend = target.backend
     try:
-        digest, history = await asyncio.wait_for(
+        digest, history, advanced = await asyncio.wait_for(
             _seed_once(backend, root, repository, policy),
             timeout=policy.seed_timeout_sec,
         )
@@ -304,7 +353,7 @@ async def _seed(
         logger.info("工作区 %s 只有单向 seed（空仓或非 git）：不产出 patch 回灌", workspace_id)
     # 指纹必须落库：否则下一轮又判定「还没 seed」，`_clone` 的 rm -rf 会清掉
     # 沙箱里的改动 —— 这是本轮最贵的一个 bug，用 mark_seeded 钉住。
-    return _write(
+    seeded = _write(
         service,
         sandbox.mark_seeded,
         workspace_id,
@@ -312,11 +361,22 @@ async def _seed(
         sandbox_id=target.sandbox_id,
         epoch=row.epoch,
     )
+    if not advanced:
+        # 宿主有新提交但 ff-only 没追上：沙箱仍是旧基线。写原因码而不是假装成功。
+        logger.warning("工作区 %s 的沙箱未追上宿主新提交（保留未回灌改动）", workspace_id)
+        return _write(
+            service,
+            sandbox.record_state,
+            workspace_id,
+            sandbox.STATE_READY,
+            error_code=sandbox_seed.SEED_BEHIND,
+        )
+    return seeded
 
 
 async def _seed_once(
     backend: Any, root: Path, repository: Repository | None, policy: Any
-) -> tuple[str, bool]:
+) -> tuple[str, bool, bool]:
     is_git = (repository is not None and repository.detected_git) or sandbox_seed.is_git_repo(root)
     if is_git:
         if sandbox_seed.is_shallow(root):

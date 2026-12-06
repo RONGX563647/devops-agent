@@ -291,6 +291,36 @@ def test_converge_seeds_once_and_records_digest(
     del remote
 
 
+def test_converge_preserves_behind_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ff-only 没追上时写 `sandbox_seed_behind`；下一轮收敛不能把它清掉。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    with store.connect(service.db_path) as conn:
+        entry = sandbox.ensure_row(conn, workspace)
+
+    async def fake_seed_once(*_args: Any, **_kwargs: Any) -> tuple[str, bool, bool]:
+        return "d1", True, False
+
+    monkeypatch.setattr(sandbox_runtime, "_seed_once", fake_seed_once)
+    target = SimpleNamespace(
+        mode="opensandbox",
+        sandbox_id="sbx-1",
+        backend=None,
+        tool_workdir=sandbox.REPO_PATH,
+    )
+    asyncio.run(sandbox_runtime._converge(service, entry, target, ""))
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace.id)
+    assert row is not None
+    assert row.error_code == "sandbox_seed_behind"
+
+    asyncio.run(sandbox_runtime._converge(service, entry, target, ""))
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace.id)
+    assert row is not None
+    assert row.error_code == "sandbox_seed_behind"
+
+
 def test_pre_delete_syncs_before_destroying(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -526,6 +556,25 @@ class _RecordingManager:
         self.closed.append(str(host))
 
 
+class _DeadBackend:
+    """执行命令就抛：模拟平台已回收、进程内还留着旧句柄。"""
+
+    async def exec_shell(self, *_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("sandbox gone")
+
+
+class _SwitchManager(_RecordingManager):
+    """按顺序返回不同 target：第一次给死句柄，重建后给新实例。"""
+
+    def __init__(self, targets: list[Any]) -> None:
+        super().__init__(target=targets[0])
+        self.targets = list(targets)
+
+    async def ensure(self, host: Any, **kwargs: Any) -> Any:
+        self.calls.append((str(host), kwargs))
+        return self.targets.pop(0)
+
+
 def _request_with(service: WorkspaceService, manager: Any) -> Any:
     app = SimpleNamespace()
     ApplicationContainer.install(app, workspace_service=service, sandbox_manager=manager)
@@ -583,6 +632,42 @@ def test_prepare_binding_threads_bind_key_and_workdir(
     assert kwargs["sandbox_state"] == sandbox.STATE_NONE
     assert kwargs["tool_workdir"] == sandbox.worktree_path("s-1")
     assert converged == [f"{workspace.id}:s-1"]
+
+
+def test_prepare_recovers_dead_cached_sandbox(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """缓存句柄探活失败：记 lost、清缓存、按同一 bind_key 重建。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, make_repo(tmp_path / "repo"))
+    dead = SimpleNamespace(
+        mode="opensandbox",
+        sandbox_id="sbx-dead",
+        backend=_DeadBackend(),
+        tool_workdir=sandbox.REPO_PATH,
+    )
+    fresh = SimpleNamespace(
+        mode="opensandbox",
+        sandbox_id="sbx-new",
+        backend=None,
+        tool_workdir=sandbox.REPO_PATH,
+    )
+    manager = _SwitchManager([dead, fresh])
+
+    async def fake_converge(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(sandbox_runtime, "_converge", fake_converge)
+    target = asyncio.run(sandbox_runtime.prepare(_request_with(service, manager), workspace, "s-1"))
+
+    assert target.sandbox_id == "sbx-new"
+    assert len(manager.calls) == 2
+    assert manager.calls[1][1]["sandbox_state"] == sandbox.STATE_LOST
+    assert manager.closed == [workspace.root_path]
+    with store.connect(service.db_path) as conn:
+        row = store.get_sandbox(conn, workspace.id)
+    assert row is not None
+    assert row.state == sandbox.STATE_LOST
 
 
 def test_prepare_missing_root_is_409(tmp_path: Path) -> None:

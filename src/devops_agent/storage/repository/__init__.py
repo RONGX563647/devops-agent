@@ -113,6 +113,8 @@ from .spans import (
 from .workspaces import (
     bind_session,
     claim_workspace_sandbox,
+    count_active_worktrees,
+    count_leased_sandboxes,
     count_sandbox_orphans,
     count_workspace_sessions,
     count_workspaces,
@@ -154,7 +156,9 @@ __all__ = [
     "MODEL_CONFIG_KEY",
     "add_audit",
     "claim_workspace_sandbox",
+    "count_active_worktrees",
     "count_bindings",
+    "count_leased_sandboxes",
     "count_sandbox_orphans",
     "delete_binding",
     "find_capability_by_name",

@@ -113,6 +113,30 @@ def test_worktree_registry_and_lost_clears_active_rows(tmp_path: Path) -> None:
         assert len(store.list_worktrees(conn, workspace.id, active_only=False)) == 1
 
 
+def test_counts_include_leases_and_worktrees(tmp_path: Path) -> None:
+    """/health 的计数要覆盖租约与工作树，而不只是绑定行。"""
+    service = _service(tmp_path)
+    workspace = _workspace(service, tmp_path)
+    with store.connect(service.db_path) as conn:
+        sandbox.ensure_row(conn, workspace)
+        assert sandbox.claim(conn, workspace.id, owner="a", ttl_seconds=60) is True
+        store.upsert_worktree(
+            conn,
+            WorkspaceWorktree(
+                session_id="s1",
+                workspace_id=workspace.id,
+                path="/workspace/sessions/wt-1",
+                branch="agent/ws-1",
+                base_commit="abc",
+                created_at=now_iso(),
+                last_used_at=now_iso(),
+            ),
+        )
+        payload = sandbox.counts(conn)
+    assert payload["leased_workspaces"] == 1
+    assert payload["worktrees_active"] == 1
+
+
 def test_legacy_hash_attach_once_then_new_key(tmp_path: Path) -> None:
     """老记录（`bind_key` 为空）先按旧键 attach，写回后不再变；新记录直接用 id。"""
     service = _service(tmp_path)

@@ -23,6 +23,8 @@ interface Props {
   /** 空态内联的工作区列表：点一下就把草稿落进该工作区。 */
   workspaces?: WorkspaceSummary[];
   workspacesLoading?: boolean;
+  /** 这次没取到工作区列表：不能说成「还没有工作区」，那是「确实一个都没有」。 */
+  workspacesUnavailable?: boolean;
   onPickWorkspace?: (workspaceId: string) => void;
 }
 
@@ -31,6 +33,7 @@ export function ChatEmptyState({
   onAsk,
   workspaces = [],
   workspacesLoading = false,
+  workspacesUnavailable = false,
   onPickWorkspace,
 }: Props) {
   return (
@@ -46,6 +49,11 @@ export function ChatEmptyState({
           </p>
           {workspacesLoading ? (
             <p className="chat-empty-hint is-muted">正在加载工作区…</p>
+          ) : workspacesUnavailable ? (
+            <p className="chat-empty-hint">
+              没取到工作区列表，可能后端暂时连不上。
+              <Link to="/workspaces">去工作区管理看看</Link>
+            </p>
           ) : workspaces.length > 0 && onPickWorkspace ? (
             <div className="chat-ws-choices">
               {workspaces.map((item) => (

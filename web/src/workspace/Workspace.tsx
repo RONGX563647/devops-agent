@@ -14,6 +14,7 @@ import { SessionSidebar } from './SessionSidebar';
 import { NewSessionMenu } from './NewSessionMenu';
 import { PlusIcon } from './SidebarIcons';
 import { useSessionList } from './sidebar-sessions';
+import { failureOf, isTransient } from './sidebar-failure';
 import { Dashboard } from '../pages/Dashboard';
 import { Quality } from '../pages/Quality';
 import { Cost } from '../pages/Cost';
@@ -119,10 +120,11 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
     staleTime: 30_000,
   });
   // 顶栏「新建会话」菜单与空态内联选择共用同一份工作区列表。
+  // 失败一次就给一次重试机会：瞬时抖动不该让空态直接改口说「还没有工作区」。
   const workspaceChoices = useQuery({
     queryKey: ['workspaces', 'active'],
     queryFn: () => fetchWorkspaces('active'),
-    retry: 0,
+    retry: (count, error) => count < 1 && isTransient(failureOf(error)),
     staleTime: 30_000,
   });
   const activeWorkspaces = workspaceChoices.data?.items ?? [];
@@ -334,6 +336,7 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
               needsWorkspace={!session && !draftWorkspace}
               workspaces={activeWorkspaces}
               workspacesLoading={workspaceChoices.isLoading}
+              workspacesUnavailable={workspaceChoices.isError}
               onPickWorkspace={startNewInWorkspace}
               autoFocus={!session && Boolean(draftWorkspace)}
               initialInput={initialAsk}

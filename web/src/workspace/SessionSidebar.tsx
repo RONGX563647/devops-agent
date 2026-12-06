@@ -26,6 +26,7 @@ import {
   type SessionItem,
 } from './sidebar-utils';
 import { useSessionList, useSessionRuns } from './sidebar-sessions';
+import { failureOf, isTransient, type Failure } from './sidebar-failure';
 import {
   buildWorkspaceGroups,
   filterGroups,
@@ -97,7 +98,8 @@ export function SessionSidebar({
   const board = useQuery({
     queryKey: ['workspace-sessions', fetchLimit, showArchived],
     queryFn: () => fetchSessionBoard(fetchLimit, showArchived),
-    retry: 0,
+    // 与另外两条同步：都重试一次，失败时才会在同一帧里一起报，不先闪一句「分组失败」。
+    retry: (count, error) => count < 1 && isTransient(failureOf(error)),
     refetchInterval: 15_000,
     // 搜索会换窗口大小 → 换 queryKey；沿用上一份数据，列表不在输入时闪空
     placeholderData: (previous) => previous,
@@ -105,13 +107,43 @@ export function SessionSidebar({
   const control = useQuery({
     queryKey: ['workspace-control'],
     queryFn: fetchWorkspaceControl,
-    retry: 0,
+    retry: (count, error) => count < 1 && isTransient(failureOf(error)),
     staleTime: 30_000,
+    // 全局默认关掉了 refetchOnWindowFocus，这里又只取一次 —— 不加这一行，
+    // 一次瞬时故障就会把控制面永久判死（新建工作区按钮消失、只读提示常驻），
+    // 而且除了刷新整页没有别的恢复路径。失败态每 5s 自己回来一次。
+    refetchInterval: (query) => (query.state.status === 'error' ? 5_000 : false),
   });
 
-  // 工作区接口不可用（未开启 / 老后端）时不显示分组，只回落成只读的按时间列表。
-  const workspacesOff = control.isError;
+  // 三条数据源的失败分开归因：会话列表 / 会话分组 / 工作区控制面。
+  const runsFailure = runs.isError ? failureOf(runs.error) : null;
+  const boardFailure = board.isError ? failureOf(board.error) : null;
+  const controlFailure = control.isError ? failureOf(control.error) : null;
+  // 只有「后端确实没有这个接口」才算真的只读降级；连不上 / 5xx 是暂时故障。
+  const workspaceApiMissing = controlFailure?.kind === 'missing';
+  const workspacesOff = controlFailure !== null;
   const canCreate = !workspacesOff && control.data !== undefined;
+  const retryable = [runsFailure, boardFailure, controlFailure].some(
+    (failure) => failure !== null && isTransient(failure),
+  );
+
+  const failures: { label: string; failure: Failure }[] = [];
+  if (runsFailure) failures.push({ label: '会话列表', failure: runsFailure });
+  if (boardFailure) failures.push({ label: '会话分组', failure: boardFailure });
+  if (controlFailure && !workspaceApiMissing) {
+    failures.push({ label: '工作区', failure: controlFailure });
+  }
+  // 同一个原因不要报两遍：后端没起时三条都是「连不上」，并成一句更像人话。
+  const alerts: string[] = [];
+  const sameReason =
+    failures.length > 1 && failures.every((item) => item.failure.text === failures[0].failure.text);
+  if (sameReason) {
+    alerts.push(`侧栏数据加载失败：${failures[0].failure.text}。`);
+  } else {
+    for (const { label, failure } of failures) {
+      alerts.push(`${label}加载失败：${failure.text}。`);
+    }
+  }
 
   const groups = filterGroups(injectDraft(buildWorkspaceGroups(board.data), draft), {
     query,
@@ -171,6 +203,14 @@ export function SessionSidebar({
       else next.add(id);
       return next;
     });
+  }
+
+  /** 手动重试：把几条查询一起踢一脚，别让用户去猜「刷新整页能不能好」。 */
+  function retryNow() {
+    void queryClient.invalidateQueries({ queryKey: ['runs'] });
+    void queryClient.invalidateQueries({ queryKey: ['workspace-control'] });
+    void queryClient.invalidateQueries({ queryKey: ['workspace-sessions'] });
+    void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
   }
 
   function openCreate() {
@@ -255,7 +295,9 @@ export function SessionSidebar({
         )}
 
         <nav className="session-nav" aria-label="工作区与会话">
-          {groups.length === 0 && !board.isLoading && !workspacesOff && (
+          {/* 取不到分组时不能说「还没有工作区」：那是「确实一个都没有」的结论，
+              和「这次没取到」是两件事。 */}
+          {groups.length === 0 && !board.isLoading && !board.isError && !workspacesOff && (
             <div className="session-blank">
               <p className="session-blank-title">
                 {query ? `没有匹配「${query}」的结果` : '还没有工作区'}
@@ -353,8 +395,23 @@ export function SessionSidebar({
           {!draft && selected === null && !selectedWorkspace && groups.length > 0 && !query && (
             <p className="session-hint">点工作区右侧的 + 开始新会话。</p>
           )}
-          {runs.isError && <p className="session-hint">会话加载失败。</p>}
-          {workspacesOff && <p className="session-hint">工作区接口不可用，当前为只读会话列表。</p>}
+          {/* 失败原因必须写出来：只说「加载失败」，用户只能猜是后端没起、代理断了还是接口坏了。
+              几条放进同一个 alert 容器，避免多个 live region 抢着播报。 */}
+          {alerts.length > 0 && (
+            <div className="session-hint is-error" role="alert">
+              {alerts.map((text) => (
+                <p key={text}>{text}</p>
+              ))}
+            </div>
+          )}
+          {retryable && (
+            <button type="button" className="session-retry" onClick={retryNow}>
+              重试
+            </button>
+          )}
+          {workspaceApiMissing && (
+            <p className="session-hint">工作区接口不可用，当前为只读会话列表。</p>
+          )}
           {notice && (
             <p className="session-hint is-error" role="status">
               {notice}

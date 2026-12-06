@@ -448,16 +448,18 @@ describe('左侧工作区面板', () => {
     expect(await screen.findByRole('heading', { name: '新建工作区' })).toBeTruthy();
   });
 
-  it('工作区接口不可用时不显示分组，会话列表照常', async () => {
+  it('工作区接口不存在时（404）不显示分组，回落到只读会话列表', async () => {
     const run = makeRun(1, 's-one', 'success', '2026-11-28T10:00:01', '会话一的第一个问题');
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).includes('/api/workspaces')) {
-          return { ok: false, body: null, json: async () => ({}) };
+          // 老后端：路由不存在。只有这种失败才该降级成「只读」。
+          return { ok: false, status: 404, body: null, json: async () => ({}) };
         }
         return {
           ok: true,
+          status: 200,
           body: null,
           json: async () => ({ items: [run], total: 1, limit: 200, offset: 0 }),
         };
@@ -467,6 +469,70 @@ describe('左侧工作区面板', () => {
     expect(await screen.findByRole('button', { name: /^会话一的第一个问题/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '新建工作区' })).toBeNull();
     expect(screen.getByText(/只读会话列表/)).toBeTruthy();
+    // 接口不存在重试一万次也不会变，不给假按钮。
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  });
+
+  it('会话分组取不到时不谎称「还没有工作区」', async () => {
+    const fetchMock = mockApi({ runs: [] });
+    const healthy = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).includes('/api/workspaces/sessions?')) {
+        return {
+          ok: false,
+          status: 500,
+          headers: { get: () => 'application/json' },
+          body: null,
+          json: async () => ({ detail: 'boom' }),
+        };
+      }
+      return healthy!(input, init);
+    });
+
+    renderWorkspace();
+
+    expect(await screen.findByText(/会话分组加载失败/, {}, { timeout: 3000 })).toBeTruthy();
+    // 「确实一个工作区都没有」与「这次没取到」是两件事，不能混成同一句话。
+    expect(screen.queryByText(/还没有工作区/)).toBeNull();
+  });
+
+  it('连不上后端时说清原因，不谎称「只读会话列表」', async () => {
+    // fetch 自身失败：后端没起 / 代理断开。没有状态码，与「接口不存在」不是一回事。
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+    renderWorkspace();
+
+    const alert = await screen.findByRole('alert', {}, { timeout: 3000 });
+    expect(alert.textContent).toMatch(/连不上后端/);
+    expect(screen.queryByText(/只读会话列表/)).toBeNull();
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+    // 主区空态同样不能改口说「还没有工作区」。
+    expect(screen.getByText(/没取到工作区列表/)).toBeTruthy();
+  });
+
+  it('后端回来后点「重试」即可恢复，不必刷新整页', async () => {
+    const run = makeRun(1, 's-one', 'success', '2026-11-28T10:00:01', '会话一的第一个问题');
+    const fetchMock = mockApi({ runs: [run] });
+    const healthy = fetchMock.getMockImplementation();
+    let down = true;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (down) throw new TypeError('Failed to fetch');
+      return healthy!(input, init);
+    });
+
+    renderWorkspace();
+    const retry = await screen.findByRole('button', { name: '重试' }, { timeout: 3000 });
+
+    down = false;
+    fireEvent.click(retry);
+
+    expect(await screen.findByRole('button', { name: /^会话一的第一个问题/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+    expect(screen.queryByText(/只读会话列表/)).toBeNull();
   });
 });
 

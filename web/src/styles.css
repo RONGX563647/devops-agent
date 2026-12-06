@@ -1398,6 +1398,28 @@ body.is-resizing-sidebar {
 .session-hint.is-error {
   color: var(--danger-ink);
 }
+/* 一个提示容器里装多条原因：靠行距分开，不再各自带块级 margin */
+.session-hint p {
+  margin: 0;
+}
+.session-hint p + p {
+  margin-top: var(--sp-1);
+}
+.session-retry {
+  align-self: flex-start;
+  height: var(--control-sm);
+  margin: var(--sp-1) var(--sp-3) 0;
+  padding: 0 var(--sp-3);
+  font-size: var(--text-2xs);
+  color: var(--accent-ink);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.session-retry:hover {
+  border-color: var(--accent-ring);
+}
 .session-blank {
   padding: var(--sp-8) var(--sp-4);
   text-align: center;

@@ -285,6 +285,33 @@ def test_seed_git_clone_then_ff_only(tmp_path: Path) -> None:
     assert (remote / "README.md").read_text(encoding="utf-8") == "seed v2\n"
 
 
+def test_seed_git_can_skip_git_preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`require_git=false` 时不先探 git（spec 里的开关必须真的生效）。"""
+    shell = Shell()
+    host = make_repo(tmp_path / "host")
+    called: list[object] = []
+
+    async def fake_require_git(backend: object) -> None:
+        called.append(backend)
+        raise AssertionError("check_git=false 时不该探 git")
+
+    monkeypatch.setattr(sandbox_seed, "require_git", fake_require_git)
+    _, history, advanced = asyncio.run(
+        sandbox_seed.seed_git(
+            shell,
+            host,
+            repo_path=posix(tmp_path / "sbx"),
+            patterns=[],
+            max_bytes=64 << 20,
+            timeout=120,
+            check_git=False,
+        )
+    )
+    assert called == []
+    assert history is True
+    assert advanced is True
+
+
 def test_seed_git_reports_behind_when_ff_fails(tmp_path: Path) -> None:
     """沙箱里有未提交改动导致 ff-only 失败：返回 `advanced=False`，不能假装同步。"""
     shell = Shell()

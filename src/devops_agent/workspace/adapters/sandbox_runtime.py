@@ -110,6 +110,7 @@ async def _probe_alive(workspace_id: str, target: Any) -> bool:
         )
     except Exception:  # noqa: BLE001 - 任何失败都按失联处理
         _PROBED.pop(key, None)
+        logger.warning("沙箱探活失败 workspace=%s sandbox=%s", workspace_id, key[1], exc_info=True)
         return False
     _PROBED[key] = now
     return True
@@ -438,11 +439,15 @@ async def _seed(
     service: WorkspaceService, workspace_id: str, target: Any, row: WorkspaceSandbox
 ) -> WorkspaceSandbox:
     """把宿主代码推成沙箱仓库；失败写 `error_code` 并按错误码拒绝本轮。"""
+    started = time.perf_counter()
     workspace = workspace_of(service, workspace_id)
     root = Path(workspace.root_path)
     repository = repository_of(service, workspace_id)
     policy = load_workspace()
     backend = target.backend
+    # 先记 provisioning：seed 可能要几十秒，这段时间界面该显示「准备中」而不是
+    # 「ready 但没代码」。状态由这一处统一记账，末尾再推回 ready。
+    _write(service, sandbox.record_state, workspace_id, sandbox.STATE_PROVISIONING)
     try:
         digest, history, advanced = await asyncio.wait_for(
             _seed_once(backend, root, repository, policy),
@@ -481,6 +486,12 @@ async def _seed(
         sandbox_id=target.sandbox_id,
         epoch=row.epoch,
     )
+    logger.info(
+        "seed 完成 workspace=%s ms=%d advanced=%s",
+        workspace_id,
+        int((time.perf_counter() - started) * 1000),
+        advanced,
+    )
     if not advanced:
         # 宿主有新提交但 ff-only 没追上：沙箱仍是旧基线。写原因码而不是假装成功。
         logger.warning("工作区 %s 的沙箱未追上宿主新提交（保留未回灌改动）", workspace_id)
@@ -508,6 +519,7 @@ async def _seed(
 async def _seed_once(
     backend: Any, root: Path, repository: Repository | None, policy: Any
 ) -> tuple[str, bool, bool]:
+    check_git = bool(load_sandbox().opensandbox.require_git)
     is_git = (repository is not None and repository.detected_git) or await asyncio.to_thread(
         sandbox_seed.is_git_repo, root
     )
@@ -523,6 +535,7 @@ async def _seed_once(
                 patterns=list(policy.seed_exclude),
                 max_bytes=policy.seed_max_bytes,
                 timeout=float(policy.seed_timeout_sec),
+                check_git=check_git,
             )
         return await sandbox_seed.seed_git(
             backend,
@@ -532,6 +545,7 @@ async def _seed_once(
             max_bytes=policy.seed_max_bytes,
             timeout=float(policy.seed_timeout_sec),
             strategy=policy.seed_strategy,
+            check_git=check_git,
         )
     return await sandbox_seed.seed_snapshot(
         backend,
@@ -697,6 +711,13 @@ async def sync_workspace(
         # 当成「同步成功但内容为空」—— `pre_delete` 靠这个码放行销毁。
         raise errors.WorkspaceError(code, "沙箱里没有可导出的 git 历史")
     _write(service, sandbox.touch_sync, workspace_id)
+    logger.info(
+        "sync 完成 workspace=%s session=%s bytes=%s truncated=%s",
+        workspace_id,
+        session_id or "-",
+        result.get("bytes"),
+        result.get("truncated"),
+    )
     return result
 
 

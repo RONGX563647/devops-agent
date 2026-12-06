@@ -57,8 +57,9 @@ def connection_config(
 async def destroy(sandbox_id: str, *, config: Any) -> str:
     """销毁远端实例；返回 `destroyed` / `unsupported` / `failed`。
 
-    只调公开 API：`Sandbox.connect(...)` + `kill()`（若存在）或 `delete()`。
-    两者都没有时返回 `unsupported`，由调用方按 `deleting` + TTL 处理。
+    只调公开 API：`Sandbox.connect(...)` + 终止方法。SDK 1.3.0 实测有
+    `destroy()`（= kill + close）与 `kill()`，**没有** `delete()`；按
+    `destroy → kill → delete` 的顺序试，第一个成功的即为结果。
     """
     if not sandbox_id:
         return "unsupported"
@@ -71,7 +72,7 @@ async def destroy(sandbox_id: str, *, config: Any) -> str:
     except Exception:  # noqa: BLE001 - 平台已回收 / 凭据变化
         logger.warning("重定位沙箱 %s 失败，按已消失处理", sandbox_id, exc_info=True)
         return "failed"
-    for method in ("kill", "delete"):
+    for method in ("destroy", "kill", "delete"):
         action = getattr(handle, method, None)
         if action is None:
             continue

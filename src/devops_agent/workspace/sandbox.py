@@ -306,12 +306,15 @@ def counts(conn: Any) -> dict[str, object]:
         SEED_BEHIND,
     )
 
-    return _tally(
+    payload = _tally(
         store.list_sandboxes(conn),
         store.count_orphans(conn),
         behind=SEED_BEHIND,
         dirty=HOST_DIRTY,
     )
+    payload["leased_workspaces"] = store.count_leased(conn, now=now_iso())
+    payload["worktrees_active"] = store.count_active_worktrees(conn)
+    return payload
 
 
 def _tally(
@@ -356,6 +359,8 @@ def health(enabled: bool, mode: str) -> dict[str, object]:
         "lost_workspaces": 0,
         "behind_workspaces": 0,
         "dirty_workspaces": 0,
+        "leased_workspaces": 0,
+        "worktrees_active": 0,
         "orphan_risk": False,
         "open_orphans": 0,
     }

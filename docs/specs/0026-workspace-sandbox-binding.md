@@ -812,12 +812,15 @@ per_session_worktree: bool = True
 
 ## 16. 开放问题
 
-- **O-1（仍未闭合；已实现「如实降级」）**：销毁路径已按三种结果落地（`destroyed` /
-  `unsupported` / `failed`，都写进绑定行并计入 `/health.sandbox.orphan_risk`），但
-  `kill()/delete()` 是否真的存在**没有在本机验证** —— 当前依赖未安装 `opensandbox` 包
-  （`find_spec("opensandbox") is None`），本机无法验证 `Sandbox` 是否有 `kill()/delete()`。
-  实现 PR-C 前必须先装 `[opensandbox]` extra 并 introspect；没有就退化为
-  「pause + `deleting` + 平台 TTL」，`/health` 报 `orphan_risk`。
+- **O-1（已闭合：SDK 契约已核对）**：`opensandbox` 1.3.0 已在本机安装并 introspect，
+  结论与原假设不同 —— SDK **没有** `delete()`，但有 `destroy()`（= `kill()` + `close()`）
+  与 `kill()`；`Sandbox.connect` 是 classmethod，签名接受 `sandbox_id=` 与
+  `connection_config=`；`ConnectionConfig` 接受 `api_key` / `domain` / `protocol` /
+  `request_timeout`。销毁路径因此改为按 `destroy → kill → delete` 依次尝试
+  （`sandbox_lifecycle.destroy`），第一个成功即 `destroyed`。
+  契约由 `tests/unit/test_opensandbox_contract.py` 钉成断言（装不了 extra 时跳过）；
+  真服务用例在 `tests/integration/test_opensandbox_contract.py`，需要显式配置
+  domain / api key / image 才运行，**本轮为 NOT RUN**。
 - **O-2（seed 的体积现实）**：64 MiB 上限对大多数仓库够用，但对带大量二进制资产的仓库不够。
   是否给「超大仓库」提供「沙箱内直连 clone」的开关（需 `network_policy` 放行 git host）？
   倾向：不出开关，只给清晰错误与替代命令。
@@ -874,11 +877,12 @@ per_session_worktree: bool = True
 | `tests/unit/test_workspace_sandbox_api.py` | 三个新端点、`execution` 块、删除顺序、409 与结构化 `paths` | 7 |
 | `web/src/pages/Workspaces.test.tsx` | 卡片显示/隐藏、lost 文案与重建、同步只发一个带 reason 的请求 | +4 |
 
-**没有做的**：§14 的六条集成用例（`@pytest.mark.opensandbox`）仍未写 —— 它们需要真实
-沙箱服务与 `[opensandbox]` extra，本机两者都没有。相应的能力用「本机替身沙箱」
-（`tests/unit/sandbox_kit.Shell`：命令真跑在本机 `sh` 上，git/split/head 都是真的）
-覆盖了等价断言，但**不能**替代「沙箱内 `/workspace/repo` 有完整历史」这一条 —— 它需要
-真沙箱，属于 O-1 的同一批工作。
+**没有做的**：§14 的六条集成用例需要真实沙箱服务，本机没有配置 domain / api key，
+因此为 **NOT RUN**（`tests/integration/test_opensandbox_contract.py` 已就位，配置齐了
+即可运行）。SDK 层的契约已由 `tests/unit/test_opensandbox_contract.py` 核对并钉住。
+其余能力用「本机替身沙箱」（`tests/unit/sandbox_kit.Shell`：命令真跑在本机 `sh` 上，
+git/split/head 都是真的）覆盖了等价断言，但**不能**替代「沙箱内 `/workspace/repo`
+有完整历史」这一条 —— 它需要真沙箱。
 
 ### 18.3 质量门禁结果
 

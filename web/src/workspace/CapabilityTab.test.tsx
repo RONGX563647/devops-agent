@@ -16,6 +16,7 @@ vi.mock('../api/capabilities', () => ({
   fetchCapabilities: vi.fn(),
   fetchEffectiveCapabilities: vi.fn(),
   fetchToolPreflight: vi.fn(),
+  fetchCapabilityDetail: vi.fn(),
   createMcp: vi.fn(),
   importSkill: vi.fn(),
   importCapabilityLink: vi.fn(),

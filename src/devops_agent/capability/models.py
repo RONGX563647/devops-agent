@@ -97,28 +97,44 @@ class Capability:
             "updated_at": self.updated_at,
             "tool_count": len(self.tools),
             "write_tool_count": sum(1 for tool in self.tools if not tool.read_only),
-            "tools": [
-                {
-                    "name": tool.name,
-                    "exposed": tool.exposed,
-                    "description": tool.description,
-                    "read_only": tool.read_only,
-                }
-                for tool in self.tools
-            ],
+            "tools": self._tool_rows(),
             "builtin": bool(self.spec.get("builtin")),
             "bindings": list(self.bindings),
             "spec": self._public_spec(),
         }
 
+    def detail_dict(self) -> dict[str, Any]:
+        """详情形状：比列表多一份工具入参，列表端点不背这个体积。"""
+        return {**self.to_dict(), "tools": self._tool_rows(with_schema=True)}
+
+    def _tool_rows(self, *, with_schema: bool = False) -> list[dict[str, Any]]:
+        """工具的对外投影；`input_schema` 只在详情里给，列表按数量级省掉。"""
+        rows: list[dict[str, Any]] = []
+        for tool in self.tools:
+            row: dict[str, Any] = {
+                "name": tool.name,
+                "exposed": tool.exposed,
+                "description": tool.description,
+                "read_only": tool.read_only,
+            }
+            if with_schema:
+                row["input_schema"] = tool.input_schema
+            rows.append(row)
+        return rows
+
     def _public_spec(self) -> dict[str, Any]:
-        """只暴露非敏感字段；env/headers 的值已被服务层替换为引用名。"""
+        """只暴露非敏感字段；env/headers 的值已被服务层替换为引用名。
+
+        `local_path` 是技能的宿主目录：用户要知道「它装在哪」才谈得上排查，
+        而这条路径本来就写在 spec 里（不是密钥来源）。
+        """
         keep = {
             "command",
             "args",
             "url",
             "source",
             "entry",
+            "local_path",
             "required_tools",
             "file_manifest",
             "has_scripts",

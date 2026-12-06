@@ -11294,6 +11294,76 @@ a.workspace-chip:hover {
 .cap-receipt li {
   margin-bottom: 2px;
 }
+/* 详情面板：技能的文件清单与说明书，MCP 的工具入参 */
+.cap-sub {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.cap-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.cap-path button {
+  padding: 0 6px;
+  font-size: var(--text-2xs);
+  color: var(--ink-soft);
+  background: var(--surface-muted);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.cap-path button:hover {
+  color: var(--ink);
+}
+/* 长路径与长命令必须能在窄屏折行，否则会撑破卡片 */
+.cap-wrap {
+  overflow-wrap: anywhere;
+}
+.cap-file-table {
+  font-size: var(--text-xs);
+}
+/* 内置技能可能有几十个文件：限高滚动，别把卡片拉成一屏 */
+.cap-file-wrap {
+  max-height: 240px;
+  overflow: auto;
+}
+.cap-file-table td:last-child {
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+/* SKILL.md 原文：保留换行，限高滚动，不抢走整页高度 */
+.cap-doc {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--sp-3);
+  overflow: auto;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--ink-soft);
+  background: var(--surface-muted);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cap-params {
+  margin: 2px 0 0;
+  padding-left: var(--sp-5);
+  font-size: var(--text-xs);
+}
+.cap-param-type {
+  margin-inline-start: 6px;
+  color: var(--ink-faint);
+}
+.cap-params .cap-tag {
+  margin-inline-start: 6px;
+}
+.cap-params .cap-hint {
+  margin-inline-start: 6px;
+}
 .cap-hidden {
   margin-top: var(--sp-4);
   padding: var(--sp-3) var(--sp-4);

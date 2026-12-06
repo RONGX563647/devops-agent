@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.capability import builtin as builtin_io
+from devops_agent.capability import detail as detail_io
 from devops_agent.capability import links as link_io
 from devops_agent.capability import skills as skill_io
 from devops_agent.capability.models import (
@@ -183,12 +184,28 @@ class CapabilityService:
         }
 
     def get(self, capability_id: str, *, audit_limit: int = 10) -> dict[str, Any]:
-        """详情：能力、工具、绑定与最近审计。"""
+        """能力、工具、绑定与最近审计；不含磁盘内容，供写操作直接回包。"""
         self._require_enabled()
         with self._db() as conn:
             capability = self._get(conn, capability_id)
             audit = repository.list_audit(conn, capability_id, audit_limit)
         return {**capability.to_dict(), "audit": audit}
+
+    def describe(self, capability_id: str, *, audit_limit: int = 10) -> dict[str, Any]:
+        """详情页：在 `get` 之上补工具入参与磁盘上的真实内容。
+
+        `get` 保持轻量是刻意的——启停、绑定这些写接口都复用它回包，不能每次都
+        读一遍 SKILL.md 再塞进响应里。只有 `GET /{id}` 走这条路。
+        """
+        self._require_enabled()
+        with self._db() as conn:
+            capability = self._get(conn, capability_id)
+            audit = repository.list_audit(conn, capability_id, audit_limit)
+        return {
+            **capability.detail_dict(),
+            "audit": audit,
+            "detail": detail_io.detail_block(capability),
+        }
 
     def health(self) -> dict[str, Any]:
         """`/health.capabilities` 的数据源。"""

@@ -46,12 +46,19 @@ def test_dockerfile_matches_framework_paths() -> None:
 
 
 def test_gateway_requirements_matches_framework_base() -> None:
+    """清单必须逐项等于已安装框架的 _GATEWAY_BASE_REQUIREMENTS。
+
+    硬编码断言会在框架升级后失效（2.0.12 把 mcp<2 换成 mcp>=2、新增 httpx2），
+    而镜像用 `--no-deps` 安装 agentscope，缺一项就是构建期 ModuleNotFoundError。
+    """
+    from agentscope.workspace import _utils
+
     pins = {
         line.strip()
         for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     }
-    assert {"mcp<2.0.0", "uvicorn", "fastapi", "httpx"} <= pins
+    assert pins == set(_utils._GATEWAY_BASE_REQUIREMENTS)
 
 
 def test_dockerfile_ships_repo_dev_toolchain() -> None:

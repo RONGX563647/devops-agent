@@ -42,6 +42,8 @@ interface Props {
   /** 空态内联的工作区选择：不再只留一句「去左栏选」。 */
   workspaces?: WorkspaceSummary[];
   workspacesLoading?: boolean;
+  /** 工作区列表这次没取到：空态不能顺势说成「还没有工作区」。 */
+  workspacesUnavailable?: boolean;
   onPickWorkspace?: (workspaceId: string) => void;
   /** 刚选完工作区的草稿会话：让输入框直接接住键盘。 */
   autoFocus?: boolean;
@@ -71,6 +73,7 @@ export function ChatTab({
   needsWorkspace = false,
   workspaces = [],
   workspacesLoading = false,
+  workspacesUnavailable = false,
   onPickWorkspace,
   autoFocus = false,
   initialInput = '',
@@ -303,6 +306,7 @@ export function ChatTab({
               needsWorkspace={needsWorkspace}
               workspaces={workspaces}
               workspacesLoading={workspacesLoading}
+              workspacesUnavailable={workspacesUnavailable}
               onPickWorkspace={onPickWorkspace}
               onAsk={run}
             />

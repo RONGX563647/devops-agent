@@ -9,6 +9,7 @@ import type { Run } from '../types';
 import type { StoredSession } from './history';
 import { listSessions } from './store/history';
 import { useStoreVersion } from './store/state';
+import { failureOf, isTransient } from './sidebar-failure';
 import { toSessionTitle, type SessionItem } from './sidebar-utils';
 
 export function aggregateSessions(runs: Run[]): SessionItem[] {
@@ -68,11 +69,16 @@ export function mergeSessions(remote: SessionItem[], local: StoredSession[]): Se
   return [...merged.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
 
-/** 会话列表数据源：侧栏与顶部统计共用同一个 queryKey，缓存自动复用。 */
+/** 会话列表数据源：侧栏与顶部统计共用同一个 queryKey，缓存自动复用。
+ *
+ * `retry` 只给「等一会儿会好的」失败（连不上 / 5xx）一次机会：后端重启那一两秒
+ * 不该闪红字。404 这类「后端没有这个接口」重试也没用，立刻落定。
+ */
 export function useSessionRuns() {
   return useQuery({
     queryKey: ['runs', 'sessions'],
     queryFn: () => fetchRuns({ limit: 200 }),
+    retry: (count, error) => count < 1 && isTransient(failureOf(error)),
     refetchInterval: 10000,
   });
 }

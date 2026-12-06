@@ -18,6 +18,7 @@ from devops_agent.workspace.models import (
     Workspace,
     WorkspaceSandbox,
     WorkspaceSession,
+    now_iso,
 )
 
 
@@ -271,10 +272,45 @@ def delete_long_term(conn: Any, scope_id: str) -> int:
     return repo.delete_long_term_scope(conn, "workspace", scope_id)
 
 
+def record_orphan(
+    conn: Any,
+    *,
+    sandbox_id: str,
+    workspace_id: str,
+    image: str = "",
+    epoch: int = 0,
+    reason: str = "",
+) -> None:
+    """保留一台未确认销毁的沙箱；工作区行删除后这条记录仍在。"""
+    if not sandbox_id:
+        return
+    repo.record_sandbox_orphan(
+        conn,
+        sandbox_id=sandbox_id,
+        workspace_id=workspace_id,
+        image=image,
+        epoch=epoch,
+        reason=reason,
+        now=now_iso(),
+    )
+
+
+def resolve_orphan(conn: Any, sandbox_id: str) -> None:
+    """销毁已确认：标记解决，不删行（审计与排障要能看到它曾经是孤儿）。"""
+    if not sandbox_id:
+        return
+    repo.resolve_sandbox_orphan(conn, sandbox_id, now=now_iso())
+
+
+def count_orphans(conn: Any) -> int:
+    return repo.count_sandbox_orphans(conn)
+
+
 __all__ = [
     "bind_session",
     "connect",
     "count_long_term",
+    "count_orphans",
     "count_sessions",
     "count_workspaces",
     "delete",
@@ -293,7 +329,9 @@ __all__ = [
     "list_sandboxes",
     "list_sessions",
     "list_workspaces",
+    "record_orphan",
     "rename_session",
+    "resolve_orphan",
     "session_stat",
     "session_stats",
     "set_session_workspace",

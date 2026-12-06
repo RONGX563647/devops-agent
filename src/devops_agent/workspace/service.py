@@ -188,6 +188,47 @@ class WorkspaceService:
             except sqlite3.IntegrityError as exc:
                 raise errors.WorkspaceError(errors.NAME_TAKEN, "名称或路径已被占用") from exc
 
+    def preflight_delete(self, workspace_id: str, *, force: bool = False) -> None:
+        """删除前的只读校验，必须在任何远端销毁动作之前调用。
+
+        远端销毁不可逆；如果先销毁再因为「还有会话绑定」或「受管目录脏」返回
+        409，用户会得到一个沙箱没了、工作区还在的半成品。这里只读，不写库、
+        不动文件。
+        """
+        self._require_enabled()
+        with store.connect(self.db_path) as conn:
+            workspace = store.get_workspace(conn, workspace_id)
+            if workspace is None:
+                raise errors.WorkspaceError(errors.NOT_FOUND, "工作区不存在")
+            repository = store.get_repository(conn, workspace_id)
+            self._assert_deletable(conn, workspace, repository, force=force)
+
+    def _assert_deletable(
+        self,
+        conn: Any,
+        workspace: Workspace,
+        repository: Repository | None,
+        *,
+        force: bool,
+    ) -> None:
+        """与 `delete` 共用的删除前置条件；只判断，不产生副作用。"""
+        sessions = store.list_sessions(conn, workspace.id)
+        if sessions and not force:
+            raise errors.WorkspaceError(
+                errors.IN_USE,
+                "仍有会话绑定该工作区；先解绑或 force=true",
+                sessions=[item.session_id for item in sessions],
+            )
+        if repository is None or not repository.managed:
+            return
+        changed = git.status_porcelain(Path(workspace.root_path))
+        if changed and self.policy.require_clean_on_delete and not force:
+            raise errors.WorkspaceError(
+                errors.DIRTY,
+                "受管目录有未提交改动；先提交/清理，或 force=true",
+                changed_files=changed,
+            )
+
     def delete(self, workspace_id: str, *, force: bool = False) -> dict[str, Any]:
         """删除：本地引用只注销；克隆按脏状态出 patch 或 409（I5）。"""
         self._require_enabled()
@@ -196,13 +237,7 @@ class WorkspaceService:
             if workspace is None:
                 raise errors.WorkspaceError(errors.NOT_FOUND, "工作区不存在")
             repository = store.get_repository(conn, workspace_id)
-            sessions = store.list_sessions(conn, workspace_id)
-            if sessions and not force:
-                raise errors.WorkspaceError(
-                    errors.IN_USE,
-                    "仍有会话绑定该工作区；先解绑或 force=true",
-                    sessions=[item.session_id for item in sessions],
-                )
+            self._assert_deletable(conn, workspace, repository, force=force)
             root = Path(workspace.root_path)
             patch, root_removed = self._cleanup_managed(repository, root, workspace_id, force=force)
             memory_deleted = store.delete_long_term(conn, queries.scope_id(workspace_id))

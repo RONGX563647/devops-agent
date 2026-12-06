@@ -267,10 +267,14 @@ def counts(conn: Any) -> dict[str, object]:
     没被确认销毁」，一个 true 就够报警，几个并不改变处置。
     """
     rows = store.list_sandboxes(conn)
+    open_orphans = store.count_orphans(conn)
     return {
         "bound_workspaces": sum(1 for row in rows if row.bounded),
         "lost_workspaces": sum(1 for row in rows if row.state == STATE_LOST),
-        "orphan_risk": any(row.state == STATE_DELETING for row in rows),
+        # 绑定行之外的独立记录也要计入：删除工作区会级联删掉绑定行，
+        # 只数 `deleting` 会把「已删工作区但沙箱没确认销毁」漏掉。
+        "orphan_risk": any(row.state == STATE_DELETING for row in rows) or open_orphans > 0,
+        "open_orphans": open_orphans,
     }
 
 
@@ -287,6 +291,7 @@ def health(enabled: bool, mode: str) -> dict[str, object]:
         "bound_workspaces": 0,
         "lost_workspaces": 0,
         "orphan_risk": False,
+        "open_orphans": 0,
     }
     try:
         with store.connect() as conn:

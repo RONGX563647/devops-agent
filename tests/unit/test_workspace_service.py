@@ -157,6 +157,20 @@ def test_delete_with_bound_sessions_needs_force(tmp_path: Path) -> None:
     assert service.delete(ws.id, force=True)["deleted"] is True
 
 
+def test_preflight_delete_rejects_without_side_effects(tmp_path: Path) -> None:
+    """只读校验：有会话持有时抛 409，且登记与目录都还在。"""
+    repo = tmp_path / "preflight"
+    repo.mkdir()
+    service = _service(tmp_path)
+    ws = service.create_local("preflight", str(repo))
+    service.bind_session("s1", ws.id)
+    with pytest.raises(errors.WorkspaceError) as exc:
+        service.preflight_delete(ws.id)
+    assert exc.value.code == errors.IN_USE
+    assert service.detail(ws.id)["id"] == ws.id
+    service.preflight_delete(ws.id, force=True)
+
+
 def test_browse_only_lists_whitelisted_dirs(tmp_path: Path) -> None:
     """A14：browse 只列白名单内目录，不返回文件内容。"""
     root = tmp_path / "root"

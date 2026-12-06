@@ -12,7 +12,7 @@ application / adapters，HTTP 端点只出现在模块的 `adapters/http.py`；�
 | `contract` | 线协议、错误码、状态枚举、事件类型 | 无 |
 | `records` | 持久化记录模型 | contract |
 | `ports` | 同步端口（RunTracker / EventBus / Clock …） | contract, records |
-| `config` | 部署配置 schema 与加载 | contract |
+| `config` | 配置声明（注册表）、环境变量 Broker、加载与体检 | contract |
 | `permission` | 档位、风险分级、确认规则、shell 词法 | contract, config |
 | `tooling` | 工具名、schema、web_search | contract, config |
 | `execution` | 沙箱与执行边界 | contract, config |
@@ -249,6 +249,25 @@ web_search: bool|None（请求）
 `boundary.py`（29 行）只有两个工厂：`build_local_workspace(workdir, skill_paths=None)`
 与 `build_docker_workspace(base_image="python:3.11-slim", ...)`；后者未被运行时使用。
 `memory/ledger.py` 只有 Mem0 工厂，同样未接线。
+
+### config/
+
+配置**物理上**仍按信任边界分开（`config.db` 放运行期策略、`policy.yaml` 放安全域
+知识、`gates.yaml` 放构建期契约、`.env` 放凭据），但**契约统一**（ADR-0010）：
+
+| 位置 | 唯一职责 | 什么时候会改 |
+|---|---|---|
+| `config/registry.py` | 全量配置键的**唯一声明**：class / 默认值 / 来源 / hot / owner / 写入口 | 新增配置键、改生效时机 |
+| `config/environment.py` | 环境变量的唯一读取入口（Broker）：统一解析、密钥脱敏 | 新增环境变量、改解析语义 |
+| `config/schema.py` | pydantic 模型与代码默认值（默认层的唯一出处） | 新增配置项的字段与边界 |
+| `config/store/` | 四层合流（默认 ← yaml ← config.db ← env）、写入事务、审计 | 优先级或失败语义变 |
+| `config/doctor.py` | 体检：逐键的值 / 来源 / 存储 / hot / owner | 新增一类要自述的事实 |
+| `config/__main__.py` | CLI：`doctor` / `export` | 新增一个只读命令 |
+
+两条 CI 门禁守着契约：`scripts/check_env_reads.py`（业务模块不得直读
+`os.environ`）与 `scripts/check_baseline_duplicates.py`（运行期基线不得复制代码
+默认值）。查「这个值哪来的」用 `python -m devops_agent.config doctor` 或
+`GET /api/config/tree`。
 
 ## 4. 已知的结构性问题
 

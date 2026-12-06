@@ -57,6 +57,9 @@ jobs:
       - name: env read gate
         # 业务模块不得直读 os.environ；统一走 config.environment（SPEC-0027）。
         run: python scripts/check_env_reads.py
+      - name: baseline duplicate gate
+        # 运行期基线不得复制代码默认值：同一件事只留一处出处（SPEC-0027）。
+        run: python scripts/check_baseline_duplicates.py
       - name: type check
         run: mypy src
       - name: quality gates (config/gates.yaml)

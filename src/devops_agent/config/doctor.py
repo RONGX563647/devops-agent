@@ -172,8 +172,20 @@ def env_rows() -> list[dict[str, object]]:
     return snapshot(include_values=False)
 
 
+def invalid_env_rows() -> list[dict[str, str]]:
+    """类型非法 / 不在枚举内的环境变量；探针据此提醒「容器里留了个错字」。"""
+    return invalid_values()
+
+
 def env_spec_count() -> int:
     return len(ENV_SPECS)
 
 
-__all__ = ["doctor", "env_rows", "env_spec_count", "resolved_key", "rows"]
+__all__ = [
+    "doctor",
+    "env_rows",
+    "env_spec_count",
+    "invalid_env_rows",
+    "resolved_key",
+    "rows",
+]

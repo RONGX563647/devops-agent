@@ -264,8 +264,13 @@ def _write_one(
     )
 
 
-def _transactional(domain: str, work: Any) -> Snapshot:
-    """在写事务里执行 `work(conn)`，并把存储故障翻译成 503。"""
+def _transactional(domain: str, work: Any) -> None:
+    """在写事务里执行 `work(conn)`，并把存储故障翻译成 503。
+
+    刻意**不**在这里回读快照：并发写时事务提交后立刻再读，可能读到别的线程
+    刚提交的更高版本，于是两个写者拿到同一个版本号（乐观锁形同虚设）。
+    写者必须返回**自己那次写**的版本与负载，由调用方用事务内捕获的状态构造。
+    """
     try:
         with schema.transaction() as conn:
             work(conn)
@@ -273,7 +278,6 @@ def _transactional(domain: str, work: Any) -> Snapshot:
         health.note_failure("db", f"write {type(exc).__name__}: {exc}")
         raise ConfigUnavailable(f"配置库不可写：{type(exc).__name__}: {exc}") from exc
     invalidate(domain)
-    return resolved(domain)
 
 
 def patch(
@@ -301,9 +305,16 @@ def patch(
                 candidate[key] = value
         normalized = _normalize(floor_flat(spec), candidate)
         build(spec, DbLayer(normalized, layer.at_write, layer.version))  # 校验，越界即抛
-        state["persisted"] = _write(conn, spec, layer, normalized, by=by)[1]
+        version, persisted = _write(conn, spec, layer, normalized, by=by)
+        state["version"] = version
+        state["persisted"] = persisted
+        state["overrides"] = normalized
+        state["at_write"] = layer.at_write
 
-    snapshot = _transactional(domain, work)
+    _transactional(domain, work)
+    # 用事务内捕获的状态构造快照：版本号与负载都对应「我这一次写」，
+    # 不受并发写者的后续提交影响。
+    snapshot = build(spec, DbLayer(state["overrides"], state["at_write"], int(state["version"])))
     return replace(snapshot, persisted=bool(state.get("persisted")))
 
 
@@ -329,9 +340,14 @@ def reset(
         layer = read_layer(conn, domain)
         removed = set(layer.overrides) if all_ else set(targets)
         kept = {key: value for key, value in layer.overrides.items() if key not in removed}
-        state["persisted"] = _write(conn, spec, layer, kept, by=by)[1]
+        version, persisted = _write(conn, spec, layer, kept, by=by)
+        state["version"] = version
+        state["persisted"] = persisted
+        state["overrides"] = kept
+        state["at_write"] = layer.at_write
 
-    snapshot = _transactional(domain, work)
+    _transactional(domain, work)
+    snapshot = build(spec, DbLayer(state["overrides"], state["at_write"], int(state["version"])))
     return replace(snapshot, persisted=bool(state.get("persisted")))
 
 
@@ -374,9 +390,14 @@ def _write_layer(
             candidate = {key: value for key, value in incoming.items() if value is not None}
         normalized = _normalize(floor_flat(spec), candidate)
         build(spec, DbLayer(normalized, layer.at_write, layer.version))
-        state["persisted"] = _write(conn, spec, layer, normalized, by=by)[1]
+        version, persisted = _write(conn, spec, layer, normalized, by=by)
+        state["version"] = version
+        state["persisted"] = persisted
+        state["overrides"] = normalized
+        state["at_write"] = layer.at_write
 
-    snapshot = _transactional(domain, work)
+    _transactional(domain, work)
+    snapshot = build(spec, DbLayer(state["overrides"], state["at_write"], int(state["version"])))
     return replace(snapshot, persisted=bool(state.get("persisted")))
 
 

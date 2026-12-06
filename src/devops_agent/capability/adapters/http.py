@@ -170,9 +170,9 @@ async def import_link(request: Request, body: LinkBody) -> dict[str, Any]:
 def get_capability(
     request: Request, capability_id: str, audit: int = Query(10, ge=1, le=100)
 ) -> dict[str, Any]:
-    """详情：能力、工具、绑定与最近审计。"""
+    """详情：能力、工具入参、绑定、磁盘上的真实内容与最近审计。"""
     try:
-        return _service(request).get(capability_id, audit_limit=audit)
+        return _service(request).describe(capability_id, audit_limit=audit)
     except CapabilityError as exc:
         raise _fail(exc) from None
 

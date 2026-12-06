@@ -5,15 +5,19 @@
  * 开关是悲观更新：`enable` 先探测，成功才翻转；失败写回错误并提示。
  */
 
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   clearCapabilityBinding,
   deleteCapability,
+  fetchCapabilityDetail,
   probeCapability,
   setCapabilityBinding,
   setCapabilityEnabled,
 } from '../../api/capabilities';
 import type { CapabilityItem } from '../../types';
+import { McpPanel, SkillPanel } from './CapabilityDetail';
+import { reasonOf } from './errors';
 import { useCapabilityWrite } from './hooks';
 
 const PLACEMENT_LABEL: Record<string, string> = {
@@ -55,6 +59,13 @@ export function CapabilityCard({ item, effective, session }: CardProps) {
   const override = session
     ? item.bindings.find((entry) => entry.scope === 'session' && entry.scope_id === session)
     : undefined;
+  // 详情要读磁盘（SKILL.md 正文、文件大小），只在展开时才拉。
+  const detail = useQuery({
+    queryKey: ['capability-detail', item.id],
+    queryFn: () => fetchCapabilityDetail(item.id),
+    enabled: open,
+    retry: 0,
+  });
 
   const toggle = useCapabilityWrite(
     () => setCapabilityEnabled(item.id, !item.enabled),
@@ -154,17 +165,18 @@ export function CapabilityCard({ item, effective, session }: CardProps) {
               </>
             )}
           </dl>
-          {item.kind === 'mcp' && item.tools.length > 0 && (
-            <ul className="cap-tool-list">
-              {item.tools.map((tool) => (
-                <li key={tool.name}>
-                  <span className="mono">{tool.exposed || tool.name}</span>
-                  {!tool.read_only && <span className="cap-tag is-warn">写</span>}
-                  <span className="cap-desc">{tool.description}</span>
-                </li>
-              ))}
-            </ul>
+
+          {detail.isLoading && <p className="cap-hint">正在读取详情…</p>}
+          {detail.isError && (
+            <p className="cap-hint">
+              详情读取失败：{reasonOf(detail.error)}（下面的操作仍然可用）
+            </p>
           )}
+          {detail.data?.kind === 'skill' && <SkillPanel detail={detail.data.detail} />}
+          {detail.data?.kind === 'mcp' && (
+            <McpPanel detail={detail.data.detail} tools={detail.data.tools} />
+          )}
+
           {item.last_error && <p className="error-text">{item.last_error}</p>}
 
           <div className="cap-actions">

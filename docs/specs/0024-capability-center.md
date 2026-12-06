@@ -278,6 +278,50 @@ http 缺地址），配置对不对交给探测——前端猜不出一个 MCP �
 - 开关用 `aria-checked` + 可见 on/off 文案，`disabled` 期间 `cursor: progress`；
   表单每个输入都有 `<label for>`，提示用 `aria-describedby` 关联。
 
+#### 5.5.3 实现记录（2026-12-06）：详情里放具体信息
+
+第三版补齐「具体信息」。此前卡片展开只有描述、传输、工具数与最近探测——这些回答的是
+「它是什么状态」，回答不了「它到底装了什么」：
+
+- 技能：装在哪、有几个文件、SKILL.md 写了什么，全都看不见，报错时无从下手；
+- MCP：只知道有 2 个工具，不知道启动命令是什么、要哪些环境变量、工具收什么参数。
+
+**为什么不是把字段堆进列表**：`SKILL.md` 正文要读磁盘，列表端点每次启停都带着它没有道理。
+新增 `CapabilityService.describe`，只有 `GET /api/capabilities/{id}` 走它；`get` 保持轻量，
+启停 / 绑定这些写接口仍然复用它回包。
+
+**详情形状**（在列表形状之上）：
+
+| 字段 | 技能 | MCP |
+|---|---|---|
+| `detail.local_path` | 宿主目录（同时进 `spec`，前端不必两处取） | — |
+| `detail.entry` / `content` / `content_truncated` | `SKILL.md` 原文，超 24 KB 截断并标记 | — |
+| `detail.files[]` | `path` / `sha256` / `size`（`size` 读盘，读不到是 `null` 不是 0） | — |
+| `detail.required_tools` / `has_scripts` / `source` | 导入时记下的依赖、脚本标记与来源 | — |
+| `detail.command` / `args` / `url` | — | 启动方式（`url` 与 `command` 互斥） |
+| `detail.env_keys` / `header_keys` | — | 只要过哪些变量与请求头，**值永远不出现** |
+| `tools[].input_schema` | — | 工具入参（列表不返回，省体积） |
+
+**两个边界**：
+
+1. `entry` 来自 `spec`，可能被旧数据写坏。读之前 `resolve()` 并校验落在 `local_path` 内，
+   越界一律返回空串——详情宁可显示「读不到」，也不能顺着 `../` 读到工作区之外。
+2. 内置技能的 `file_manifest` 是空的（注册时没有 payload），此时现扫目录（上限 200 个文件、
+   跳过符号链接），否则内置技能永远显示「0 个文件」。
+
+**前端的取数时机**：卡片展开才 `useQuery(['capability-detail', id], enabled: open)`，
+`staleTime` 交给默认值；写操作会把 `capability-detail` 一起失效，探测出新工具后详情不漏行。
+详情请求失败时只降级这一块（给「详情读取失败 + 原因」），基础信息与探测/删除按钮照旧可用。
+
+**可访问性**：文件清单是带 `scope="col"` 的表格 + `role="region"` 名称；`SKILL.md` 原文放在
+`<pre>` 里保留换行，限高滚动而不是把整页撑开；凭据键带 `title` 说明「值保存在密钥库，界面不回显」，
+避免用户以为界面把密钥吞了。
+
+**文件**：后端 `capability/detail.py`（读盘、脱敏、截断，约 130 行）与 `service.describe` 分开——
+`service.py` 的其余部分只跟数据库打交道，而这些函数要碰磁盘，且该文件已接近规模硬线；
+前端 `workspace/capabilities/CapabilityDetail.tsx`（`SkillPanel` / `McpPanel` / `ToolList`），
+`CapabilityCard` 只负责展开与拉取。
+
 ### 5.6 状态与反馈
 
 | 状态 | 列表表现 | 详情表现 |
@@ -285,6 +329,9 @@ http 缺地址），配置对不对交给探测——前端猜不出一个 MCP �
 | `disabled` | 灰点、无工具数 | 「未启用」+ 启用按钮 |
 | `enabled/ready` | 绿点、工具数 | 工具清单、最近探测、绑定 |
 | `enabled/unhealthy` | 黄点、错误摘要 | 错误码 + 重试探测 + 最近一次成功时间 |
+
+详情面板（§5.5.3）在三种状态之上补「具体信息」：技能的宿主目录 / 文件清单 / SKILL.md 原文，
+MCP 的启动命令 / 凭据名 / 工具入参。
 | `disabled/failed` | 灰点 + 红字原因 | 失败原因、编辑配置、重新探测 |
 | 探测中 | 行内 spinner，禁用开关 | 按钮 loading，禁止重复提交 |
 

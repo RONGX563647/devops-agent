@@ -154,85 +154,95 @@ export function CapabilityTab({ session }: { session: string | null }) {
 
       <AddCapability session={session} />
 
-      <section className="panel" aria-labelledby="cap-tools-heading">
-        <h2 id="cap-tools-heading">工具</h2>
-        {schemas.isError && <p className="error-text">工具清单读取失败。</p>}
-        {!schemas.isError && toolList.length === 0 && (
-          <p className="muted">{schemas.isLoading ? '正在读取…' : '这个档位下没有可用工具。'}</p>
-        )}
-        {toolList.length > 0 && (
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="本轮可用工具">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>工具</th>
-                  <th>说明</th>
-                  <th>依赖</th>
-                </tr>
-              </thead>
-              <tbody>
-                {toolList.map((schema) => (
-                  <ToolRow
-                    key={schema.function.name}
-                    schema={schema}
-                    ready={ready.get(schema.function.name.toLowerCase())}
-                    fromMcp={mcpToolNames.has(schema.function.name)}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {preflight.data?.missing.length ? (
-          <p className="hint">
-            缺依赖的工具不是「坏了」：装上可执行文件（{preflight.data.missing.join('、')}）后下一轮就会恢复。
-          </p>
-        ) : null}
-      </section>
+      <div className="cap-columns">
+        <div className="cap-col cap-col-main">
+          <section className="panel" aria-labelledby="cap-tools-heading">
+            <h2 id="cap-tools-heading">工具</h2>
+            {schemas.isError && <p className="error-text">工具清单读取失败。</p>}
+            {!schemas.isError && toolList.length === 0 && (
+              <p className="muted">{schemas.isLoading ? '正在读取…' : '这个档位下没有可用工具。'}</p>
+            )}
+            {toolList.length > 0 && (
+              <div className="table-scroll" tabIndex={0} role="region" aria-label="本轮可用工具">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>工具</th>
+                      <th>说明</th>
+                      <th>依赖</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {toolList.map((schema) => (
+                      <ToolRow
+                        key={schema.function.name}
+                        schema={schema}
+                        ready={ready.get(schema.function.name.toLowerCase())}
+                        fromMcp={mcpToolNames.has(schema.function.name)}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {preflight.data?.missing.length ? (
+              <p className="hint">
+                缺依赖的工具不是「坏了」：装上可执行文件（{preflight.data.missing.join('、')}）后下一轮就会恢复。
+              </p>
+            ) : null}
+          </section>
+        </div>
 
-      {capabilities.isError ? (
-        <section className="panel" aria-labelledby="cap-skills-heading">
-          <h2 id="cap-skills-heading">技能与 MCP</h2>
-          <p className="error-text">
-            能力中心不可用（未装配或数据库未就绪），这里读不到技能与 MCP，也加不了新的。
-          </p>
-        </section>
-      ) : (
-        <>
-          <CapabilitySection
-            kind="skill"
-            heading="技能"
-            items={skills}
-            session={session}
-            empty={capabilities.isLoading ? '正在读取…' : '还没有技能。'}
-          />
-          <CapabilitySection
-            kind="mcp"
-            heading="MCP"
-            items={servers}
-            session={session}
-            empty={
-              capabilities.isLoading ? '正在读取…' : '还没有 MCP 服务器；上面可以添加，或用链接安装。'
-            }
-          />
-        </>
-      )}
+        <div className="cap-col cap-col-aside">
+          {capabilities.isError ? (
+            <section className="panel" aria-labelledby="cap-skills-heading">
+              <h2 id="cap-skills-heading">技能与 MCP</h2>
+              <p className="error-text">
+                能力中心不可用（未装配或数据库未就绪），这里读不到技能与 MCP，也加不了新的。
+              </p>
+            </section>
+          ) : (
+            <>
+              <CapabilitySection
+                kind="skill"
+                heading="技能"
+                items={skills}
+                session={session}
+                empty={capabilities.isLoading ? '正在读取…' : '还没有技能。'}
+              />
+              <CapabilitySection
+                kind="mcp"
+                heading="MCP"
+                items={servers}
+                session={session}
+                empty={
+                  capabilities.isLoading
+                    ? '正在读取…'
+                    : '还没有 MCP 服务器；上面可以添加，或用链接安装。'
+                }
+              />
+            </>
+          )}
 
-      {hidden.length > 0 && (
-        <section className="panel" aria-labelledby="cap-hidden-heading">
-          <h2 id="cap-hidden-heading">没进来的能力</h2>
-          <div className="cap-hidden">
-            <ul>
-              {hidden.map((entry) => (
-                <li key={entry.id}>
-                  <span className="mono">{nameOf(entry.id)}</span>
-                  <span className="cap-tag is-warn">{HIDDEN_REASON[entry.reason] ?? entry.reason}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
+          {hidden.length > 0 && (
+            <section className="panel" aria-labelledby="cap-hidden-heading">
+              <h2 id="cap-hidden-heading">没进来的能力</h2>
+              <div className="cap-hidden">
+                <ul>
+                  {hidden.map((entry) => (
+                    <li key={entry.id}>
+                      <span className="mono">{nameOf(entry.id)}</span>
+                      <span className="cap-tag is-warn">
+                        {HIDDEN_REASON[entry.reason] ?? entry.reason}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

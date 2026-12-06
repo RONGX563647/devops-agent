@@ -24,6 +24,7 @@ from devops_agent.conversation.http.request_context import (
     run_tracker_factory_of,
     sandbox_ready,
     settings_of,
+    with_end_sync,
 )
 from devops_agent.execution import isolation_of
 
@@ -80,7 +81,7 @@ async def run_stream(
         execution=execution,
     )
     # 3) 编排：一轮的业务顺序（结清 → 解析 → 转发 → 收尾）在 turn/orchestrate.py
-    return StreamingResponse(
+    frames = with_end_sync(
         run_turn(
             lease=lease,
             port=RuntimePort(lease.entry.runtime),
@@ -91,6 +92,13 @@ async def run_stream(
             attachments=req.attachments,
             meta=meta,
         ),
+        request=request,
+        workspace=workspace,
+        session_id=req.session_id,
+        execution=execution,
+    )
+    return StreamingResponse(
+        frames,
         media_type=SSE_MEDIA_TYPE,
         headers=dict(SSE_HEADERS),
     )

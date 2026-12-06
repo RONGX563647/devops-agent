@@ -10,6 +10,7 @@ from agentscope.workspace import LocalWorkspace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.config import SandboxPolicy
 from devops_agent.execution.adapters.http import router
 from devops_agent.execution.manager import SandboxManager
@@ -33,7 +34,7 @@ def _manager(policy: SandboxPolicy) -> SandboxManager:
 
 def _client(manager: SandboxManager | None) -> TestClient:
     app = FastAPI()
-    app.state.sandbox_manager = manager
+    ApplicationContainer.install(app, sandbox_manager=manager)
     app.include_router(router)
     return TestClient(app)
 

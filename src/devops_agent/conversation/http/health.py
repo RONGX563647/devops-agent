@@ -13,13 +13,16 @@ from fastapi import APIRouter, Request
 
 from devops_agent.config import health as config_health
 from devops_agent.config import mode as config_mode
+from devops_agent.conversation.ports import AgentRuntime
 from devops_agent.conversation.runtime.bootstrap import (
     concurrency_status,
     describe_runtime,
     describe_sandbox,
     model_status,
 )
+from devops_agent.execution import SandboxManager
 from devops_agent.memory import memory_status, restore_stats
+from devops_agent.ports import AppStatus, CapabilityHealth, container_of
 from devops_agent.tooling import health_payload
 
 router = APIRouter()
@@ -53,12 +56,14 @@ def ready(request: Request) -> dict[str, Any]:
     与 `/health` 分开：`/health` 只证明进程活着，`/ready` 才说明「能不能接对话」。
     远程模式在后台初始化，这里在完成前返回 `ready=false`，调用方据此延后放量。
     """
-    manager = getattr(request.app.state, "sandbox_manager", None)
+    container = container_of(request)
+    manager: SandboxManager | None = container.resolve_optional(SandboxManager)
     status = manager.status() if manager is not None else {}
     state = str(status.get("state", "unknown"))
-    if getattr(request.app.state, "sandbox_error", None) is not None:
+    app_status: AppStatus = container.resolve(AppStatus)
+    if app_status.sandbox_error is not None:
         state = "failed"
-    elif getattr(request.app.state, "sandbox_pending", False):
+    elif app_status.sandbox_pending:
         state = "checking"
     return {
         "ready": state in ("ready", "degraded"),
@@ -69,11 +74,11 @@ def ready(request: Request) -> dict[str, Any]:
 
 def capability_status(request: Request) -> dict[str, Any]:
     """能力中心计数；库不可读时只降级这一段，不让 /health 500。"""
-    factory = getattr(request.app.state, "capability_service_factory", None)
-    if factory is None:
+    probe = container_of(request).resolve_optional(CapabilityHealth)
+    if probe is None:
         return {}
     try:
-        return {"capabilities": factory().health()}
+        return {"capabilities": probe()}
     except Exception:  # noqa: BLE001 - 能力库损坏只影响该段
         return {"capabilities": {"error": "unavailable"}}
 
@@ -108,11 +113,12 @@ def health(request: Request) -> dict[str, Any]:
     「模型答非所问」；`tools` 段说明哪些外部依赖缺失（缺失时对应工具会持续失败）。
     """
     status = memory_status()
-    sandbox = describe_sandbox(request.app.state)
+    container = container_of(request)
+    sandbox = describe_sandbox(container.resolve(AppStatus))
     sandbox["binding"] = binding_status()
     return {
         "status": HEALTH_STATUS_OK,
-        "runtime": describe_runtime(request.app.state.runtime),
+        "runtime": describe_runtime(container.resolve(AgentRuntime)),
         # 会话面：部署是否满足「会话锁在进程内」的单 worker 前提。
         # 多 worker 时 safe=false，与启动日志说同一句话。
         "session": concurrency_status(),

@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from devops_agent.app.container import ApplicationContainer
 from devops_agent.config import WorkspacePolicy
 from devops_agent.workspace.adapters.http import router
 from devops_agent.workspace.service import WorkspaceService
@@ -21,7 +22,7 @@ def _client(tmp_path: Path, **policy: object) -> tuple[TestClient, WorkspaceServ
     defaults.update(policy)
     service = WorkspaceService(WorkspacePolicy(**defaults), db_path=tmp_path / "obs.db")
     app = FastAPI()
-    app.state.workspace_service = service
+    ApplicationContainer.install(app, workspace_service=service)
     app.include_router(router)
     return TestClient(app), service
 

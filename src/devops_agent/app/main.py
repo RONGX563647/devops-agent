@@ -26,13 +26,13 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from devops_agent.app.container import ApplicationContainer, build_state
 from devops_agent.app.routes import install_routes
 from devops_agent.capability import CapabilityService
 from devops_agent.config import load_env, load_health, load_sandbox, mode
-from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
+from devops_agent.conversation.ports import AgentRuntime
 from devops_agent.conversation.runtime.bootstrap import (
     describe_runtime,
-    load_settings,
     pick_runtime,
     warn_concurrency,
     warn_memory_backend,
@@ -47,7 +47,7 @@ from devops_agent.execution import LocalCapabilityRunner, SandboxCapabilityRunne
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
 from devops_agent.execution.subprocess_compat import report as subprocess_report
-from devops_agent.telemetry import PendingStore, RunRecorder, reap_orphan_runs
+from devops_agent.telemetry import reap_orphan_runs
 
 APP_TITLE = "devops-agent"
 
@@ -183,28 +183,16 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
                 manager.stop_reaper()
                 await manager.close_all()
 
-    # 2) 运行时：显式注入优先；否则先放 Echo 占位，lifespan 内初始化执行面后再装配
+    # 2) 强类型状态 + 依赖容器：`app.state` 就是 `AppState`，容器按类型解析同一份对象
+    state = build_state(runtime=runtime)
     application = FastAPI(title=APP_TITLE, lifespan=lifespan)
-    application.state.runtime = runtime if runtime is not None else EchoRuntime()
-    application.state.execution = None
-    application.state.sandbox_manager = None
-    application.state.sandbox_error = None
-    # 远程模式后台初始化期间为 True：对话端点据此 503，而不是用 Echo 占位跑
-    application.state.sandbox_pending = False
-    # 3) 策略与会话注册表：注册表懒建 —— 替换 runtime 后下一次请求自然用新工厂
-    application.state.settings = load_settings()
-    application.state.sessions = None
-    application.state.sessions_base = None
-    # 端口实现：conversation 只依赖 ports，具体适配器在这里注入（D9 组合根唯一）
-    application.state.run_tracker_factory = RunRecorder
-    application.state.pending_store = PendingStore()
-    application.state.machine_samples = _machine_samples
-    # 工作区服务可被测试/部署注入；未注入时按配置域懒建（enabled=false 时路由 404）
-    application.state.workspace_service = None
+    # 强类型状态替代 Starlette State；消费方按属性读写，语义不变
+    application.state = state  # type: ignore[assignment]
+    ApplicationContainer(state)
 
     def capability_service() -> CapabilityService:
         """按当前执行面组装 runner：本地直连，远程时技能写进沙箱。"""
-        execution = application.state.execution
+        execution = state.execution
         sandbox_runner = None
         if execution is not None and execution.mode != "local":
             sandbox_runner = SandboxCapabilityRunner(
@@ -214,7 +202,9 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
             )
         return CapabilityService(runner=LocalCapabilityRunner(), sandbox_runner=sandbox_runner)
 
-    application.state.capability_service_factory = capability_service
+    # 3) 跨域供应者：评测库读取函数与能力服务工厂由组合根注入
+    state.machine_samples = _machine_samples
+    state.capability_service_factory = capability_service
     # 4) 路由：清单与顺序在 `app/routes.py`，组合根只负责调用
     install_routes(application)
     # 5) 启动告警：只喊一次，且不 fail-fast（缺 rg 不该拒绝启动）
@@ -224,7 +214,7 @@ def create_app(*, runtime: AgentRuntime | None = None) -> FastAPI:
         warn_concurrency()
         # runtime 未注入时此刻只是 Echo 占位，真正装配在 lifespan 内，告警也在那里
         if injected is not None:
-            warn_runtime(application.state.runtime)
+            warn_runtime(state.runtime)
     except Exception:  # noqa: BLE001 - 告警自身失败更不能拦住服务
         logger.warning("启动告警执行失败", exc_info=True)
     return application

@@ -12,9 +12,10 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from devops_agent.capability import CapabilityError, CapabilityService
+from devops_agent.capability import CapabilityError, CapabilityService, CapabilityServiceFactory
 from devops_agent.capability import load_skill_dir as load_skill_dir
 from devops_agent.capability import load_skill_zip as load_skill_zip
+from devops_agent.ports import ServiceMissing, container_of
 
 router = APIRouter(prefix="/api", tags=["capabilities"])
 
@@ -61,9 +62,10 @@ class LinkBody(BaseModel):
 
 
 def _service(request: Request) -> CapabilityService:
-    factory = getattr(request.app.state, "capability_service_factory", None)
-    if factory is None:
-        raise HTTPException(status_code=503, detail="capability_unavailable")
+    try:
+        factory: CapabilityServiceFactory = container_of(request).resolve(CapabilityServiceFactory)
+    except ServiceMissing:
+        raise HTTPException(status_code=503, detail="capability_unavailable") from None
     service: CapabilityService = factory()
     return service
 

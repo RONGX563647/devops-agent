@@ -327,7 +327,11 @@ export function Workspace({ initialTab = null, initialSession = null }: Props) {
             })}
           </nav>
         </header>
-        <main className={`workspace-body${tab === 'chat' ? ' is-chat' : ''}`}>
+        <main
+          className={`workspace-body${tab === 'chat' ? ' is-chat' : ''}${
+            tab === 'settings' ? ' is-settings' : ''
+          }`}
+        >
           {mode === 'session' && tab === 'chat' && (
             <ChatTab
               key={sessionId}

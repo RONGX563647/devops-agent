@@ -18,6 +18,8 @@ interface Props {
   error?: string;
   /** 该字段在草稿里被改过：说明右栏数字是预览值。 */
   live: boolean;
+  /** 收起状态：保留节点但隐藏，`aria-controls` 仍有目标。 */
+  hidden?: boolean;
 }
 
 const RISK_LABEL = { low: '低风险', mid: '中等风险', high: '高风险' } as const;
@@ -57,12 +59,22 @@ function chainOf(field: string, layers: ModelLayer[] | null) {
   }));
 }
 
-export function DocPanel({ field, doc, layers, values, derived, catalog, error, live }: Props) {
+export function DocPanel({
+  field,
+  doc,
+  layers,
+  values,
+  derived,
+  catalog,
+  error,
+  live,
+  hidden = false,
+}: Props) {
   const chain = chainOf(field, layers);
   const impact = impactLine(field, derived, values);
 
   return (
-    <aside className="mp-doc" aria-label="参数说明">
+    <aside className="mp-doc" id="mp-doc-panel" aria-label="参数说明" hidden={hidden}>
       <header className="mp-doc-head">
         <h3 className="mp-doc-title">{doc.title}</h3>
         <code className="mp-doc-key">{field}</code>

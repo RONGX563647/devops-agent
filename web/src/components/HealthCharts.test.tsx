@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 健康分图表：空态与取色分档。
- *
- * 图表本身由 recharts 负责渲染（jsdom 里量不到尺寸），这里钉住的是
- * 「没有数据时不能画成 0 分」与「颜色只表达好/中/坏」这两条约定。
- */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AverageRadar, DeficitChart, DimensionRadar, ScoreHistogram, toneFor } from './HealthCharts';
@@ -13,7 +7,6 @@ import type { HealthDimension } from '../types';
 afterEach(cleanup);
 
 beforeEach(() => {
-  // recharts 的 ResponsiveContainer 依赖 ResizeObserver
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}

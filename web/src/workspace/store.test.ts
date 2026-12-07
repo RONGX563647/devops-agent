@@ -62,7 +62,6 @@ function mockStream() {
   );
 }
 
-/** 一条待确认调用：input 只是展示文本。 */
 const CALLS: PendingCall[] = [
   { tool_call_id: 't1', name: 'Bash', input: 'rm -rf build', risk: 'danger' },
 ];
@@ -219,10 +218,8 @@ describe('会话 store', () => {
     const steps = result.current.messages[1].steps;
     expect(steps).toHaveLength(2);
     expect(steps[0]).toMatchObject({ kind: 'model', state: 'success', tokensIn: 10, tokensOut: 5 });
-    // 偏移相对运行起点：不能凭空造时间轴
     expect(Date.parse(steps[0].at!) - Date.parse('2026-11-23T10:00:00')).toBe(100);
     expect(Date.parse(steps[0].endedAt!) - Date.parse('2026-11-23T10:00:00')).toBe(1300);
-    // 失败步骤带 error 原文：失败原因分类靠它归并
     expect(steps[1]).toMatchObject({ kind: 'tool', toolName: 'grep', state: 'error' });
     expect(steps[1].result).toBe('Command failed: grep');
   });
@@ -248,7 +245,6 @@ describe('会话 store', () => {
     await act(async () => {
       await ensureHistory('s-6');
     });
-    // 失败后 hydrated 不能置位（否则下面第二次调用会被早退挡掉），只留空历史
     expect(result.current.messages).toHaveLength(0);
     expect(result.current.loading).toBe(false);
     expect(vi.mocked(fetchRuns)).toHaveBeenCalledTimes(1);
@@ -277,9 +273,7 @@ describe('权限档位', () => {
     expect(loadPermission('s-p')).toBe('readonly');
 
     act(() => send('s-p', 'hi'));
-    // 档位只作为请求参数与会话状态存在，不再写进用户气泡
     expect('permission' in result.current.messages[0]).toBe(false);
-    // 第 7 个实参才是 permission（前面依次是会话、正文、回调、signal、请求 id、附件）
     expect(streamRunMock.mock.calls[0][6]).toBe('readonly');
   });
 
@@ -316,13 +310,11 @@ describe('权限档位', () => {
     act(() => setPermission('s-r', 'readonly'));
     const before = result.current;
     act(() => setPermission('s-r', 'readonly'));
-    // 快照对象不变：没有真实变化就不该通知订阅者
     expect(result.current).toBe(before);
   });
 });
 
 describe('挂起与确认', () => {
-  /** 走完一轮挂起：确认请求 → 挂起帧 → 流结束。 */
   async function park() {
     const hook = renderHook(() => useSession('s-c'));
     act(() => send('s-c', 'hi'));
@@ -368,7 +360,6 @@ describe('挂起与确认', () => {
     expect(streamConfirmMock.mock.calls[0][0]).toBe(42);
     expect(streamConfirmMock.mock.calls[0][1]).toBe('s-c');
     expect(streamConfirmMock.mock.calls[0][2]).toEqual(decisions);
-    // 续跑带上当前档位：挂起中切档后点允许，按新档执行
     expect(streamConfirmMock.mock.calls[0][5]).toBe('workspace');
     expect(result.current.running).toBe(true);
     expect(result.current.awaiting).toBeNull();

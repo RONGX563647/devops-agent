@@ -1,6 +1,6 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：Phase A + B1 + C + E 与 Phase B2（`tests` + `scripts`）已实施；Phase B3 / D 待做
+- 状态：Phase A + B1 + B2 + B3 + C + E 已实施；Phase D 待做
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
@@ -227,15 +227,38 @@ B2（`tests` + `scripts`）：
 §3 测试基础设施与替身、§4 从 docstring 里抽出的 SPEC / 验收项锚点（57 个文件）。
 行内注释（424 处）没有需要迁移的长条目（最长 < 100 字符），删除后不丢信息。
 
-B3（`web/src`）：
+B3（`web/src`，已实施）：
 
 | 类别 | 数量 | 动作 |
 |---|---:|---|
 | 非导出 `/** */` / `/* */` / `//` | 317 | 删除 |
-| 导出声明上的 `/** */` | 1,106 | **保留但瘦身**：只留一行签名摘要 + `@param` 事实，删掉实现论证 |
+| 导出声明上的 `/** */` | 1,106 | **保留但瘦身**：只留一行签名摘要，删掉实现论证 |
 | 指令（`@vitest-environment` 等） | 36 | 保留 |
 
 验收：`npm run lint && npm run typecheck` 通过；`check_comments.py` 对 `web/src` 报 0（导出 JSDoc 不计命中）。
+
+实施记录（本 PR）：
+
+- 基线原有 210 个文件 850 处非契约注释，实际改动 219 个文件（`+48 / -2,131` 行，
+  删除 2,083 行）：850 是「块」计数，一个多行 `/** */` 只算 1 处但会删掉十几行。
+  48 行新增全部是 41 个多行导出 JSDoc 被压成一行签名摘要后的替换行。
+- 删除动作由 AST 脚本完成（TypeScript scanner 取注释区间，`getLeadingCommentRanges`
+  判导出 JSDoc），不是逐文件手改：手改 219 个文件既不可复核也会漏。
+- 「为什么」先落位 [Frontend.md](../wiki/Frontend.md)（13 节：目录职责、API 与错误形状、
+  线协议 null-vs-0、会话状态与看门狗、轨迹视图、质量页、设置页、可访问性约定、
+  文件与注释门禁），再删源码；41 个多行 JSDoc 的论证逐条并入 §2–§9。
+- 顺手修了 `scripts/web_comments.cjs` 的一个真实误报：裸 `createScanner` 把模板字面量
+  里的 `` `${q}//${h}` `` 当成 `//` 注释。现在跟踪 `TemplateHead` 深度，在 `}` 上
+  `reScanTemplateToken(false)` 取 `TemplateMiddle` / `TemplateTail`。回归用例
+  `test_web_comment_marker_inside_template_literal_is_ignored`。
+- 删除后出现 13 个空 `catch {}`（原内容只有注释），ESLint `no-empty` 报错。
+  这些 catch 都是刻意的静默失败（localStorage / sessionStorage / popover / 剪贴板），
+  因此 `web/eslint.config.js` 对该规则开 `allowEmptyCatch: true`，而不是往 10 个文件里
+  塞无意义语句；口径写在 Frontend.md §12。
+- `config/comment-baseline.json` 的 `web` 段已清空（`--write-baseline`），门禁报
+  `python=0, web=0`。`web/src/styles.css` 的 232 处分区注释**不在门禁范围**（扫描器只读
+  `.ts/.tsx`），已在 Frontend.md §12 登记为已知空白，清理前须先给扫描器加 CSS 支持。
+
 
 ### Phase C —— 新增 maintainability gate（已实施）
 
@@ -403,6 +426,12 @@ B2 已全部落地：22 个脚本的 229 处注释与 docstring、146 个测试�
 剩余存量只有 `web/src`（210 文件 850 处，Phase B3）。门禁口径的「为什么」迁到
 [Quality-Gates.md](../wiki/Quality-Gates.md)，测试的「为什么」迁到
 [Testing.md](../wiki/Testing.md)；改线索请同时更新对应页。
+
+B3 已落地（见 §4 实施记录）：`web/src` 219 文件 `+48 / -2,131` 行，
+`config/comment-baseline.json` 的 `web` 段清空，门禁报 `python=0, web=0`；
+前端的「为什么」迁到 [Frontend.md](../wiki/Frontend.md)。至此基线全空，Phase E
+的零注释门禁从「棘轮」转为「任何注释即失败」不再有存量包袱（`styles.css` 仍未接扫描器，
+见 Frontend.md §12）。
 
 ---
 

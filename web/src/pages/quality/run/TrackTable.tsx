@@ -1,28 +1,17 @@
-/**
- * 赛道结论表：永远五行。
- *
- * 原来只渲染 `summary.tracks` 里出现过的赛道，于是「只跑了 A」看起来像
- * 「五个赛道都通过了」—— 少画的不是一行，是「还有四个没测」这个事实。
- * 没测的赛道显式写「未测」，并且不带结论色块，避免被当成通过。
- */
-
 import { useState } from 'react';
 import type { OjFailure, OjTrackStat } from '../../../types';
 import { formatPercent, formatScore } from '../format';
 import { SEVERITY_LABEL, TRACK_KEYS, TRACK_LABEL, verdictClass, verdictText } from '../labels';
 import { failuresByTrack } from './select';
 
-/** 列数：赛道 / 用例 / 规则通过率 / 区间 / 质量分 / 违规 / 失败 / 结论 / 挑战集。 */
 const COLUMNS = 9;
 
 interface Props {
   tracks: Record<string, OjTrackStat>;
   failures: OjFailure[];
-  /** 从别处点进来时高亮的赛道。 */
   highlight?: string | null;
 }
 
-/** 规则通过率优先：裁判没跑不该被打成规则失败。 */
 function ruleRate(stat: OjTrackStat): number {
   return stat.rule_pass_rate ?? stat.pass_rate;
 }

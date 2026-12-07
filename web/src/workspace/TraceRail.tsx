@@ -1,4 +1,3 @@
-/** 对话右侧刻度条：每轮一个刻度，定位并显示该轮概况。 */
 import { useState } from 'react';
 import type { TraceTurn } from '../types';
 import { formatClock, formatDuration } from './time';
@@ -51,7 +50,6 @@ export function TraceRail({ turns, activeId, streaming, onLocate, onOpenTrace }:
           <p>{hovered.question || '（空问题）'}</p>
           <span className="ws-rail-meta mono">
             {hovered.tools} 次工具调用 ·{' '}
-            {/* 优先实测（span 并集）；老数据没有 span 时退回起止差 */}
             {formatDuration(hovered.measuredMs || hovered.endedAt - hovered.startedAt)}
           </span>
         </div>

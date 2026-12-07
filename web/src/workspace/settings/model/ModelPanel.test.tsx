@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 模型参数页（SPEC-0022 §7）：三栏、保存范围、危险确认、预览数字。
- *
- * 这些用例盯的是「界面有没有撒谎」：
- * - 右栏数字必须来自后端 `derived`（前端自己乘一次就会和后端口径分家，A-11）；
- * - 深链 `field=top_p` 要真的把右栏和那一行对上（A-8），否则收藏链接等于无效；
- * - 预设只填草稿，危险项必须先确认——两点都是「不让人在不知情时落盘」。
- */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -132,7 +124,6 @@ describe('分组条与说明', () => {
     }
     const doc = screen.getByLabelText('参数说明');
     expect(doc.textContent).toContain('上下文窗口');
-    // 四段式：是什么 / 改了会怎样 / 谁在压着它
     expect(doc.textContent).toContain('是什么');
     expect(doc.textContent).toContain('改了会怎样');
     expect(doc.textContent).toContain('谁在压着它');
@@ -152,7 +143,6 @@ describe('分组条与说明', () => {
     await screen.findByLabelText('top_p');
     const doc = screen.getByLabelText('参数说明');
     expect(doc.textContent).toContain('核采样 top_p');
-    // 高亮只应落在一行上，否则「点了没反应」变成「到处都在闪」
     const highlighted = document.querySelectorAll('.mcd-row.is-highlight');
     expect(highlighted).toHaveLength(1);
     expect(highlighted[0].textContent).toContain('top_p');
@@ -202,7 +192,6 @@ describe('实时影响（口径只在后端）', () => {
 
     await waitFor(() => expect(previewMock).toHaveBeenCalled());
     expect(previewMock.mock.calls[0][0]).toEqual({ max_iters: 5 });
-    // 若前端自己乘 (1+3)×(1+3)=16，这里就会是 16 而不是 12
     expect(await screen.findByText(/发 12 次模型请求/)).toBeTruthy();
     expect(screen.getByText('预览值')).toBeTruthy();
   });
@@ -238,7 +227,6 @@ describe('保存范围与危险确认', () => {
     fireEvent.click(screen.getByRole('button', { name: '省钱' }));
     expect(screen.getByText('未保存 4 项')).toBeTruthy();
     expect(saveGlobal).not.toHaveBeenCalled();
-    // 预设不动模型名：模型是用户显式选的，不该被「省钱」顺手改掉
     expect((screen.getByLabelText('模型名') as HTMLInputElement).value).toBe('qwen3-max');
   });
 
@@ -255,7 +243,6 @@ describe('保存范围与危险确认', () => {
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(saveGlobal).toHaveBeenCalledTimes(1));
-    // 乐观并发：version 必须取自当前快照
     expect(saveGlobal.mock.calls[0][1]).toBe(7);
     expect(await screen.findByText(/1 个会话立即生效/)).toBeTruthy();
   });
@@ -274,7 +261,6 @@ describe('保存范围与危险确认', () => {
     fireEvent.click(screen.getByRole('button', { name: '本次会话' }));
     expect(screen.getByText(/仅当前会话生效，换会话即回到全局默认/)).toBeTruthy();
 
-    // 换范围会重新取一次配置，表单要先回来
     const input = await screen.findByLabelText('上下文窗口');
     fireEvent.change(input, { target: { value: '65536' } });
     fireEvent.click(screen.getByLabelText('我了解上面的影响'));
@@ -288,7 +274,6 @@ describe('保存范围与危险确认', () => {
     renderPanel({ session: 's1' });
     await screen.findByLabelText('上下文窗口');
     fireEvent.click(screen.getByRole('button', { name: '本次会话' }));
-    // 先改一次才出现「撤销」：草稿为空时没有可撤销的东西
     fireEvent.change(await screen.findByLabelText('温度'), { target: { value: '0.3' } });
     fireEvent.click(screen.getByRole('button', { name: '重置温度为继承' }));
     fireEvent.click(screen.getByRole('button', { name: '保存到本次会话' }));
@@ -303,7 +288,6 @@ describe('保存范围与危险确认', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(screen.getByRole('button', { name: '本次会话' }));
     expect(confirm).toHaveBeenCalled();
-    // 取消后仍在全局范围，草稿还在
     expect(screen.getByText('未保存 1 项')).toBeTruthy();
     expect(screen.queryByText(/仅当前会话生效/)).toBeNull();
     confirm.mockRestore();

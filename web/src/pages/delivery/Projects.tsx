@@ -1,7 +1,3 @@
-/** 项目：一个仓库 / compose 文件，生成 test 与 prod 两套环境。
- *
- * 仓库决定服务清单、Dockerfile、镜像与端口；平台只覆盖环境变量、域名与健康检查路径。
- */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatAgo } from '../../workspace/time';

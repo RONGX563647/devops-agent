@@ -65,12 +65,14 @@ def _tracked_files(root: Path) -> list[str]:
         ["git", "ls-files", "-z"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=root,
         check=False,
     )
     if result.returncode != 0:
         return []
-    return sorted(name for name in result.stdout.split("\0") if name)
+    return sorted(name for name in (result.stdout or "").split("\0") if name)
 
 
 def _staged_lines(root: Path) -> list[tuple[str, int, str]]:
@@ -78,6 +80,8 @@ def _staged_lines(root: Path) -> list[tuple[str, int, str]]:
         ["git", "diff", "--cached", "--unified=0", "--no-color", "-z"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=root,
         check=False,
     )
@@ -86,7 +90,7 @@ def _staged_lines(root: Path) -> list[tuple[str, int, str]]:
     out: list[tuple[str, int, str]] = []
     current = ""
     line_no = 0
-    for chunk in result.stdout.split("\0"):
+    for chunk in (result.stdout or "").split("\0"):
         if not chunk:
             continue
         if chunk.startswith("+++ "):

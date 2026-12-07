@@ -1,7 +1,3 @@
-/** 对话 tab：订阅会话 store 渲染消息与过程时间线，SSE 生命周期由 store 托管。
- *
- * 图标、附件文案与消息气泡按职责拆到 ./chat/ 下，本文件保留容器与原有公开导出。
- */
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -35,21 +31,14 @@ export { attachMeta, formatSize } from './attachments';
 export { formatClock } from '../time';
 interface Props {
   session: string;
-  /** 草稿会话要落进的工作区；已有会话传 null，归属以服务端绑定为准。 */
   workspace?: string | null;
-  /** 还没有选工作区的草稿：会话必须挂在某个工作区下，先让用户去左栏选一个。 */
   needsWorkspace?: boolean;
-  /** 空态内联的工作区选择：不再只留一句「去左栏选」。 */
   workspaces?: WorkspaceSummary[];
   workspacesLoading?: boolean;
-  /** 工作区列表这次没取到：空态不能顺势说成「还没有工作区」。 */
   workspacesUnavailable?: boolean;
   onPickWorkspace?: (workspaceId: string) => void;
-  /** 刚选完工作区的草稿会话：让输入框直接接住键盘。 */
   autoFocus?: boolean;
-  /** 从交付页带进来的问题：只填进输入框，不自动发送。 */
   initialInput?: string;
-  /** 首次发送时通知外层把「新会话」落到 URL 上。 */
   onFirstSend?: () => void;
   onOpenTrace?: () => void;
 }
@@ -81,8 +70,6 @@ export function ChatTab({
   onOpenTrace,
 }: Props) {
   const view = useSession(session);
-  // 运行时模式：Echo 兜底意味着没配模型凭据，回复只是把输入回显一遍。
-  // 不显式说出来，用户只会看到「模型答非所问」然后反复重试。
   const health = useQuery({
     queryKey: ['health'],
     queryFn: fetchHealth,
@@ -90,8 +77,6 @@ export function ChatTab({
     retry: 1,
   });
   const degraded = health.data?.runtime?.kind === 'echo';
-  // 模型参数：面板与 chat-meta 的「参数已改」标记共用同一份数据，
-  // 拉两次会出现「面板说改了、标记说没改」。
   const modelConfig = useQuery({
     queryKey: ['model-config', session],
     queryFn: () => fetchModelConfig(session),
@@ -100,13 +85,10 @@ export function ChatTab({
   });
   const overrideCount = Object.keys(modelConfig.data?.overrides ?? {}).length;
   const [input, setInput] = useState(initialInput);
-  // 联网搜索：跟 DeepSeek 一样做成输入框下方的显式开关，默认关，逐轮生效
   const [webSearch, setWebSearch] = useState(false);
-  // 切档结果必须可见：服务端可能没有活跃实例（只改下一轮），也可能拒绝越权档。
   const [permNotice, setPermNotice] = useState('');
   const { files, ready, fileInputRef, addFiles, removeFile, clear } = useAttachments();
   const [activeId, setActiveId] = useState('');
-  // 用户上翻后显示「回到最新」：长对话里不必手动滚回底部。
   const [atBottom, setAtBottom] = useState(true);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
@@ -115,12 +97,10 @@ export function ChatTab({
 
   const messages = view.messages;
   const turns = useMemo(() => turnsFromMessages(messages), [messages]);
-  // 输入即解析：不等到发送，让用户先确认链接被认对了没有。
   const links = useMemo(() => extractLinks(input), [input]);
   const last = messages[messages.length - 1];
   const lastText = last?.text ?? '';
 
-  /** 滚动时记录用户是否仍贴着底部，决定后续 token 是否自动跟随。 */
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
@@ -129,7 +109,6 @@ export function ChatTab({
     syncActiveTurn();
   }
 
-  /** 用可视区顶部反查当前轮次，供右侧刻度条高亮。 */
   function syncActiveTurn() {
     const el = scrollRef.current;
     if (!el || turns.length === 0) return;
@@ -144,7 +123,6 @@ export function ChatTab({
     setActiveId(current);
   }
 
-  // 新 token 或新消息到达时吸底；用户上翻时 stickRef 为假，不打扰阅读。
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !stickRef.current) return;
@@ -154,17 +132,13 @@ export function ChatTab({
 
   useEffect(() => {
     syncActiveTurn();
-    // turns 变化时同步一次高亮，避免切换会话后刻度条无选中项
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, turns.length]);
 
-  // 重新挂载（刷新/切回会话）时把服务端还挂着的确认找回来，
-  // 否则前端丢了卡片、后端还在等，这一轮就永远停住了。
   useEffect(() => {
     void refreshPending(session);
   }, [session]);
 
-  // 输入框随内容自动增高，到 200px 后交给内部滚动。
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -172,18 +146,14 @@ export function ChatTab({
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [input]);
 
-  /** 发起一轮：首次发送时把草稿会话 id 落到 URL，再交给 store 后台执行。 */
   function run(text: string, attachments: Attachment[] = []) {
     const value = text.trim();
-    // 没有工作区就没有归属，这一轮发出去只会变成「未归属会话」。
     if (needsWorkspace) return;
-    // 只挂附件、不写字也是合法的一轮：这时候问题就是「看看这个文件」
     if ((!value && attachments.length === 0) || view.running || view.awaiting) return;
     onFirstSend?.();
     send(session, value, attachments, view.permission, webSearch, workspace);
   }
 
-  /** 确认卡片的三选一：全部待确认调用一起答复。 */
   function decide(scope: ConfirmScope | 'reject') {
     const awaiting = view.awaiting;
     if (!awaiting || awaiting.calls.length === 0) return;
@@ -197,7 +167,6 @@ export function ChatTab({
     );
   }
 
-  /** 运行中也能切：服务端原地热替换当前实例的权限上下文与工具集。 */
   async function changePermission(key: PermissionKey) {
     const previous = view.permission;
     setPermission(session, key);
@@ -210,7 +179,6 @@ export function ChatTab({
           : '下一轮发送按新档位（当前没有活跃会话）',
       );
     } catch (error) {
-      // 未开放档 / 会话不匹配：撤回本地选择，别让界面说一套、后端做另一套
       setPermission(session, previous);
       setPermNotice(error instanceof Error ? error.message : '切档失败');
     }
@@ -224,7 +192,6 @@ export function ChatTab({
     run(text, ready);
   }
 
-  /** 重试：用同一条用户输入再发一轮（保留历史，不重写已发生的内容）。 */
   function retry(message: ChatMessage) {
     if (view.running) return;
     const index = messages.findIndex((item) => item.id === message.id);
@@ -248,7 +215,6 @@ export function ChatTab({
   }
 
   const empty = messages.length === 0;
-  // 挂起等确认时不让发下一轮：同一会话同时只能有一条未结束的 run
   const canSend =
     !needsWorkspace &&
     (Boolean(input.trim()) || ready.length > 0) &&
@@ -313,7 +279,6 @@ export function ChatTab({
           )}
         </div>
       </div>
-      {/* 确认卡片脱离消息流，常驻在输入框上方：消息再长也不会被滚到中间去。 */}
       {view.awaiting && view.awaiting.calls.length > 0 && (
         <div className="confirm-dock">
           <PermissionCard
@@ -331,7 +296,6 @@ export function ChatTab({
         onLocate={(turn) => locate(turn.id)}
         onOpenTrace={onOpenTrace}
       />
-      {/* 压缩过程贴着输入框：它解释的是「为什么接下来的回答变短了」。 */}
       <CompressionTimeline records={view.compressions} />
       <div className="chat-composer">
         {!atBottom && !empty && (
@@ -390,7 +354,6 @@ export function ChatTab({
               composingRef.current = false;
             }}
             onKeyDown={(e) => {
-              // 中文输入法选词时的 Enter 不能当发送；同时兼容 isComposing 标记。
               if (e.key === 'Enter' && !e.shiftKey && !composingRef.current && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit();
@@ -424,7 +387,6 @@ export function ChatTab({
               aria-label="选择要上传的文件"
               onChange={(e) => {
                 addFiles(e.target.files);
-                // 清空 value：同一个文件连选两次也要能再次触发 change
                 e.target.value = '';
               }}
             />

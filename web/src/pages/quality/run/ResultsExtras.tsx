@@ -1,5 +1,3 @@
-/** 结果区附加视图：批次对比、题库覆盖与 rubric 工件。 */
-
 import type { OjBatch, OjCompare, OjCoverage, OjRubric } from '../../../types';
 import { formatPercent as percent } from '../format';
 import { TRACK_LABEL } from '../labels';

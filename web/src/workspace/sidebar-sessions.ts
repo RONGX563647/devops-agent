@@ -1,8 +1,3 @@
-/** 侧栏的会话数据源：runs 聚合 + 本地缓存合并 + 两条 query 钩子。
- *
- * 单独成文件是因为侧栏组件只负责渲染，而「标题取最早一条输入、本地新会话
- * 也要出现」这两条口径要能被 Workspace 顶栏与测试直接复用。
- */
 import { useQuery } from '@tanstack/react-query';
 import { fetchRuns } from '../api/client';
 import type { Run } from '../types';
@@ -30,7 +25,6 @@ export function aggregateSessions(runs: Run[]): SessionItem[] {
     cur.runCount += 1;
     cur.failedCount += run.status === 'failed' ? 1 : 0;
     if (run.started_at > cur.lastAt) cur.lastAt = run.started_at;
-    // 标题取最早那条输入，避免最新一轮的短问题覆盖会话主题
     if (run.started_at < cur.firstAt) {
       cur.firstAt = run.started_at;
       cur.title = toSessionTitle(run.input);
@@ -69,11 +63,7 @@ export function mergeSessions(remote: SessionItem[], local: StoredSession[]): Se
   return [...merged.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
 
-/** 会话列表数据源：侧栏与顶部统计共用同一个 queryKey，缓存自动复用。
- *
- * `retry` 只给「等一会儿会好的」失败（连不上 / 5xx）一次机会：后端重启那一两秒
- * 不该闪红字。404 这类「后端没有这个接口」重试也没用，立刻落定。
- */
+/** 会话列表数据源：侧栏与顶部统计共用同一个 queryKey，缓存自动复用。 */
 export function useSessionRuns() {
   return useQuery({
     queryKey: ['runs', 'sessions'],

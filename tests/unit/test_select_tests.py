@@ -72,6 +72,15 @@ def test_gate_baseline_change_does_not_force_full_run(
     assert mode == select_tests.MODE_NONE
 
 
+def test_comment_baseline_change_does_not_force_full_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mode, picked, reason = _select(monkeypatch, ["config/comment-baseline.json"])
+    assert mode == select_tests.MODE_NONE
+    assert picked == []
+    assert "不影响 Python 测试" in reason
+
+
 def test_unknown_base_forces_full_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         select_tests,

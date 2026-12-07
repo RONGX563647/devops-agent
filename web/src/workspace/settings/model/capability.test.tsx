@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** 能力来源与发现状态的文案：后端新增来源/状态码时界面必须降级而不是崩（A44）。 */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -29,8 +28,6 @@ describe('sourceLabel', () => {
   });
 
   it('认不出的来源显示「未知来源」，不是原值也不是空白', () => {
-    // 后端加了新来源而前端还没发版时，界面必须说「我不认识」，
-    // 而不是把 `future` 这种内部标识直接怼给用户，更不能渲染成空串。
     expect(sourceLabel('future')).toBe(UNKNOWN_SOURCE);
     expect(sourceLabel('')).toBe(UNKNOWN_SOURCE);
     expect(sourceLabel(undefined)).toBe(UNKNOWN_SOURCE);
@@ -76,7 +73,6 @@ describe('matchLabel / statusLabel', () => {
     expect(matchLabel('prefix')).toBe('前缀匹配');
     expect(matchLabel('none')).toBe('未匹配');
     expect(matchLabel(undefined)).toBe('未匹配');
-    // 未知值原样透出：比显示「未匹配」诚实（它其实是匹配上了，只是说法不认识）
     expect(matchLabel('semantic')).toBe('semantic');
   });
 

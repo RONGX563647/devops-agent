@@ -81,7 +81,6 @@ function renderList(overrides: Partial<React.ComponentProps<typeof TraceList>> =
     activeStepId: null,
     activeTurnId: null,
     context: null,
-    // 空对象 = 全部展开；「只展开最后一轮」是上层（TraceTab）的默认策略
     collapsed: {} as Record<string, boolean>,
     onToggleTurn: vi.fn(),
     onSelectStep: vi.fn(),
@@ -99,14 +98,12 @@ describe('TraceList', () => {
     expect(screen.getAllByText('Bash')).toHaveLength(2);
     expect(screen.getByText(/command: ls -la/)).toBeTruthy();
     expect(screen.getByText('2.0s')).toBeTruthy();
-    // 轮次分隔带步数与工具数
     expect(screen.getByText(/3 步 · 2 工具/)).toBeTruthy();
   });
 
   it('搜索只留命中步骤，并把命中片段标出来', () => {
     const { container } = renderList({ query: 'FAIL' });
     expect(screen.queryByText('Edit')).toBeNull();
-    // 命中片段被 <mark> 拆开，按整行文本断言
     expect(container.textContent).toContain('FAIL 2 tests');
     expect(container.querySelector('mark')?.textContent).toBe('FAIL');
   });
@@ -115,13 +112,11 @@ describe('TraceList', () => {
     const { props } = renderList({ mode: 'turn' });
     expect(screen.getByText(/command: ls -la/)).toBeTruthy();
 
-    // 标题 = 选中：右侧要跟着换成这一轮，所以不能同时把整轮收起来
     fireEvent.click(screen.getByRole('button', { name: /第 1 轮/ }));
     expect(props.onSelectTurn).toHaveBeenCalledTimes(1);
     expect(props.onSelectTurn).toHaveBeenCalledWith(expect.objectContaining({ id: 'u0', index: 1 }));
     expect(props.onToggleTurn).not.toHaveBeenCalled();
 
-    // 折叠交给左侧箭头，两个动作互不覆盖（每轮各有一个箭头，取第一轮）
     fireEvent.click(screen.getAllByRole('button', { name: '折叠本轮' })[0]);
     expect(props.onToggleTurn).toHaveBeenCalledWith('u0');
   });
@@ -147,7 +142,6 @@ describe('TraceList', () => {
       })),
     );
     renderList({ turns: turnsFromMessages(many) });
-    // 首轮和末轮都在：截断交给折叠，不再藏历史
     expect(screen.getAllByText(/问题 1/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/问题 7/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/加载更早/)).toBeNull();
@@ -155,7 +149,6 @@ describe('TraceList', () => {
 
   it('步骤详情默认收起：行里给摘要，点开才铺原文', () => {
     const { container } = renderList();
-    // 一级节点（步骤行）默认可见，详情不展开
     expect(container.querySelectorAll('.trace-detail').length).toBe(0);
     expect(container.textContent).toContain('command: ls -la');
     expect(container.textContent).not.toContain('"command": "ls -la"');
@@ -204,7 +197,6 @@ describe('TraceList', () => {
     const { container } = renderList({ mode: 'time' });
     const rows = Array.from(container.querySelectorAll('.trace-step'));
     const durations = rows.map((row) => row.querySelector('.trace-dur')?.textContent ?? '');
-    // 2.0s 的 Bash 在 1.0s 的 Edit / npm test 之前
     expect(durations[0]).toBe('2.0s');
     expect(container.textContent).toContain('第 2 轮');
     expect(container.textContent).toContain('按耗时降序');
@@ -245,12 +237,10 @@ describe('TraceList', () => {
   it('时长视图纳入模型调用：泳道里有长条，列表里就必须有对应行', () => {
     const { container } = renderList({ turns: MODEL_TURNS, mode: 'time' });
     const rows = Array.from(container.querySelectorAll('.trace-step'));
-    // 10s 的模型调用排在 2s 的 Bash 之前，且带「模型」徽标
     expect(rows[0].textContent).toContain('qwen3.8');
     expect(rows[0].textContent).toContain('10.0s');
     expect(rows[0].querySelector('.trace-badge')?.textContent).toBe('模型');
     expect(rows[1].textContent).toContain('Bash');
-    // 占比列与帕累托合计都在
     expect(container.textContent).toContain('83%');
     expect(container.textContent).toContain('前 2 步占 100%');
   });
@@ -265,7 +255,6 @@ describe('TraceList', () => {
         at: '2026-11-23T10:00:01.000Z',
         endedAt: '2026-11-23T10:00:30.000Z',
         steps: [
-          // 没有 endedAt：只能按「下一步时间 − 本步时间」插出 19s
           tool({ id: 'slow', toolName: 'Bash', at: '2026-11-23T10:00:01.000Z' }),
           {
             id: 'model:1',
@@ -281,7 +270,6 @@ describe('TraceList', () => {
     ]);
     const { container } = renderList({ turns, mode: 'time' });
     const rows = Array.from(container.querySelectorAll('.trace-step'));
-    // 22s 的模型不是最慢：插值出来的 19s 更大，但必须沉底
     expect(rows[0].textContent).toContain('qwen3.8');
     expect(rows[rows.length - 1].querySelector('.trace-dur')?.textContent).toBe('≈19.0s');
     expect(container.textContent).toContain('1 条估算未计入');
@@ -294,7 +282,6 @@ describe('TraceList', () => {
       expect.stringContaining('qwen3.8'),
       expect.stringContaining('Bash'),
     ]);
-    // 单次调用没有「分位」可言，p95 不显示
     expect(heads[0].textContent).toContain('1 次 · 合计 10.0s · 均值 10.0s · 最慢 10.0s');
 
     fireEvent.click(heads[1]);
@@ -302,7 +289,6 @@ describe('TraceList', () => {
     expect(item?.textContent).toContain('第 1 轮');
     expect(item?.textContent).toContain('ImagePullBackOff');
     fireEvent.click(item!);
-    // 展开的条目点一下就选中左侧详情
     expect(props.onSelectStep).toHaveBeenCalledTimes(1);
   });
 
@@ -311,7 +297,6 @@ describe('TraceList', () => {
     const collapsed = Object.fromEntries(turns.map((turn) => [turn.id, true]));
     renderList({ turns, collapsed });
     expect(screen.queryByText(/command: ls -la/)).toBeNull();
-    // 折叠态也要能判断值不值得展开：步数、工具数、耗时、最慢一步都在头上
     expect(screen.getByText(/3 步 · 2 工具/)).toBeTruthy();
     expect(screen.getByText(/最慢 Edit 1.0s/)).toBeTruthy();
   });
@@ -344,7 +329,6 @@ describe('TraceList', () => {
     });
     const ctx = container.querySelector('.trace-step[data-kind="context"]');
     expect(ctx?.textContent).toContain('上下文');
-    // 行内只报模型回传的精确首枪 token 与工具数，不再估算历史/前缀
     expect(ctx?.textContent).toContain('首枪 0 tok');
     expect(ctx?.textContent).toContain('工具 1 个');
     expect(ctx?.getAttribute('aria-expanded')).toBe('false');
@@ -353,7 +337,6 @@ describe('TraceList', () => {
     expect(container.textContent).toContain('你是 DevOps 助手。');
     expect(container.textContent).toContain('系统提示词');
     expect(container.textContent).toContain('指纹 a1b2c3d4');
-    // 工具能点开看完整 schema，而不是只给一个名字
     expect(container.querySelector('.ctx-comp-bar')).toBeTruthy();
     expect(container.querySelector('.ctx-tool code')?.textContent).toBe('Bash');
     expect(container.textContent).toContain('900 字');
@@ -393,7 +376,6 @@ describe('TraceList', () => {
     renderList({ turns: memoryTurns, mode: 'memory', onSelectStep });
     expect(screen.getByText(/记忆轨迹/)).toBeTruthy();
     expect(screen.getByText(/记忆检索 · 中期/)).toBeTruthy();
-    // 工具不在记忆轨里
     expect(screen.queryByText('Bash')).toBeNull();
     fireEvent.click(screen.getByText(/记忆压缩 · 短期→中期/));
     expect(onSelectStep).toHaveBeenCalledWith(expect.objectContaining({ kind: 'memory' }));
@@ -430,10 +412,8 @@ describe('TraceList', () => {
       },
     });
     const ctx = container.querySelector('.trace-step[data-kind="context"]');
-    // firstCall = 首枪 1000 tok，其中命中 800 tok
     expect(ctx?.textContent).toContain('首枪 1.0k tok');
     expect(ctx?.textContent).toContain('命中 80%');
-    // 不再出现「历史 ≈」这种残差估算
     expect(ctx?.textContent).not.toContain('历史');
     fireEvent.click(ctx!);
     const bar = container.querySelector('.ctx-comp-bar');

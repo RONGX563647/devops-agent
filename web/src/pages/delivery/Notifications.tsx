@@ -1,4 +1,3 @@
-/** 通知：飞书异常即时推送 + 每日 09:00 汇总；同类消息 10 分钟去重。 */
 import { useState } from 'react';
 import { toast } from '../../components/Toast';
 import { DeliveryShell } from './DeliveryShell';

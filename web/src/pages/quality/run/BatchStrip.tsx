@@ -1,10 +1,3 @@
-/**
- * 批次列表：紧凑 chip 展示时间/结论/通过率/模型/用例数，支持结论过滤与分页。
- *
- * 「共 N 批」必须是库里的真实条数：原来用 `batches.length` 当总数，
- * 有 200 个批次时界面永远显示「共 20 批」，用户连翻页的念头都不会有。
- */
-
 import type { OjBatch } from '../../../types';
 import { formatClock, formatPercent } from '../format';
 import { SCOPE_LABEL, VERDICT_OPTIONS, verdictClass, verdictText } from '../labels';
@@ -15,13 +8,11 @@ function rateOf(item: OjBatch): number | null {
   return kpi.pass_rate ?? (kpi.cases > 0 ? kpi.passed / kpi.cases : 0);
 }
 
-/** 范围不写全量：全量是默认值，标出来只增加噪音。 */
 function scopeOf(item: OjBatch): string {
   const mode = item.summary?.scope?.mode ?? '';
   return mode && mode !== 'full' ? (SCOPE_LABEL[mode] ?? mode) : '';
 }
 
-/** 用例条数：多次试验时 `cases` 是结果行数，`case_count` 才是题目数。 */
 function caseCount(item: OjBatch): number {
   const kpi = item.summary?.kpi;
   return kpi?.case_count ?? kpi?.cases ?? 0;

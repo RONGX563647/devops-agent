@@ -1,8 +1,3 @@
-/** 左栏：工作区列表（搜索、活跃/归档分栏、新建入口）。
- *
- * 行的第二行只放「来源 + 会话数」两件事：`root_path` 太长，压到详情页去展示。
- */
-
 import { Link } from 'react-router-dom';
 import type { WorkspaceStatus, WorkspaceSummary } from '../../types';
 import { formatAgo } from '../../workspace/time';

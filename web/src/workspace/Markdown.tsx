@@ -1,9 +1,7 @@
-/** Markdown 正文渲染：GFM 语法 + 代码块复制。不启用原始 HTML，避免注入。 */
 import { memo, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-/** 代码块：右上角复制按钮，hover 才显形。 */
 function CodeBlock({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLPreElement | null>(null);
   const [copied, setCopied] = useState(false);
@@ -15,7 +13,6 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1200);
     } catch {
-      // 非安全上下文（http + 非 localhost）拿不到剪贴板，静默跳过
     }
   }
 
@@ -29,7 +26,6 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
-/** 表格：窄屏可横向滚动，不撑破阅读列。 */
 function Table({ children }: { children?: ReactNode }) {
   return (
     <div className="table-wrap">
@@ -38,7 +34,6 @@ function Table({ children }: { children?: ReactNode }) {
   );
 }
 
-/** 站外链接新窗口打开，站内锚点保持原行为。 */
 function Link({ href, children }: { href?: string; children?: ReactNode }) {
   const external = Boolean(href && /^https?:/i.test(href));
   return (
@@ -48,7 +43,6 @@ function Link({ href, children }: { href?: string; children?: ReactNode }) {
   );
 }
 
-// 常量放在组件外：插件与映射对象的引用稳定，流式重渲染时不必反复重建
 const REMARK_PLUGINS = [remarkGfm];
 const COMPONENTS = { pre: CodeBlock, table: Table, a: Link };
 

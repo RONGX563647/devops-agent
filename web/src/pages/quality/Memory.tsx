@@ -1,9 +1,3 @@
-/**
- * 记忆效果评测视图 —— 回答「记忆到底有没有用、有没有害、代价多少」。
- *
- * 只读：批次由 CLI 触发；这里展示结论、六赛道门禁、配对增益与红线。
- * 表格用语义化 <table> + caption，外层 region 可键盘滚动（见 responsive-table 指南）。
- */
 import { useQuery } from '@tanstack/react-query';
 import { fetchMemoryBatches, fetchMemoryCases } from '../../api/client';
 import type { MemoryGain, MemorySummary, MemoryTrackRow } from '../../types';

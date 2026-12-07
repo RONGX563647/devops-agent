@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 设置页外壳：两段左树、按 section 落内容、离开前确认、首次引导。
- *
- * 旧用例（`SettingsTab.test.tsx` 10 条）保留的是**行为契约**（保存只发改动项、
- * 重置发 null、只读域不可写、漂移提示），换掉的是入口形状：默认分区从
- * 「第一个域」变成「模型参数」，`initialDomain` 变成 `initialSection`。
- */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -26,8 +19,6 @@ import { SettingsTab } from './SettingsTab';
 
 vi.mock('../../api/client', async () => {
   const actual = await vi.importActual<typeof import('../../api/client')>('../../api/client');
-  // `...actual` 保住 ApiError 等类；列出的这些一律换成桩，
-  // 免得漏一个就在 import 期炸「No export is defined on the mock」。
   return {
     ...actual,
     fetchConfigIndex: vi.fn(),
@@ -153,7 +144,6 @@ afterEach(() => {
 describe('左树与默认分区', () => {
   it('默认落在「模型参数」，左树按性质分三段', async () => {
     renderTab();
-    // 默认分区必须是模型参数（改前默认是「第一个域」，正是「找不到模型配置」的原因）
     expect(await screen.findByRole('heading', { name: '模型参数' })).toBeTruthy();
     expect(screen.getByText('模型与网关')).toBeTruthy();
     expect(screen.getByText('运行策略')).toBeTruthy();
@@ -184,7 +174,6 @@ describe('左树与默认分区', () => {
 describe('运行策略域', () => {
   it('标签是中文名，键名降为次要信息', async () => {
     renderTab({ section: 'health' });
-    // 「读列名」是旧版的根因：`latency_baseline_ms` 直接当标签
     expect(await screen.findByText('延迟基线')).toBeTruthy();
     expect(screen.getByText('latency_baseline_ms')).toBeTruthy();
   });
@@ -244,7 +233,6 @@ describe('运行策略域', () => {
   it('只读域不画输入框，显示文本与「只读」徽标，并说明去哪里改（A-17）', async () => {
     renderTab({ section: 'policy' });
     expect(await screen.findByText(/本域只读/)).toBeTruthy();
-    // 灰掉的输入框看起来像坏了：只读用文本 + 徽标
     expect(screen.queryByLabelText('confirm.display_limit')).toBeNull();
     expect(document.querySelectorAll('.cfg-readonly-badge')).toHaveLength(1);
     expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true);
@@ -295,7 +283,6 @@ describe('离开确认与引导', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(screen.getByRole('button', { name: /记忆策略/ }));
     expect(confirm).toHaveBeenCalled();
-    // 取消后仍停在健康分口径：不能一边问一边把草稿丢了
     expect(screen.getByRole('heading', { name: '健康分口径' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '记忆策略' })).toBeNull();
 
@@ -315,7 +302,6 @@ describe('离开确认与引导', () => {
     expect(localStorage.getItem('cfg.tour.v1')).toBe('done');
     first.unmount();
 
-    // 重挂一次：同一个 localStorage 指纹下不该再打扰
     renderTab({ section: 'health' });
     await screen.findByLabelText('latency_baseline_ms');
     expect(screen.queryByLabelText('首次使用引导')).toBeNull();

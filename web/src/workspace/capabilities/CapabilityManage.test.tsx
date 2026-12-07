@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/** 能力页的「改」这一半：开关、会话覆盖、删除顺序、三种添加入口。
- *
- * 写操作是悲观更新：`enable` 先探测、成功才落库，所以用例断言的是请求本身
- * （方法与入参），不是「点完就变绿」。失败路径由后端落 `last_error`，界面靠刷新接住。
- */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -65,7 +60,6 @@ function wrap(node: ReactNode) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
-/** 卡片默认折叠：操作条在 body 里，得先点开名字按钮。 */
 function openCard(name: string) {
   fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
 }
@@ -86,7 +80,6 @@ describe('能力卡片的管理操作', () => {
     fireEvent.click(toggle);
 
     await waitFor(() => expect(setCapabilityEnabled).toHaveBeenCalledWith('cap-1', false));
-    // 悲观更新：请求返回前仍是旧值，避免「显示已停用但其实还在总线上」
     expect(toggle.getAttribute('aria-checked')).toBe('true');
   });
 

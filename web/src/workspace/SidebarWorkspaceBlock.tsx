@@ -1,4 +1,3 @@
-/** 侧栏的一个工作区块：标题行（折叠 / 改名 / 新建 / 菜单）+ 会话列表。 */
 import { ChevronIcon, FolderIcon, MoreIcon, PlusIcon } from './SidebarIcons';
 import { RenameInput, SessionRow } from './SidebarSessionRow';
 import type { SessionItem } from './sidebar-utils';
@@ -6,9 +5,7 @@ import type { WorkspaceGroupView } from './sidebar-workspaces';
 
 interface Props {
   group: WorkspaceGroupView;
-  /** 这个工作区里有当前会话或草稿：整块高亮。 */
   active: boolean;
-  /** 当前正在查看这个工作区本身（而不是它下面的会话）。 */
   viewing: boolean;
   collapsed: boolean;
   selected: string | null;
@@ -55,7 +52,6 @@ export function WorkspaceBlock({
   return (
     <li className={`session-ws${group.archived ? ' is-archived' : ''}${active ? ' is-current' : ''}`}>
       <div className="session-ws-row">
-        {/* 折叠与选中拆成两个按钮：点名字进工作区视图，点箭头才收会话列表 */}
         <button
           className="session-ws-toggle"
           onClick={onToggle}

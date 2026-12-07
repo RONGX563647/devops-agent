@@ -24,11 +24,9 @@ export interface RunHealth {
   run_id: number;
   score: number;
   grade: string;
-  /** 有权重覆盖的比例：缺维度时 < 1，说明这个总分只代表部分信号。 */
   coverage: number;
   confidence: number;
   version: string;
-  /** 按步数算出的耗时预算与实际耗时，前端画「花了多少 / 本该花多少」。 */
   budget_ms: number;
   actual_ms: number;
   model_calls: number;
@@ -73,7 +71,6 @@ export interface Breakdown {
     cache_hit_rate: number | null;
     cache_recorded: boolean;
   };
-  // kind：run = 整轮失败；tool/model/permission = 逐次调用的失败
   failures: { reason: string; count: number; kind: string; name: string }[];
 }
 
@@ -153,9 +150,7 @@ export interface SecretValue {
 /** 服务端运行时的自述（GET /health）。echo = 没配模型凭据，回复只是回显。 */
 export interface RuntimeStatus {
   kind: 'echo' | 'agentscope';
-  /** 真实运行时用的模型名；echo 时为空串。 */
   model: string;
-  /** 需要用户注意的说明，echo 时非空。 */
   notice: string;
 }
 
@@ -164,24 +159,15 @@ export interface Health {
   status: string;
   runtime?: RuntimeStatus;
   tools?: Record<string, { available: boolean; binary: string }>;
-  /** 配置库读写状态（读降级、写拒绝）；`mode` 可能是 invalid（环境变量拼错）。 */
   config?: ConfigHealth;
 }
 
-/**
- * 联网检索工具的就绪状态（GET /api/tools/search）。
- *
- * 按钮能不能点必须由服务端说：前端猜不出「有没有配搜索后端」，
- * 而给一个点了没反应的开关是最难排查的一类缺陷。
- */
+/** 联网检索工具的就绪状态（GET /api/tools/search）。 */
 export interface SearchToolStatus {
   configured: boolean;
-  /** tool = 工具化（默认）；provider = 旧请求体模式；off = 禁网 */
   mode: 'tool' | 'provider' | 'off';
-  /** http / provider；未配置时为空串 */
   backend: string;
   max_calls: number;
   timeout_s: number;
-  /** 不可用原因，直接展示给用户 */
   reason?: string;
 }

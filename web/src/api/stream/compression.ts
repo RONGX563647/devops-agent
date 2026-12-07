@@ -1,14 +1,10 @@
-/** 上下文压缩记录：START/END 帧折进 StreamState.compressions。 */
-
 import type { CompressionRecord, StreamEvent } from '../../types';
 import { eventAt, type StreamState } from './state';
 
-/** 压缩记录 id：优先用事件时间戳，同一毫秒内的重复压缩退回复位置。 */
 function compressionId(event: StreamEvent): string {
   return `comp:${event.created_at ?? event.reply_id ?? 'x'}`;
 }
 
-/** 找最后一条还没结束的压缩记录（START 之后、END 之前）。 */
 function openCompression(records: CompressionRecord[]): CompressionRecord | undefined {
   for (let index = records.length - 1; index >= 0; index -= 1) {
     if (records[index].state === 'running') return records[index];
@@ -30,7 +26,6 @@ export function beginCompression(state: StreamState, event: StreamEvent): Compre
   };
 }
 
-/** END 帧折成记录上的补丁：有没有真压决定 state 与 after。 */
 function endPatch(
   event: StreamEvent,
   running: CompressionRecord | undefined,
@@ -54,7 +49,6 @@ export function closeCompression(state: StreamState, event: StreamEvent): Stream
   return {
     ...state,
     compressions,
-    // 压完之后当下占用就是压缩后的量；没压则保持原值
     contextTokens: patch.after ?? state.contextTokens,
     contextThreshold: event.threshold ?? state.contextThreshold,
   };

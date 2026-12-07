@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 质量页集成测试：视图路由、概览门禁矩阵、批次下钻与归因分桶。
- *
- * 重点覆盖 SPEC-0008 里前端要修的那几条：F1 单一阈值线、F2 批次分页、
- * F3 门禁下钻不分类型、F6 时间本地化、F7 五赛道固定五行、F9 批次身份。
- */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -84,7 +78,6 @@ const LIMITS = {
   tiers: ['must_pass', 'challenge'],
 };
 
-/** 一个「只跑了 A」的批次：范围不足 → partial，并带一条 advisory 原因。 */
 function makeBatch(overrides: Partial<OjBatch> = {}): OjBatch {
   return {
     id: 3,
@@ -456,7 +449,6 @@ describe('概览', () => {
     expect(screen.getAllByText(/通过率 ≥60\.0% · 质量分 ≥0\.60 · 至少 10 条/).length).toBe(2);
     expect(screen.getByText(/违例 ≤0/)).toBeTruthy();
     expect(screen.getByText(/五个赛道的门槛并不相同/)).toBeTruthy();
-    // 没有跑过的赛道也要占一行
     expect(screen.getAllByText('未测').length).toBeGreaterThanOrEqual(4);
   });
 

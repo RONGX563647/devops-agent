@@ -1,9 +1,3 @@
-/** 网络获取决策的解析与展示（SPEC-0012 §8）。
- *
- * 后端把决策写成 `runs.web_access` 的 JSON，空串表示「未记录」——那不是「没联网」。
- * 所以解析失败一律返回 undefined，界面宁可不显示，也不要编一个「离线」出来。
- */
-
 import type { WebAccessInfo } from '../types';
 
 /** 解析 `runs.web_access`；空串 / 坏 JSON / 非对象都返回 undefined。 */
@@ -24,7 +18,6 @@ export function parseWebAccess(raw: string | undefined): WebAccessInfo | undefin
     fallback: text(record.fallback),
     prefetch: text(record.prefetch),
   };
-  // 三个字段都空 = 记了一行但什么都没说明，等同未记录
   if (info.net === null && !info.fallback && !info.prefetch) return undefined;
   return info;
 }

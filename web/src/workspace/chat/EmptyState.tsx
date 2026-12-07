@@ -1,14 +1,8 @@
-/** 对话区的空状态：有工作区时给示例问题，还没有工作区时直接让人选一个。
- *
- * 单独成文件是为了让 ChatTab 留在行数棘轮以内——它已经背着输入框、附件、
- * 权限卡片与轨迹刻度条了。
- */
 import { Link } from 'react-router-dom';
 import type { WorkspaceSummary } from '../../types';
 import { FolderIcon } from '../SidebarIcons';
 import { SparkIcon } from './icons';
 
-/** 空状态的示例问题：点一下直接发起会话。 */
 const SAMPLES = [
   '这个仓库的 CI 流程是怎么跑的？',
   '解释一下 deployment 阶段的失败原因',
@@ -17,13 +11,10 @@ const SAMPLES = [
 ];
 
 interface Props {
-  /** 还没有挂到任何工作区：不显示示例问题，也不允许直接发问。 */
   needsWorkspace: boolean;
   onAsk: (text: string) => void;
-  /** 空态内联的工作区列表：点一下就把草稿落进该工作区。 */
   workspaces?: WorkspaceSummary[];
   workspacesLoading?: boolean;
-  /** 这次没取到工作区列表：不能说成「还没有工作区」，那是「确实一个都没有」。 */
   workspacesUnavailable?: boolean;
   onPickWorkspace?: (workspaceId: string) => void;
 }

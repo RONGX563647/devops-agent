@@ -1,8 +1,4 @@
-/** 能力域（SPEC-0024）的前端类型：对齐 `/api/capabilities*` 的稳定形状。
- *
- * 读与写都在这里：列表 / 生效面是读，`McpDraft`、`LinkImportResult` 是写请求与回执。
- * 写操作失败时后端给 `{code, message}`，前端只负责翻译成人话。
- */
+/** 能力域（SPEC-0024）的前端类型：对齐 `/api/capabilities*` 的稳定形状。 */
 
 export type CapabilityKind = 'mcp' | 'skill';
 
@@ -51,7 +47,6 @@ export interface SkillDetail {
   files: CapabilityFile[];
   content: string;
   content_truncated: boolean;
-  /** SKILL.md 是否真的读到了（导入后被删、权限不足都会是 false）。 */
   readable: boolean;
 }
 
@@ -81,7 +76,6 @@ export interface CapabilityItem {
   transport: string | null;
   placement: string;
   enabled: boolean;
-  /** `ready` 之外都不可暴露；具体值不在前端枚举，按文本降级展示。 */
   health: string;
   last_error: string;
   last_probe_at: string | null;
@@ -90,11 +84,9 @@ export interface CapabilityItem {
   tool_count: number;
   write_tool_count: number;
   tools: CapabilityTool[];
-  /** 内置技能（随发布包提供，不是用户导入的）。 */
   builtin: boolean;
   bindings: CapabilityBinding[];
   spec: Record<string, unknown>;
-  /** 列表端点按 `session_id` 算出的「本会话是否打开」。 */
   effective: boolean;
 }
 

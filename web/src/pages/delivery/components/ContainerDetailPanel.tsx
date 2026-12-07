@@ -1,4 +1,3 @@
-/** 容器详情（右侧常驻面板）：状态、日志、环境变量与重启 / 删除确认。 */
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { formatDateTime } from '../../../workspace/time';
 import { deleteContainer, restartContainer } from '../demoStore';

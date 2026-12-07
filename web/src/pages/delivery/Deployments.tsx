@@ -1,4 +1,3 @@
-/** 部署：左侧时间线 + 右侧常驻详情。先看队列，再看一张单的完整证据。 */
 import { useState } from 'react';
 import { formatAgo } from '../../workspace/time';
 import { DeployCreateModal } from './components/DeployCreateModal';

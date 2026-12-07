@@ -103,6 +103,37 @@ def list_runs(conn: sqlite3.Connection, *, task_id: str | None = None) -> list[d
     return [_workflow_row(row) for row in conn.execute(sql, params)]
 
 
+def update_run(
+    conn: sqlite3.Connection,
+    run_id: str,
+    *,
+    status: str,
+    output: str,
+    error: str,
+    started_at: str | None,
+    ended_at: str | None,
+) -> bool:
+    cursor = conn.execute(
+        """UPDATE workflow_runs
+           SET status = ?, output = ?, error = ?, started_at = ?, ended_at = ?
+           WHERE id = ?""",
+        (status, output, error, started_at, ended_at, run_id),
+    )
+    return cursor.rowcount > 0
+
+
+def interrupt_runs(conn: sqlite3.Connection, *, ended_at: str, reason: str) -> int:
+    cursor = conn.execute(
+        """UPDATE workflow_runs
+           SET status = 'interrupted',
+               ended_at = ?,
+               error = CASE WHEN error = '' THEN ? ELSE error END
+           WHERE status IN ('running', 'parked')""",
+        (ended_at, reason),
+    )
+    return int(cursor.rowcount)
+
+
 def insert_stage(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[str, Any]:
     conn.execute(
         """INSERT INTO workflow_stages

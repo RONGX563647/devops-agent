@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from devops_agent.capability import CapabilityService, CapabilityServiceFactory
 from devops_agent.config import load_workspace
+from devops_agent.conversation.application.workflow_launch import WorkflowLauncher
 from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
 from devops_agent.conversation.sessions import SessionRegistry, Settings
 from devops_agent.execution import ExecutionTarget, SandboxManager, SandboxUnavailable
@@ -35,6 +36,9 @@ class AppState:
     machine_samples: QualitySamples | None = None
     workspace_service: WorkspaceService | None = None
     capability_service_factory: CapabilityServiceFactory | None = None
+
+    workflow_launcher: WorkflowLauncher | None = None
+    workflow_refusal: str = ""
 
     readiness: Readiness = Readiness.READY
     execution: ExecutionTarget | None = None

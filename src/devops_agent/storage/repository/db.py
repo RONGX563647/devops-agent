@@ -372,7 +372,40 @@ CREATE INDEX IF NOT EXISTS idx_capability_audit_cap
 _SCHEMA = _SCHEMA + _CAPABILITY_SQL
 
 
-_WORKFLOW_SQL = """
+_WORKFLOW_RUNS_DDL = """
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    id         TEXT PRIMARY KEY,
+    task_id    TEXT NOT NULL DEFAULT '',
+    pipeline   TEXT NOT NULL CHECK (pipeline IN ('single','team','goal')),
+    agent_key  TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL
+               CHECK (status IN ('queued','running','parked','succeeded','failed',
+                                 'cancelled','interrupted')),
+    input      TEXT NOT NULL DEFAULT '',
+    output     TEXT NOT NULL DEFAULT '',
+    error      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    ended_at   TEXT
+);
+"""
+
+_WORKFLOW_RUNS_COLUMNS = (
+    "id",
+    "task_id",
+    "pipeline",
+    "agent_key",
+    "status",
+    "input",
+    "output",
+    "error",
+    "created_at",
+    "started_at",
+    "ended_at",
+)
+
+
+_WORKFLOW_SQL = f"""
 CREATE TABLE IF NOT EXISTS workflow_tasks (
     id           TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL DEFAULT '',
@@ -389,21 +422,7 @@ CREATE TABLE IF NOT EXISTS workflow_tasks (
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_tasks_status
     ON workflow_tasks(status, updated_at);
-
-CREATE TABLE IF NOT EXISTS workflow_runs (
-    id         TEXT PRIMARY KEY,
-    task_id    TEXT NOT NULL DEFAULT '',
-    pipeline   TEXT NOT NULL CHECK (pipeline IN ('single','team','goal')),
-    agent_key  TEXT NOT NULL DEFAULT '',
-    status     TEXT NOT NULL
-               CHECK (status IN ('queued','running','parked','succeeded','failed','cancelled')),
-    input      TEXT NOT NULL DEFAULT '',
-    output     TEXT NOT NULL DEFAULT '',
-    error      TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL,
-    started_at TEXT,
-    ended_at   TEXT
-);
+{_WORKFLOW_RUNS_DDL}
 CREATE INDEX IF NOT EXISTS idx_workflow_runs_task ON workflow_runs(task_id);
 
 CREATE TABLE IF NOT EXISTS workflow_stages (
@@ -552,6 +571,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     _ensure_columns(conn, "workspace_sandboxes", _WORKSPACE_SANDBOX_COLUMNS)
 
     _ensure_repository_sources(conn)
+    _ensure_workflow_run_status(conn)
 
     _ensure_columns(conn, "long_term_memories", _LONG_TERM_COLUMNS)
 
@@ -575,6 +595,23 @@ def _ensure_repository_sources(conn: sqlite3.Connection) -> None:
         "FROM workspace_repositories_legacy"
     )
     conn.execute("DROP TABLE workspace_repositories_legacy")
+
+
+def _ensure_workflow_run_status(conn: sqlite3.Connection) -> None:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='workflow_runs'"
+    ).fetchone()
+    if row is None or "'interrupted'" in str(row["sql"] or ""):
+        return
+    conn.execute("ALTER TABLE workflow_runs RENAME TO workflow_runs_legacy")
+    conn.execute("DROP INDEX IF EXISTS idx_workflow_runs_task")
+    conn.execute(_WORKFLOW_RUNS_DDL)
+    columns = ", ".join(_WORKFLOW_RUNS_COLUMNS)
+    conn.execute(
+        f"INSERT INTO workflow_runs ({columns}) SELECT {columns} FROM workflow_runs_legacy"
+    )
+    conn.execute("DROP TABLE workflow_runs_legacy")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_workflow_runs_task ON workflow_runs(task_id)")
 
 
 def _ensure_span_types(conn: sqlite3.Connection) -> None:

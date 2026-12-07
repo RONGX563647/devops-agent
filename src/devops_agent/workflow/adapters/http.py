@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from devops_agent.workflow.models import WorkflowError
@@ -54,6 +54,17 @@ def _fail(exc: WorkflowError) -> HTTPException:
     )
 
 
+def _launch(request: Request, run_id: str) -> None:
+    launcher = getattr(request.app.state, "workflow_launcher", None)
+    refusal = getattr(request.app.state, "workflow_refusal", "")
+    if refusal:
+        raise HTTPException(
+            status_code=503, detail={"code": "workflow_runner_refused", "message": refusal}
+        )
+    if launcher is not None:
+        launcher.launch(run_id)
+
+
 @router.get("/tasks")
 def _list_tasks(
     status: str | None = None,
@@ -101,15 +112,20 @@ def _list_runs(task_id: str | None = None) -> list[dict[str, Any]]:
     return [run.to_dict() for run in _service().list_runs(task_id)]
 
 
-@router.post("/runs", status_code=201)
-def _create_run(body: _RunBody) -> dict[str, Any]:
-    """新建运行（排队态）；执行器由后续 PR 提供。"""
+@router.post("/runs", status_code=202)
+async def _create_run(body: _RunBody, request: Request) -> dict[str, Any]:
+    """新建运行并以 202 受理；离屏执行器接单后由后台任务推进。"""
     try:
         run = _service().create_run(
             body.task_id, body.pipeline, agent_key=body.agent_key, input=body.input
         )
     except WorkflowError as exc:
         raise _fail(exc) from None
+    try:
+        _launch(request, run.id)
+    except HTTPException:
+        _service().transition_run(run.id, "failed", error="workflow_runner_refused")
+        raise
     return run.to_dict()
 
 

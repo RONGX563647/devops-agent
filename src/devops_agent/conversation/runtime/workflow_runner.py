@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Callable
+from typing import Any, Final, Literal, Protocol
+
+from devops_agent.conversation.application.workflow_launch import (
+    RunJournal,
+    RunOutcome,
+    RunSeed,
+    RunState,
+)
+from devops_agent.conversation.runtime.supervisor import PipelineSpec
+
+logger = logging.getLogger(__name__)
+
+_TEXT_EVENTS: Final[frozenset[str]] = frozenset({"TEXT_BLOCK_DELTA", "REPLY_END"})
+_KINDS: Final[dict[str, Literal["single", "team", "goal"]]] = {
+    "single": "single",
+    "team": "team",
+    "goal": "goal",
+}
+
+
+class PipelineRuntime(Protocol):
+    def stream(self, session_id: str, user_input: str) -> AsyncIterator[dict[str, Any]]: ...
+
+
+RuntimeBuilder = Callable[[PipelineSpec, str], PipelineRuntime]
+
+
+def default_pipeline_spec(pipeline: str) -> PipelineSpec:
+    return PipelineSpec(kind=_KINDS.get(pipeline, "single"))
+
+
+def _error_text(frames: list[dict[str, Any]]) -> str:
+    return "; ".join(
+        str(frame.get("error")) for frame in frames if frame.get("type") == "RUN_ERROR"
+    )
+
+
+def _reply_text(frames: list[dict[str, Any]]) -> str:
+    return "".join(
+        str(frame.get("delta") or frame.get("text") or "")
+        for frame in frames
+        if frame.get("type") in _TEXT_EVENTS
+    )
+
+
+def _is_parked(frames: list[dict[str, Any]]) -> bool:
+    return any(frame.get("type") == "RUN_PARKED" for frame in frames)
+
+
+def summarize_frames(frames: list[dict[str, Any]]) -> RunOutcome:
+    text = _reply_text(frames)
+    error = _error_text(frames)
+    if error:
+        return RunOutcome(status=RunState.FAILED, text=text, error=error)
+    if _is_parked(frames):
+        return RunOutcome(status=RunState.PARKED, text=text)
+    return RunOutcome(status=RunState.SUCCEEDED, text=text)
+
+
+class WorkflowExecutor:
+    def __init__(
+        self,
+        journal: RunJournal,
+        runtime_builder: RuntimeBuilder,
+        *,
+        session_prefix: str = "workflow",
+    ) -> None:
+        self._journal = journal
+        self._builder = runtime_builder
+        self._session_prefix = session_prefix
+
+    async def execute(self, run_id: str) -> RunOutcome:
+        seed: RunSeed | None = None
+        try:
+            seed = self._journal.claim(run_id)
+            if seed is None:
+                return RunOutcome(status=RunState.FAILED, error="workflow_run_not_queued")
+            outcome = await self._execute(seed)
+        except asyncio.CancelledError:
+            self._settle(run_id, seed, RunOutcome(status=RunState.CANCELLED, error="Cancelled"))
+            raise
+        except Exception as exc:  # noqa: BLE001 - 离屏任务必须把异常落库，不能只留日志
+            logger.exception("离屏运行 %s 出现未预期异常", run_id)
+            outcome = RunOutcome(status=RunState.FAILED, error=f"{type(exc).__name__}: {exc}")
+        self._settle(run_id, seed, outcome)
+        return outcome
+
+    async def _execute(self, seed: RunSeed) -> RunOutcome:
+        runtime = self._builder(default_pipeline_spec(seed.pipeline), seed.agent_key)
+        frames = [dict(frame) async for frame in runtime.stream(self._session(seed), seed.input)]
+        return summarize_frames(frames)
+
+    def _session(self, seed: RunSeed) -> str:
+        return f"{self._session_prefix}:{seed.run_id}"
+
+    def _settle(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> None:
+        try:
+            self._journal.settle(run_id, seed, outcome)
+        except Exception:  # noqa: BLE001 - 收尾失败只影响状态记录，不能吞掉原异常
+            logger.warning("运行 %s 收尾失败", run_id, exc_info=True)
+
+
+__all__ = [
+    "PipelineRuntime",
+    "RuntimeBuilder",
+    "WorkflowExecutor",
+    "default_pipeline_spec",
+    "summarize_frames",
+]

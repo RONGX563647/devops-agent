@@ -125,6 +125,10 @@ def _worker_count() -> int:
     return 1
 
 
+def worker_count() -> int:
+    return _worker_count()
+
+
 def concurrency_status() -> dict[str, object]:
     workers = _worker_count()
     safe = workers <= 1

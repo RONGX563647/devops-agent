@@ -18,6 +18,7 @@ class RunStatus(StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"
 
 
 class StageStatus(StrEnum):
@@ -59,6 +60,29 @@ _TASK_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
 }
 
 
+_RUN_TRANSITIONS: dict[RunStatus, frozenset[RunStatus]] = {
+    RunStatus.QUEUED: frozenset(
+        {RunStatus.RUNNING, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
+    ),
+    RunStatus.RUNNING: frozenset(
+        {
+            RunStatus.PARKED,
+            RunStatus.SUCCEEDED,
+            RunStatus.FAILED,
+            RunStatus.CANCELLED,
+            RunStatus.INTERRUPTED,
+        }
+    ),
+    RunStatus.PARKED: frozenset(
+        {RunStatus.RUNNING, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
+    ),
+    RunStatus.SUCCEEDED: frozenset(),
+    RunStatus.FAILED: frozenset(),
+    RunStatus.CANCELLED: frozenset(),
+    RunStatus.INTERRUPTED: frozenset(),
+}
+
+
 _STAGE_TRANSITIONS: dict[StageStatus, frozenset[StageStatus]] = {
     StageStatus.QUEUED: frozenset({StageStatus.RUNNING}),
     StageStatus.RUNNING: frozenset({StageStatus.SUCCEEDED, StageStatus.FAILED, StageStatus.PARKED}),
@@ -79,3 +103,9 @@ def stage_transition_allowed(current: StageStatus, target: StageStatus) -> bool:
     if current == target:
         return True
     return target in _STAGE_TRANSITIONS[current]
+
+
+def run_transition_allowed(current: RunStatus, target: RunStatus) -> bool:
+    if current == target:
+        return True
+    return target in _RUN_TRANSITIONS[current]

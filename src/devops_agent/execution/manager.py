@@ -246,15 +246,44 @@ class SandboxManager:
         try:
             mode, reason = await self._resolve_mode(bound=required)
         except SandboxUnavailable as exc:
-            self._failures[str(host)] = exc
-            self._failed_hosts.add(str(host))
-            self._stage("failed")
+            self._record_failure(host, exc)
             raise
+        return await self._cached_or_create(
+            mode,
+            host,
+            reason,
+            reapable=reapable,
+            bind_key=bind_key,
+            tool_workdir=tool_workdir,
+            bound=required,
+        )
+
+    async def ensure_local(
+        self, host_workdir: str | Path, *, reapable: bool = False
+    ) -> ExecutionTarget:
+        host = Path(host_workdir).expanduser().resolve()
+        return await self._cached_or_create("local", host, "", reapable=reapable)
+
+    def _record_failure(self, host: Path, exc: SandboxUnavailable) -> None:
+        self._failures[str(host)] = exc
+        self._failed_hosts.add(str(host))
+        self._stage("failed")
+
+    async def _cached_or_create(
+        self,
+        mode: Mode,
+        host: Path,
+        reason: str,
+        *,
+        reapable: bool = False,
+        bind_key: str = "",
+        tool_workdir: str = "",
+        bound: bool = False,
+    ) -> ExecutionTarget:
         key = self._key(mode, host, bind_key=bind_key)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
             entry = self._entries.get(key)
-
             if entry is not None and entry.target.host_workdir == host:
                 entry.last_used = self._clock()
                 entry.reapable = entry.reapable and reapable
@@ -269,39 +298,10 @@ class SandboxManager:
                     reason,
                     bind_key=bind_key,
                     tool_workdir=tool_workdir,
-                    bound=required,
+                    bound=bound,
                 )
             except SandboxUnavailable as exc:
-                self._failures[str(host)] = exc
-                self._failed_hosts.add(str(host))
-                self._stage("failed")
-                raise
-            self._entries[key] = _Entry(target, self._clock(), reapable)
-            self._clear_failure(host)
-            self._stage("ready")
-            return target
-
-    async def ensure_local(
-        self, host_workdir: str | Path, *, reapable: bool = False
-    ) -> ExecutionTarget:
-        host = Path(host_workdir).expanduser().resolve()
-        key = self._key("local", host)
-        lock = self._locks.setdefault(key, asyncio.Lock())
-        async with lock:
-            entry = self._entries.get(key)
-            if entry is not None and entry.target.host_workdir == host:
-                entry.last_used = self._clock()
-                entry.reapable = entry.reapable and reapable
-                self._clear_failure(host)
-                self._stage("ready")
-                return entry.target
-            self._stage("initializing")
-            try:
-                target = await self._create("local", host, "")
-            except SandboxUnavailable as exc:
-                self._failures[str(host)] = exc
-                self._failed_hosts.add(str(host))
-                self._stage("failed")
+                self._record_failure(host, exc)
                 raise
             self._entries[key] = _Entry(target, self._clock(), reapable)
             self._clear_failure(host)

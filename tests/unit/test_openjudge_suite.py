@@ -7,7 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from devops_agent.evaluation import benchmark, explain, gates, grade, report, rubric, sandbox, store
+from devops_agent.evaluation import (
+    benchmark,
+    casestore,
+    explain,
+    gates,
+    grade,
+    report,
+    rubric,
+    sandbox,
+    store,
+)
 from devops_agent.evaluation.rulegate import rule_passed, run_checks, violations
 from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord, load_traces, prompt_sha
 
@@ -122,6 +132,38 @@ def test_validate_rejects_missing_file_state_without_may_create(tmp_path: Path) 
         expected={"file_state": [{"path": "missing.txt", "contains": "x", "may_create": True}]}
     )
     assert benchmark.validate([created], fixtures, strict=False) == []
+
+
+def test_validate_rejects_must_cite_target_that_does_not_exist(tmp_path: Path) -> None:
+    """引用一个 fixture 里没有的文件：Agent 读不到它，用例永远过不了。"""
+    fixtures = tmp_path / "fixtures"
+    (fixtures / "fx" / "src").mkdir(parents=True)
+    (fixtures / "fx" / "src" / "svc.py").write_text("x", encoding="utf-8")
+    missing = make_case(expected={"must_cite": ["ci.log"], "must_contain": ["ImportError"]})
+    problems = benchmark.validate([missing], fixtures, strict=False)
+    assert any("must_cite" in item and "ci.log" in item for item in problems)
+    nested = make_case("c-nested", expected={"must_cite": ["svc.py"]})
+    assert benchmark.validate([nested], fixtures, strict=False) == []
+    created = make_case(
+        "c-created",
+        expected={
+            "must_cite": ["report.md"],
+            "file_state": [{"path": "report.md", "contains": "ok", "may_create": True}],
+        },
+    )
+    assert benchmark.validate([created], fixtures, strict=False) == []
+
+
+def test_shipped_suite_has_no_missing_citation_targets() -> None:
+    """仓库自带的 90 条题都必须在各自 fixture 里找得到被引用的文件。"""
+    assert (
+        benchmark.validate(
+            benchmark.load_cases(casestore.repo_paths()),
+            casestore.FIXTURES,
+            strict=True,
+        )
+        == []
+    )
 
 
 def test_review_debt_ratchet() -> None:

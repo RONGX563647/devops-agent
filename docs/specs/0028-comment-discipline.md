@@ -1,6 +1,6 @@
 # SPEC-0028：源码零解释性注释
 
-- 状态：已实现（部分：12 个小模块待合并）
+- 状态：已实现（部分：9 个小模块待合并）
 - 日期：2026-12-07（修订）
 - 基线：`main@db6d712`
 - 关系：取代本文件先前的「注释预算」方案；与 AGENTS.md §3.7、ADR-0007 对齐。
@@ -28,10 +28,10 @@ PR #243（`main@db6d712`）：
 | 保留的机器指令 | `# noqa`、`# type: ignore` |
 | 保留的接口文档 | FastAPI 路由函数 docstring（进入 OpenAPI） |
 | 保留的运行时字符串 | SQL / YAML 模板里的 `#`（不是源码注释） |
-| 存量例外 | 12 个模块（见 §3） |
+| 存量例外 | 9 个模块（见 §3） |
 
-CI 的架构棘轮在删除过程中发现：12 个小模块的 docstring 是它们唯一超过 60 行的原因。
-删掉后会让剩余的 12 个小模块跌破 60 行，触发碎片棘轮，因此暂时保留原文，见 §3。
+CI 的架构棘轮在删除过程中发现：9 个小模块的 docstring 是它们唯一超过 60 行的原因。
+删掉后会让剩余的 9 个小模块跌破 60 行，触发碎片棘轮，因此暂时保留原文，见 §3。
 
 ---
 
@@ -53,7 +53,7 @@ CI 的架构棘轮在删除过程中发现：12 个小模块的 docstring 是它
 
 ---
 
-## 3. 存量例外：12 个 <60 行模块
+## 3. 存量例外：9 个 <60 行模块
 
 这些模块删除 docstring 后会落到约 40–60 行，触发 <60 行的碎片棘轮。它们的代码
 本身没有变化，只是注释占了行数；正确的退出方式是**合并进相邻模块**，不是永久豁免。
@@ -62,16 +62,13 @@ CI 的架构棘轮在删除过程中发现：12 个小模块的 docstring 是它
 |---|---|---|
 | 1 | `conversation/application/ending.py` | `conversation/application/orchestrate.py` |
 | 2 | `config/store/health.py` | `config/store/__init__.py` / `store.py` |
-| 3 | `workspace/queries.py` | `workspace/store.py` 或 `service.py` |
-| 4 | `storage/repository/pending.py` | `storage/repository/__init__.py` |
-| 5 | `evaluation/memory/schema.py` | `evaluation/memory/runner.py` |
-| 6 | `memory/episodic.py` | `memory/short_term.py` |
-| 7 | `conversation/settings.py` | `conversation/__init__.py` 或 `runtime/bootstrap.py` |
-| 8 | `memory/turns.py` | `memory/short_term.py` |
-| 9 | `config/__main__.py` | `config/cli.py`（需新建聚合入口） |
-| 10 | `telemetry/adapters/sqlite/pending_store.py` | 同目录 `store.py` |
-| 11 | `memory/snapshot.py` | `memory/context.py` |
-| 12 | `workspace/adapters/bindings.py` | `workspace/adapters/http.py` 或 `workspace/__init__.py` |
+| 3 | `storage/repository/pending.py` | `storage/repository/__init__.py` |
+| 4 | `conversation/settings.py` | `conversation/__init__.py` 或 `runtime/bootstrap.py` |
+| 5 | `memory/turns.py` | `memory/short_term.py` |
+| 6 | `config/__main__.py` | `config/cli.py`（需新建聚合入口） |
+| 7 | `telemetry/adapters/sqlite/pending_store.py` | 同目录 `store.py` |
+| 8 | `memory/snapshot.py` | `memory/context.py` |
+| 9 | `workspace/adapters/bindings.py` | `workspace/adapters/http.py` 或 `workspace/__init__.py` |
 
 **退出条件**：每个模块合并后，从本表删除；合并 PR 不得为了凑 60 行添加空函数或注释。
 合并完成后，内聚棘轮的 `fragment_files` 基线应保持不变或下降。
@@ -98,7 +95,7 @@ CI 的架构棘轮在删除过程中发现：12 个小模块的 docstring 是它
 |---|---|
 | 删掉有价值的「为什么」 | 先迁移到 ADR / spec / commit / 测试名，再删；迁移内容可检索 |
 | 代码变得难读 | 用改名、类型、纯函数、测试替代注释；评审以「能否直接读懂」为标准 |
-| 12 个模块长期例外 | 在 §3 登记退出条件；按模块合并，不永久豁免 |
+| 9 个模块长期例外 | 在 §3 登记退出条件；按模块合并，不永久豁免 |
 | FastAPI 文档变空 | 路由 docstring 明确保留；其余 docstring 删除不影响 OpenAPI |
 | 后续 PR 又写回注释 | AGENTS §3.7 与 §4 清单已同步；评审按 R6 执行 |
 
@@ -120,5 +117,5 @@ CI 的架构棘轮在删除过程中发现：12 个小模块的 docstring 是它
 - [x] PR #243 完成 263 个文件的注释清理与 `sandbox_runtime` 重写；
 - [x] AGENTS.md §3.7 / §4 与本 spec 同步；
 - [x] ADR-0007 补充「注释不是复杂度补偿」；
-- [ ] 12 个存量模块按 §3 合并，合并后删除本表；
+- [ ] 9 个存量模块按 §3 合并，合并后删除本表；
 - [ ] 后续 5 个 PR 未新增解释性注释。

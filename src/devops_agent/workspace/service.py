@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.config import WorkspacePolicy
-from devops_agent.workspace import creation, errors, git, paths, queries, sandbox, sessions, store
+from devops_agent.workspace import creation, errors, git, paths, sandbox, sessions, store
 from devops_agent.workspace.models import (
     RepoInfo,
     Repository,
@@ -82,7 +82,7 @@ class WorkspaceService:
             items: list[dict[str, Any]] = []
             for workspace in store.list_workspaces(conn, status=status):
                 repository = store.get_repository(conn, workspace.id)
-                payload = queries.summary(workspace, repository)
+                payload = store.summary(workspace, repository)
                 payload["session_count"] = store.count_sessions(conn, workspace.id)
                 items.append(payload)
         return items
@@ -94,9 +94,9 @@ class WorkspaceService:
             if workspace is None:
                 raise errors.WorkspaceError(errors.NOT_FOUND, "工作区不存在")
             repository = store.get_repository(conn, workspace_id)
-            payload = queries.summary(workspace, repository)
+            payload = store.summary(workspace, repository)
             payload["session_count"] = store.count_sessions(conn, workspace_id)
-            payload["long_term_count"] = store.count_long_term(conn, queries.scope_id(workspace_id))
+            payload["long_term_count"] = store.count_long_term(conn, store.scope_id(workspace_id))
             payload["sandbox"] = sandbox.summary(workspace, store.get_sandbox(conn, workspace_id))
         return payload
 
@@ -204,7 +204,7 @@ class WorkspaceService:
             self._assert_deletable(conn, workspace, repository, force=force)
             root = Path(workspace.root_path)
             patch, root_removed = self._cleanup_managed(repository, root, workspace_id, force=force)
-            memory_deleted = store.delete_long_term(conn, queries.scope_id(workspace_id))
+            memory_deleted = store.delete_long_term(conn, store.scope_id(workspace_id))
             store.delete(conn, workspace_id)
         return {
             "id": workspace_id,
@@ -319,7 +319,7 @@ class WorkspaceService:
         self, workspace_id: str, *, limit: int = 50, offset: int = 0
     ) -> dict[str, Any]:
         self._require_enabled()
-        scope_id = queries.scope_id(workspace_id)
+        scope_id = store.scope_id(workspace_id)
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
             if workspace is None:
@@ -337,7 +337,7 @@ class WorkspaceService:
         }
 
     def control(self) -> dict[str, Any]:
-        return queries.control(self.policy, git_available=git.git_available())
+        return store.control(self.policy, git_available=git.git_available())
 
     def _require_enabled(self) -> None:
         if not self.policy.enabled:

@@ -72,6 +72,10 @@ def build_system_prompt(
     return _render_system_prompt(str(resolve_workdir(workdir)), shell or _shell_name())
 
 
+def canonical_system_prompt() -> str:
+    return _render_system_prompt("<workdir>", "<shell>")
+
+
 def prompt_fingerprint() -> str:
     payload = f"{PROMPT_ID}:{PROMPT_VERSION}\n{_render_system_prompt('<workdir>', '<shell>')}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()

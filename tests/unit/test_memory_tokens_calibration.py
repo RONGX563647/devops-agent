@@ -17,7 +17,7 @@ from agentscope.agent import ContextConfig
 from agentscope.message import SystemMsg, UserMsg
 
 from devops_agent.config import load_memory
-from devops_agent.conversation.runtime.prompt import build_system_prompt
+from devops_agent.conversation.runtime.prompt import canonical_system_prompt
 from devops_agent.memory import events
 from devops_agent.memory.budget import compute_budget
 from devops_agent.memory.observer import MemoryMiddleware
@@ -52,7 +52,7 @@ def test_current_prefix_stays_within_calibration_tolerance() -> None:
     """提示词或工具集变大超过阈值即失败：请重新跑一次实测并更新 fixture。"""
     sample = _sample()
     tools = asyncio.run(tool_schemas())
-    prompt = build_system_prompt()
+    prompt = canonical_system_prompt()
     current = estimate_prefix_tokens(prompt, tools)
     expected = int(sample["expected_tokens"])
     drift = abs(current - expected) / expected
@@ -66,7 +66,7 @@ def test_estimate_matches_sample_within_band() -> None:
     """同一份样本上估算误差不超过 8%；字符数偏差用更宽的漂移阈值单独判。"""
     sample = _sample()
     tools = asyncio.run(tool_schemas())
-    prompt = build_system_prompt()
+    prompt = canonical_system_prompt()
     current = estimate_prefix_tokens(prompt, tools)
     expected = int(sample["expected_tokens"])
     assert abs(current - expected) / expected <= float(sample["tolerance"])

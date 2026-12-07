@@ -5,11 +5,12 @@ from pathlib import Path
 from typing import Any
 
 from agentscope.agent import Agent
-from agentscope.event import UserConfirmResultEvent
+from agentscope.event import UserConfirmResultEvent, UserInterruptEvent
 from agentscope.message import Msg, TextBlock, ToolCallBlock
 from agentscope.permission import PermissionContext
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
+from devops_agent.config import DEFAULT_AGENT_KEY
 from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.conversation.runtime.chat_model import (
     MODEL_WIRE_KEYS,
@@ -22,6 +23,7 @@ from devops_agent.conversation.runtime.events import event_to_dict
 from devops_agent.conversation.runtime.profile_note import ProfileNoteMiddleware
 from devops_agent.conversation.runtime.prompt import resolve_workdir
 from devops_agent.conversation.runtime.snapshot_codec import SnapshotCodec
+from devops_agent.conversation.runtime.supervisor import participants_of, pipeline_root
 from devops_agent.execution import ExecutionTarget
 from devops_agent.execution import report as subprocess_report
 from devops_agent.memory import MemoryRuntime
@@ -54,11 +56,16 @@ def _copy_permission_context(target: PermissionContext, fresh: PermissionContext
     target.ask_rules = fresh.ask_rules
 
 
+def _driver_of(agent: Agent, driver: Any | None) -> Any:
+    return agent if driver is None else driver
+
+
 class AgentScopeRuntime:
     def __init__(
         self,
         agent: Agent,
         *,
+        driver: Any | None = None,
         profile: PermissionProfile | None = None,
         workdir: Path | None = None,
         note_middleware: ProfileNoteMiddleware | None = None,
@@ -70,8 +77,11 @@ class AgentScopeRuntime:
         search_tool: WebSearchTool | None = None,
         params: ModelParams | None = None,
         execution: ExecutionTarget | None = None,
+        agent_key: str = DEFAULT_AGENT_KEY,
     ) -> None:
         self._agent = agent
+        self._driver = _driver_of(agent, driver)
+        self._agent_key = agent_key
         self._profile = profile if profile is not None else default_profile()
         self._execution = execution
         self._workdir = workdir if workdir is not None else resolve_workdir()
@@ -93,7 +103,7 @@ class AgentScopeRuntime:
             decisions=self._decision_sink,
         )
         self._snapshots = SnapshotCodec(memory)
-        self._confirm = ConfirmBridge(agent)
+        self._confirm = ConfirmBridge(participants_of(self._driver))
         self._web_search = web_search
 
         self._search_tool = search_tool
@@ -103,6 +113,14 @@ class AgentScopeRuntime:
     @property
     def profile(self) -> PermissionProfile:
         return self._profile
+
+    @property
+    def agent(self) -> Agent:
+        return pipeline_root(self._driver)
+
+    @property
+    def agent_key(self) -> str:
+        return self._agent_key
 
     @property
     def execution(self) -> ExecutionTarget | None:
@@ -214,10 +232,10 @@ class AgentScopeRuntime:
 
         if self._search_tool is not None:
             self._search_tool.reset()
-        budget = self._frames.budget(self._agent)
+        budget = self._frames.budget(self.agent)
         if budget is not None:
             yield budget
-        async for event in self._agent.reply_stream(self._make_msg(session_id, user_input)):
+        async for event in self._driver.reply_stream(self._make_msg(session_id, user_input)):
             yield event_to_dict(event)
             for frame in self._drain_frames():
                 yield frame
@@ -234,14 +252,27 @@ class AgentScopeRuntime:
     def pending_calls(self) -> list[dict[str, Any]]:
         return self._confirm.pending_calls()
 
-    def confirm_event(self, decisions: Sequence[ConfirmDecision]) -> UserConfirmResultEvent:
-        return self._confirm.event(decisions)
+    def confirm_event(self, decisions: Sequence[ConfirmDecision]) -> list[UserConfirmResultEvent]:
+        return self._confirm.events(decisions)
+
+    def interrupt_events(self) -> list[UserInterruptEvent]:
+        return self._confirm.interrupt_events()
 
     async def resume(self, decisions: Sequence[ConfirmDecision]) -> AsyncIterator[dict[str, Any]]:
-        async for event in self._agent.reply_stream(self.confirm_event(decisions)):
-            yield event_to_dict(event)
-            for frame in self._drain_frames():
-                yield frame
+        for event in self.confirm_event(decisions):
+            async for item in self._driver.reply_stream(event):
+                yield event_to_dict(item)
+                for frame in self._drain_frames():
+                    yield frame
+        for frame in self._drain_frames():
+            yield frame
+
+    async def interrupt(self) -> AsyncIterator[dict[str, Any]]:
+        for event in self.interrupt_events():
+            async for item in self._driver.reply_stream(event):
+                yield event_to_dict(item)
+                for frame in self._drain_frames():
+                    yield frame
         for frame in self._drain_frames():
             yield frame
 

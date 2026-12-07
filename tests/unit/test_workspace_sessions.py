@@ -54,6 +54,7 @@ def test_workspace_binds_workdir_and_rebuilds_on_change(db: Path) -> None:
         web_search: bool = False,
         model_config: dict[str, Any] | None = None,
         workspace: WorkspaceRef | None = None,
+        agent_key: str = "",
     ) -> FakeRuntime:
         seen.append(workspace.id if workspace is not None else "")
         return FakeRuntime()

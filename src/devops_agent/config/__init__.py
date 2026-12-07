@@ -3,6 +3,13 @@ from __future__ import annotations
 from functools import cache
 
 from devops_agent.config import doctor as doctor
+from devops_agent.config.agents import DEFAULT_AGENT_KEY as DEFAULT_AGENT_KEY
+from devops_agent.config.agents import AgentDefinition as AgentDefinition
+from devops_agent.config.agents import UnknownAgent as UnknownAgent
+from devops_agent.config.agents import clear_agent_cache as clear_agent_cache
+from devops_agent.config.agents import default_agent as default_agent
+from devops_agent.config.agents import list_agents as list_agents
+from devops_agent.config.agents import load_agent as load_agent
 from devops_agent.config.env import load_env as load_env
 from devops_agent.config.envfile import EnvWriteError as EnvWriteError
 from devops_agent.config.envfile import read_var as read_var
@@ -73,13 +80,16 @@ __all__ = [
     "CONFIG_DB_ENV",
     "CONFIG_DIR_ENV",
     "CONFIG_REGISTRY",
+    "DEFAULT_AGENT_KEY",
     "MODE_ENV",
+    "AgentDefinition",
     "CapabilityPolicy",
     "ConfigClass",
     "ConfigConflict",
     "ConfigUnavailable",
     "ConfigSpec",
     "InvalidConfig",
+    "UnknownAgent",
     "UnknownDomain",
     "UnknownEnv",
     "ConfirmPolicy",
@@ -108,7 +118,9 @@ __all__ = [
     "TokenizerSettings",
     "WorkspacePolicy",
     "clear_cache",
+    "clear_agent_cache",
     "doctor",
+    "default_agent",
     "config_dir",
     "config_domain_classes",
     "config_spec_of",
@@ -128,6 +140,7 @@ __all__ = [
     "health",
     "invalidate_config",
     "load_capability",
+    "load_agent",
     "load_env",
     "load_gates",
     "load_gateway",
@@ -138,6 +151,7 @@ __all__ = [
     "load_policy",
     "load_sandbox",
     "load_workspace",
+    "list_agents",
     "mode",
     "patch_managed",
     "raw_overrides",

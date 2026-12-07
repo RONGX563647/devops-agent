@@ -179,29 +179,41 @@ def _activity(group: dict[str, Any]) -> str:
     return max(stamps) if stamps else str(group.get("updated_at") or "")
 
 
-def detail(service: WorkspaceService, session_id: str) -> dict[str, Any]:
-    with store.connect(service.db_path) as conn:
-        row = store.session_stat(conn, session_id)
-        if row is not None:
-            binding = store.get_session_binding(conn, session_id)
-            workspace = store.get_workspace(conn, binding.workspace_id) if binding else None
-        else:
-            row = store.unbound_session_stat(conn, session_id)
-            workspace = None
-        if row is None:
-            raise errors.WorkspaceError(errors.NOT_FOUND, "会话不存在")
-        ref = _ref(conn, workspace) if workspace is not None else None
+def _ref_value(ref: WorkspaceRef | None, name: str) -> str:
+    return str(getattr(ref, name, "") or "") if ref is not None else ""
+
+
+def _load_detail(conn: Any, session_id: str) -> tuple[dict[str, Any], WorkspaceRef | None]:
+    row = store.session_stat(conn, session_id)
+    workspace = None
+    if row is not None:
+        binding = store.get_session_binding(conn, session_id)
+        workspace = store.get_workspace(conn, binding.workspace_id) if binding else None
+    else:
+        row = store.unbound_session_stat(conn, session_id)
+    if row is None:
+        raise errors.WorkspaceError(errors.NOT_FOUND, "会话不存在")
+    return row, _ref(conn, workspace) if workspace is not None else None
+
+
+def _detail_payload(row: dict[str, Any], ref: WorkspaceRef | None) -> dict[str, Any]:
     payload = store.session_item(row)
     payload.update(
         {
-            "workspace_id": ref.id if ref is not None else "",
-            "workspace_name": ref.name if ref is not None else "",
-            "root_path": ref.root_path if ref is not None else "",
-            "source": ref.source if ref is not None else "",
-            "branch": ref.branch if ref is not None else "",
+            "workspace_id": _ref_value(ref, "id"),
+            "workspace_name": _ref_value(ref, "name"),
+            "root_path": _ref_value(ref, "root_path"),
+            "source": _ref_value(ref, "source"),
+            "branch": _ref_value(ref, "branch"),
         }
     )
     return payload
+
+
+def detail(service: WorkspaceService, session_id: str) -> dict[str, Any]:
+    with store.connect(service.db_path) as conn:
+        row, ref = _load_detail(conn, session_id)
+    return _detail_payload(row, ref)
 
 
 _MAX_TITLE = 120

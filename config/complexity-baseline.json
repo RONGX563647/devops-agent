@@ -6,19 +6,6 @@
     "src/devops_agent/config/registry.py": {
       "_build_registry": 10
     },
-    "src/devops_agent/conversation/http/context.py": {
-      "_session_facts": 9
-    },
-    "src/devops_agent/conversation/runtime/assembly.py": {
-      "_build_agent": 10
-    },
-    "src/devops_agent/conversation/runtime/bootstrap.py": {
-      "describe_sandbox": 9
-    },
-    "src/devops_agent/conversation/runtime/events.py": {
-      "_from_duck_typed": 10,
-      "_project": 9
-    },
     "src/devops_agent/devtools/prompt_lint/known_issues.py": {
       "load_known_issues": 9
     },
@@ -138,32 +125,6 @@
     },
     "src/devops_agent/tooling/web_search.py": {
       "_hit_from": 10
-    },
-    "src/devops_agent/workspace/__main__.py": {
-      "main": 10
-    },
-    "src/devops_agent/workspace/adapters/sandbox_runtime.py": {
-      "finish_session": 9,
-      "prepare": 9,
-      "sync_workspace": 9
-    },
-    "src/devops_agent/workspace/creation.py": {
-      "local": 9
-    },
-    "src/devops_agent/workspace/git.py": {
-      "clone": 10
-    },
-    "src/devops_agent/workspace/paths.py": {
-      "browse_children": 10,
-      "resolve_local_root": 10
-    },
-    "src/devops_agent/workspace/service.py": {
-      "WorkspaceService._assert_deletable": 9,
-      "WorkspaceService._cleanup_managed": 10,
-      "WorkspaceService.update": 9
-    },
-    "src/devops_agent/workspace/sessions.py": {
-      "detail": 10
     }
   },
   "description": "复杂度存量基线：只记录**超过新代码上限**的函数（文件 → 函数名 → 复杂度）。只允许下降 —— 分数上升、新增超标函数，或本次改动把函数推到上限之上，都会让门禁失败。",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
@@ -54,40 +55,63 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _cmd_list(service: WorkspaceService, args: Any) -> None:
+    _print(service.list())
+
+
+def _cmd_status(service: WorkspaceService, args: Any) -> None:
+    _print(service.detail(args.id))
+
+
+def _cmd_create(service: WorkspaceService, args: Any) -> None:
+    if bool(args.local) == bool(args.git):
+        raise errors.WorkspaceError(errors.SOURCE_INVALID, "--local 与 --git 必须二选一")
+    if args.local:
+        workspace = service.create_local(
+            args.name, args.local, args.profile, mode=args.mode, branch=args.branch
+        )
+        _print(asdict(workspace))
+        return
+    _print(
+        asdict(
+            service.create_git(
+                args.name,
+                args.git,
+                branch=args.branch,
+                credential_ref=args.credential,
+                default_profile=args.profile,
+            )
+        )
+    )
+
+
+def _cmd_bind(service: WorkspaceService, args: Any) -> None:
+    _print(asdict(service.bind_session(args.session, args.id)))
+
+
+def _cmd_archive(service: WorkspaceService, args: Any) -> None:
+    _print(asdict(service.archive(args.id)))
+
+
+def _cmd_delete(service: WorkspaceService, args: Any) -> None:
+    _print(service.delete(args.id, force=args.force))
+
+
+_HANDLERS: dict[str, Callable[[WorkspaceService, Any], None]] = {
+    "list": _cmd_list,
+    "status": _cmd_status,
+    "create": _cmd_create,
+    "bind": _cmd_bind,
+    "archive": _cmd_archive,
+    "delete": _cmd_delete,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     service = _service()
     try:
-        if args.command == "list":
-            _print(service.list())
-        elif args.command == "status":
-            _print(service.detail(args.id))
-        elif args.command == "create":
-            if bool(args.local) == bool(args.git):
-                raise errors.WorkspaceError(errors.SOURCE_INVALID, "--local 与 --git 必须二选一")
-            if args.local:
-                workspace = service.create_local(
-                    args.name, args.local, args.profile, mode=args.mode, branch=args.branch
-                )
-                _print(asdict(workspace))
-            else:
-                _print(
-                    asdict(
-                        service.create_git(
-                            args.name,
-                            args.git,
-                            branch=args.branch,
-                            credential_ref=args.credential,
-                            default_profile=args.profile,
-                        )
-                    )
-                )
-        elif args.command == "bind":
-            _print(asdict(service.bind_session(args.session, args.id)))
-        elif args.command == "archive":
-            _print(asdict(service.archive(args.id)))
-        elif args.command == "delete":
-            _print(service.delete(args.id, force=args.force))
+        _HANDLERS[args.command](service, args)
     except errors.WorkspaceError as exc:
         print(json.dumps({"error": exc.code, "message": exc.message, **exc.extra}), file=sys.stderr)
         return 2

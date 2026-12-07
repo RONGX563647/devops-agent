@@ -175,38 +175,45 @@ def warn_memory_backend() -> None:
         )
 
 
-def describe_sandbox(state: Any) -> dict[str, Any]:
+def _sandbox_payload(state: Any) -> dict[str, Any]:
     manager = getattr(state, "sandbox_manager", None)
-    execution = getattr(state, "execution", None)
-    error = getattr(state, "sandbox_error", None)
     if manager is not None:
-        payload: dict[str, Any] = dict(manager.status())
-    else:
-        mode = execution.mode if execution is not None else "local"
-        payload = {
-            "mode": mode,
-            "effective": mode,
-            "provider": mode,
-            "degraded": False,
-            "reason": "",
-            "workspace_id": "",
-            "sandbox_id": execution.sandbox_id if execution is not None else "",
-            "image": "",
-            "host_workdir": str(execution.host_workdir) if execution is not None else "",
-            "tool_workdir": execution.tool_workdir if execution is not None else "",
-            "containers": 0,
-            "init_ms": execution.init_ms if execution is not None else 0,
-            "reused": None,
-            "bootstrap_skipped": None,
-        }
-    if error is not None:
-        message = getattr(error, "message", "") or ""
-        code = getattr(error, "code", "sandbox_unavailable")
-        payload.update(describe_failure(code, message))
-        payload["state"] = "failed"
-        payload["degraded"] = True
-        payload["reason"] = f"{code}: {message}".strip(": ")
+        return dict(manager.status())
+    execution = getattr(state, "execution", None)
+    mode = execution.mode if execution is not None else "local"
+    return {
+        "mode": mode,
+        "effective": mode,
+        "provider": mode,
+        "degraded": False,
+        "reason": "",
+        "workspace_id": "",
+        "sandbox_id": execution.sandbox_id if execution is not None else "",
+        "image": "",
+        "host_workdir": str(execution.host_workdir) if execution is not None else "",
+        "tool_workdir": execution.tool_workdir if execution is not None else "",
+        "containers": 0,
+        "init_ms": execution.init_ms if execution is not None else 0,
+        "reused": None,
+        "bootstrap_skipped": None,
+    }
 
+
+def _apply_sandbox_error(state: Any, payload: dict[str, Any]) -> None:
+    error = getattr(state, "sandbox_error", None)
+    if error is None:
+        return
+    message = getattr(error, "message", "") or ""
+    code = getattr(error, "code", "sandbox_unavailable")
+    payload.update(describe_failure(code, message))
+    payload["state"] = "failed"
+    payload["degraded"] = True
+    payload["reason"] = f"{code}: {message}".strip(": ")
+
+
+def describe_sandbox(state: Any) -> dict[str, Any]:
+    payload = _sandbox_payload(state)
+    _apply_sandbox_error(state, payload)
     payload["subprocess"] = subprocess_report()
     return payload
 

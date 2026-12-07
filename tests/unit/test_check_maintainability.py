@@ -84,6 +84,18 @@ def test_check_flags_regression_against_baseline() -> None:
     assert any("可维护性下降" in item for item in failures)
 
 
+def test_check_tolerates_float_drift_across_platforms() -> None:
+    measured = {"src/x.py": {"mi": 17.09, "volume": 100, "complexity": 10, "sloc": 100}}
+    baseline = {"src/x.py": {"mi": 17.12, "volume": 100, "complexity": 10, "sloc": 100}}
+    assert gate._check(measured, baseline, 20.0, [], set()) == []
+
+
+def test_check_ignores_rise_below_floor() -> None:
+    measured = {"src/x.py": {"mi": 17.12, "volume": 100, "complexity": 10, "sloc": 100}}
+    baseline = {"src/x.py": {"mi": 17.09, "volume": 100, "complexity": 10, "sloc": 100}}
+    assert gate._check(measured, baseline, 20.0, [], set()) == []
+
+
 def test_check_flags_debt_repaid() -> None:
     measured = {"src/x.py": {"mi": 25.0, "volume": 100, "complexity": 10, "sloc": 100}}
     baseline = {"src/x.py": {"mi": 15.0, "volume": 100, "complexity": 10, "sloc": 100}}

@@ -169,7 +169,7 @@ Phase A 必须先做：否则「删注释 → MI 掉分」会与新门禁打架�
   不在脚本里另存一份数字。
 - 本 PR 不改任何源码：基线记录了 14 个低于 20 的文件。
 
-验收（已过）：`tests/unit/test_check_maintainability.py` 14 个用例，覆盖「行内注释不改变
+验收（已过）：`tests/unit/test_check_maintainability.py` 16 个用例，覆盖「行内注释不改变
 结构 MI」「体积增大 → MI 下降」「单类方法数统计」「新增低分 / 回归 / 欠债已还 / 基线失效」
 「方法数豁免」；`check_maintainability.py` 在 `src` 上退出码 0，最低分 0.0。
 
@@ -235,6 +235,15 @@ B3（`web/src`）：
 - 单类方法数 > 20 且不在 method_limit_exempt 里 → 失败
 ```
 
+两处实现细节由 CI 实测倒逼出来：
+
+- **浮点漂移容忍 0.1**：radon 的 Halstead / MI 在 Linux 与 Windows 上会给出微小差异
+  （实测 `evaluation/cli.py` 17.09 → 17.12、`sandbox_runtime.py` 3.24 → 3.26）。
+  判定改为「低于基线超过 `TOLERANCE = 0.1` 才算退化」；**上升到下限之前不要求销账**，
+  只有真正越过 20 才要求从基线删除 —— 否则每次跨平台运行都会被误报。
+- **基线写盘固定 LF**：`--write-baseline` 在 Windows 上默认写 CRLF，会让 `line endings`
+  门禁失败；写盘显式传 `newline="\n"`。
+
 方法数这一条没有停在 warning：`method_limit_exempt` 只登记当前 4 个存量类
 （`CapabilityService` 45、`SandboxManager` 41、`WorkspaceService` 29、`RunRecorder` 26），
 新增类一旦超过 20 直接失败，存量类拆分后必须从豁免里删除。这样 Phase D 的收敛
@@ -248,7 +257,7 @@ B3（`web/src`）：
 | `.github/workflows/ci.yml` | 同名 step |
 | `AGENTS.md` §2.2 表格 | 新增一行 |
 | `config/gates.yaml` | `maintainability_min: 20`、`max_methods_per_class: 20` |
-| `tests/unit/test_check_maintainability.py` | 14 个用例，覆盖 4 类判定与豁免 |
+| `tests/unit/test_check_maintainability.py` | 16 个用例，覆盖 4 类判定、浮点漂移与豁免 |
 
 ### Phase D —— 拆大文件到 MI ≥ 20（4–5 个 PR，按模块分组）
 

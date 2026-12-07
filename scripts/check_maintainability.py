@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "config" / "maintainability-baseline.json"
 GATES = ROOT / "config" / "gates.yaml"
 
+TOLERANCE = 0.1
+
 
 def _limits() -> tuple[float, int]:
     data = yaml.safe_load(GATES.read_text(encoding="utf-8")) or {}
@@ -47,6 +49,7 @@ def _write(measured: dict[str, dict[str, float | int]], floor: float, limit: int
     BASELINE.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     print(f"wrote {BASELINE.relative_to(ROOT)} ({len(files)} files below {floor})")
 
@@ -62,15 +65,12 @@ def _check(
     for path, score in sorted(measured.items()):
         allowed = baseline.get(path)
         value = float(score["mi"])
-        if value < floor:
-            if allowed is None:
-                failures.append(f"{path}: MI {value} < {floor}（新增低分文件）")
-            elif value < float(allowed["mi"]):
-                failures.append(f"{path}: MI {value} < 基线 {allowed['mi']}（可维护性下降）")
-            elif value > float(allowed["mi"]):
-                failures.append(
-                    f"{path}: MI {value} > 基线 {allowed['mi']}，请更新基线（欠债已还）"
-                )
+        if value >= floor:
+            continue
+        if allowed is None:
+            failures.append(f"{path}: MI {value} < {floor}（新增低分文件）")
+        elif value < float(allowed["mi"]) - TOLERANCE:
+            failures.append(f"{path}: MI {value} < 基线 {allowed['mi']}（可维护性下降）")
     for path in sorted(baseline):
         current = measured.get(path)
         if current is None:

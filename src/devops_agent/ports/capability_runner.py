@@ -64,19 +64,24 @@ class CapabilityRunner(Protocol):
     async def materialize_skill(self, skill: SkillFiles) -> MaterializeResult: ...
 
 
+def _schema_of(item: Mapping[str, object]) -> Mapping[str, object]:
+    schema = item.get("input_schema") or item.get("inputSchema") or {}
+    return schema if isinstance(schema, Mapping) else {}
+
+
+def _tool_from_schema(item: Mapping[str, object], name: str) -> DiscoveredTool:
+    return DiscoveredTool(
+        name=name,
+        description=str(item.get("description") or ""),
+        input_schema=_schema_of(item),
+        read_only=bool(item.get("read_only") or item.get("readOnlyHint")),
+    )
+
+
 def tools_from_schemas(schemas: Sequence[Mapping[str, object]]) -> tuple[DiscoveredTool, ...]:
     tools: list[DiscoveredTool] = []
     for item in schemas:
         name = str(item.get("name") or "")
-        if not name:
-            continue
-        schema = item.get("input_schema") or item.get("inputSchema") or {}
-        tools.append(
-            DiscoveredTool(
-                name=name,
-                description=str(item.get("description") or ""),
-                input_schema=schema if isinstance(schema, Mapping) else {},
-                read_only=bool(item.get("read_only") or item.get("readOnlyHint")),
-            )
-        )
+        if name:
+            tools.append(_tool_from_schema(item, name))
     return tuple(tools)

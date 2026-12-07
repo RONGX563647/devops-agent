@@ -152,25 +152,27 @@ def _classify(exc: BaseException, mode: Mode) -> str:
     return CODE_START_FAILED
 
 
-def _classify_opensandbox(text: str) -> str:
-    if any(
-        word in text
-        for word in (
+_OPENSANDBOX_MARKERS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        (
             "all connection attempts failed",
             "network connectivity error",
             "connection refused",
             "failed to establish a new connection",
-        )
-    ):
-        return CODE_ENDPOINT_UNREACHABLE
-    if any(marker in text for marker in ("<html", "<!doctype html", "<head>")):
-        return CODE_ENDPOINT_CONFLICT
-    if "bootstrap" in text:
-        return CODE_BOOTSTRAP_FAILED
-    if any(word in text for word in ("401", "403", "auth", "unauthorized", "permission")):
-        return CODE_AUTH_FAILED
-    if "image" in text or "manifest" in text:
-        return CODE_IMAGE_UNAVAILABLE
+        ),
+        CODE_ENDPOINT_UNREACHABLE,
+    ),
+    (("<html", "<!doctype html", "<head>"), CODE_ENDPOINT_CONFLICT),
+    (("bootstrap",), CODE_BOOTSTRAP_FAILED),
+    (("401", "403", "auth", "unauthorized", "permission"), CODE_AUTH_FAILED),
+    (("image", "manifest"), CODE_IMAGE_UNAVAILABLE),
+)
+
+
+def _classify_opensandbox(text: str) -> str:
+    for markers, code in _OPENSANDBOX_MARKERS:
+        if any(marker in text for marker in markers):
+            return code
     return CODE_START_FAILED
 
 

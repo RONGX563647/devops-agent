@@ -74,6 +74,25 @@ def _tool_from_raw(tool: Any) -> DiscoveredTool:
     )
 
 
+async def _probe_client(client: MCPClient, spec: McpServerSpec, stateful: bool) -> ProbeResult:
+    connected = False
+    try:
+        if stateful:
+            await client.connect()
+            connected = True
+        raw = await asyncio.wait_for(client.list_raw_tools(), timeout=spec.timeout_seconds)
+        return ProbeResult(True, tools=tuple(_tool_from_raw(item) for item in raw))
+    except TimeoutError:
+        return ProbeResult(False, error_code="capability_probe_timeout", error="探测超时")
+    except _SecretMissing as exc:
+        return ProbeResult(False, error_code="capability_secret_missing", error=str(exc))
+    except Exception as exc:  # noqa: BLE001 - MCP 服务端错误要变成可读原因
+        return ProbeResult(False, error_code="capability_probe_failed", error=str(exc))
+    finally:
+        if stateful and connected:
+            await client.close(ignore_errors=True)
+
+
 def _chunk_text(chunk: Any) -> str:
     parts: list[str] = []
     for block in getattr(chunk, "content", []) or []:
@@ -93,22 +112,7 @@ class LocalCapabilityRunner:
             return ProbeResult(False, error_code="capability_secret_missing", error=str(exc))
         except Exception as exc:  # noqa: BLE001 - 非法配置是用户输入，不是进程错误
             return ProbeResult(False, error_code="capability_probe_failed", error=str(exc))
-        connected = False
-        try:
-            if stateful:
-                await client.connect()
-                connected = True
-            raw = await asyncio.wait_for(client.list_raw_tools(), timeout=spec.timeout_seconds)
-            return ProbeResult(True, tools=tuple(_tool_from_raw(item) for item in raw))
-        except TimeoutError:
-            return ProbeResult(False, error_code="capability_probe_timeout", error="探测超时")
-        except _SecretMissing as exc:
-            return ProbeResult(False, error_code="capability_secret_missing", error=str(exc))
-        except Exception as exc:  # noqa: BLE001 - MCP 服务端错误要变成可读原因
-            return ProbeResult(False, error_code="capability_probe_failed", error=str(exc))
-        finally:
-            if stateful and connected:
-                await client.close(ignore_errors=True)
+        return await _probe_client(client, spec, stateful)
 
     async def call_mcp(
         self,

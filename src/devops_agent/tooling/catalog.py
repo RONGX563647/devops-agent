@@ -151,6 +151,18 @@ def write_group(tools: Sequence[FunctionTool]) -> ToolGroup:
     return ToolGroup(name="write", description="写入工具集", tools=list(tools))
 
 
+def _spec_text(value: Any) -> str:
+    return str(value or "")
+
+
+def _spec_args(value: Any) -> tuple[str, ...]:
+    return tuple(str(item) for item in value or ())
+
+
+def _spec_map(value: Any) -> dict[str, str]:
+    return {str(key): str(item) for key, item in (value or {}).items()}
+
+
 def _server_spec(server: Capability, timeout: float = 30.0) -> McpServerSpec:
     spec = server.spec
     return McpServerSpec(
@@ -158,11 +170,11 @@ def _server_spec(server: Capability, timeout: float = 30.0) -> McpServerSpec:
         name=server.name,
         transport=str(server.transport or "stdio"),
         placement=server.placement,
-        command=str(spec.get("command") or ""),
-        args=tuple(str(item) for item in spec.get("args") or ()),
-        env={str(key): str(value) for key, value in (spec.get("env") or {}).items()},
-        url=str(spec.get("url") or ""),
-        headers={str(key): str(value) for key, value in (spec.get("headers") or {}).items()},
+        command=_spec_text(spec.get("command")),
+        args=_spec_args(spec.get("args")),
+        env=_spec_map(spec.get("env")),
+        url=_spec_text(spec.get("url")),
+        headers=_spec_map(spec.get("headers")),
         timeout_seconds=timeout,
     )
 

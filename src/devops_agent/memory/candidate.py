@@ -67,6 +67,18 @@ def _bare(text: str) -> str:
     return residual.strip()
 
 
+def _json_wrapped(body: str) -> bool:
+    if body[0] not in "{[":
+        return False
+    if body[-1] in "}]":
+        return True
+    try:
+        parsed = json.loads(body)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(parsed, (dict, list))
+
+
 def _drop_line(line: str) -> bool:
     body = line.strip()
     if not body:
@@ -75,15 +87,7 @@ def _drop_line(line: str) -> bool:
         return True
     if body in _JSON_EDGE or _JSON_KEY.match(body):
         return True
-    if body[0] in "{[":
-        if body[-1] in "}]":
-            return True
-        try:
-            parsed = json.loads(body)
-        except (ValueError, TypeError):
-            return False
-        return isinstance(parsed, (dict, list))
-    return False
+    return _json_wrapped(body)
 
 
 def clean_assistant(text: str) -> str:

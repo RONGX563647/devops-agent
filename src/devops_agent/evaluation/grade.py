@@ -273,6 +273,10 @@ def _result_for(trace: TraceRecord, case: Case) -> dict[str, Any]:
     }
 
 
+def _results_for(traces: list[TraceRecord], by_id: dict[str, Case]) -> list[dict[str, Any]]:
+    return [_result_for(trace, by_id[trace.case_id]) for trace in traces if trace.case_id in by_id]
+
+
 async def grade_traces(
     cases: list[Case],
     traces: list[TraceRecord],
@@ -284,22 +288,12 @@ async def grade_traces(
     judge_level: str = "hard",
 ) -> list[dict[str, Any]]:
     active_plan = plan or load_plan()
-    by_id = {case.id: case for case in cases}
-    results: list[dict[str, Any]] = []
-    for trace in traces:
-        case = by_id.get(trace.case_id)
-        if case is not None:
-            results.append(_result_for(trace, case))
-
+    results = _results_for(traces, {case.id: case for case in cases})
     declared = {case.id for case in cases if case.judge}
-
     if not judge:
         _finish(results, judge_level="off", declared=declared)
         return results
-
-    if model is None:
-        model = judge_model(judge_model_name)
-
+    model = model or judge_model(judge_model_name)
     await _apply_judge(active_plan, model, cases, traces, results)
     _finish(results, judge_level=judge_level, declared=declared)
     return results

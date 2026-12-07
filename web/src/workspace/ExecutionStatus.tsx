@@ -42,6 +42,147 @@ function toneOf(status: SandboxStatus): string {
   return 'is-ok';
 }
 
+function StatusBar({ data, tone, isolation }: { data: SandboxStatus; tone: string; isolation: string }) {
+  return (
+    <div className="exec-bar">
+      <span className={`exec-badge ${tone}`} role="status" aria-live="polite">
+        <span className="exec-dot" aria-hidden="true" />
+        {MODE_LABEL[data.effective] ?? data.effective} · {isolation}
+      </span>
+      {data.state === 'degraded' || data.state === 'failed' ? (
+        <span className="exec-code mono">{data.code || 'degraded'}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function CheckingBanner({ data, onDiagnose }: { data: SandboxStatus; onDiagnose: () => void }) {
+  return (
+    <div className="exec-banner is-info" role="status">
+      <span className="exec-banner-title">正在准备执行环境</span>
+      <span className="exec-banner-body">
+        {STAGE_LABEL[data.progress.stage] ?? data.progress.stage} · 已用{' '}
+        {Math.round(data.progress.elapsed_ms / 1000)}s
+      </span>
+      <span className="exec-actions">
+        <button type="button" className="exec-btn" onClick={onDiagnose}>
+          查看诊断
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function FailedBanner({
+  data,
+  onRetry,
+  onDiagnose,
+}: {
+  data: SandboxStatus;
+  onRetry: () => void;
+  onDiagnose: () => void;
+}) {
+  return (
+    <div className="exec-blocked" role="alert">
+      <span className="exec-banner-title">执行环境不可用，已阻止发送</span>
+      <span className="exec-banner-body">
+        {data.message || data.hint || '初始化失败'}
+        {data.code ? <span className="exec-code mono"> {data.code}</span> : null}
+      </span>
+      {data.hint ? <span className="exec-hint">{data.hint}</span> : null}
+      <span className="exec-actions">
+        {data.retryable ? (
+          <button type="button" className="exec-btn is-primary" onClick={onRetry}>
+            重试
+          </button>
+        ) : null}
+        <button type="button" className="exec-btn" onClick={onDiagnose}>
+          查看诊断
+        </button>
+        <Link className="exec-btn" to="/?tab=settings&domain=sandbox">
+          打开设置
+        </Link>
+      </span>
+    </div>
+  );
+}
+
+function DegradedBanner({
+  data,
+  onRetry,
+  onDiagnose,
+  onDismiss,
+}: {
+  data: SandboxStatus;
+  onRetry: () => void;
+  onDiagnose: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="exec-banner is-warn" role="status">
+      <span className="exec-banner-title">已回退到本机执行（无隔离）</span>
+      <span className="exec-banner-body">
+        {data.message || data.hint || data.reason || '远端执行环境不可用'}
+        {data.code ? <span className="exec-code mono"> {data.code}</span> : null}
+      </span>
+      {data.hint ? <span className="exec-hint">{data.hint}</span> : null}
+      <span className="exec-actions">
+        <button type="button" className="exec-btn" onClick={onDiagnose}>
+          查看诊断
+        </button>
+        {data.retryable ? (
+          <button type="button" className="exec-btn" onClick={onRetry}>
+            重试连接
+          </button>
+        ) : null}
+        <button type="button" className="exec-btn is-ghost" onClick={onDismiss}>
+          本次继续
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function DoctorPanel({
+  diagnosing,
+  checkError,
+  checks,
+  onClose,
+}: {
+  diagnosing: boolean;
+  checkError: string;
+  checks: SandboxCheck[];
+  onClose: () => void;
+}) {
+  return (
+    <div className="exec-doctor" role="region" aria-label="执行环境诊断">
+      <div className="exec-doctor-head">
+        <span>诊断结果</span>
+        <button type="button" className="exec-btn is-ghost" onClick={onClose}>
+          收起
+        </button>
+      </div>
+      {diagnosing ? <span className="exec-banner-body">检查中…</span> : null}
+      {checkError ? <span className="exec-banner-body">{checkError}</span> : null}
+      <ul className="exec-check-list">
+        {checks.map((item) => (
+          <li key={item.id} className={`exec-check is-${item.status}`}>
+            <span className="exec-check-icon" aria-hidden="true">
+              {CHECK_ICON[item.status]}
+            </span>
+            <span className="exec-check-label">{item.label}</span>
+            <span className={`exec-check-status is-${item.status}`}>
+              {item.status === 'pass' ? '通过' : item.status === 'fail' ? '失败' : '跳过'}
+            </span>
+            {item.detail ? <span className="exec-check-detail">{item.detail}</span> : null}
+            {item.fix ? <CopyCommand command={item.fix} /> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ExecutionStatus() {
   const queryClient = useQueryClient();
   const [dismissed, setDismissed] = useState(false);
@@ -101,107 +242,32 @@ export function ExecutionStatus() {
 
   return (
     <div className="exec-wrap">
-      <div className="exec-bar">
-        <span className={`exec-badge ${tone}`} role="status" aria-live="polite">
-          <span className="exec-dot" aria-hidden="true" />
-          {MODE_LABEL[data.effective] ?? data.effective} · {isolation}
-        </span>
-        {data.state === 'degraded' || data.state === 'failed' ? (
-          <span className="exec-code mono">{data.code || 'degraded'}</span>
-        ) : null}
-      </div>
-
+      <StatusBar data={data} tone={tone} isolation={isolation} />
       {data.state === 'checking' ? (
-        <div className="exec-banner is-info" role="status">
-          <span className="exec-banner-title">正在准备执行环境</span>
-          <span className="exec-banner-body">
-            {STAGE_LABEL[data.progress.stage] ?? data.progress.stage} · 已用{' '}
-            {Math.round(data.progress.elapsed_ms / 1000)}s
-          </span>
-          <span className="exec-actions">
-            <button type="button" className="exec-btn" onClick={() => void diagnose()}>
-              查看诊断
-            </button>
-          </span>
-        </div>
+        <CheckingBanner data={data} onDiagnose={() => void diagnose()} />
       ) : null}
-
       {data.state === 'failed' ? (
-        <div className="exec-blocked" role="alert">
-          <span className="exec-banner-title">执行环境不可用，已阻止发送</span>
-          <span className="exec-banner-body">
-            {data.message || data.hint || '初始化失败'}
-            {data.code ? <span className="exec-code mono"> {data.code}</span> : null}
-          </span>
-          {data.hint ? <span className="exec-hint">{data.hint}</span> : null}
-          <span className="exec-actions">
-            {data.retryable ? (
-              <button type="button" className="exec-btn is-primary" onClick={() => void retry()}>
-                重试
-              </button>
-            ) : null}
-            <button type="button" className="exec-btn" onClick={() => void diagnose()}>
-              查看诊断
-            </button>
-            <Link className="exec-btn" to="/?tab=settings&domain=sandbox">
-              打开设置
-            </Link>
-          </span>
-        </div>
+        <FailedBanner
+          data={data}
+          onRetry={() => void retry()}
+          onDiagnose={() => void diagnose()}
+        />
       ) : null}
-
       {data.state === 'degraded' && !dismissed ? (
-        <div className="exec-banner is-warn" role="status">
-          <span className="exec-banner-title">
-            已回退到本机执行（无隔离）
-          </span>
-          <span className="exec-banner-body">
-            {data.message || data.hint || data.reason || '远端执行环境不可用'}
-            {data.code ? <span className="exec-code mono"> {data.code}</span> : null}
-          </span>
-          {data.hint ? <span className="exec-hint">{data.hint}</span> : null}
-          <span className="exec-actions">
-            <button type="button" className="exec-btn" onClick={() => void diagnose()}>
-              查看诊断
-            </button>
-            {data.retryable ? (
-              <button type="button" className="exec-btn" onClick={() => void retry()}>
-                重试连接
-              </button>
-            ) : null}
-            <button type="button" className="exec-btn is-ghost" onClick={() => setDismissed(true)}>
-              本次继续
-            </button>
-          </span>
-        </div>
+        <DegradedBanner
+          data={data}
+          onRetry={() => void retry()}
+          onDiagnose={() => void diagnose()}
+          onDismiss={() => setDismissed(true)}
+        />
       ) : null}
-
       {doctorOpen ? (
-        <div className="exec-doctor" role="region" aria-label="执行环境诊断">
-          <div className="exec-doctor-head">
-            <span>诊断结果</span>
-            <button type="button" className="exec-btn is-ghost" onClick={() => setDoctorOpen(false)}>
-              收起
-            </button>
-          </div>
-          {diagnosing ? <span className="exec-banner-body">检查中…</span> : null}
-          {checkError ? <span className="exec-banner-body">{checkError}</span> : null}
-          <ul className="exec-check-list">
-            {checks.map((item) => (
-              <li key={item.id} className={`exec-check is-${item.status}`}>
-                <span className="exec-check-icon" aria-hidden="true">
-                  {CHECK_ICON[item.status]}
-                </span>
-                <span className="exec-check-label">{item.label}</span>
-                <span className={`exec-check-status is-${item.status}`}>
-                  {item.status === 'pass' ? '通过' : item.status === 'fail' ? '失败' : '跳过'}
-                </span>
-                {item.detail ? <span className="exec-check-detail">{item.detail}</span> : null}
-                {item.fix ? <CopyCommand command={item.fix} /> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <DoctorPanel
+          diagnosing={diagnosing}
+          checkError={checkError}
+          checks={checks}
+          onClose={() => setDoctorOpen(false)}
+        />
       ) : null}
     </div>
   );

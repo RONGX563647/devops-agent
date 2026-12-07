@@ -54,6 +54,112 @@ interface CardProps {
   variant?: 'card' | 'pane';
 }
 
+function CardFacts({
+  item,
+  session,
+  overrideLive,
+  overrideLabel,
+}: {
+  item: CapabilityItem;
+  session: string | null;
+  overrideLive: boolean;
+  overrideLabel: string;
+}) {
+  return (
+    <dl className="cap-kv">
+      {item.kind === 'mcp' ? (
+        <>
+          <dt>传输</dt>
+          <dd className="mono">{item.transport ?? '—'}</dd>
+          <dt>工具</dt>
+          <dd>
+            {item.tool_count} 个
+            {item.write_tool_count > 0 ? ` · 其中 ${item.write_tool_count} 个会写` : ''}
+          </dd>
+        </>
+      ) : (
+        <>
+          <dt>来源</dt>
+          <dd>{item.builtin ? '随项目发布' : '用户导入'}</dd>
+        </>
+      )}
+      <dt>最近探测</dt>
+      <dd className="mono">{item.last_probe_at ?? '—'}</dd>
+      {session && (
+        <>
+          <dt>本会话</dt>
+          <dd>
+            <span className={`cap-tag ${overrideLive ? 'is-ok' : 'is-warn'}`}>{overrideLabel}</span>
+          </dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+function CardActions({
+  item,
+  session,
+  hasOverride,
+  busy,
+  probePending,
+  removePending,
+  confirming,
+  onProbe,
+  onBind,
+  onUnbind,
+  onRemove,
+  onAskDelete,
+  onCancelDelete,
+}: {
+  item: CapabilityItem;
+  session: string | null;
+  hasOverride: boolean;
+  busy: boolean;
+  probePending: boolean;
+  removePending: boolean;
+  confirming: boolean;
+  onProbe: () => void;
+  onBind: (enabled: boolean) => void;
+  onUnbind: () => void;
+  onRemove: () => void;
+  onAskDelete: () => void;
+  onCancelDelete: () => void;
+}) {
+  return (
+    <div className="cap-actions">
+      <button type="button" onClick={onProbe} disabled={probePending}>
+        {probePending ? '探测中…' : '重新探测'}
+      </button>
+      {session &&
+        (hasOverride ? (
+          <button type="button" onClick={onUnbind} disabled={busy}>
+            恢复跟随全局
+          </button>
+        ) : (
+          <button type="button" onClick={() => onBind(!item.enabled)} disabled={busy}>
+            {item.enabled ? '仅本会话关闭' : '仅本会话打开'}
+          </button>
+        ))}
+      {!item.builtin &&
+        (confirming ? (
+          <span className="cap-confirm">
+            <button type="button" className="is-danger" onClick={onRemove} disabled={removePending}>
+              {removePending ? '删除中…' : '确认删除'}
+            </button>
+            <button type="button" onClick={onCancelDelete}>
+              取消
+            </button>
+          </span>
+        ) : (
+          <button type="button" onClick={onAskDelete}>
+            删除
+          </button>
+        ))}
+    </div>
+  );
+}
+
 export function CapabilityCard({ item, effective, session, variant = 'card' }: CardProps) {
   const [open, setOpen] = useState(variant === 'pane');
   const [confirming, setConfirming] = useState(false);
@@ -141,36 +247,12 @@ export function CapabilityCard({ item, effective, session, variant = 'card' }: C
       {open && (
         <div className="cap-card-body" id={panelId}>
           <p>{item.description || '（没有写说明）'}</p>
-          <dl className="cap-kv">
-            {item.kind === 'mcp' ? (
-              <>
-                <dt>传输</dt>
-                <dd className="mono">{item.transport ?? '—'}</dd>
-                <dt>工具</dt>
-                <dd>
-                  {item.tool_count} 个
-                  {item.write_tool_count > 0 ? ` · 其中 ${item.write_tool_count} 个会写` : ''}
-                </dd>
-              </>
-            ) : (
-              <>
-                <dt>来源</dt>
-                <dd>{item.builtin ? '随项目发布' : '用户导入'}</dd>
-              </>
-            )}
-            <dt>最近探测</dt>
-            <dd className="mono">{item.last_probe_at ?? '—'}</dd>
-            {session && (
-              <>
-                <dt>本会话</dt>
-                <dd>
-                  <span className={`cap-tag ${overrideLive ? 'is-ok' : 'is-warn'}`}>
-                    {overrideLabel}
-                  </span>
-                </dd>
-              </>
-            )}
-          </dl>
+          <CardFacts
+            item={item}
+            session={session}
+            overrideLive={overrideLive}
+            overrideLabel={overrideLabel}
+          />
 
           {detail.isLoading && <p className="cap-hint">正在读取详情…</p>}
           {detail.isError && (
@@ -185,41 +267,21 @@ export function CapabilityCard({ item, effective, session, variant = 'card' }: C
 
           {item.last_error && <p className="error-text">{item.last_error}</p>}
 
-          <div className="cap-actions">
-            <button type="button" onClick={() => probe.mutate()} disabled={probe.isPending}>
-              {probe.isPending ? '探测中…' : '重新探测'}
-            </button>
-            {session &&
-              (override ? (
-                <button type="button" onClick={() => unbind.mutate()} disabled={busy}>
-                  恢复跟随全局
-                </button>
-              ) : (
-                <button type="button" onClick={() => bind.mutate(!item.enabled)} disabled={busy}>
-                  {item.enabled ? '仅本会话关闭' : '仅本会话打开'}
-                </button>
-              ))}
-            {!item.builtin &&
-              (confirming ? (
-                <span className="cap-confirm">
-                  <button
-                    type="button"
-                    className="is-danger"
-                    onClick={() => remove.mutate()}
-                    disabled={remove.isPending}
-                  >
-                    {remove.isPending ? '删除中…' : '确认删除'}
-                  </button>
-                  <button type="button" onClick={() => setConfirming(false)}>
-                    取消
-                  </button>
-                </span>
-              ) : (
-                <button type="button" onClick={() => setConfirming(true)}>
-                  删除
-                </button>
-              ))}
-          </div>
+          <CardActions
+            item={item}
+            session={session}
+            hasOverride={Boolean(override)}
+            busy={busy}
+            probePending={probe.isPending}
+            removePending={remove.isPending}
+            confirming={confirming}
+            onProbe={() => probe.mutate()}
+            onBind={(enabled) => bind.mutate(enabled)}
+            onUnbind={() => unbind.mutate()}
+            onRemove={() => remove.mutate()}
+            onAskDelete={() => setConfirming(true)}
+            onCancelDelete={() => setConfirming(false)}
+          />
           {!item.enabled && (
             <p className="cap-hint">
               停用只影响下一轮装配；已在本轮下发的工具不会中途撤销。

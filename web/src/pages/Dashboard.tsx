@@ -21,6 +21,18 @@ function formatMs(ms: number | null): string {
   return formatDuration(ms);
 }
 
+function formatRate(value: number | null | undefined): string {
+  return value === null || value === undefined ? '—' : `${(value * 100).toFixed(1)}%`;
+}
+
+function formatCacheRate(tokens: {
+  cache_hit_rate: number | null;
+  cache_recorded: boolean;
+} | undefined): string {
+  if (tokens?.cache_hit_rate === null || tokens?.cache_hit_rate === undefined) return '—';
+  return tokens.cache_recorded ? `${(tokens.cache_hit_rate * 100).toFixed(1)}%` : '无缓存数据';
+}
+
 interface Props {
   /** 工作区视图传入：指标只统计该工作区；Standalone 路由不传，保持全局口径。 */
   workspaceId?: string | null;
@@ -138,29 +150,15 @@ export function Dashboard({ workspaceId = null }: Props = {}) {
             </li>
             <li>
               <span>工具失败率</span>
-              <strong className="mono">
-                {b?.tool.failure_rate === null || b?.tool.failure_rate === undefined
-                  ? '—'
-                  : `${(b.tool.failure_rate * 100).toFixed(1)}%`}
-              </strong>
+              <strong className="mono">{formatRate(b?.tool.failure_rate)}</strong>
             </li>
             <li>
               <span>权限拒绝率</span>
-              <strong className="mono">
-                {b?.permission.deny_rate === null || b?.permission.deny_rate === undefined
-                  ? '—'
-                  : `${(b.permission.deny_rate * 100).toFixed(1)}%`}
-              </strong>
+              <strong className="mono">{formatRate(b?.permission.deny_rate)}</strong>
             </li>
             <li>
               <span>缓存命中率</span>
-              <strong className="mono">
-                {b?.tokens.cache_hit_rate === null || b?.tokens.cache_hit_rate === undefined
-                  ? '—'
-                  : b.tokens.cache_recorded
-                    ? `${(b.tokens.cache_hit_rate * 100).toFixed(1)}%`
-                    : '无缓存数据'}
-              </strong>
+              <strong className="mono">{formatCacheRate(b?.tokens)}</strong>
             </li>
             <li>
               <span>单次 token</span>

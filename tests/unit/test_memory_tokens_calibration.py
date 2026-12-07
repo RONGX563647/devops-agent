@@ -25,6 +25,7 @@ from devops_agent.memory.runtime import MemoryRuntime, estimate_prefix_tokens
 from devops_agent.memory.sink import MemorySink
 from devops_agent.memory.tokens import FAMILIES, PER_MESSAGE_OVERHEAD, build
 from devops_agent.tooling.schema import tool_schemas
+from tests.unit.token_anchor import baseline_chars
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "token_calibration.json"
 
@@ -69,7 +70,7 @@ def test_estimate_matches_sample_within_band() -> None:
     current = estimate_prefix_tokens(prompt, tools)
     expected = int(sample["expected_tokens"])
     assert abs(current - expected) / expected <= float(sample["tolerance"])
-    chars = int(sample["system_chars"])
+    chars = baseline_chars(sample)
     assert abs(len(prompt) - chars) / chars <= float(sample["drift_tolerance"])
 
 

@@ -33,6 +33,9 @@ modules:
   workspace:     {ring: 2, deps: [contract, config, ports, storage, security]}
   memory:        {ring: 2, deps: [contract, config, ports, storage, input]}
   model:         {ring: 2, deps: [contract, config, ports, storage]}
+  # 软件工厂：任务 / 运行 / 阶段 / 产物 / 审批五类实体与状态机。
+  # 持久化经 workflow/store.py 收口，执行器（WorkflowRunner）在后续 PR。
+  workflow:      {ring: 3, deps: [contract, config, storage]}
   conversation:  {ring: 3, deps: [contract, config, ports, storage, permission, tooling, execution, input, security, memory, model, workspace, telemetry]}
   telemetry:     {ring: 3, deps: [contract, records, ports, config, storage]}
   evaluation:    {ring: 3, deps: [contract, records, ports, storage, conversation, memory, tooling, model, config, input, permission]}
@@ -50,6 +53,7 @@ tables:
   capability: [capabilities, capability_bindings, mcp_tools, capability_audit]
   # settings 是模型参数的 KV 账本，归属 model.settings，不是独立的 settings 模块。
   model: [settings]
+  workflow: [workflow_tasks, workflow_runs, workflow_stages, workflow_artifacts, workflow_approvals]
 
 # 子包级扇出：模块级 max_module_deps 会把 adapters 的合法组合算到 conversation
 # 头上。application 应只依赖端口与共享内核；runtime / http 各自度量。

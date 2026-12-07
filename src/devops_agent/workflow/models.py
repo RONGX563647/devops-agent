@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from devops_agent.workflow.states import (
+    ApprovalGate,
+    ApprovalState,
+    ArtifactKind,
+    RunStatus,
+    StageStatus,
+    TaskStatus,
+)
+
+
+class WorkflowError(Exception):
+    def __init__(self, code: str, message: str = "", status_code: int = 409) -> None:
+        super().__init__(message or code)
+        self.code = code
+        self.message = message or code
+        self.status_code = status_code
+
+
+@dataclass(frozen=True, slots=True)
+class TaskRecord:
+    id: str
+    workspace_id: str
+    project_id: str
+    title: str
+    description: str
+    status: TaskStatus
+    priority: str
+    source: str
+    source_ref: str
+    assignee: str
+    created_at: str
+    updated_at: str
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> TaskRecord:
+        return cls(
+            id=str(row["id"]),
+            workspace_id=str(row["workspace_id"]),
+            project_id=str(row["project_id"]),
+            title=str(row["title"]),
+            description=str(row["description"]),
+            status=TaskStatus(row["status"]),
+            priority=str(row["priority"]),
+            source=str(row["source"]),
+            source_ref=str(row["source_ref"]),
+            assignee=str(row["assignee"]),
+            created_at=str(row["created_at"]),
+            updated_at=str(row["updated_at"]),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class RunRecord:
+    id: str
+    task_id: str
+    pipeline: str
+    agent_key: str
+    status: RunStatus
+    input: str
+    output: str
+    error: str
+    created_at: str
+    started_at: str | None
+    ended_at: str | None
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> RunRecord:
+        return cls(
+            id=str(row["id"]),
+            task_id=str(row["task_id"]),
+            pipeline=str(row["pipeline"]),
+            agent_key=str(row["agent_key"]),
+            status=RunStatus(row["status"]),
+            input=str(row["input"]),
+            output=str(row["output"]),
+            error=str(row["error"]),
+            created_at=str(row["created_at"]),
+            started_at=row["started_at"],
+            ended_at=row["ended_at"],
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class StageRecord:
+    id: str
+    run_id: str
+    seq: int
+    name: str
+    agent_key: str
+    status: StageStatus
+    attempt: int
+    input: str
+    output: str
+    started_at: str | None
+    ended_at: str | None
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> StageRecord:
+        return cls(
+            id=str(row["id"]),
+            run_id=str(row["run_id"]),
+            seq=int(row["seq"]),
+            name=str(row["name"]),
+            agent_key=str(row["agent_key"]),
+            status=StageStatus(row["status"]),
+            attempt=int(row["attempt"]),
+            input=str(row["input"]),
+            output=str(row["output"]),
+            started_at=row["started_at"],
+            ended_at=row["ended_at"],
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactRecord:
+    id: str
+    run_id: str
+    stage_id: str
+    kind: ArtifactKind
+    path: str
+    sha256: str
+    summary: str
+    created_at: str
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> ArtifactRecord:
+        return cls(
+            id=str(row["id"]),
+            run_id=str(row["run_id"]),
+            stage_id=str(row["stage_id"]),
+            kind=ArtifactKind(row["kind"]),
+            path=str(row["path"]),
+            sha256=str(row["sha256"]),
+            summary=str(row["summary"]),
+            created_at=str(row["created_at"]),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRecord:
+    id: str
+    run_id: str
+    stage_id: str
+    gate: ApprovalGate
+    state: ApprovalState
+    requested_at: str
+    decided_at: str | None
+    decided_by: str
+    note: str
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> ApprovalRecord:
+        return cls(
+            id=str(row["id"]),
+            run_id=str(row["run_id"]),
+            stage_id=str(row["stage_id"]),
+            gate=ApprovalGate(row["gate"]),
+            state=ApprovalState(row["state"]),
+            requested_at=str(row["requested_at"]),
+            decided_at=row["decided_at"],
+            decided_by=str(row["decided_by"]),
+            note=str(row["note"]),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)

@@ -1,6 +1,6 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：方案（待评审，未实施）
+- 状态：Phase A + B1 + C 已实施；Phase B2/B3 / D / E 待做
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
@@ -157,32 +157,33 @@ Phase A 必须先做：否则「删注释 → MI 掉分」会与新门禁打架�
 
 ## 4. 分阶段实施
 
-### Phase A —— 统一 MI 口径（1 个 PR）
+### Phase A —— 统一 MI 口径（已实施）
 
-新增 `scripts/maintainability.py`：
+实现落在 `scripts/maintainability.py`：`structural(path)` 返回
+`mi / volume / complexity / sloc`，其中 `mi` 由 `mi_compute(volume, complexity, sloc, 0)`
+计算——注释占比恒为 0，docstring 只通过 SLOC 间接影响，不拿注释加分。
 
-```python
-def mi_structural(source: str) -> float:
-    volume, complexity, sloc, _ = mi_parameters(source, count_multi=True)
-    return mi_compute(volume, complexity, sloc, 0)
-```
+- `config/maintainability-baseline.json` 由 `check_maintainability.py --write-baseline` 生成，
+  结构为 `{files: {path: {mi, volume, complexity, sloc}}, method_limit_exempt: [...]}`。
+- 基线与下限均由 `config/gates.yaml` 的 `maintainability_min` / `max_methods_per_class` 决定，
+  不在脚本里另存一份数字。
+- 本 PR 不改任何源码：基线记录了 14 个低于 20 的文件。
 
-- 写 `config/maintainability-baseline.json`：`{path: {"mi": float, "v": int, "cc": int, "sloc": int}}`，由 `--write-baseline` 生成。
-- 报告同时输出 `mi_raw`（含注释，仅作对照）与 `mi_structural`（判定用）。
-- **本 PR 不改任何源码**，只在报告中证明「注释=0 口径下当前有 14 个 C 级」。
-
-验收：基线文件被写出；同一份代码两次生成完全一致；报告能列出 §1.2 的 14 个文件。
+验收（已过）：`tests/unit/test_check_maintainability.py` 16 个用例，覆盖「行内注释不改变
+结构 MI」「体积增大 → MI 下降」「单类方法数统计」「新增低分 / 回归 / 欠债已还 / 基线失效」
+「方法数豁免」；`check_maintainability.py` 在 `src` 上退出码 0，最低分 0.0。
 
 ### Phase B —— 硬删非契约注释（1–2 个 PR）
 
-B1（`src`，最小、可一次完成）：
+B1（`src`，最小、可一次完成）：**已实施**（本 PR）
 
 | 文件 | 动作 | 行数变化 |
 |---|---|---|
-| `input/pipeline/detect.py` | 删 14–15 行 `#:`；把「线性匹配」依据写进 `ADR-0011` 已有一节 | -2 |
-| `app/lifecycle.py` | 删 24–26 行 `#`；把退避序列写成 `tuple[int, ...]` 常量 + 测试名 `test_recovery_backoff_is_monotonic_and_capped` | -3 |
+| `input/pipeline/detect.py` | 删 14–15 行 `#:`；「线性匹配」依据已在 ADR-0011 有一节 | -2 |
+| `app/lifecycle.py` | 删 24–26 行 `#`；新增测试 `test_recovery_backoff_is_monotonic_and_capped` 钉住退避序列 | -3 |
 | `app/lifecycle.py:127` | 删 `_schedule_recovery` docstring；论证迁到本 spec §8.1 | -4 |
-| `capability/builtin.py` | 删模块与类 docstring；内容迁到 SPEC-0025 附录 | -3 |
+| `capability/builtin.py` | 删模块与类 docstring；内容迁到 SPEC-0024 §13 | -3 |
+| `workspace/sandbox_seed.py` | 删 `_repo_ready` / `_clone` 两个 docstring；空仓与单 ref bundle 的论证迁到 SPEC-0026 §18.1 的 D-5 / D-6 | -12 |
 | `workspace/git.py:172` | **先重写再删**（见下方与 §8.2） | 见下 |
 
 `workspace/git.py` 的重写与删除：
@@ -191,12 +192,16 @@ B1（`src`，最小、可一次完成）：
 现状：_disable_hooks(dest, *, worktree_scoped, timeout) 内含 13 行 docstring 解释
       「为什么 worktree 分支要写 config.worktree」。
 
-改法：把判断从调用方搬进模块常量与一个小函数，
-      _HOOK_SCOPE_WRITABLE = ("extensions.worktreeConfig", "core.hooksPath")
-      def _hook_scope_flags(worktree_scoped: bool) -> list[list[str]]
-      两个分支各返回一组 git config 命令；调用方只遍历执行。
-删除 docstring；论证迁到 ADR-0007 §「工作树与源仓库的配置隔离」新增小节。
+改法：保留 `_disable_hooks` 的两分支（工作树 vs 克隆），删掉 13 行 docstring；
+      论证迁到 ADR-0007 新增小节「工作树与源仓库的配置隔离」。
+      曾试过把两个分支做成模块内的命令表由循环执行，实测 sloc 214 → 216、
+      CC 69 → 70、MI 18.18 → 17.96，不划算，故保留直白分支。
 ```
+
+实施后 `src` 的非路由 docstring 与行内注释均为 **0**（扫描 274 个文件；保留的
+120 个 docstring 全部是 FastAPI 路由，会进入 OpenAPI）。`git.py` 结构 MI
+18.14 → 18.18（SLOC 215 → 214），其余文件不变；24 个有注释的文件降到 19 个，
+减少的 5 个是 B1 涉及的 5 个文件。
 
 验收：`ruff check .`、`mypy src` 通过；`check_comments.py` 对 `src` 报 0；结构 MI 不变或上升（`git.py` 由 29.78 变成 18.18 是**预期**，因为它是口径修正，同时在 Phase D 中一起拆到 ≥20）。
 
@@ -224,25 +229,40 @@ B3（`web/src`）：
 
 验收：`npm run lint && npm run typecheck` 通过；`check_comments.py` 对 `web/src` 报 0（导出 JSDoc 不计命中）。
 
-### Phase C —— 新增 maintainability gate（1 个 PR）
+### Phase C —— 新增 maintainability gate（已实施）
 
-`scripts/check_maintainability.py`，读取 `config/maintainability-baseline.json`：
+`scripts/check_maintainability.py` 读取 `config/maintainability-baseline.json`：
 
 ```
 - 结构 MI 低于基线 → 失败（只允许上升）
 - 任一新文件结构 MI < 20 → 失败
 - 基线里已 ≥20 的文件，从基线删除对应项（欠债已还，防止基线腐烂）
-- 同时输出单类方法数 > 20 的清单（仅 warning，Phase D 之后升级为失败）
+- 单类方法数 > 20 且不在 method_limit_exempt 里 → 失败
 ```
 
-接入：
+两处实现细节由 CI 实测倒逼出来：
+
+- **浮点漂移容忍 0.1**：radon 的 Halstead / MI 在 Linux 与 Windows 上会给出微小差异
+  （实测 `evaluation/cli.py` 17.09 → 17.12、`sandbox_runtime.py` 3.24 → 3.26）。
+  判定改为「低于基线超过 `TOLERANCE = 0.1` 才算退化」；**上升到下限之前不要求销账**，
+  只有真正越过 20 才要求从基线删除 —— 否则每次跨平台运行都会被误报。
+- **基线写盘固定 LF**：`--write-baseline` 在 Windows 上默认写 CRLF，会让 `line endings`
+  门禁失败；写盘显式传 `newline="\n"`。
+
+方法数这一条没有停在 warning：`method_limit_exempt` 只登记当前 4 个存量类
+（`CapabilityService` 45、`SandboxManager` 41、`WorkspaceService` 29、`RunRecorder` 26），
+新增类一旦超过 20 直接失败，存量类拆分后必须从豁免里删除。这样 Phase D 的收敛
+有门禁托底，而不是靠人记得。
+
+接入（已落地）：
 
 | 位置 | 改动 |
 |---|---|
-| `config/gate-plan.yaml` | 新增 `id: maintainability gate`，`argv: [python, scripts/check_maintainability.py]`，`ci: true`，`local: full` |
-| `.github/workflows/ci.yml` | 新增同名 step |
-| `AGENTS.md` §2.2 表格 | 新增一行（gate-plan consistency 会校验三处一致） |
-| `tests/unit/test_check_maintainability.py` | 覆盖：MI 公式取 `comments=0`；上升/下降/欠债已还三种判定 |
+| `config/gate-plan.yaml` | `id: maintainability gate`，`ci: true`，`local: full` |
+| `.github/workflows/ci.yml` | 同名 step |
+| `AGENTS.md` §2.2 表格 | 新增一行 |
+| `config/gates.yaml` | `maintainability_min: 20`、`max_methods_per_class: 20` |
+| `tests/unit/test_check_maintainability.py` | 16 个用例，覆盖 4 类判定、浮点漂移与豁免 |
 
 ### Phase D —— 拆大文件到 MI ≥ 20（4–5 个 PR，按模块分组）
 

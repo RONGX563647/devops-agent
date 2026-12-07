@@ -11,8 +11,6 @@ from devops_agent.config import load_input
 from .model import KIND_LABELS, Reference, Stage, _elapsed_ms, _stage
 
 MAX_REFERENCES: Final = 5
-#: 裸文件名（无目录分隔符）的长度上限；封顶是为了把 `_PATH_RE` 的匹配代价压成线性。
-#: 完整分析与事故复盘见 ADR-0011。
 _MAX_BARE_NAME: Final = 64
 
 

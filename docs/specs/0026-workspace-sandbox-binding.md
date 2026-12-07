@@ -854,7 +854,7 @@ per_session_worktree: bool = True
 
 ## 18. 实现记录（落地后回填）
 
-### 18.1 与原方案的四处偏离（都是实现时发现原方案会出错）
+### 18.1 与原方案的六处偏离（都是实现时发现原方案会出错）
 
 | 编号 | 原方案 | 实际做法 | 原因 |
 |---|---|---|---|
@@ -862,6 +862,8 @@ per_session_worktree: bool = True
 | D-2 | `git fetch <bundle> '+refs/heads/*:refs/remotes/seed/*'` 后按**沙箱**当前分支 merge | 按**宿主**当前分支 merge（`_upstream(root)`） | clone 后 HEAD 已被换到 `agent/workspace`，而 bundle 只带宿主的 `refs/heads/*`：`refs/remotes/seed/agent/workspace` 永远不存在，merge 失败还会被 `except` 吞掉，表现为「宿主新提交永远进不去沙箱」 |
 | D-3 | 「`_validate_*` 在 `_resolve_mode` 拦回落」 | 回落有**两个**入口：模式解析、以及「解析成 opensandbox 但 `initialize()` 失败」的 `_create(..., bound=)` 分支；两处都拦 | 只拦第一处时，沙箱启动失败仍会 `_create("local", ...)` —— 第二份代码树照样被造出来 |
 | D-4 | `connection_config()` 直接 import `opensandbox.config.connection` | 未装 extra 时返回 `None` | 删除工作区会因此抛 `ModuleNotFoundError` → 500。「可选依赖缺失」不是错误，应退化为 `unsupported` + 平台 TTL |
+| D-5 | 「`_repo_ready` 只看 `.git` 在不在」 | 要求 `.git` 存在**且** `rev-parse --verify HEAD` 成功 | 上一次 seed 中途失败会留下一个**空仓**（`.git` 在、HEAD 未出生）。空仓走 fetch 路径只拿到「远程 HEAD 不存在」的警告，最后在 checkout 时以「HEAD is not a commit」炸掉 —— 现场难懂。空仓应当当作「没 seed 过」重新 clone |
+| D-6 | `git clone <bundle>` 不指定分支 | `-b <branch>` 显式指定 | bundle 只含 `refs/heads/<branch>`、**没有 HEAD 条目**（只推当前分支，避免把无关分支与潜在密钥送进沙箱）。此时 `git clone` 无法确定默认分支：git ≥ 2.5 会自己挑唯一那条分支，较老的 git（如沙箱镜像里的 2.47）退回 `master` 并给「remote HEAD refers to nonexistent ref」，建出**空仓**，紧接着的 `checkout -B agent/workspace HEAD` 就以「HEAD is not a commit」失败 |
 
 另有一处纯实现级修正：`sync_out` 的 `git add -A` 原先被拼成**一个 argv 元素**，真
 `exec_shell` 会把它当成子命令名（`git: 'add -A' is not a git command`）。mock 测不出来，

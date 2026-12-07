@@ -21,9 +21,6 @@ from devops_agent.telemetry import reap_orphan_runs
 
 logger = logging.getLogger(__name__)
 
-# 远端执行面失败后的自动恢复间隔（秒）：越往后越疏，避免把服务端压垮。
-# 首个间隔短 —— 服务端只是慢启动时，几秒内接上比让人手动重试友好得多。
-# 末位是上限，间隔用完后一直按它重试。
 _RECOVERY_DELAYS_S: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0, 60.0)
 
 
@@ -125,12 +122,6 @@ class ExecutionLifecycle:
         warn_runtime(self.state.runtime)
 
     def _schedule_recovery(self, primary: str | Path) -> None:
-        """远端没起来时后台持续重试；起来后自动转就绪。
-
-        为什么要有这条：远端执行面是**别人的进程**，它晚起、被重启、被内存回收
-        都不该要求人来点「重试」或重启后端。没有它，一次远端抖动就会让整个
-        应用永久 503 —— 而实际只要等几秒就能自愈。
-        """
         if self._recovery is not None or self.manager is None:
             return
         self._recovery = asyncio.create_task(self._recovery_loop(primary))

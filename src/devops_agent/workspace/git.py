@@ -170,21 +170,6 @@ def main_root(root: Path, *, timeout: int = 10) -> Path | None:
 
 
 def _disable_hooks(dest: Path, *, worktree_scoped: bool, timeout: int) -> None:
-    """关掉目标目录的 git 钩子。
-
-    `worktree_scoped=True` 时写**工作树自己的**配置（`config.worktree`），
-    不写仓库的共享配置 —— 后者会连带关掉源仓库的钩子。
-
-    为什么会有这个区别：`git worktree add` 建出来的是**链接工作树**，
-    `git -C <dest> config ...` 写的是源仓库的 `.git/config`（所有工作树共享）。
-    于是「给工作区禁钩子」变成了「给用户的仓库禁钩子」—— 用户在自己仓库里
-    装了 `core.hooksPath = .githooks`，一次建工作区就把它的钩子全关了，
-    而且现象是「提交时钩子突然不跑了」，极难联想到工作区功能。
-
-    前置条件是 `extensions.worktreeConfig`：没有它 git 不读 `config.worktree`，
-    `--worktree` 也会直接报错。这个开关只影响「是否读每个工作树自己的配置」，
-    本身无害。
-    """
     if worktree_scoped:
         _run(
             ["git", "-C", str(dest), "config", "extensions.worktreeConfig", "true"],

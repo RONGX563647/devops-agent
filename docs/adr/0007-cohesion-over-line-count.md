@@ -72,6 +72,22 @@
 - 新增 `scripts/check_cohesion.py` 并接入 CI；
 - `AGENTS.md §3.7` 删除「500 行硬上限」，改为内聚优先与棘轮说明。
 
+### 工作树与源仓库的配置隔离（原 `workspace/git.py` 的 `_disable_hooks` docstring）
+
+给工作区禁钩子时为什么必须写**工作树自己的**配置（`config.worktree`）、而不能写仓库
+共享配置：
+
+> `git worktree add` 建出来的是**链接工作树**，`git -C <dest> config ...` 写的是源仓库的
+> `.git/config`（所有工作树共享）。于是「给工作区禁钩子」变成了「给用户的仓库禁钩子」——
+> 用户在自己仓库里装了 `core.hooksPath = .githooks`，一次建工作区就把它的钩子全关了，
+> 而且现象是「提交时钩子突然不跑了」，极难联想到工作区功能。
+>
+> 前置条件是 `extensions.worktreeConfig`：没有它 git 不读 `config.worktree`，
+> `--worktree` 也会直接报错。这个开关只影响「是否读每个工作树自己的配置」，本身无害。
+
+实现上 `_disable_hooks` 用两个分支分别拼出 `git config` 命令：工作树写 `--worktree`
+作用域，克隆写共享配置。判断依据从 13 行 docstring 变成函数结构本身，论证留在本小节。
+
 ## 不做什么
 
 - 不为降行数而拆文件；也不为「文件够大」把无关代码塞在一起。

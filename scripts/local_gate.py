@@ -21,6 +21,7 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from gate_plan import ROOT, Gate, load_plan, local_gates
@@ -133,7 +134,11 @@ def _report(gate: Gate, ok: bool, output: str) -> None:
 
 
 def run_tier(tier: str, root: Path) -> int:
-    """跑某个本地档位的全部门禁；返回进程退出码。"""
+    """跑某个本地档位的全部门禁；返回进程退出码。
+
+    门禁之间没有依赖，所以**并发**跑：墙钟由最慢的那一项决定，而不是它们的总和。
+    串行时 full 档约 40 秒（最慢的是 memory eval 的 13 秒）；并发后接近 15 秒。
+    """
     gates = local_gates(load_plan(), tier)
     if not gates:
         print(f"门禁清单里没有 local: {tier} 的门禁", file=sys.stderr)
@@ -149,28 +154,33 @@ def run_tier(tier: str, root: Path) -> int:
 
     failures = 0
     skipped = 0
-    for gate in gates:
-        argv = gate.argv
-        if gate.staged:
-            if gate.staged_files:
-                # 工具接受文件列表（ruff）：只查命中的已暂存文件。
-                files = staged_files(root, gate.staged_files)
-                if not files:
-                    print(f"  [skip] {gate.id}（没有匹配的已暂存文件）")
-                    continue
-                argv = gate.staged_argv + tuple(files)
-            else:
-                # 工具自己看暂存区（check_secrets.py --staged）：不追加文件。
-                argv = gate.staged_argv
-        resolved = resolve_argv(argv, python)
-        if resolved is None:
-            print(f"  [skip] {gate.id}（找不到 {argv[0]}）", file=sys.stderr)
-            skipped += 1
-            continue
-        ok, output = _run(gate, resolved, root)
-        _report(gate, ok, output)
-        if not ok:
-            failures += 1
+    with ThreadPoolExecutor(max_workers=min(len(gates), 8)) as pool:
+        futures = []
+        for gate in gates:
+            argv = gate.argv
+            if gate.staged:
+                if gate.staged_files:
+                    # 工具接受文件列表（ruff）：只查命中的已暂存文件。
+                    files = staged_files(root, gate.staged_files)
+                    if not files:
+                        print(f"  [skip] {gate.id}（没有匹配的已暂存文件）")
+                        continue
+                    argv = gate.staged_argv + tuple(files)
+                else:
+                    # 工具自己看暂存区（check_secrets.py --staged）：不追加文件。
+                    argv = gate.staged_argv
+            resolved = resolve_argv(argv, python)
+            if resolved is None:
+                print(f"  [skip] {gate.id}（找不到 {argv[0]}）", file=sys.stderr)
+                skipped += 1
+                continue
+            futures.append((gate, pool.submit(_run, gate, resolved, root)))
+        # 报告顺序按清单顺序，读日志时不用在并发输出里找
+        for gate, future in futures:
+            ok, output = future.result()
+            _report(gate, ok, output)
+            if not ok:
+                failures += 1
     if failures:
         print(f"\n{tier} 层门禁：{failures} 项未通过", file=sys.stderr)
         return 1

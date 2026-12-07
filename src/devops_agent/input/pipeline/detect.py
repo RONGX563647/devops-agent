@@ -11,6 +11,9 @@ from devops_agent.config import load_input
 from .model import KIND_LABELS, Reference, Stage, _elapsed_ms, _stage
 
 MAX_REFERENCES: Final = 5
+#: 裸文件名（无目录分隔符）的长度上限；封顶是为了把 `_PATH_RE` 的匹配代价压成线性。
+#: 完整分析与事故复盘见 ADR-0011。
+_MAX_BARE_NAME: Final = 64
 
 
 _GIT_RE: Final = re.compile(
@@ -23,7 +26,7 @@ _URL_RE: Final = re.compile(r"https?://[^\s<>\"'）)\]]+")
 _PATH_RE: Final = re.compile(
     r"(?<![A-Za-z0-9_:/.])"
     r"(?:(?:\.{1,2}/|~/|/|[A-Za-z]:[\\/])[\w\-.@/\\]+"
-    r"|[\w\-]+(?:\.[A-Za-z0-9]{1,8}){1,2})"
+    rf"|[\w\-]{{1,{_MAX_BARE_NAME}}}(?:\.[A-Za-z0-9]{{1,8}}){{1,2}})"
 )
 _BARE_NAME_RE: Final = re.compile(r"^[\w\-]+(?:\.[A-Za-z0-9]{1,8}){1,2}$")
 

@@ -92,7 +92,7 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 | `web typecheck` | `cd web && npm run typecheck` | `tsc --noEmit` |
 
 **只在 CI 跑**（本地跑不划算，别在本地补）：`quality gates (config/gates.yaml)`
-（覆盖率 / 死代码，全量 pytest 带覆盖率要两分半）、`complexity gate (PR diff)`
+（覆盖率 / 死代码，全量 pytest 带覆盖率约 35 秒）、`complexity gate (PR diff)`
 （PR 级判定，要 merge-base 历史）、`web test`、`web build`、`dependency scan`
 （要联网查公告库，pip-audit 解析依赖树要 40 秒）。
 

@@ -116,10 +116,10 @@ gates:
     description: PR 级判定：本次改动触及的函数须低于新代码上限
 
   - id: quality gates (config/gates.yaml)
-    argv: [python, scripts/check_gates.py]
+    argv: [python, scripts/check_gates.py, --only, coverage, --only, dead_code]
     ci: true
     local: null
-    description: 覆盖率 / 死代码（覆盖率要两分半，只在 CI 跑）
+    description: 覆盖率 / 死代码（覆盖率约 35 秒，只在 CI 跑）
 
   - id: openjudge suite validate
     argv: [python, -m, devops_agent.evaluation, validate, --strict]

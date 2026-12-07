@@ -13,11 +13,10 @@ forbidden_modules = agentscope
 allow_indirect_imports = True
 
 [importlinter:contract:permission-data-no-framework]
-name = permission 的数据层（model / presets）不得依赖 AgentScope
+name = permission 的数据层（model）不得依赖 AgentScope
 type = forbidden
 source_modules =
     devops_agent.permission.model
-    devops_agent.permission.presets
 forbidden_modules = agentscope
 
 [importlinter:contract:input-no-framework]

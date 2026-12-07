@@ -1,0 +1,431 @@
+# SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
+
+- 状态：方案（待评审，未实施）
+- 日期：2026-12-07
+- 基线：`main@11bedf7`（撰写时 `origin/main`）
+- 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
+  **本方案补上 SPEC-0028 的盲区**：它把「零注释」定成评审规则但没有检查器、
+  未覆盖 `tests/` 与 `web/`，且从未处理「注释会让 radon MI 虚高」这件事。
+- 范围：`src/devops_agent/**`、`tests/**`、`web/src/**`、`scripts/**`、
+  `config/{gates,gate-plan,architecture,maintainability-baseline}.json|yaml`
+- 触发来源：操作者要求（1）给出提高可维护性指数（MI）的方案，
+  （2）删除所有代码注释。
+
+---
+
+## 0. 结论
+
+两件事**必须一起做，而且顺序不能反**。
+
+1. **删除非契约注释会让 MI 下降，但幅度可以忽略，且是纠偏。**
+   radon 的 MI 公式里注释项是 `+50·sin(√(2.46·π/180·注释占比))`，最高 +50 分
+   （注释占比约 11% 时）。注释一删，这份「白送的分数」就没了。
+   实测：对现有 `src` 全量模拟删除后，**274 个文件的结构性 MI（注释=0）前后完全一致，
+   最大变化 0.04**；受影响的是报告口径（`git.py` 由虚高 29.78 回落到真实 18.18），
+   而不是代码本身变难维护。
+2. **真正决定 MI 的是文件体积（Halstead V、SLOC）与分支数（CC）。**
+   结构 MI 低于 20 的 14 个文件，全部是单文件 300–530 SLOC、9–20 个公开函数的
+   「大而杂」文件；其中 2 个**整个文件只有一个类**（`CapabilityService` 746 行 /
+   45 方法，`SandboxManager` 491 行 / 41 方法）。MI 低的根因是**类巨大**，不是
+   函数复杂——后端函数圈复杂度平均 2.87、最大 8、零超标。
+
+因此本方案的结构是：
+
+```
+Phase A  口径定死：MI 用「注释=0」的结构分，注释不再参与评分（先改工具口径）
+Phase B  硬删非契约注释（parser 判定，非人工），同时把注释里的知识迁出源码
+Phase C  新增 maintainability gate，棘轮只允许 MI 上升
+Phase D  按类/模块边界拆大文件，把 14 个 <20 的文件抬到 ≥20
+Phase E  把「零注释」检查器接进 CI，SPEC-0028 的空白由机器执行
+```
+
+Phase A 必须先做：否则「删注释 → MI 掉分」会与新门禁打架，评审时无法区分
+「真退化」与「口径变化」。
+
+---
+
+## 1. 实测基线（`main@11bedf7`，全部可复现）
+
+### 1.1 可行性：两个目标不冲突
+
+| 指标 | 值 | 命令 |
+|---|---:|---|
+| 后端函数数（radon） | 2,946 | `python -m radon cc src -j` |
+| 平均圈复杂度 | 2.87 | 同上 |
+| 最大圈复杂度 | 8（上限 8） | 同上 |
+| 圈复杂度 > 8 的函数 | 0 | 同上 |
+| 结构 MI < 10 的文件 | 4 | 见 §1.2 |
+| 结构 MI < 20 的文件 | 14 | 见 §1.2 |
+| 中位结构 MI | 44.59 | — |
+| **删除全部非契约注释后结构 MI 变化** | **14 个 <20 文件前后一致，最大 Δ 0.04** | §1.3 |
+
+结论：删注释**不改变任何文件的结构性 MI 等级**。唯一被“打回原形”的是
+`workspace/git.py` 的 `_disable_hooks` 那段 13 行 docstring，它把文件从 C 级
+（18.18）托到了 A 级（29.78）——删掉后就是它本来的分数。
+
+### 1.2 结构 MI 低于 20 的 14 个文件
+
+| 文件 | 结构 MI | V | CC | SLOC | 物理行 | 根因 |
+|---|---:|---:|---:|---:|---:|---|
+| `capability/service.py` | 0.00 | 2477 | 201 | 530 | 966 | 单类 45 方法 |
+| `execution/manager.py` | 0.00 | 2036 | 159 | 430 | 732 | 单类 41 方法 |
+| `workspace/adapters/sandbox_runtime.py` | 3.24 | 2365 | 111 | 466 | 907 | 50+ 模块级函数 |
+| `memory/short_term.py` | 8.86 | 2300 | 95 | 326 | 451 | 26 个平铺函数 |
+| `evaluation/benchmark.py` | 11.28 | 1248 | 90 | 330 | 473 | 解析/校验/CLI 混居 |
+| `telemetry/.../recorder/recorder.py` | 15.59 | 1423 | 81 | 228 | 426 | 单类 26 方法 |
+| `evaluation/memory/harness.py` | 16.69 | 1561 | 72 | 224 | 386 | 单文件 21 函数 |
+| `evaluation/cli.py` | 17.09 | 584 | 75 | 282 | 477 | `build_parser` 121 行 |
+| `evaluation/metrics.py` | 17.17 | 1180 | 81 | 205 | 298 | 单文件 27 函数 |
+| `tooling/guard.py` | 17.59 | 1743 | 74 | 191 | 375 | 命令解析 + 策略同处 |
+| `workspace/git.py` | 18.14 | 1257 | 69 | 215 | 382 | 单文件 27 函数 |
+| `model/catalog/registry.py` | 18.41 | 1036 | 74 | 207 | 317 | 解析 + 缓存 + 默认值 |
+| `memory/observer.py` | 19.05 | 865 | 73 | 208 | 399 | 单类的 12 个中间件钩子 |
+| `model/catalog/admin.py` | 19.94 | 1023 | 69 | 190 | 334 | 单文件 26 函数 |
+
+### 1.3 注释存量（精确口径）
+
+| 区域 | 模块 docstring | 类 docstring | 函数 docstring | 其中路由 | 行内 `#` |
+|---|---:|---:|---:|---:|---:|
+| `src` | 1 | 1 | 122 | 120 | 5（2 文件） |
+| `tests` | 146 | 39 | 870 | 0 | 426（95 文件） |
+| `scripts` | 22 | 9 | 97 | 0 | 101（19 文件） |
+| `web/src` | — | — | 1,106 个 `/** */` | 0 | 300 行 `//` + 17 个 `/* */` |
+
+`src` 中**非路由**的 docstring 只有 4 处：
+
+| 位置 | 类型 | 处理 |
+|---|---|---|
+| `app/lifecycle.py:127 _schedule_recovery` | 函数 docstring（4 行） | 迁到本 spec §8.1 后删除 |
+| `capability/builtin.py` | 模块 docstring（4 行）+ `BuiltinSkill` 类 docstring | 迁到 SPEC-0025 附录后删除（该文件已是 <60 行碎片，删注释不改变碎片计数） |
+| `workspace/git.py:172 _disable_hooks` | 函数 docstring（13 行） | 见 §4，**重写为单一 `_hook_scope_flags` 决策函数**后删 |
+
+行内 `#` 仅 5 行：`input/pipeline/detect.py:14-15`（2 行 `#:`）、
+`app/lifecycle.py:24-26`（3 行）。其余 `noqa` / `type: ignore` 共 101 处属机器指令，保留。
+
+### 1.4 前端注释规模（若纳入「删除所有代码注释」）
+
+`web/src` 有 1,106 个 `/** */` 块注释对 581 个导出声明——接近 2:1。若整块删除，
+会丢掉公开 API 的类型说明。**本方案的处理：前端只删「非导出的内部实现注释」，
+导出的公共 API 的 `/** */` 视为契约，迁移到类型签名与 JSDoc 生成物**；
+`@vitest-environment` 等 36 个指令保留。
+
+---
+
+## 2. 规则
+
+| 编号 | 规则 |
+|---|---|
+| R1 | **MI 只由结构决定**：门禁与报告统一用 `mi_structural`（radon 的 `comments=0`），注释不计分。 |
+| R2 | 源码注释默认零。允许的只有：机器指令（`# noqa`、`# type: ignore`、`@vitest-environment`、`/// <reference>`）、路由 docstring（OpenAPI description / summary）。 |
+| R3 | 被删注释里的「为什么」必须落位后可检索：ADR / spec / commit message / 测试名；**没有落位就不许删**。 |
+| R4 | 不得用注释补偿复杂度（沿用 SPEC-0028 R4）。 |
+| R5 | 大文件的收敛方式是**按职责边界拆**，不是按行数拆（ADR-0007）；拆完必须让每个新文件结构 MI ≥ 20。 |
+| R6 | 注释检查器是**拒绝式**的：`scripts/check_comments.py` 对规则外命中返回非零，不靠人工评审。 |
+
+### 2.1 例外清单（白名单，精确到语法形态）
+
+```python
+# 机器指令：行尾或独立行，匹配 ^\s*#\s*(noqa|type:\s*ignore|pragma)
+# 路由 docstring：函数装饰器链含 router.get/post/put/delete/patch/websocket
+# 运行时字符串：SQL / YAML / 模板字面量里的 # 不是 tokenize.COMMENT，天然不计
+```
+
+### 2.2 前端判定
+
+- `/** */` 且所属节点是 `export`（含 `export default`、`export interface/type/const/function/class`）→ **视为契约**，不在删除范围；但其内容必须只描述签名事实，不写实现论证。
+- 其余 `/** */`、`/* */`、`//` → 删除。
+- 指令型（`@vitest-environment`、`/* eslint-disable */`、`/// <reference`）→ 保留。
+
+---
+
+## 3. 目标值
+
+| 指标 | 现状 | 目标 | 备注 |
+|---|---:|---:|---|
+| 结构 MI < 20 的文件 | 14 | **0** | Phase D 结束时 |
+| 最低结构 MI | 0.00 | **≥ 20** | 逐文件棘轮 |
+| 结构 MI 均值 | 51.45 | ≥ 51.45 | 只允许上升 |
+| `src` 非契约注释 | 5 行 + 4 docstring | **0** | `check_comments.py` |
+| `tests` 行内注释 | 426 | **0** | 长论证迁到测试名/ADR |
+| `tests` 模块 docstring | 146 | **0** | 见 Phase B（B2） |
+| `scripts` 注释 | 101 + 128 docstring | **0** | 门禁脚本同样适用 |
+| `web/src` 非契约注释 | 317 行/块 | **0** | 导出的 JSDoc 保留 |
+| 后端最大圈复杂度 | 8 | ≤ 8（不放松） | 现有门禁不动 |
+| 单类方法数 | 45 | **≤ 20** | 新增观测项，先只报告 |
+
+---
+
+## 4. 分阶段实施
+
+### Phase A —— 统一 MI 口径（1 个 PR）
+
+新增 `scripts/maintainability.py`：
+
+```python
+def mi_structural(source: str) -> float:
+    volume, complexity, sloc, _ = mi_parameters(source, count_multi=True)
+    return mi_compute(volume, complexity, sloc, 0)
+```
+
+- 写 `config/maintainability-baseline.json`：`{path: {"mi": float, "v": int, "cc": int, "sloc": int}}`，由 `--write-baseline` 生成。
+- 报告同时输出 `mi_raw`（含注释，仅作对照）与 `mi_structural`（判定用）。
+- **本 PR 不改任何源码**，只在报告中证明「注释=0 口径下当前有 14 个 C 级」。
+
+验收：基线文件被写出；同一份代码两次生成完全一致；报告能列出 §1.2 的 14 个文件。
+
+### Phase B —— 硬删非契约注释（1–2 个 PR）
+
+B1（`src`，最小、可一次完成）：
+
+| 文件 | 动作 | 行数变化 |
+|---|---|---|
+| `input/pipeline/detect.py` | 删 14–15 行 `#:`；把「线性匹配」依据写进 `ADR-0011` 已有一节 | -2 |
+| `app/lifecycle.py` | 删 24–26 行 `#`；把退避序列写成 `tuple[int, ...]` 常量 + 测试名 `test_recovery_backoff_is_monotonic_and_capped` | -3 |
+| `app/lifecycle.py:127` | 删 `_schedule_recovery` docstring；论证迁到本 spec §8.1 | -4 |
+| `capability/builtin.py` | 删模块与类 docstring；内容迁到 SPEC-0025 附录 | -3 |
+| `workspace/git.py:172` | **先重写再删**（见下方与 §8.2） | 见下 |
+
+`workspace/git.py` 的重写与删除：
+
+```
+现状：_disable_hooks(dest, *, worktree_scoped, timeout) 内含 13 行 docstring 解释
+      「为什么 worktree 分支要写 config.worktree」。
+
+改法：把判断从调用方搬进模块常量与一个小函数，
+      _HOOK_SCOPE_WRITABLE = ("extensions.worktreeConfig", "core.hooksPath")
+      def _hook_scope_flags(worktree_scoped: bool) -> list[list[str]]
+      两个分支各返回一组 git config 命令；调用方只遍历执行。
+删除 docstring；论证迁到 ADR-0007 §「工作树与源仓库的配置隔离」新增小节。
+```
+
+验收：`ruff check .`、`mypy src` 通过；`check_comments.py` 对 `src` 报 0；结构 MI 不变或上升（`git.py` 由 29.78 变成 18.18 是**预期**，因为它是口径修正，同时在 Phase D 中一起拆到 ≥20）。
+
+B2（`tests` + `scripts`）：
+
+| 类别 | 数量 | 动作 |
+|---|---:|---|
+| `tests` 行内注释 | 426 | 删除；断言意图写进测试函数名 |
+| `tests` 函数 docstring | 870 | 删除；>150 字符的 22 个先迁到 `docs/wiki/Testing.md` 的「失败矩阵」 |
+| `tests` 模块 docstring | 146 | 删除；37 个长模块说明迁到 wiki 对应页 |
+| `tests` 类 docstring（helper） | 39 | 删除 |
+| `scripts` 注释 + docstring | 229 | 删除；门禁口径说明进 `docs/wiki/Quality-Gates.md` |
+
+> 这里最容易踩坑：测试 docstring 往往是**唯一**记录「这个用例为什么存在」的地方。
+> 迁移规则：docstring 第一句若已是函数名能表达的，直接删；否则先把该句写成
+> 测试名（`test_<事实>_<条件>`），再删。
+
+B3（`web/src`）：
+
+| 类别 | 数量 | 动作 |
+|---|---:|---|
+| 非导出 `/** */` / `/* */` / `//` | 317 | 删除 |
+| 导出声明上的 `/** */` | 1,106 | **保留但瘦身**：只留一行签名摘要 + `@param` 事实，删掉实现论证 |
+| 指令（`@vitest-environment` 等） | 36 | 保留 |
+
+验收：`npm run lint && npm run typecheck` 通过；`check_comments.py` 对 `web/src` 报 0（导出 JSDoc 不计命中）。
+
+### Phase C —— 新增 maintainability gate（1 个 PR）
+
+`scripts/check_maintainability.py`，读取 `config/maintainability-baseline.json`：
+
+```
+- 结构 MI 低于基线 → 失败（只允许上升）
+- 任一新文件结构 MI < 20 → 失败
+- 基线里已 ≥20 的文件，从基线删除对应项（欠债已还，防止基线腐烂）
+- 同时输出单类方法数 > 20 的清单（仅 warning，Phase D 之后升级为失败）
+```
+
+接入：
+
+| 位置 | 改动 |
+|---|---|
+| `config/gate-plan.yaml` | 新增 `id: maintainability gate`，`argv: [python, scripts/check_maintainability.py]`，`ci: true`，`local: full` |
+| `.github/workflows/ci.yml` | 新增同名 step |
+| `AGENTS.md` §2.2 表格 | 新增一行（gate-plan consistency 会校验三处一致） |
+| `tests/unit/test_check_maintainability.py` | 覆盖：MI 公式取 `comments=0`；上升/下降/欠债已还三种判定 |
+
+### Phase D —— 拆大文件到 MI ≥ 20（4–5 个 PR，按模块分组）
+
+拆分原则：**不按行数切，按职责切**；每个新文件的公开符号 ≤ 8、导入边 ≤ 12
+（`check_cohesion.py` 的上限不变）。下面给出每个文件的目标边界与预估 MI。
+
+#### D1 `capability/service.py`（MI 0.00 → 预计 21–27）
+
+`CapabilityService` 的单类拆分（分组已在源码上核对，无遗漏方法）：
+
+| 新文件 | 方法 | 方法数 | 行数 |
+|---|---|---:|---:|
+| `capability/catalog.py` | `__init__ _ensure_builtins _db _db_path _get _hydrate _reload list_capabilities get describe health audit` | 12 | 140 |
+| `capability/lifecycle.py` | `_require_enabled _record_probe _audit create_mcp update_mcp probe _probe_mcp _probe_skill enable disable delete _find_by_name _check_skill_registration` | 13 | 214 |
+| `capability/binding.py` | `set_binding clear_binding effective _expose _binding_on _materialize _runner_for _server_spec` | 8 | 110 |
+| `capability/install.py` | `import_skill install_link _install_skill_link _install_mcp_link _install_mcp_entry _link_placement _finish_link` | 7 | 177 |
+| `capability/validation.py` | `_mcp_value _mcp_fields _check_local_exec _check_tool_limits _validate_scope` | 5 | 58 |
+
+保留 `CapabilityService` 作为**组合根/门面**（`catalog` + 委托），公开 API
+`capability.__init__.__all__` 不变——`app/container.py`、`adapters/http.py`
+的调用点零改动。
+
+MI 预估（按体积等分模型，实测公式）：拆 3 份 → 21.55，拆 4 份 → 27.40。
+
+风险：`capability/validation.py` 58 行会成为**新碎片**（<60 行）。处理：并入
+`lifecycle.py`，或把 `_mcp_value/_mcp_fields` 移到已有的 `models.py`。
+
+#### D2 `execution/manager.py`（MI 0.00 → 预计 26）
+
+| 新文件 | 方法 | 方法数 | 行数 |
+|---|---|---:|---:|
+| `execution/resolve.py` | `ensure ensure_local _record_failure _cached_or_create _resolve_mode _resolve_uncached _apply_required _resolve_auto _probe_for _required_code _create _key` | 12 | 170 |
+| `execution/reaper.py` | `close _safe_close close_all reap_idle start_reaper stop_reaper retry` | 7 | 66 |
+| `execution/status.py` | `status _status_of _base_status _effective_mode _isolation_for _failure_fields _target_scalars _failure_status _entry_payload _primary_entry _entry_for _first_failure _aggregate_state _drop_degraded _clear_failure _stage _progress_payload _image_for _bootstrap_skipped` | 19 | 169 |
+
+`SandboxManager` 保留编排与 `__init__/workspace/set_primary`，内部持有三者。
+`_status_of` 的 19 个方法可进一步按「状态组装 / 失败归因」二分，若单文件公开符号
+仍超 8 则必须再分。
+
+#### D3 `workspace/adapters/sandbox_runtime.py`（MI 3.24 → 预计 26）
+
+按生命周期分 3 个模块（不是按 `_seed` 之类的函数名分）：
+
+| 新文件 | 职责 | 代表函数 |
+|---|---|---|
+| `workspace/adapters/provision.py` | 解析工作区、绑定、租约、`prepare/_provision/_converge/_record_ready` | `resolve_workspace prepare _leased_provision _converge` |
+| `workspace/adapters/seed.py` | 证据/脏标记判定、seed 与 worktree 建立/驱逐 | `_needs_seed _seed _seed_once _ensure_worktree _evict_idle_worktree` |
+| `workspace/adapters/sync.py` | 同步、归档、销毁 | `sync_workspace _run_sync finish_session pre_delete _destroy_remote` |
+
+`__all__` 保持 `[]` 的模块级导出形态；`sandbox_runtime.py` 变成 3 行转发会被
+`cohesion` 判为碎片——改由 `workspace/adapters/__init__.py` 直接导出。
+
+#### D4 `memory/short_term.py` + `memory/observer.py`（MI 8.86 / 19.05）
+
+- `short_term.py`：拆成 `short_term/truncate.py`（`truncate_output` + 6 个截断辅助）
+  与 `short_term/trim.py`（`trim_messages` + 去重/丢弃逻辑），`short_term/__init__.py`
+  做重导出。预估 ≥ 23.9（拆 2 份）。
+- `observer.py`：`MemoryMiddleware` 的 12 个钩子按「缓存观测 / 上下文组装 / 审计」
+  分给 3 个协作者类，`MemoryMiddleware` 只负责调度。预估 ≥ 24。
+
+#### D5 `evaluation/*` + `model/catalog/*` + `tooling/guard.py`（6 个文件，预计各 ≥ 24）
+
+| 文件 | 拆法 |
+|---|---|
+| `evaluation/benchmark.py` | `case_parse.py`（解析）、`case_validate.py`（校验）、现有 `benchmark.py` 只留 dataclass 与覆盖率入口 |
+| `evaluation/cli.py` | `cli_parser.py`（`build_parser` 121 行，按 5 个子命令拆 5 个 `_add_*_parser`）；`cli.py` 只留 dispatch |
+| `evaluation/metrics.py` | `metrics/kpi.py`、`metrics/failures.py`、`metrics/search.py` |
+| `evaluation/memory/harness.py` | `harness_metrics.py`（计数/成本）、`harness_probe.py`（检索与隐私探针） |
+| `telemetry/.../recorder/recorder.py` | 按事件族拆 `model_events.py`、`tool_events.py`、`lifecycle.py`；`RunRecorder` 保留对外方法 |
+| `model/catalog/admin.py` | `admin_parse.py`（读/清洗）、`admin_write.py`（写/版本/默认值重分配） |
+| `model/catalog/registry.py` | `registry_url.py`（URL 校验）、`registry_parse.py`（解析）、`registry.py`（缓存与默认） |
+| `tooling/guard.py` | `shell_tokens.py`（`tokens`/重定向/选项消费）、`guard.py` 只留 `SensitivePathGuard` |
+
+> 统一约束：每个新文件结构 MI 必须 ≥ 20，否则继续拆；拆完后对基线执行
+> `--write-baseline`，把已达标文件的条目删除。
+
+### Phase E —— 零注释检查器接入（1 个 PR，与 Phase B 合并也行）
+
+`scripts/check_comments.py`：
+
+```
+输入：python 文件用 ast + tokenize；ts/tsx 用 @typescript-eslint/parser 或
+      tsc 的 getLeadingCommentRanges（避免正则误判字符串里的 //）
+判定：命中 = 注释节点去掉白名单（§2.1）后仍有剩余
+范围：src / tests / scripts / web/src
+输出：path:line: 注释摘要；退出码 1
+```
+
+接入 `gate-plan.yaml`（`local: fast`，只查已暂存文件），并在
+`tests/unit/test_check_comments.py` 覆盖：
+
+| 用例 | 期望 |
+|---|---|
+| `# noqa: BLE001` | 通过 |
+| `# 解释` | 失败 |
+| 路由函数 docstring | 通过 |
+| 非路由 docstring | 失败 |
+| 字符串里的 `#` / `//` | 通过（不是 token） |
+| 导出 JSDoc 与内部 `//` 混在同一文件 | 只报内部那条 |
+
+---
+
+## 5. 风险与缓解
+
+| 风险 | 证据/影响 | 缓解 |
+|---|---|---|
+| 删注释导致 MI 掉分 | 实测最大 Δ 0.04；`git.py` 29.78→18.18 | Phase A 先改口径；Phase D 把 `git.py` 一并拆到 ≥20 |
+| 把「为什么」永久丢失 | `_disable_hooks` 13 行、`_schedule_recovery` 4 行是典型 | R3 硬约束：先落位再删；PR 模板加 checkbox |
+| 测试 docstring 删掉后用例无法理解 | 870 个函数 docstring | 先把第一句写成测试名；>150 字符的一组先迁 wiki |
+| 拆分引入循环依赖 | 单类拆分后子模块互相 import | `.importlinter` + `lint-imports` 已在 CI；拆前先画出依赖方向 |
+| 拆出碎片文件 | `validation.py` 58 行、转发文件 | `check_cohesion.py` 的碎片上限不变；D1 已给出合并方案 |
+| 前端 JSDoc 全删导致 API 不可读 | 1,106 个块注释 vs 581 个导出 | 只删非导出；导出块瘦身而非删除 |
+| MI 门禁与现有复杂度门禁重复 | 两者都从 radon 读 | MI 门禁只看**文件级**结构分，函数级仍归 `check_complexity.py`；不重复判定 |
+
+---
+
+## 6. 验收
+
+每个阶段独立验收，全部完成后：
+
+- [ ] `config/maintainability-baseline.json` 存在，且 `mi_structural` 口径有单测；
+- [ ] `src` / `tests` / `scripts` 的非契约注释为 0（`scripts/check_comments.py` 退出码 0）；
+- [ ] `web/src` 导出的 JSDoc 保留且只含签名事实，非导出注释为 0；
+- [ ] 14 个 <20 文件全部 ≥ 20；`min(mi_structural) >= 20`；
+- [ ] 单类方法数最大值 ≤ 20（`CapabilityService` 45 → ≤20，`SandboxManager` 41 → ≤20）；
+- [ ] 后端函数复杂度零回归（最大 ≤ 8，基线仍为空）；
+- [ ] `python scripts/check_gate_plan.py` 三处一致；
+- [ ] `coverage >= 80` 未放宽；新增脚本均有单测；
+- [ ] `lint-imports` / `check_architecture.py` / `check_cohesion.py` 全绿。
+
+---
+
+## 7. 与既有规范的关系
+
+| 规范 | 变化 |
+|---|---|
+| SPEC-0028 | 由「评审规则、无检查器」升级为「`check_comments.py` 可执行」；范围从 `src` 扩到 `tests`/`scripts`/`web`；补充「删注释前先落位」 |
+| ADR-0007 | 新增「结构 MI ≥ 20」作为拆分判据；明确「不按行数拆」同样适用于类 |
+| `config/gates.yaml` | 新增 `maintainability.new_code_min_mi: 20`、`maintainability.max_methods_per_class: 20` |
+| `config/gate-plan.yaml` | 新增 `maintainability gate`、`comment gate` 两项，CI 与本地同步 |
+| AGENTS.md §2.2 / §4 | 门禁表新增两行；提交清单新增「新文件结构 MI ≥ 20」 |
+
+---
+
+## 8. 附录：被删除论证的落位原文
+
+R3 要求「先落位再删」。本节承接 Phase B 删除的、无法从代码本身读出的「为什么」。
+以下内容从源码原文迁移而来，删除源码注释后以本节为可检索出处。
+
+### 8.1 远端执行面自动恢复（原 `app/lifecycle.py:127` docstring、24–26 行注释）
+
+> 远端执行面是**别人的进程**，它晚起、被重启、被内存回收都不该要求人来点「重试」
+> 或重启后端。没有它，一次远端抖动就会让整个应用永久 503 —— 而实际只要等几秒
+> 就能自愈。
+>
+> 恢复间隔（秒）越往后越疏，避免把服务端压垮；首个间隔短 —— 服务端只是慢启动时，
+> 几秒内接上比让人手动重试友好得多；末位是上限，间隔用完后一直按它重试。
+> 现行序列：`(5, 10, 20, 30, 60)`。
+
+对应测试：`test_recovery_backoff_is_monotonic_and_capped`（本 spec 要求与 Phase B
+同 PR 新增；若已存在同名断言则复用）。
+
+### 8.2 工作树钩子配置隔离（原 `workspace/git.py:172 _disable_hooks` docstring）
+
+> `worktree_scoped=True` 时写**工作树自己的**配置（`config.worktree`），不写仓库的
+> 共享配置 —— 后者会连带关掉源仓库的钩子。
+>
+> 为什么会有这个区别：`git worktree add` 建出来的是**链接工作树**，
+> `git -C <dest> config ...` 写的是源仓库的 `.git/config`（所有工作树共享）。
+> 于是「给工作区禁钩子」变成了「给用户的仓库禁钩子」—— 用户在自己仓库里装了
+> `core.hooksPath = .githooks`，一次建工作区就把它的钩子全关了，而且现象是
+> 「提交时钩子突然不跑了」，极难联想到工作区功能。
+>
+> 前置条件是 `extensions.worktreeConfig`：没有它 git 不读 `config.worktree`，
+> `--worktree` 也会直接报错。这个开关只影响「是否读每个工作树自己的配置」，
+> 本身无害。
+
+现行实现已用 `worktree_scoped` 布尔参数承载这一分支；Phase B 的改动只是把
+「哪个参数带哪个 flag」搬进常数表，把上述论证的唯一职责从 docstring 交给本小节。
+
+### 8.3 引用重写依据（原 `input/pipeline/detect.py:14-15` 注释）
+
+> 裸文件名（无目录分隔符）的长度上限封顶，是为了把 `_PATH_RE` 的匹配代价压成线性；
+> 完整分析与事故复盘见 ADR-0011。
+
+ADR-0011 已收录该分析，Phase B 只删源码里的两行 `#:`，不新增文档。

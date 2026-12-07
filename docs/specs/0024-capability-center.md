@@ -674,3 +674,10 @@ P0 不包含「沙箱内长驻 stdio MCP」；若 O-2 的 spike 通过，再并�
 - 复现：
   - `PYTHONPATH=src .venv/bin/python -m pytest --cov=devops_agent --cov-fail-under=80`
   - `cd web && npm run lint && npm run typecheck && npm run test:coverage && npm run build`
+
+## 13. 内置能力清单（原 `capability/builtin.py` 模块 docstring）
+
+> 内置能力清单随仓库发布、默认开启、不可删除。内置技能直接指向
+> `skills/.seed/<name>`：AgentScope 的技能分区以 `.seed` 为模板根，指向这里
+> 不会被运行期搬移；用户停用后只改数据库，不回写仓库。找不到目录时
+> `builtin_skill_path()` 返回 `None`，由服务层跳过登记，而不是写一条坏路径。

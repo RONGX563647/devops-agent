@@ -1,6 +1,6 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：Phase A + C 已实施；Phase B / D / E 待做
+- 状态：Phase A + B1 + C 已实施；Phase B2/B3 / D / E 待做
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
@@ -175,14 +175,15 @@ Phase A 必须先做：否则「删注释 → MI 掉分」会与新门禁打架�
 
 ### Phase B —— 硬删非契约注释（1–2 个 PR）
 
-B1（`src`，最小、可一次完成）：
+B1（`src`，最小、可一次完成）：**已实施**（本 PR）
 
 | 文件 | 动作 | 行数变化 |
 |---|---|---|
-| `input/pipeline/detect.py` | 删 14–15 行 `#:`；把「线性匹配」依据写进 `ADR-0011` 已有一节 | -2 |
-| `app/lifecycle.py` | 删 24–26 行 `#`；把退避序列写成 `tuple[int, ...]` 常量 + 测试名 `test_recovery_backoff_is_monotonic_and_capped` | -3 |
+| `input/pipeline/detect.py` | 删 14–15 行 `#:`；「线性匹配」依据已在 ADR-0011 有一节 | -2 |
+| `app/lifecycle.py` | 删 24–26 行 `#`；新增测试 `test_recovery_backoff_is_monotonic_and_capped` 钉住退避序列 | -3 |
 | `app/lifecycle.py:127` | 删 `_schedule_recovery` docstring；论证迁到本 spec §8.1 | -4 |
-| `capability/builtin.py` | 删模块与类 docstring；内容迁到 SPEC-0025 附录 | -3 |
+| `capability/builtin.py` | 删模块与类 docstring；内容迁到 SPEC-0024 §13 | -3 |
+| `workspace/sandbox_seed.py` | 删 `_repo_ready` / `_clone` 两个 docstring；空仓与单 ref bundle 的论证迁到 SPEC-0026 §18.1 的 D-5 / D-6 | -12 |
 | `workspace/git.py:172` | **先重写再删**（见下方与 §8.2） | 见下 |
 
 `workspace/git.py` 的重写与删除：
@@ -191,12 +192,16 @@ B1（`src`，最小、可一次完成）：
 现状：_disable_hooks(dest, *, worktree_scoped, timeout) 内含 13 行 docstring 解释
       「为什么 worktree 分支要写 config.worktree」。
 
-改法：把判断从调用方搬进模块常量与一个小函数，
-      _HOOK_SCOPE_WRITABLE = ("extensions.worktreeConfig", "core.hooksPath")
-      def _hook_scope_flags(worktree_scoped: bool) -> list[list[str]]
-      两个分支各返回一组 git config 命令；调用方只遍历执行。
-删除 docstring；论证迁到 ADR-0007 §「工作树与源仓库的配置隔离」新增小节。
+改法：保留 `_disable_hooks` 的两分支（工作树 vs 克隆），删掉 13 行 docstring；
+      论证迁到 ADR-0007 新增小节「工作树与源仓库的配置隔离」。
+      曾试过把两个分支做成模块内的命令表由循环执行，实测 sloc 214 → 216、
+      CC 69 → 70、MI 18.18 → 17.96，不划算，故保留直白分支。
 ```
+
+实施后 `src` 的非路由 docstring 与行内注释均为 **0**（扫描 274 个文件；保留的
+120 个 docstring 全部是 FastAPI 路由，会进入 OpenAPI）。`git.py` 结构 MI
+18.14 → 18.18（SLOC 215 → 214），其余文件不变；24 个有注释的文件降到 19 个，
+减少的 5 个是 B1 涉及的 5 个文件。
 
 验收：`ruff check .`、`mypy src` 通过；`check_comments.py` 对 `src` 报 0；结构 MI 不变或上升（`git.py` 由 29.78 变成 18.18 是**预期**，因为它是口径修正，同时在 Phase D 中一起拆到 ≥20）。
 

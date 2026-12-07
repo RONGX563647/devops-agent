@@ -81,8 +81,8 @@
     },
     "src/devops_agent/workspace/git.py": {
       "complexity": 69,
-      "mi": 18.14,
-      "sloc": 215,
+      "mi": 18.18,
+      "sloc": 214,
       "volume": 1257
     }
   },

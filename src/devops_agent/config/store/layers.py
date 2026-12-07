@@ -3,14 +3,16 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ValidationError
 
 from devops_agent.config.files import read_yaml
-from devops_agent.config.store import health, schema
+from devops_agent.config.store import schema
 from devops_agent.config.store.errors import InvalidConfig
 from devops_agent.config.store.registry import (
     DomainSpec,
@@ -92,17 +94,17 @@ def _empty(domain: str) -> DbLayer:
 
 def db_layers(domains: list[str]) -> dict[str, DbLayer]:
     if not schema.db_ready():
-        health.note_success("db")
+        note_success("db")
         return {domain: _empty(domain) for domain in domains}
     try:
         with schema.connect() as conn:
             layers = {domain: read_layer(conn, domain) for domain in domains}
     except (OSError, sqlite3.Error) as exc:
-        health.note_failure("db", f"{type(exc).__name__}: {exc}")
+        note_failure("db", f"{type(exc).__name__}: {exc}")
 
         logger.warning("配置库不可读，按无覆盖处理：%s: %s", type(exc).__name__, exc)
         return {domain: _empty(domain) for domain in domains}
-    health.note_success("db")
+    note_success("db")
     return layers
 
 
@@ -228,3 +230,47 @@ __all__ = [
     "version",
     "yaml_layer",
 ]
+
+_LOCK = threading.Lock()
+
+
+@dataclass
+class LayerHealth:
+    failures: int = 0
+    last_reason: str = ""
+    last_at: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "failures": self.failures,
+            "last_reason": self.last_reason,
+            "last_at": self.last_at,
+        }
+
+
+_LAYERS: dict[str, LayerHealth] = {}
+
+
+def note_failure(layer: str, reason: str) -> None:
+    with _LOCK:
+        item = _LAYERS.setdefault(layer, LayerHealth())
+        item.failures += 1
+        item.last_reason = reason
+        item.last_at = datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def note_success(layer: str) -> None:
+    with _LOCK:
+        _LAYERS.setdefault(layer, LayerHealth()).last_reason = ""
+
+
+def health_snapshot() -> dict[str, Any]:
+    with _LOCK:
+        items = {name: item.as_dict() for name, item in _LAYERS.items()}
+        error = next((item["last_reason"] for item in items.values() if item["last_reason"]), "")
+    return {"degraded": bool(error), "error": error, "layers": items}
+
+
+def health_reset() -> None:
+    with _LOCK:
+        _LAYERS.clear()

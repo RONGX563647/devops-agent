@@ -9,8 +9,7 @@ from fastapi import HTTPException, Request
 
 from devops_agent.contract import ErrorCode, http_error, status_for
 from devops_agent.conversation.ports import AgentRuntime
-from devops_agent.conversation.sessions import SessionRegistry
-from devops_agent.conversation.settings import Settings
+from devops_agent.conversation.sessions import SessionRegistry, Settings
 from devops_agent.execution import describe_failure
 from devops_agent.permission import PermissionProfile, UnknownProfile, resolve
 from devops_agent.ports import (

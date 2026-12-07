@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class TaskStatus(StrEnum):
+    TODO = "todo"
+    DOING = "doing"
+    REVIEW = "review"
+    DONE = "done"
+    BLOCKED = "blocked"
+
+
+class RunStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    PARKED = "parked"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class StageStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    PARKED = "parked"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+class ArtifactKind(StrEnum):
+    TASK = "task"
+    REPORT = "report"
+    DIFF = "diff"
+    DEPLOY = "deploy"
+    NOTE = "note"
+    EVIDENCE = "evidence"
+
+
+class ApprovalGate(StrEnum):
+    PR = "pr"
+    TEST = "test"
+    PROD = "prod"
+
+
+class ApprovalState(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+_TASK_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
+    TaskStatus.TODO: frozenset({TaskStatus.DOING, TaskStatus.BLOCKED}),
+    TaskStatus.DOING: frozenset({TaskStatus.REVIEW, TaskStatus.BLOCKED}),
+    TaskStatus.REVIEW: frozenset({TaskStatus.DONE, TaskStatus.BLOCKED}),
+    TaskStatus.DONE: frozenset({TaskStatus.BLOCKED}),
+    TaskStatus.BLOCKED: frozenset({TaskStatus.TODO}),
+}
+
+
+_STAGE_TRANSITIONS: dict[StageStatus, frozenset[StageStatus]] = {
+    StageStatus.QUEUED: frozenset({StageStatus.RUNNING}),
+    StageStatus.RUNNING: frozenset({StageStatus.SUCCEEDED, StageStatus.FAILED, StageStatus.PARKED}),
+    StageStatus.PARKED: frozenset({StageStatus.RUNNING}),
+    StageStatus.SUCCEEDED: frozenset(),
+    StageStatus.FAILED: frozenset(),
+    StageStatus.SKIPPED: frozenset(),
+}
+
+
+def task_transition_allowed(current: TaskStatus, target: TaskStatus) -> bool:
+    if current == target:
+        return True
+    return target in _TASK_TRANSITIONS[current]
+
+
+def stage_transition_allowed(current: StageStatus, target: StageStatus) -> bool:
+    if current == target:
+        return True
+    return target in _STAGE_TRANSITIONS[current]

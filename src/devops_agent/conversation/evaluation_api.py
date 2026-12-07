@@ -1,9 +1,3 @@
-"""会话模块给评测子应用的最小门面。
-
-评测需要「按档位装配 AgentScope 运行时」与「提示词指纹」，但不应 import 会话的
-内部子包（那会形成跨模块深路径依赖）。这里集中导出两个稳定入口，评测只认本模块。
-"""
-
 from __future__ import annotations
 
 from devops_agent.conversation.runtime.assembly import (

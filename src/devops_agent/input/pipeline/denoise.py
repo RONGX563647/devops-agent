@@ -1,5 +1,3 @@
-"""去噪与截断：移除 base64 块、折叠连续重复行、中段截断。"""
-
 from __future__ import annotations
 
 import re
@@ -9,7 +7,6 @@ _BASE64_RE: Final = re.compile(r"[A-Za-z0-9+/]{200,}={0,2}")
 
 
 def _dedupe_lines(text: str) -> tuple[str, int]:
-    """折叠连续重复行（日志里最常见的噪声），返回 (文本, 折叠行数)。"""
     out: list[str] = []
     removed = 0
     previous: str | None = None
@@ -30,7 +27,6 @@ def _dedupe_lines(text: str) -> tuple[str, int]:
 
 
 def _denoise(text: str) -> tuple[str, list[str]]:
-    """去噪：移除 base64 块、折叠连续重复行。"""
     notes: list[str] = []
     work = text
     b64 = _BASE64_RE.findall(work)
@@ -44,7 +40,6 @@ def _denoise(text: str) -> tuple[str, list[str]]:
 
 
 def _truncate(text: str, limit: int) -> str:
-    """中段截断：保留首尾，中间留一行说明，避免只剩开头看不出结论。"""
     if len(text) <= limit:
         return text
     marker = f"\n\n…（已截断 {len(text) - limit} 字）…\n\n"

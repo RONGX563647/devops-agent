@@ -1,9 +1,3 @@
-"""工作区存储 —— 把观测库的行映射成领域对象，事务边界在这一层。
-
-SQL 全部在 `observability/repository/workspaces.py`；本模块只做「连接 + 领域对象」，
-不写 SQL，也不做业务判定（白名单、限额、404/409 都在 service）。
-"""
-
 from __future__ import annotations
 
 import threading
@@ -23,16 +17,12 @@ from devops_agent.workspace.models import (
     now_iso,
 )
 
-# 进程内已建表的库路径。建表与补列是幂等但昂贵的：一次收敛会开 6+ 次连接，
-# 每次重跑 `executescript(_SCHEMA)` 既浪费又会拿写锁。进程生命周期内只需一次；
-# 测试用不同 tmp_path，天然互不影响。
 _INITIALIZED: set[str] = set()
 _INIT_LOCK = threading.Lock()
 
 
 @contextmanager
 def connect(db_path: Path | None = None) -> Iterator[Any]:
-    """打开已建表的连接；一个 with 块就是一次原子操作。"""
     with repo.connect(db_path) as conn:
         path = db_path if db_path is not None else repo.default_db_path()
         key = str(Path(path).expanduser().resolve())
@@ -109,7 +99,6 @@ def count_workspaces(conn: Any, *, status: str | None = None) -> int:
 
 
 def insert(conn: Any, workspace: Workspace, repository: Repository) -> None:
-    """同一事务写工作区与仓库来源。"""
     repo.insert_workspace(
         conn,
         {
@@ -137,7 +126,6 @@ def insert(conn: Any, workspace: Workspace, repository: Repository) -> None:
 
 
 def update(conn: Any, workspace: Workspace, **fields: Any) -> Workspace:
-    """按字段更新并返回更新后的领域对象（调用方负责先做唯一性校验）。"""
     repo.update_workspace(conn, workspace.id, **fields)
     row = repo.get_workspace(conn, workspace.id)
     return _workspace(row) if row is not None else replace(workspace, **fields)
@@ -188,7 +176,6 @@ def insert_sandbox(conn: Any, sandbox: WorkspaceSandbox) -> None:
 
 
 def update_sandbox(conn: Any, workspace_id: str, **fields: Any) -> WorkspaceSandbox:
-    """按字段更新并回读；绑定行不存在时由调用方先插，不做「写即创建」。"""
     repo.update_workspace_sandbox(conn, workspace_id, **fields)
     row = repo.get_workspace_sandbox(conn, workspace_id)
     if row is None:
@@ -278,7 +265,6 @@ def count_sessions(conn: Any, workspace_id: str, *, include_archived: bool = Fal
 
 
 def get_session(conn: Any, session_id: str) -> dict[str, Any] | None:
-    """会话的绑定行（含改名后的 title 与归档时间）；没有归属返回 None。"""
     return repo.get_workspace_session(conn, session_id)
 
 
@@ -290,24 +276,20 @@ def session_stats(
     offset: int = 0,
     include_archived: bool = False,
 ) -> list[dict[str, Any]]:
-    """工作区下会话的运行聚合（标题 / 最近时间 / 次数），供左栏与详情页共用。"""
     return repo.list_workspace_session_stats(
         conn, workspace_id, limit=limit, offset=offset, include_archived=include_archived
     )
 
 
 def session_stat(conn: Any, session_id: str) -> dict[str, Any] | None:
-    """单条会话的聚合（含改名后的标题与归档时间）。"""
     return repo.session_stat(conn, session_id)
 
 
 def unbound_session_stat(conn: Any, session_id: str) -> dict[str, Any] | None:
-    """单条未归属会话的聚合（老会话没有绑定行）。"""
     return repo.unbound_session_stat(conn, session_id)
 
 
 def unbound_session_stats(conn: Any, *, limit: int = 50) -> list[dict[str, Any]]:
-    """尚未归属任何工作区的会话聚合（没有绑定行，也就没有改名与归档）。"""
     return repo.list_unbound_session_stats(conn, limit=limit)
 
 
@@ -340,7 +322,6 @@ def delete_long_term(conn: Any, scope_id: str) -> int:
 
 
 def claim_sandbox(conn: Any, workspace_id: str, *, owner: str, until: str, now: str) -> bool:
-    """抢占绑定行的跨进程租约；返回是否抢到（条件 UPDATE 的 rowcount）。"""
     return repo.claim_workspace_sandbox(conn, workspace_id, owner=owner, until=until, now=now)
 
 
@@ -357,7 +338,6 @@ def record_orphan(
     epoch: int = 0,
     reason: str = "",
 ) -> None:
-    """保留一台未确认销毁的沙箱；工作区行删除后这条记录仍在。"""
     if not sandbox_id:
         return
     repo.record_sandbox_orphan(
@@ -372,7 +352,6 @@ def record_orphan(
 
 
 def resolve_orphan(conn: Any, sandbox_id: str) -> None:
-    """销毁已确认：标记解决，不删行（审计与排障要能看到它曾经是孤儿）。"""
     if not sandbox_id:
         return
     repo.resolve_sandbox_orphan(conn, sandbox_id, now=now_iso())

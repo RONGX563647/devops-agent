@@ -1,9 +1,3 @@
-"""能力执行适配器（SPEC-0024 §6.2）—— 本地与沙箱两种实现。
-
-能力域只依赖 `ports.CapabilityRunner`；本模块是唯一接触 agentscope MCP 客户端
-与执行 backend 的地方。`vault://` 引用在连接前一刻解析，错误信息只保留引用名。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,11 +20,10 @@ _VAULT_PREFIX = "vault://"
 
 
 class _SecretMissing(RuntimeError):
-    """引用的保险箱条目不存在；对上层表现为 422 `capability_secret_missing`。"""
+    pass
 
 
 def _expand(values: Mapping[str, str]) -> dict[str, str]:
-    """解析 `vault://` 引用；明文值原样保留，缺失条目显式报错。"""
     resolve = resolver()
     expanded: dict[str, str] = {}
     for key, value in values.items():
@@ -46,7 +39,6 @@ def _expand(values: Mapping[str, str]) -> dict[str, str]:
 
 
 def _client_spec(spec: McpServerSpec) -> tuple[MCPClient, bool]:
-    """按传输构造客户端；返回 (客户端, 是否需要显式 connect)。"""
     if spec.transport == "stdio":
         client = MCPClient(
             name=spec.name,
@@ -83,7 +75,6 @@ def _tool_from_raw(tool: Any) -> DiscoveredTool:
 
 
 def _chunk_text(chunk: Any) -> str:
-    """把 ToolChunk 的文本块拼成字符串；没有文本时退化为 str。"""
     parts: list[str] = []
     for block in getattr(chunk, "content", []) or []:
         text = getattr(block, "text", None)
@@ -95,10 +86,7 @@ def _chunk_text(chunk: Any) -> str:
 
 
 class LocalCapabilityRunner:
-    """宿主执行：stdio MCP 起子进程，http/sse 直接连远端。"""
-
     async def probe_mcp(self, spec: McpServerSpec) -> ProbeResult:
-        """连接并列出工具；超时/失败通过返回值表达，不向上抛。"""
         try:
             client, stateful = _client_spec(spec)
         except _SecretMissing as exc:
@@ -128,7 +116,6 @@ class LocalCapabilityRunner:
         tool_name: str,
         arguments: Mapping[str, object],
     ) -> str:
-        """调用一个工具；每次调用独立连接，避免跨会话泄漏长驻进程。"""
         client, stateful = _client_spec(spec)
         connected = False
         try:
@@ -146,13 +133,10 @@ class LocalCapabilityRunner:
                 await client.close(ignore_errors=True)
 
     async def materialize_skill(self, skill: SkillFiles) -> MaterializeResult:
-        """本地技能已由导入接口落盘，这里只确认目录存在。"""
         return MaterializeResult(ok=True, path=skill.root)
 
 
 class SandboxCapabilityRunner:
-    """沙箱执行：技能文件写入 backend；stdio MCP 暂无双向通道（O-2）。"""
-
     def __init__(self, backend: BackendBase, tool_workdir: str, sandbox_id: str = "") -> None:
         self.backend = backend
         self.tool_workdir = tool_workdir
@@ -160,7 +144,6 @@ class SandboxCapabilityRunner:
         self._local = LocalCapabilityRunner()
 
     async def probe_mcp(self, spec: McpServerSpec) -> ProbeResult:
-        """stdio 需要长驻双向通道；沙箱未验证前明确报不支持，不回落宿主。"""
         if spec.transport == "stdio":
             return ProbeResult(
                 False,
@@ -180,7 +163,6 @@ class SandboxCapabilityRunner:
         return await self._local.call_mcp(spec, tool_name, arguments)
 
     async def materialize_skill(self, skill: SkillFiles) -> MaterializeResult:
-        """把技能文件写进 `<tool_workdir>/skills/<name>/`，不写宿主副本。"""
         base = self.backend.join_path(self.tool_workdir, "skills", skill.name)
         for relative, text in skill.files:
             path = self.backend.join_path(base, relative)

@@ -1,9 +1,3 @@
-"""提示词静态契约检查（P1–P4）：工具闭包 / 占位符 / 写能力承诺 / 题面重复。
-
-与旧 `eval/lint.py` 的区别：只保留与题库断言模型无关的规则，断言质量交给
-`openjudge.benchmark.validate`。CLI 见 `python -m devops_agent.devtools.prompt_lint`。
-"""
-
 from __future__ import annotations
 
 from devops_agent.devtools.prompt_lint.known_issues import (

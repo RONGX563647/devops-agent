@@ -1,10 +1,3 @@
-"""轨迹记录：一次执行的稳定快照（用例、工具入参、事件、工作区 diff）。
-
-轨迹是执行与判分的唯一接口：判分只读 TraceRecord，不再回头驱动 Agent。
-因此这里必须把**判分需要的一切**都固化下来（入参而不只是工具名、事件顺序、
-输入管线各阶段、diff、tokens），否则换 Grader 就得重跑模型。
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -27,8 +20,6 @@ def prompt_sha(text: str) -> str:
 
 @dataclass(slots=True)
 class ToolCallRecord:
-    """一次工具调用：name + 解析后的入参 + 终态 + 结果摘要。"""
-
     name: str
     args: dict[str, Any] = field(default_factory=dict)
     state: str = ""
@@ -57,11 +48,9 @@ def _calls_from(raw: dict[str, Any]) -> list[ToolCallRecord]:
 
 @dataclass(slots=True)
 class TraceRecord:
-    """一条用例的执行轨迹（SPEC §5 的字段超集，空值也保留 key）。"""
-
     case_id: str
     run_id: str = field(default_factory=new_run_id)
-    #: 第几次试验（从 0 开始）；trials=1 时恒为 0。
+
     trial: int = 0
     config_id: str = "default"
     suite_sha: str = ""
@@ -153,7 +142,6 @@ class TraceRecord:
         )
 
     def write_jsonl(self, path: Path) -> None:
-        """追加一行轨迹；父目录不存在时创建。"""
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(self.to_dict(), ensure_ascii=False) + "\n")

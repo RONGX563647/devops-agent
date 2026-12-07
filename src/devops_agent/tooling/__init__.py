@@ -1,16 +1,3 @@
-"""工具模块：工具目录、schema、预检、联网检索与敏感路径守卫。
-
-职责（不变量）：
-
-- 按名字装配 AgentScope 内置工具（`catalog`），工具名来自 `contract.tool_names`；
-- 对外提供工具 schema（`schema`）、外部依赖预检（`preflight`）与检索状态（`web_search`）；
-- 敏感路径守卫（`guard`）是工具级中间件，与 `permission` 的声明式规则互补；
-- HTTP 端点在 `adapters/http.py`，只由组合根挂载。
-
-允许依赖：`contract`、`config`、`permission`（档位决定工具集）。
-明确不做：权限判定（委托 permission）、执行面（execution）、会话编排。
-"""
-
 from __future__ import annotations
 
 from devops_agent.capability import open_service as open_service

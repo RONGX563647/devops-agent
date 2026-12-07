@@ -1,18 +1,3 @@
-"""模型参数配置端点 —— 部署默认 / 会话覆盖 / 只读凭据（SPEC-0001）。
-
-为什么单独一个模块而不是塞进网关：网关已经承担 SSE 收尾、挂起恢复、
-权限切档三件事，再把十几个参数校验放进去，任何一处改动都要重读整个文件。
-
-三条硬约定：
-
-1. **服务端是唯一裁判**。前端的禁用/提示只是提前告知，越界一律 400，
-   附 `{field, reason, bounds}` 让界面能高亮具体那一行。
-2. **`null` 表示重置为下层默认**，不是「把值设成 null」。否则「温度改回默认」
-   和「温度设为 0」在界面上无法区分。
-3. **不谎报生效范围**。没有活跃实例、或运行时不支持热替换时返回 `applied=false`，
-   `effective_from` 说「下一轮」——沿用切档端点已经建立的约定。
-"""
-
 from __future__ import annotations
 
 import logging
@@ -44,52 +29,36 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# 缺省域：前端传 domain 时以它为准（max_iters 按域取值）
+
 DEFAULT_DOMAIN = "devops"
 
 
 class PatchRequest(BaseModel):
-    """部署默认的增量修改。`version` 省略表示不校验并发（脚本/首次写入）。"""
-
     patch: dict[str, Any] = Field(default_factory=dict)
     version: int | None = None
 
 
 class ResetRequest(BaseModel):
-    """恢复部署默认：给 keys 只清这几项，all=true 清全部。"""
-
     keys: list[str] = Field(default_factory=list)
     all: bool = False
 
 
 class SessionModelRequest(BaseModel):
-    """会话级覆盖（合并语义，不是替换）。"""
-
     overrides: dict[str, Any] = Field(default_factory=dict)
     session_id: str | None = None
 
 
 class PreviewRequest(BaseModel):
-    """草稿预览：算「如果保存会怎样」，不落库、不改会话。"""
-
     patch: dict[str, Any] = Field(default_factory=dict)
     session: str | None = None
     domain: str = DEFAULT_DOMAIN
 
 
-# --- 内部：读写与校验 ---------------------------------------------------
-
-
 def _stored_now() -> tuple[dict[str, Any], int]:
-    """部署默认（config.db 的 model 覆盖）+ 版本号。
-
-    模型域与其它运行期域共用同一张覆盖表：文件只作基线，不再提供乐观锁版本。
-    """
     return model_settings.stored_defaults(), model_settings.stored_version()
 
 
 def _invalid(exc: InvalidConfig, *, remedy: str | None = None) -> HTTPException:
-    """把校验失败翻译成前端可高亮的 400。`remedy` 附在 reason 后给出自救动作。"""
     reason = exc.reason if remedy is None else f"{exc.reason}；{remedy}"
     return HTTPException(
         status_code=400,
@@ -103,7 +72,6 @@ def _invalid(exc: InvalidConfig, *, remedy: str | None = None) -> HTTPException:
 
 
 def _conflict(version: int, resolved: dict[str, Any]) -> HTTPException:
-    """乐观并发失败：带回当前版本与现值，前端让用户选「覆盖」还是「放弃」。"""
     return HTTPException(
         status_code=409,
         detail={"code": "config_version_conflict", **model_settings.payload(resolved, version)},
@@ -111,7 +79,6 @@ def _conflict(version: int, resolved: dict[str, Any]) -> HTTPException:
 
 
 def _check_provider(values: dict[str, Any]) -> None:
-    """`provider` 的合法性在运行期用注册表判（BOUNDS 里写死 id 会随 yaml 失效）。"""
     provider = values.get("provider")
     if not provider:
         return
@@ -122,12 +89,6 @@ def _check_provider(values: dict[str, Any]) -> None:
 
 
 def _ensure_model_in_provider(values: dict[str, Any]) -> None:
-    """`(provider, model)` 是一个键：只换网关时，模型名必须在新家存在。
-
-    现在的两级下拉允许「换了网关、模型名还指向旧家」，实际表现是请求发到一个
-    不认识的模型名（404/400），用户看不出是配置错了。`available` 让前端直接把
-    候选列出来让他改。已知列表为空表示「还没取过」，不据此拒绝。
-    """
     provider = str(values.get("provider") or "")
     model = str(values.get("model") or "")
     if not provider or not model:
@@ -135,7 +96,7 @@ def _ensure_model_in_provider(values: dict[str, Any]) -> None:
     try:
         known = get_catalog().known_models(provider)
     except ProviderError:
-        return  # 注册表坏了由 _check_provider 报，这里不重复报同一件事
+        return
     if known and model not in known:
         raise HTTPException(
             status_code=400,
@@ -149,7 +110,6 @@ def _ensure_model_in_provider(values: dict[str, Any]) -> None:
 
 
 def _preview_errors(values: dict[str, Any]) -> list[dict[str, str]]:
-    """字段级错误：服务端仍是唯一裁判，预览只负责指出是哪一行。"""
     errors: list[dict[str, str]] = []
     try:
         _check_provider(values)
@@ -176,11 +136,6 @@ def _checked_values(
     domain: str = DEFAULT_DOMAIN,
     remedy: str | None = None,
 ) -> dict[str, Any]:
-    """解析 + 校验，返回完整参数值；非法时抛 400。
-
-    校验顺序：`BOUNDS` → 联动约束 → 能力卡 schema。schema 只能收紧，
-    不会放宽 BOUNDS（`validate` 里两段是串联，不是替代）。
-    """
     resolved = model_settings.resolve(
         session_layer, stored_layer, domain=domain, capability=get_catalog()
     )
@@ -201,7 +156,6 @@ def _body_payload(
     *,
     domain: str = DEFAULT_DOMAIN,
 ) -> dict[str, Any]:
-    """GET / PATCH / reset 共用的响应体。"""
     resolved = model_settings.resolve(
         session_layer, stored_layer, domain=domain, capability=get_catalog()
     )
@@ -213,7 +167,6 @@ def _body_payload(
 
 
 def _not_persisted(exc: Exception) -> HTTPException:
-    """写失败要显式报错：静默降级正是「以为保存了其实没有」的来源。"""
     return HTTPException(
         status_code=503,
         detail={
@@ -224,11 +177,6 @@ def _not_persisted(exc: Exception) -> HTTPException:
 
 
 def _save_stored(merged: dict[str, Any], *, expected: int) -> int:
-    """整份替换 config.db 的 model 覆盖，返回新版本号。
-
-    与其它运行期域共用同一张覆盖表、同一套事务与审计；冲突时先失效本进程缓存，
-    再返回 409，避免重试仍读到旧版本。
-    """
     try:
         replace_managed(
             "model", model_settings.to_store_values(merged), expected=expected, by="model"
@@ -246,9 +194,6 @@ def _save_stored(merged: dict[str, Any], *, expected: int) -> int:
         ) from exc
     model_settings.invalidate()
     return raw_version("model")
-
-
-# --- 部署默认 -----------------------------------------------------------
 
 
 @router.get("/api/model-config")
@@ -278,7 +223,6 @@ def preview_model_config(req: PreviewRequest) -> dict[str, Any]:
     try:
         draft = model_settings.apply_patch(stored, req.patch)
     except InvalidConfig as exc:
-        # patch 里有未知键：连解析都不必做，直接把字段打回去
         return {"version": version, "errors": [{"field": exc.field, "reason": exc.reason}]}
     resolved = model_settings.resolve(overrides, draft, domain=req.domain, capability=get_catalog())
     values = model_settings.values_of(resolved)
@@ -293,8 +237,6 @@ def patch_model_config(req: PatchRequest, request: Request) -> dict[str, Any]:
     """改部署默认：写 DB → 让活跃会话热替换（跑着的记 deferred）。"""
     stored, version = _stored_now()
     if req.version is not None and req.version != version:
-        # 与 _save_stored 的冲突分支同理：版本对不上说明本进程缓存已过时，
-        # 不失效的话紧接着的重试仍会读到旧版本。
         model_settings.invalidate()
         raise _conflict(version, model_settings.resolve(stored=stored))
     try:
@@ -333,15 +275,11 @@ def reset_model_config(req: ResetRequest, request: Request) -> dict[str, Any]:
     """清除部署默认里的覆盖项，回落到 yaml / env / 框架默认。"""
     stored, version = _stored_now()
     merged = {} if req.all else {k: v for k, v in stored.items() if k not in set(req.keys)}
-    # reset 也是写路径：库里若被手工写入非法值（运维改库 / 旧版本遗留），
-    # 删掉别的键后原样返回给前端就等于绕过校验。服务端是唯一裁判，非法照样 400。
+
     _checked_values(merged, remedy='可用 {"all": true} 清空全部覆盖项以恢复默认')
     new_version = _save_stored(merged, expected=version)
     affected = session_registry.registry_for(request).broadcast_model_defaults()
     return {**_body_payload(merged, new_version), "affected": affected}
-
-
-# --- 会话覆盖 -----------------------------------------------------------
 
 
 def _session_overrides(session_id: str) -> dict[str, Any]:
@@ -353,7 +291,6 @@ def _save_overrides(session_id: str, overrides: dict[str, Any]) -> None:
 
 
 def _check_session(session_id: str, body_id: str | None) -> None:
-    """路径与 body 的会话 id 必须一致：对齐切档端点的约定，防止改错会话。"""
     if body_id is not None and body_id != session_id:
         raise HTTPException(status_code=400, detail="session_mismatch")
 

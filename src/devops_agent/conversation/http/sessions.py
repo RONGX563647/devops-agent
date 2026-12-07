@@ -1,8 +1,3 @@
-"""会话级权限端点 —— 本部署开放的档位与运行中切档。
-
-两个只读/单写接口，判断逻辑都在 governance.presets：本模块只做契约映射。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -50,14 +45,14 @@ def switch_session_permission(
     3) `registry.switch` 能热替换就原地改，并把快照里的档位一并更新；
     4) 如实回报生效范围 —— `applied=False` 时不能说「立即生效」。
     """
-    # 1) 自相矛盾的请求直接拒，不要挑一个「看起来对」的用
+
     if req.session_id != session_id:
         raise http_error(ErrorCode.REQUEST_MISMATCH)
-    # 2) 白名单校验与发起轮一致
+
     profile = profile_or_403(req.permission)
-    # 3) 热替换（无活跃实例时按新档建一份给后续轮次用）
+
     _entry, applied = registry_of(request).switch(session_id, profile, req.web_search)
-    # 4) 文案与码双轨：前端可以用 code 出文案，过渡期仍能读 message
+
     return {
         "session_id": session_id,
         "permission": profile.key,

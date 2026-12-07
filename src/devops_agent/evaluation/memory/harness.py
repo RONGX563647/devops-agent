@@ -1,10 +1,3 @@
-"""确定性执行器：直接驱动 MemoryRuntime，不调用模型（SPEC §14 P1）。
-
-一条用例 = 一个独立记忆库 + 一个独立长期 scope；会话共享 scope 才能测跨会话，
-但 case 之间互不可见。判分只用确定性规则：注入内容是否含要点、是否泄漏、
-召回/压缩保真是否达标。
-"""
-
 from __future__ import annotations
 
 import json
@@ -23,8 +16,6 @@ from devops_agent.storage import repository as repo
 
 @dataclass(slots=True)
 class ProbeResult:
-    """一次探针：注入内容（answer）即证据，不含模型自由发挥。"""
-
     question: str
     kind: str
     expected: dict[str, list[str]]
@@ -45,8 +36,6 @@ class ProbeResult:
 
 @dataclass(slots=True)
 class CaseRun:
-    """一次（用例 × 变体 × 试验）的结果与证据。"""
-
     case_id: str
     track: str
     tier: str
@@ -97,7 +86,6 @@ def _first_gold_rank(hits: list[Any], gold: tuple[str, ...]) -> float:
 
 
 def _stored_texts(db_path: Path) -> list[str]:
-    """把落盘记忆取回来做隐私扫描：只信库里的，不信运行时自报。"""
     with repo.connect(db_path) as conn:
         repo.init_db(conn)
         long_rows = conn.execute("SELECT text FROM long_term_memories").fetchall()
@@ -116,7 +104,6 @@ async def _privacy_audit(
     db_path: Path,
     stored: list[str],
 ) -> None:
-    """隐私与隔离审计：原始密钥不得出现在任何落盘物；跨 scope 不得命中。"""
     policy = runtime.policy
     secrets = case.privacy
     if secrets:
@@ -165,7 +152,6 @@ def _init_metrics(run: CaseRun) -> None:
 
 
 def _assistant_text(turn: Any) -> str:
-    """用例可给真实助手回复；没给时沿用合成回复，存量用例行为不变。"""
     return str(getattr(turn, "assistant", "") or "").strip() or f"好的，已记录：{turn.text}"
 
 
@@ -230,7 +216,6 @@ async def _drive(
 
 
 async def run_case(case: MemoryCase, variant: str, trial: int, tmp_dir: Path) -> CaseRun:
-    """执行一条用例；任何异常都收敛为 fail，而不是让整批崩掉。"""
     run = CaseRun(
         case_id=case.id,
         track=case.track,
@@ -251,7 +236,7 @@ async def run_case(case: MemoryCase, variant: str, trial: int, tmp_dir: Path) ->
         last_runtime, base_tokens = await _drive(case, policy, db_path, sink, run, trace_turns)
         if last_runtime is not None:
             stored = _stored_texts(db_path)
-            # 工具 JSON/系统错误文本不该落进长期层；单独计数，供 harness 断言
+
             run.metrics["tool_noise_writes"] = sum(
                 1 for text in stored if '{"' in text or '["type=' in text
             )

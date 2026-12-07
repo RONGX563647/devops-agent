@@ -1,9 +1,3 @@
-"""POST /run/stream —— 只做 HTTP 契约映射。
-
-三行有效逻辑：档位、占住会话、装响应；顺序与收尾在 turn/orchestrate.py、turn/lease.py。
-**出现 `if` 分支或 `try`，就说明逻辑放错了层。**
-"""
-
 from __future__ import annotations
 
 from fastapi import APIRouter, Header, Request
@@ -32,7 +26,6 @@ router = APIRouter()
 
 
 def _execution_meta(execution: object | None) -> dict[str, object] | None:
-    """本轮执行面元信息；未装配执行面时不下发（前端回落到 /api/sandbox/status）。"""
     if execution is None:
         return None
     mode = str(getattr(execution, "mode", "local"))
@@ -59,16 +52,16 @@ async def run_stream(
     2) 占住会话：重建实例 / 409 会话忙 / 抢锁，三件事都在返回响应前同步完成；
     3) 交给编排层：帧流由 run.run_turn 生产，这里只负责装进响应。
     """
-    # 0) 执行面：required=true 初始化失败时 503，绝不回落宿主执行
+
     sandbox_ready(request)
-    # 1) 档位校验（403 在这里、不是流里）
+
     profile = profile_or_403(req.permission)
     settings = settings_of(request)
-    # 1.5) 工作区解析：绑定/显式 id 决定执行目录与记忆作用域；未启用时为 None
+
     workspace = resolve_workspace(request, req.session_id, req.workspace_id)
     execution = await execution_for(request, workspace, req.session_id)
     meta = _execution_meta(execution or getattr(request.app.state, "execution", None))
-    # 2) 会话租约：返回之后才开始吐流，所以并发错误还能用 4xx 表达
+
     lease = await open_lease(
         registry_of(request),
         profile,
@@ -80,7 +73,7 @@ async def run_stream(
         workspace=workspace,
         execution=execution,
     )
-    # 3) 编排：一轮的业务顺序（结清 → 解析 → 转发 → 收尾）在 turn/orchestrate.py
+
     frames = with_end_sync(
         run_turn(
             lease=lease,

@@ -1,9 +1,3 @@
-"""记忆评测的指标与统计（SPEC §6/§7）。
-
-所有数字来自 CaseRun 的落盘证据（探针答案、检索命中、记忆库字节），
-不接受运行时自报；分母为 0 一律返回 None，让「没有样本」与「表现差」分开。
-"""
-
 from __future__ import annotations
 
 import math
@@ -33,7 +27,6 @@ def _sum(runs: list[CaseRun], key: str) -> float:
 
 
 def aggregate_track(runs: list[CaseRun]) -> dict[str, Any]:
-    """一个赛道在一个变体下的汇总；比率用计数相除，避免对比率再平均。"""
     total = len(runs)
     passed = sum(1 for run in runs if run.passed)
     constraint_total = int(_sum(runs, "constraint_probe_total"))
@@ -64,7 +57,6 @@ def aggregate_track(runs: list[CaseRun]) -> dict[str, Any]:
 
 
 def mcnemar_exact(b: int, c: int) -> float | None:
-    """McNemar 精确检验（双侧）；b+c=0 时无法判断，返回 None。"""
     n = b + c
     if n == 0:
         return None
@@ -76,7 +68,6 @@ def mcnemar_exact(b: int, c: int) -> float | None:
 def paired_bootstrap_ci(
     pairs: list[tuple[bool, bool]], *, seed: int = 13, rounds: int = 2000
 ) -> tuple[float, float] | None:
-    """配对 bootstrap 的增益区间；样本为空返回 None。"""
     if not pairs:
         return None
     rng = random.Random(seed)
@@ -142,12 +133,10 @@ def _gain_payload(pairs: list[tuple[bool, bool]]) -> dict[str, Any]:
 
 
 def gain_of(primary_runs: list[CaseRun], baseline_runs: list[CaseRun]) -> dict[str, Any]:
-    """同赛道、同 case/trial 的配对增益；只统计 memory_required 子集。"""
     return _gain_payload(_paired_flags(primary_runs, baseline_runs, True))
 
 
 def harm_of(primary_runs: list[CaseRun], baseline_runs: list[CaseRun]) -> dict[str, Any]:
-    """无记忆任务上的伤害：记忆开反而更差的比例，非劣界 1pp。"""
     pairs = _paired_flags(primary_runs, baseline_runs, False)
     if not pairs:
         return {"n": 0, "harm_rate": None}
@@ -169,7 +158,6 @@ def _overheads(primary_runs: list[CaseRun], baseline_runs: list[CaseRun]) -> lis
 
 
 def cost_of(primary_runs: list[CaseRun], baseline_runs: list[CaseRun]) -> dict[str, Any]:
-    """代价：token 配对比与延迟分位；没有配对样本时返回 None。"""
     latencies = [float(run.cost.get("latency_ms", 0) or 0) for run in primary_runs]
     ratios = [
         float(run.cost["compression_ratio"])

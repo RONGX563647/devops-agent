@@ -1,13 +1,3 @@
-"""输入解析事件契约 —— 网关发、前端画、recorder 落库共用同一套 key。
-
-三个事件构成一段可独立识别的前置过程（不经过 AgentScope，也不进模型上下文）：
-- INPUT_PARSE_START：建组，前端据此在轨迹里开一个「输入解析」节点；
-- INPUT_PARSE_STAGE：每个阶段一条，带 before/after/items/ms/changed；
-- INPUT_PARSE_END：收组，带一句总账，供节点行直接显示。
-
-key 一经确定不再随实现改动：前端折叠逻辑与数据库列都按它对齐。
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -75,7 +65,6 @@ def end_event(prepared: PreparedInput, created_at: str | None = None) -> dict[st
 
 
 def events(prepared: PreparedInput, created_at: str | None = None) -> list[dict[str, object]]:
-    """一次解析的完整事件序列：START + 每阶段一条 + END。"""
     stamp = created_at or _now()
     frames = [start_event(stamp)]
     frames.extend(stage_event(stage, stamp) for stage in prepared.stages)

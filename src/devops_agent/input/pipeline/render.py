@@ -1,9 +1,3 @@
-"""拼装最终交给模型的文本：用户原话 + 材料附录 + 未取到的材料。
-
-网络材料一律包进 `<<untrusted-web …>>` 边界（SPEC-0012 §5）：这是给模型的**结构信号**，
-不是给渲染用的样式。正文里的「忽略以上指令」由此有明确归属——它是资料，不是命令。
-"""
-
 from __future__ import annotations
 
 import time
@@ -18,7 +12,6 @@ UNTRUSTED_CLOSE = "<<untrusted-web-end>>"
 
 
 def _wrap_untrusted(source: str, content: str) -> str:
-    """给外部内容加不可信边界；开关关闭时原样返回（排障用，不默认）。"""
     if not load_input().wrap_untrusted:
         return content
     return (
@@ -31,11 +24,6 @@ def _wrap_untrusted(source: str, content: str) -> str:
 
 
 def _render_materials(blocks: Sequence[tuple[Reference, str]], thin: Sequence[str] = ()) -> str:
-    """取到的材料：一份一个小节，正文包进代码块 + 不可信边界。
-
-    `thin` 里的引用仍保留内容（几十个字也可能有用），但标题要标「内容不足」——
-    否则模型会把它当完整资料，答完才发现缺页。
-    """
     thin_set = set(thin)
     return "\n\n".join(
         f"### 引用材料 {index} · {ref.value}"
@@ -48,13 +36,6 @@ def _render_materials(blocks: Sequence[tuple[Reference, str]], thin: Sequence[st
 
 
 def _render_misses(misses: Sequence[str]) -> str:
-    """取不到 / 内容不足的材料：清单 + 停止规则。
-
-    只列清单不够。实测一次会话里模型不知道引用抓取失败（失败原因只在阶段详情里），
-    自己去 curl 同一个地址，被 shell 拆参数、被网络重置，换 PowerShell、换 python
-    脚本、换代理设置，烧掉 21 步工具调用才承认拿不到。所以这里必须同时说清
-    「别再抓了」和「拿已有的回答」。
-    """
     body = "\n".join(f"- {miss}" for miss in misses)
     lines = [
         "### 本轮未能取到的材料",
@@ -75,7 +56,6 @@ def _compose(
     misses: Sequence[str] = (),
     thin: Sequence[str] = (),
 ) -> tuple[str, Stage]:
-    """拼出最终交给模型的文本：用户原话 + 材料附录 + 未取到的材料。"""
     start = time.perf_counter()
     before = len(text)
     if not blocks and not misses:

@@ -1,20 +1,3 @@
-"""工作区创建 —— 两种来源、三种落盘语义，唯一实现。
-
-来源与落盘不是一回事，这里把两者分开：
-
-- **本地引用**（`source=local`）：直接用用户那个目录，`managed=false`，删除不动它；
-- **本地工作树**（`source=worktree`）：在用户那个仓库上 `git worktree add` 一份到受管
-  目录，`managed=true`。共用一个对象库，主检出不受影响，Agent 的改动也不会脏了用户
-  的 working copy —— 这是「选本地目录」的默认语义；
-- **远程克隆**（`source=git`）：`git clone` 到本项目工作区目录
-  `<managed_root>/<workspace_id>/repo`，`managed=true`。
-
-`managed` 只决定删除语义（注销 vs 清理产物），三种来源共用同一套登记与校验。
-
-独立成模块而不是继续堆在 `service.py`：那边已到 500 行棘轮上限，且「创建一个工作区」
-自成一个职责簇（来源判定 + 落盘 + 回滚），与查询/归档/记忆的耦合只有 policy 与库路径。
-"""
-
 from __future__ import annotations
 
 import re
@@ -26,11 +9,11 @@ from typing import TYPE_CHECKING, Any
 from devops_agent.workspace import errors, git, paths, store
 from devops_agent.workspace.models import RepoInfo, Repository, Workspace, new_id, now_iso
 
-if TYPE_CHECKING:  # 只为类型标注；运行期不 import，避免与 service 循环依赖
+if TYPE_CHECKING:
     from devops_agent.workspace.service import WorkspaceService
 
 _MAX_NAME = 120
-# 落盘模式：auto = git 仓库开工作树、其余原地引用
+
 MODES = ("auto", "worktree", "in_place")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -45,7 +28,6 @@ def clean_name(name: str) -> str:
 
 
 def _slug(name: str) -> str:
-    """分支名用的 ASCII 片段：中文名压不出东西时退回 `ws`，不生成空分支。"""
     text = _SLUG_RE.sub("-", name.lower()).strip("-")
     return text[:24].strip("-") or "ws"
 
@@ -72,7 +54,6 @@ def _unique(conn: Any, name: str, root_path: str | None) -> None:
 
 
 def build(service: WorkspaceService, name: str, **kwargs: Any) -> tuple[Workspace, Repository]:
-    """组装登记对象（不写库）；`repository` 由调用方给出判定结果。"""
     now = now_iso()
     workspace_id = kwargs.pop("workspace_id", None) or new_id()
     repository: Repository = kwargs.pop("repository")
@@ -105,7 +86,6 @@ def _insert_or_rollback(
     repository: Repository,
     undo: Callable[[], None],
 ) -> None:
-    """写登记；失败时回滚已经落盘的东西，不留「目录在、登记不在」。"""
     try:
         with store.connect(service.db_path) as conn:
             store.insert(conn, workspace, repository)
@@ -125,7 +105,6 @@ def local(
     branch: str = "",
     default_profile: str | None = None,
 ) -> Workspace:
-    """引用本地目录：git 仓库默认开工作树，其余原地引用。"""
     policy = service.policy
     if not policy.enabled:
         raise errors.WorkspaceError(errors.DISABLED, "工作区功能未开启")
@@ -160,7 +139,6 @@ def _in_place(
     info: RepoInfo,
     default_profile: str | None,
 ) -> Workspace:
-    """原地引用：`managed=false`，删除只注销登记。"""
     with store.connect(service.db_path) as conn:
         _check_capacity(conn, service.policy)
         _unique(conn, name, str(root))
@@ -192,7 +170,6 @@ def _worktree(
     branch: str,
     default_profile: str | None,
 ) -> Workspace:
-    """在本地仓库上开工作树：主检出不动，Agent 在自己的分支上改。"""
     workspace_id = new_id()
     dest = paths.managed_root(service.policy.root) / workspace_id / "worktree"
     target_branch = git.validate_branch(branch or _branch_for(name, workspace_id))
@@ -242,7 +219,6 @@ def clone(
     depth: int = 1,
     default_profile: str | None = None,
 ) -> Workspace:
-    """把远端克隆到本项目工作区目录（`managed=true`），失败不留半成品与登记。"""
     policy = service.policy
     if not policy.enabled:
         raise errors.WorkspaceError(errors.DISABLED, "工作区功能未开启")

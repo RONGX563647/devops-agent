@@ -1,9 +1,3 @@
-"""把已开启的 MCP 工具包装成 AgentScope 工具（SPEC-0024 §6.3）。
-
-工具名固定为 `mcp__<server>__<tool>`；实际调用委托给 `CapabilityRunner`，
-因此能力域不 import 框架，工具装配也不需要知道传输细节。
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -33,7 +27,6 @@ def _server_spec(server: Capability, timeout: float = 30.0) -> McpServerSpec:
 
 
 def _tool_for(server: Capability, tool: CapabilityTool, runner: CapabilityRunner) -> ToolBase:
-    """构造一个惰性工具：schema 来自探测缓存，调用时才建立 MCP 连接。"""
     spec = _server_spec(server)
 
     async def call(**kwargs: Any) -> ToolChunk:
@@ -53,7 +46,6 @@ def build_mcp_tools(
     servers: Mapping[str, Capability] | tuple[Capability, ...],
     runner: CapabilityRunner,
 ) -> list[ToolBase]:
-    """按暴露集合生成工具；未开启的能力根本不会出现在入参里。"""
     items = servers.values() if isinstance(servers, Mapping) else servers
     return [
         _tool_for(server, tool, runner) for server in items for tool in server.tools if tool.exposed

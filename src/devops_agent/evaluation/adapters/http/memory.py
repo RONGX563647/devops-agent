@@ -1,9 +1,3 @@
-"""记忆评测 API（SPEC §11.2）。
-
-读接口只读 `oj_memory_*`；写接口只有「触发一次确定性批次」。
-`POST /runs` 同步执行（确定性套件几秒内完成），不再引入后台任务与单飞锁的复杂度。
-"""
-
 from __future__ import annotations
 
 import asyncio

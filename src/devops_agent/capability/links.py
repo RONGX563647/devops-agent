@@ -1,14 +1,3 @@
-"""能力链接导入（SPEC-0025）—— 只接受 HTTPS，下载与解析都不执行内容。
-
-链接形如 `skill+https://…zip`、`mcp+https://…json`；普通 HTTPS 按内容识别。
-安全边界：
-
-- 只允许 https，拒绝带凭据的 URL、私网/回环/链路本地地址（防 SSRF）；
-- 不跟随重定向，避免「公网 302 到内网」；
-- 下载体积受 `max_bytes` 限制，解析后交给既有导入校验（zip-slip / SKILL.md）；
-- MCP 配置里的远程 URL 同样过公网校验，stdio 命令由 `allow_local_exec` 决定。
-"""
-
 from __future__ import annotations
 
 import ipaddress
@@ -30,8 +19,6 @@ _UA = "devops-agent-capability-link/1.0"
 
 @dataclass(frozen=True, slots=True)
 class LinkTarget:
-    """一次链接导入的目标；`kind` 为空表示按内容识别。"""
-
     kind: str
     url: str
     host: str
@@ -39,16 +26,12 @@ class LinkTarget:
 
 @dataclass(frozen=True, slots=True)
 class McpLinkEntry:
-    """MCP 配置里的一个 server；`error` 非空时只跳过该项。"""
-
     name: str
     payload: dict[str, object] | None
     error: str = ""
 
 
 class _NoRedirect(HTTPRedirectHandler):
-    """禁止重定向：公网 URL 302 到内网是 SSRF 的常见绕过。"""
-
     def redirect_request(
         self,
         req: Request,
@@ -62,7 +45,6 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def _blocked(host: str) -> bool:
-    """私网 / 回环 / 链路本地 / 保留 / 组播地址一律拒绝。"""
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
@@ -80,7 +62,6 @@ def _blocked(host: str) -> bool:
 
 
 def _check_host(host: str, port: int) -> None:
-    """拒绝本机名与解析到内网的主机（含 DNS rebinding 的常见结果）。"""
     if host == "localhost" or host.endswith(".local") or _blocked(host):
         raise CapabilityError("capability_link_blocked", "链接不能指向内网或本机")
     try:
@@ -92,7 +73,6 @@ def _check_host(host: str, port: int) -> None:
 
 
 def validate_public_https(url: str) -> str:
-    """校验并返回 HTTPS URL；任何非公网目标都抛 `capability_link_blocked`。"""
     parsed = urlparse(url)
     if parsed.scheme != "https":
         raise CapabilityError("capability_link_invalid", "链接只允许 https")
@@ -106,7 +86,6 @@ def validate_public_https(url: str) -> str:
 
 
 def classify_link(raw: str) -> LinkTarget:
-    """解析 `skill+` / `mcp+` 前缀与 URL；未声明类型时按扩展名给提示。"""
     text = raw.strip()
     kind = ""
     match = _PREFIX.match(text)
@@ -143,13 +122,11 @@ def _download(url: str, *, max_bytes: int, timeout: int) -> bytes:
 
 
 def download_bytes(url: str, *, max_bytes: int, timeout: int) -> bytes:
-    """下载链接内容；DNS 与 HTTP 都是阻塞调用，调用方放线程里跑。"""
     validate_public_https(url)
     return _download(url, max_bytes=max_bytes, timeout=timeout)
 
 
 def sniff_kind(target: LinkTarget, data: bytes) -> str:
-    """没写前缀时按内容识别：zip 魔数或 JSON 对象。"""
     if target.kind:
         return target.kind
     if data.startswith(b"PK\x03\x04"):
@@ -176,7 +153,6 @@ def _slug(name: str) -> str:
 
 
 def _remote_payload(name: str, config: dict[str, Any], transport: str) -> dict[str, object]:
-    """远程 MCP：必须有 https URL，并过公网校验。"""
     url = str(config.get("url") or "").strip()
     if not url:
         raise CapabilityError("capability_link_invalid", f"{name} 缺少 url")
@@ -192,7 +168,6 @@ def _remote_payload(name: str, config: dict[str, Any], transport: str) -> dict[s
 
 
 def _stdio_payload(name: str, config: dict[str, Any]) -> dict[str, object]:
-    """本地 stdio：只收敛参数，能否执行由 `allow_local_exec` 决定。"""
     command = str(config.get("command") or "").strip()
     if not command:
         raise CapabilityError("capability_link_invalid", f"{name} 缺少 command")
@@ -211,7 +186,6 @@ def _stdio_payload(name: str, config: dict[str, Any]) -> dict[str, object]:
 
 
 def _server_payload(name: str, config: object) -> dict[str, object]:
-    """把 Claude Desktop 风格的 server 配置收敛成 McpBody 字段。"""
     if not isinstance(config, dict):
         raise CapabilityError("capability_link_invalid", f"{name} 配置必须是对象")
     transport = str(config.get("transport") or config.get("type") or "").lower()
@@ -225,7 +199,6 @@ def _server_payload(name: str, config: object) -> dict[str, object]:
 
 
 def _config_items(data: object) -> list[tuple[str, object]]:
-    """接受 mcpServers 映射、server 数组或单个 server 对象。"""
     if isinstance(data, dict) and isinstance(data.get("mcpServers"), dict):
         return list(data["mcpServers"].items())
     if isinstance(data, list):
@@ -236,7 +209,6 @@ def _config_items(data: object) -> list[tuple[str, object]]:
 
 
 def parse_mcp_config(text: str) -> list[McpLinkEntry]:
-    """解析 `{"mcpServers": {...}}`、单个 server 或 server 数组。"""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:

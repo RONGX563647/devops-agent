@@ -1,9 +1,3 @@
-"""工具能力 API —— 暴露已装配工具的 schema，以及外部依赖的就绪状态。
-
-放在 tools 包而不是 observability：schema 来自框架装配区，观测层刻意不 import
-agentscope（它只认普通 dict）。由 gateway/app.py 统一 include 两个 router。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -40,7 +34,7 @@ async def list_tool_schemas(
     schemas = await tool_schemas(resolved.tools)
     if not session_id:
         return schemas
-    # 带会话时合并能力域：只有开启且就绪的 MCP 工具才会出现。
+
     effective = resolve_effective(session_id, resolved.key)
     schemas.extend(
         {

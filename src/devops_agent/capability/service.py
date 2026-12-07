@@ -1,13 +1,3 @@
-"""能力域服务 —— 注册、启停、绑定解析与三重闸门（SPEC-0024 §4/§6.3）。
-
-不变量：
-
-- 未开启、未就绪或权限不允许的能力都不进入 `EffectiveCapabilities`；
-- 开启前必须探测成功，失败不落 `enabled=1`；
-- `placement=opensandbox` 且无沙箱时显式报错，不静默回落宿主；
-- 密钥只以 `vault://` 引用出现在响应与审计里。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -37,7 +27,7 @@ from devops_agent.storage import repository
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _TRANSPORTS = {"stdio", "http", "sse"}
 _PLACEMENTS = {"local", "opensandbox", "auto", "remote"}
-# 只读档只能看见只读工具；auto 档拒绝写型工具（SPEC-0024 §6.4）。
+
 _PROFILE_WRITE = {"workspace", "execute", "unrestricted"}
 
 _BUILTIN_TOOLS = frozenset(READONLY_TOOL_NAMES + WRITE_TOOL_NAMES)
@@ -56,8 +46,6 @@ def _slug(name: str) -> str:
 
 
 class CapabilityService:
-    """能力域用例入口；HTTP 适配器只做参数解析与错误翻译。"""
-
     def __init__(
         self,
         policy: CapabilityPolicy | None = None,
@@ -78,7 +66,6 @@ class CapabilityService:
             return
 
     def _ensure_builtins(self) -> None:
-        """登记随仓库发布的内置技能；已存在时保持用户的启停选择。"""
         if not self.policy.enabled or not self.policy.seed_builtins:
             return
         for item in builtin_io.BUILTIN_SKILLS:
@@ -114,7 +101,6 @@ class CapabilityService:
                 )
                 self._audit(conn, item.id, "create", {"builtin": True})
 
-    # ── 存储 ─────────────────────────────────────────────────────
     @contextmanager
     def _db(self) -> Iterator[Any]:
         with repository.connect(self.db_path) as conn:
@@ -155,7 +141,6 @@ class CapabilityService:
     ) -> None:
         repository.add_audit(conn, capability_id, action, detail or {}, _now(), self.actor)
 
-    # ── 查询 ─────────────────────────────────────────────────────
     def list_capabilities(
         self,
         *,
@@ -163,7 +148,6 @@ class CapabilityService:
         query: str = "",
         session_id: str = "",
     ) -> dict[str, Any]:
-        """列表：合并工具数、绑定与当前会话的生效状态。"""
         self._require_enabled()
         needle = query.strip().lower()
         with self._db() as conn:
@@ -184,7 +168,6 @@ class CapabilityService:
         }
 
     def get(self, capability_id: str, *, audit_limit: int = 10) -> dict[str, Any]:
-        """能力、工具、绑定与最近审计；不含磁盘内容，供写操作直接回包。"""
         self._require_enabled()
         with self._db() as conn:
             capability = self._get(conn, capability_id)
@@ -192,11 +175,6 @@ class CapabilityService:
         return {**capability.to_dict(), "audit": audit}
 
     def describe(self, capability_id: str, *, audit_limit: int = 10) -> dict[str, Any]:
-        """详情页：在 `get` 之上补工具入参与磁盘上的真实内容。
-
-        `get` 保持轻量是刻意的——启停、绑定这些写接口都复用它回包，不能每次都
-        读一遍 SKILL.md 再塞进响应里。只有 `GET /{id}` 走这条路。
-        """
         self._require_enabled()
         with self._db() as conn:
             capability = self._get(conn, capability_id)
@@ -208,7 +186,6 @@ class CapabilityService:
         }
 
     def health(self) -> dict[str, Any]:
-        """`/health.capabilities` 的数据源。"""
         with self._db() as conn:
             rows = repository.list_capabilities(conn)
         enabled = [row for row in rows if row["enabled"]]
@@ -224,14 +201,11 @@ class CapabilityService:
         }
 
     def audit(self, capability_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        """审计列表；能力不存在时 404。"""
         with self._db() as conn:
             self._get(conn, capability_id)
             return repository.list_audit(conn, capability_id, limit)
 
-    # ── 写入 ─────────────────────────────────────────────────────
     async def create_mcp(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """新增 MCP：先落库（关闭态），再探测；失败仍返回 201 + failed。"""
         self._require_enabled()
         capability_id = _new_id()
         now = _now()
@@ -269,7 +243,6 @@ class CapabilityService:
         return self.get(capability_id)
 
     async def update_mcp(self, capability_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """编辑：名称唯一、传输/位置校验；已启用项保存后重新探测。"""
         self._require_enabled()
         with self._db() as conn:
             current = self._get(conn, capability_id)
@@ -307,7 +280,6 @@ class CapabilityService:
         return self.get(capability_id)
 
     async def probe(self, capability_id: str) -> list[dict[str, Any]]:
-        """同步探测（超时由策略控制）；失败写 failed 并抛 409。"""
         self._require_enabled()
         with self._db() as conn:
             capability = self._get(conn, capability_id)
@@ -352,7 +324,6 @@ class CapabilityService:
             ]
 
     async def _probe_mcp(self, spec: McpServerSpec) -> ProbeResult:
-        """调用 runner 探测并统一把失败翻译成错误码。"""
         runner = self._runner_for(spec.placement)
         if runner is None:
             raise CapabilityError("capability_placement_unavailable", "没有可用的执行 runner")
@@ -375,7 +346,6 @@ class CapabilityService:
         raise CapabilityError(code, result.error)
 
     def _probe_skill(self, conn: Any, capability: Capability) -> list[dict[str, Any]]:
-        """技能探测：required_tools 必须都在内置工具集里。"""
         required = [str(item) for item in capability.spec.get("required_tools") or []]
         missing = [name for name in required if name not in _BUILTIN_TOOLS]
         if missing:
@@ -407,7 +377,6 @@ class CapabilityService:
         scope: str = "global",
         scope_id: str = "",
     ) -> dict[str, Any]:
-        """启用：探测成功才写 enabled=1，并落下对应范围的绑定。"""
         self._require_enabled()
         await self.probe(capability_id)
         with self._db() as conn:
@@ -430,7 +399,6 @@ class CapabilityService:
         scope: str = "global",
         scope_id: str = "",
     ) -> dict[str, Any]:
-        """停用：幂等；只动指定范围，全局停用同时清掉 global 绑定。"""
         self._require_enabled()
         self._validate_scope(scope, scope_id)
         with self._db() as conn:
@@ -443,7 +411,6 @@ class CapabilityService:
                 )
                 repository.delete_binding(conn, capability_id, scope, scope_id)
             else:
-                # 会话停用必须落一条 explicit false；删掉绑定会回落到全局开启。
                 repository.upsert_binding(conn, capability_id, scope, scope_id, False, _now())
             self._audit(conn, capability_id, "disable", {"scope": scope, "scope_id": scope_id})
         return self.get(capability_id)
@@ -456,7 +423,6 @@ class CapabilityService:
         scope_id: str,
         enabled: bool,
     ) -> dict[str, Any]:
-        """会话/工作区级覆盖：只影响该范围，不改全局意图。"""
         self._require_enabled()
         if scope == "global":
             raise CapabilityError("capability_invalid", "global 绑定请走启用/停用接口")
@@ -473,7 +439,6 @@ class CapabilityService:
         return self.get(capability_id)
 
     def clear_binding(self, capability_id: str, *, scope: str, scope_id: str) -> dict[str, Any]:
-        """撤销会话/工作区级覆盖，回到全局意图；幂等，没有该行也算成功。"""
         self._require_enabled()
         if scope == "global":
             raise CapabilityError("capability_invalid", "global 绑定请走启用/停用接口")
@@ -485,12 +450,6 @@ class CapabilityService:
         return self.get(capability_id)
 
     def delete(self, capability_id: str) -> None:
-        """软删除；仍在启用时 409，要求先停用。
-
-        「还在用」= 全局 `enabled=1` 或某范围有 `enabled=1` 的覆盖。
-        显式关闭（`enabled=0`）留下的绑定行不改变暴露面，删除前直接清掉：
-        它只 upsert 不删行，若也算「有绑定」就成了用户解不开的死结。
-        """
         self._require_enabled()
         with self._db() as conn:
             capability = self._get(conn, capability_id)
@@ -510,7 +469,6 @@ class CapabilityService:
         *,
         placement: str = "local",
     ) -> dict[str, Any]:
-        """落盘 + 登记技能；不自动启用。"""
         self._require_enabled()
         if placement not in _PLACEMENTS:
             raise CapabilityError("capability_invalid", "未知执行位置")
@@ -558,11 +516,6 @@ class CapabilityService:
         scope: str = "global",
         session_id: str = "",
     ) -> dict[str, Any]:
-        """从 HTTPS 链接一键安装：技能 zip 或 MCP 配置 JSON。
-
-        `scope=session` 只给当前会话加绑定，不改变全局启用意图；单项失败
-        只跳过该项并在结果里带错误码，下载或格式错误才整体失败。
-        """
         self._require_enabled()
         if not self.policy.allow_link_import:
             raise CapabilityError("capability_link_invalid", "链接导入未开启")
@@ -642,7 +595,6 @@ class CapabilityService:
             return existing.to_dict() if existing is not None else exc
 
     def _link_placement(self, payload: dict[str, Any], requested: str) -> str:
-        """stdio 未显式指定位置时：本机开关优先，其次可用沙箱，否则交回校验报错。"""
         if str(payload.get("transport") or "") in {"http", "sse"}:
             return "remote"
         if requested in {"local", "opensandbox"}:
@@ -701,7 +653,6 @@ class CapabilityService:
             return self._hydrate(conn, row) if row is not None else None
 
     def _check_skill_registration(self, name: str) -> None:
-        """名称唯一与技能数量上限。"""
         with self._db() as conn:
             if repository.find_capability_by_name(conn, name) is not None:
                 raise CapabilityError("capability_name_conflict", "名称已存在")
@@ -709,7 +660,6 @@ class CapabilityService:
                 raise CapabilityError("capability_limit_exceeded", "技能数量超过上限")
 
     async def _materialize(self, capability_id: str, payload: skill_io.SkillPayload) -> None:
-        """把技能文件写进沙箱；失败置 failed，不回落宿主。"""
         assert self.sandbox_runner is not None
         result = await self.sandbox_runner.materialize_skill(
             SkillFiles(
@@ -733,12 +683,7 @@ class CapabilityService:
             )
             self._audit(conn, capability_id, "probe", {"ok": False, "sandbox_error": result.error})
 
-    # ── 暴露解析 ─────────────────────────────────────────────────
     def effective(self, session_id: str = "", profile: str = "workspace") -> EffectiveCapabilities:
-        """三重闸门：绑定开启 ∧ 探测就绪 ∧ 权限允许。
-
-        绑定优先级 session > global（workspace 级绑定留待 P2 接入工作区解析）。
-        """
         self._require_enabled()
         with self._db() as conn:
             rows = repository.list_capabilities(conn)
@@ -760,7 +705,6 @@ class CapabilityService:
     def _expose(
         self, capability: Capability, session_id: str, profile: str
     ) -> tuple[Capability | None, str]:
-        """三重闸门：绑定 → 健康 → 权限；返回 (能力, 隐藏原因)。"""
         if not self._binding_on(capability, session_id):
             return None, "disabled"
         if capability.health != "ready":
@@ -773,19 +717,16 @@ class CapabilityService:
         return capability, ""
 
     def _binding_on(self, capability: Capability, session_id: str) -> bool:
-        """解析生效绑定：session 覆盖优先，其次 global（能力自身 enabled）。"""
         if session_id:
             for binding in capability.bindings:
                 if binding["scope"] == "session" and binding["scope_id"] == session_id:
                     return bool(binding["enabled"])
         return capability.enabled
 
-    # ── 辅助 ─────────────────────────────────────────────────────
     def _db_path(self) -> Path:
         return self.db_path if self.db_path is not None else repository.default_db_path()
 
     def _runner_for(self, placement: str) -> CapabilityRunner | None:
-        """按放置位置选 runner；显式沙箱但没有沙箱实现时由上层报错。"""
         if placement == "opensandbox":
             return self.sandbox_runner
         return self.runner
@@ -806,7 +747,6 @@ class CapabilityService:
         )
 
     def _check_local_exec(self, transport: str, placement: str) -> None:
-        """宿主 stdio 需要在部署层打开；沙箱不适用。"""
         if (
             transport == "stdio"
             and placement in {"local", "auto"}
@@ -860,7 +800,6 @@ def _to_capability(row: dict[str, Any]) -> Capability:
 
 
 def _public_refs(values: dict[str, Any]) -> dict[str, str]:
-    """对外只暴露引用名/掩码，绝不返回值。"""
     refs: dict[str, str] = {}
     for key, value in values.items():
         text = str(value)
@@ -869,7 +808,6 @@ def _public_refs(values: dict[str, Any]) -> dict[str, str]:
 
 
 def _skill_health(required_tools: list[str]) -> tuple[str, str]:
-    """技能就绪与否只看依赖工具是否都在内置集合里。"""
     missing = [name for name in required_tools if name not in _BUILTIN_TOOLS]
     if not missing:
         return "ready", ""
@@ -877,7 +815,6 @@ def _skill_health(required_tools: list[str]) -> tuple[str, str]:
 
 
 def _validated_name(conn: Any, name: str, capability_id: str = "") -> str:
-    """名称格式与唯一性；编辑时允许保留自己。"""
     if not _NAME_RE.fullmatch(name):
         raise CapabilityError("capability_invalid", "名称只允许小写字母、数字与 -")
     other = repository.find_capability_by_name(conn, name)
@@ -887,7 +824,6 @@ def _validated_name(conn: Any, name: str, capability_id: str = "") -> str:
 
 
 def _transport_placement(transport: str, placement: str) -> tuple[str, str]:
-    """传输与位置的合法组合：http/sse 没有「跑在哪」，固定 remote。"""
     if transport not in _TRANSPORTS:
         raise CapabilityError("capability_invalid", "未知传输类型")
     if transport in {"http", "sse"}:
@@ -898,14 +834,12 @@ def _transport_placement(transport: str, placement: str) -> tuple[str, str]:
 
 
 def _pairs(value: Any, label: str) -> dict[str, str]:
-    """键值对字段校验；只接受对象。"""
     if not isinstance(value, dict):
         raise CapabilityError("capability_invalid", f"{label} 必须是对象")
     return {str(key): str(item) for key, item in value.items()}
 
 
 def _stdio_fields(payload: dict[str, Any], previous: dict[str, Any]) -> dict[str, Any]:
-    """stdio 必填 command；args 省略时沿用旧值。"""
     command = str(payload.get("command") or previous.get("command") or "").strip()
     if not command:
         raise CapabilityError("capability_invalid", "stdio 传输必须提供 command")
@@ -916,7 +850,6 @@ def _stdio_fields(payload: dict[str, Any], previous: dict[str, Any]) -> dict[str
 
 
 def _remote_url(payload: dict[str, Any], previous: dict[str, Any]) -> str:
-    """远程 MCP 只允许 http/https，避免把 file:// 或命令注入当 URL。"""
     url = str(payload.get("url") or previous.get("url") or "").strip()
     if not url.startswith(("http://", "https://")):
         raise CapabilityError("capability_invalid", "远程 MCP 只允许 http/https")
@@ -929,7 +862,6 @@ def _mcp_spec_payload(
     *,
     base: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """把请求体收敛成非敏感 spec；env/headers 保留值用于 spawn。"""
     previous = base or {}
     env = _pairs(payload.get("env", previous.get("env") or {}), "env")
     headers = _pairs(payload.get("headers", previous.get("headers") or {}), "headers")
@@ -970,7 +902,6 @@ def open_service(
     sandbox_runner: CapabilityRunner | None = None,
     db_path: Path | None = None,
 ) -> CapabilityService:
-    """装配期共享一个服务实例：解析暴露集与生成管理工具必须看到同一份数据。"""
     return CapabilityService(
         runner=runner,
         sandbox_runner=sandbox_runner,
@@ -985,7 +916,6 @@ def resolve_effective(
     runner: CapabilityRunner | None = None,
     db_path: Path | None = None,
 ) -> EffectiveCapabilities:
-    """装配期用的一次性解析；任何异常都退化为「无能力」，不拖垮对话。"""
     try:
         service = CapabilityService(runner=runner, db_path=db_path)
         return service.effective(session_id, profile)
@@ -994,6 +924,4 @@ def resolve_effective(
 
 
 class CapabilityServiceFactory(Protocol):
-    """按当前执行面构造 `CapabilityService` 的工厂（组合根注册到容器）。"""
-
     def __call__(self) -> CapabilityService: ...

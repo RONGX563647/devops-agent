@@ -1,8 +1,3 @@
-"""能力域（SPEC-0024）—— Tool / MCP / Skill 的注册、启停与执行位置。
-
-不 import agentscope / opensandbox / fastapi；探测与调用走 `ports.CapabilityRunner`。
-"""
-
 from devops_agent.capability.models import (
     Capability as Capability,
 )

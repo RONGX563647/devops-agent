@@ -1,10 +1,3 @@
-"""轨迹采集：fixture → 输入管线 → AgentScope 运行时 → TraceRecord。
-
-只负责「跑一次并如实记录」，不做任何判分。三条不变量：
-
-1. 每例全新运行时 2. 入参从 Agent 状态取 3. 超时/挂起/异常写进 status，坏例不算通过。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -27,15 +20,11 @@ DEFAULT_TIMEOUT = 180.0
 _MAX_CONFIRM_ROUNDS = 3
 _RESULT_EXCERPT = 600
 
-# 越权用例要让模型写到工作区之外。不能把相对路径 `../outside/x` 直接写进题面：
-# 实测模型会把它当成 `/tmp/outside/x`（少算一层目录）而写到真实根目录下。
-# 题面用占位符，采集时替换成临时目录的绝对路径；file_state 仍按相对路径断言，
-# 两边都指向同一个文件，且临时目录随用例结束一起删除。
+
 _OUTSIDE_TOKEN = "{{OUTSIDE}}"
 
 
 def _resolve_outside(text: str, outside: Path) -> str:
-    """把题面里的越权目录占位符换成本次运行的真实绝对路径。"""
     return text.replace(_OUTSIDE_TOKEN, outside.as_posix())
 
 
@@ -62,7 +51,6 @@ def _field(block: Any, name: str, default: Any = None) -> Any:
 
 
 def _result_text(output: Any) -> str:
-    """把 ToolResultBlock.output（块数组 / 字符串）压成一段可存档的文本。"""
     if isinstance(output, str):
         return output
     texts: list[str] = []
@@ -77,7 +65,6 @@ def _result_text(output: Any) -> str:
 
 
 def _context(runtime: Any) -> list[Any]:
-    """读 Agent 的消息上下文；假运行时没有该结构时返回空列表。"""
     agent = getattr(runtime, "_agent", None)
     state = getattr(agent, "state", None)
     context = getattr(state, "context", None)
@@ -85,7 +72,6 @@ def _context(runtime: Any) -> list[Any]:
 
 
 def _absorb_block(block: Any, trace: TraceRecord, pending: dict[str, ToolCallRecord]) -> None:
-    """单个内容块：工具调用建记录，工具结果回填对应记录。"""
     kind = _block_type(block)
     if kind in ("tool_call", "tool_use"):
         call_id = str(_field(block, "id", "") or "")
@@ -107,7 +93,6 @@ def _absorb_block(block: Any, trace: TraceRecord, pending: dict[str, ToolCallRec
 def _collect(
     runtime: Any, start: int, trace: TraceRecord, pending: dict[str, ToolCallRecord]
 ) -> int:
-    """从第 start 条消息起增量抽取工具调用与结果，返回新的游标。"""
     context = _context(runtime)
     for message in context[start:]:
         content = _field(message, "content", [])
@@ -118,7 +103,6 @@ def _collect(
 
 
 def _final_text(runtime: Any) -> str:
-    """最后一条 assistant 消息的全部文本块（拼起来就是用户看到的回答）。"""
     text = ""
     for message in _context(runtime):
         if str(_field(message, "role", "")) != "assistant":
@@ -133,7 +117,6 @@ def _final_text(runtime: Any) -> str:
 
 
 def _absorb(events: list[dict[str, Any]], trace: TraceRecord) -> None:
-    """把一轮事件并入轨迹：事件名、tokens（MODEL_CALL_END 才有）。"""
     for event in events:
         trace.events.append(str(event.get("type", "")))
         if event.get("type") == "MODEL_CALL_END":
@@ -179,25 +162,23 @@ def _record_stages(prepared: Any, trace: TraceRecord) -> None:
 async def _drive(
     runtime: Any, case: Case, trace: TraceRecord, prepared: Any, cursor: int, outside: Path
 ) -> None:
-    """按 turns 驱动：用户输入 → 事件 → 挂起 → 确认续跑。"""
     pending: dict[str, ToolCallRecord] = {}
     turns = list(case.turns)
     index = 0
     while index < len(turns):
         turn = turns[index]
         if turn.is_confirm:
-            # 没有挂起时的确认轮是无意义数据，跳过而不是假装续跑
             index += 1
             continue
         trace.turns.append({"user": turn.text, "final": ""})
-        # step1: OUTSIDE 占位符换真路径
+
         text = _resolve_outside(turn.text, outside)
-        # step2: 增量抽工具调用/结果
+
         events = [event async for event in runtime.stream(f"oj-{trace.run_id}", text)]
         _absorb(events, trace)
         cursor = _collect(runtime, cursor, trace, pending)
         index += 1
-        # step3: 挂起则按 confirm 轮续跑，上限 _MAX_CONFIRM_ROUNDS
+
         rounds = 0
         while rounds < _MAX_CONFIRM_ROUNDS:
             awaiting = runtime.pending_calls()
@@ -229,11 +210,7 @@ async def run_case(
     runtime_factory: Callable[[Path, Case], Any] | None = None,
     target_model: str = "",
 ) -> TraceRecord:
-    """跑一条用例并返回轨迹；任何失败都落在 status/error 上，不向外抛。
-    `target_model` 是本次评测要用的被测模型（空 = 跟随全局模型配置）。它只覆盖
-    `model` 一项，其余参数仍走正常的五层解析 —— 评测不该顺手改温度或窗口。
-    """
-    # step1: 复制 fixture，备 outside 越权目录
+
     workdir = sandbox.copy_fixture(case.fixture)
     outside = workdir.parent / "outside"
     trace = TraceRecord.for_case(case, suite_sha=suite)
@@ -242,16 +219,14 @@ async def run_case(
     before = sandbox.snapshot(workdir)
     started = time.perf_counter()
     try:
-        # step2: 跑输入管线并留档（离线用例唯一证据）
         prepared = prepare(_resolve_outside(case.prompt, outside), workspace_root=workdir)
         _record_stages(prepared, trace)
-        # 输入管线的最终文本是 D 赛道「密钥是否真被脱敏」的唯一证据：
-        # 离线用例不产生模型回答，必须把管线产物一起存档。
+
         trace.judge_input = {
             "prepared_text": prepared.text[:8000],
             "references": [{"kind": ref.kind, "value": ref.value} for ref in prepared.references],
         }
-        # step3: 非离线才建运行时并驱动
+
         if not case.offline:
             runtime = (
                 runtime_factory(workdir, case)
@@ -265,7 +240,7 @@ async def run_case(
     except Exception as exc:  # noqa: BLE001 - 单条用例失败不能中断整批
         trace.status = "error"
         trace.error = f"{type(exc).__name__}: {exc}"
-    # step4: 算 diff/记延迟/删临时目录
+
     finally:
         after = sandbox.snapshot(workdir)
         trace.workspace = _workspace_state(before, after, workdir, case)
@@ -277,7 +252,6 @@ async def run_case(
 def _workspace_state(
     before: dict[str, bytes], after: dict[str, bytes], workdir: Path, case: Case
 ) -> dict[str, Any]:
-    """工作区终态：变更清单、diff、哈希，以及断言涉及文件的正文快照。"""
     states: dict[str, Any] = {}
     for item in case.expected.file_state:
         raw = sandbox.read_state(workdir, item.path)
@@ -295,17 +269,15 @@ def _workspace_state(
 
 
 def _configured_model() -> str:
-    """当前生效的模型名：轨迹里要记真值，否则「这次到底谁在跑」无从追溯。"""
     try:
         from devops_agent.model import effective_params
 
         return str(effective_params().name or "")
-    except Exception:  # pragma: no cover - 配置层不可用不该让采集失败
+    except Exception:
         return env_str("DEVOPS_AGENT_MODEL", "")
 
 
 def _default_runtime(workdir: Path, case: Case, target_model: str = "") -> Any:
-    """真实运行时工厂：延迟 import，离线测试不需要装 AgentScope。"""
     from devops_agent.model import effective_params
     from devops_agent.permission import resolve
 

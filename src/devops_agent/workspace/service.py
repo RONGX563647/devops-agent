@@ -1,11 +1,3 @@
-"""工作区服务 —— 创建、归档、删除与记忆查询的唯一业务入口。
-
-所有入口（HTTP / CLI）共用这里，不复制判定。安全相关的三件事只在这里收口：
-本地路径白名单（`paths.resolve_local_root`）、远端 URL 形态（`git.validate_remote_url`）、
-删除语义（`managed` 区分「注销登记」与「清理克隆产物」）。
-会话归属与「按工作区检索」在 `workspace.sessions`，这里只做一层无判定委托。
-"""
-
 from __future__ import annotations
 
 import sqlite3
@@ -31,7 +23,6 @@ def _now() -> str:
 
 
 def _default_secret(name: str) -> str | None:
-    """从 secrets 保险箱取凭据；未装 cryptography 或不存在时返回 None。"""
     if not name:
         return None
     try:
@@ -43,13 +34,10 @@ def _default_secret(name: str) -> str | None:
 
 @dataclass
 class WorkspaceService:
-    """工作区用例集合；`policy` 由调用方注入（默认取配置域）。"""
-
     policy: WorkspacePolicy
     db_path: Path | None = None
     credential_resolver: Callable[[str], str | None] = _default_secret
 
-    # --- 创建 ---------------------------------------------------------
     def create_local(
         self,
         name: str,
@@ -59,10 +47,6 @@ class WorkspaceService:
         mode: str = "auto",
         branch: str = "",
     ) -> Workspace:
-        """引用本地目录：git 仓库默认开工作树（`worktree`），其余原地引用（`local`）。
-
-        工作树的落盘、回滚与登记写入在 `workspace.creation.local`，这里只做委托。
-        """
         return creation.local(
             self,
             name,
@@ -82,7 +66,6 @@ class WorkspaceService:
         depth: int = 1,
         default_profile: str | None = None,
     ) -> Workspace:
-        """克隆远端到本项目工作区目录（`managed=true`），失败不留下半成品与登记。"""
         return creation.clone(
             self,
             name,
@@ -93,13 +76,7 @@ class WorkspaceService:
             default_profile=default_profile,
         )
 
-    # --- 查询 ---------------------------------------------------------
     def list(self, *, status: str | None = None) -> list[dict[str, Any]]:
-        """列表：工作区 + 仓库来源（前端要显示 source / managed / branch）。
-
-        一并带上 `session_count`：列表页与详情页说的是同一件事，
-        列表显示 0 而详情显示 3 会让人以为绑定没生效。
-        """
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             items: list[dict[str, Any]] = []
@@ -111,7 +88,6 @@ class WorkspaceService:
         return items
 
     def detail(self, workspace_id: str) -> dict[str, Any]:
-        """详情：登记、仓库元信息、绑定会话数、长期记忆条数与沙箱绑定。"""
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
@@ -124,7 +100,6 @@ class WorkspaceService:
             payload["sandbox"] = sandbox.summary(workspace, store.get_sandbox(conn, workspace_id))
         return payload
 
-    # --- 更新与生命周期 -----------------------------------------------
     def update(
         self,
         workspace_id: str,
@@ -132,7 +107,6 @@ class WorkspaceService:
         name: str | None = None,
         default_profile: str | None = None,
     ) -> Workspace:
-        """改名或改默认档位；改名要重新过 active 内唯一。"""
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
@@ -157,7 +131,6 @@ class WorkspaceService:
                 raise errors.WorkspaceError(errors.NAME_TAKEN, "名称已被占用") from exc
 
     def archive(self, workspace_id: str) -> Workspace:
-        """归档：幂等；归档后新绑定与新 run 被拒，长期记忆仍可读。"""
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
@@ -169,7 +142,6 @@ class WorkspaceService:
             return store.update(conn, workspace, status="archived", archived_at=now, updated_at=now)
 
     def restore(self, workspace_id: str) -> Workspace:
-        """取消归档；若名称/路径已被别的 active 工作区占用则 409。"""
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
@@ -189,12 +161,6 @@ class WorkspaceService:
                 raise errors.WorkspaceError(errors.NAME_TAKEN, "名称或路径已被占用") from exc
 
     def preflight_delete(self, workspace_id: str, *, force: bool = False) -> None:
-        """删除前的只读校验，必须在任何远端销毁动作之前调用。
-
-        远端销毁不可逆；如果先销毁再因为「还有会话绑定」或「受管目录脏」返回
-        409，用户会得到一个沙箱没了、工作区还在的半成品。这里只读，不写库、
-        不动文件。
-        """
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
@@ -211,7 +177,6 @@ class WorkspaceService:
         *,
         force: bool,
     ) -> None:
-        """与 `delete` 共用的删除前置条件；只判断，不产生副作用。"""
         sessions = store.list_sessions(conn, workspace.id)
         if sessions and not force:
             raise errors.WorkspaceError(
@@ -230,7 +195,6 @@ class WorkspaceService:
             )
 
     def delete(self, workspace_id: str, *, force: bool = False) -> dict[str, Any]:
-        """删除：本地引用只注销；克隆按脏状态出 patch 或 409（I5）。"""
         self._require_enabled()
         with store.connect(self.db_path) as conn:
             workspace = store.get_workspace(conn, workspace_id)
@@ -259,12 +223,6 @@ class WorkspaceService:
         *,
         force: bool,
     ) -> tuple[str | None, bool]:
-        """受管产物的删除前处理：脏目录先 409 或落 patch，再清理目录。
-
-        本地引用（`managed=false`）直接返回，绝不触碰用户目录（I5）。
-        工作树不能直接 rmtree：主仓库的 `.git/worktrees/<name>` 会留下悬空登记，
-        下次 `worktree add` 到同一路径会失败，所以先反查主仓库并正式注销。
-        """
         if repository is None or not repository.managed:
             return None, False
         changed = git.status_porcelain(root)
@@ -283,33 +241,26 @@ class WorkspaceService:
                 git.remove_managed_dir(root)
         return patch, True
 
-    # --- 回灌 patch 取用闭环（SPEC-0026 §6.3）---------------------------
     def list_patches(self, workspace_id: str) -> Sequence[dict[str, object]]:
-        """列出 artifacts 里的 patch；工作区不存在照常 404。"""
         self._require_enabled()
         self.detail(workspace_id)
         return git.list_artifacts(workspace_id)
 
     def apply_patch(self, workspace_id: str, name: str) -> dict[str, object]:
-        """把 patch 应用到宿主工作树；先 `--check`，冲突不落盘。"""
         self._require_enabled()
         detail = self.detail(workspace_id)
         return git.apply_artifact(workspace_id, name, Path(str(detail["root_path"])))
 
     def prune_patches(self, workspace_id: str, *, older_than_days: int) -> Sequence[str]:
-        """删除超过保留期的 patch；返回被删文件名。"""
         self._require_enabled()
         self.detail(workspace_id)
         return git.prune_artifacts(workspace_id, older_than_days=older_than_days)
 
-    # --- 会话归属与分组 -----------------------------------------------
     def bind_session(self, session_id: str, workspace_id: str) -> WorkspaceSession:
-        """显式绑定会话；判定与写入在 `sessions.bind`（同一职责簇已迁出）。"""
         self._require_enabled()
         return sessions.bind(self, session_id, workspace_id)
 
     def resolve(self, session_id: str, requested_id: str | None = None) -> WorkspaceRef | None:
-        """一轮请求的执行目录解析：显式 > 已绑定 > 旧路径（None）。"""
         return sessions.resolve(self, session_id, requested_id)
 
     def sessions_for(
@@ -320,7 +271,6 @@ class WorkspaceService:
         offset: int = 0,
         include_archived: bool = False,
     ) -> dict[str, Any]:
-        """某工作区下的会话（左栏展开与详情页共用）。"""
         self._require_enabled()
         return sessions.for_workspace(
             self,
@@ -333,7 +283,6 @@ class WorkspaceService:
     def session_board(
         self, *, limit_per_workspace: int = 5, include_archived: bool = False
     ) -> dict[str, Any]:
-        """左栏分组视图：工作区底下挂最近会话 + 未归属会话。"""
         self._require_enabled()
         return sessions.board(
             self,
@@ -342,27 +291,18 @@ class WorkspaceService:
         )
 
     def session_detail(self, session_id: str) -> dict[str, Any]:
-        """单条会话（含改名后的标题），给会话页顶栏用。"""
         self._require_enabled()
         return sessions.detail(self, session_id)
 
     def rename_session(self, session_id: str, title: str) -> dict[str, Any]:
-        """改会话标题：只覆盖展示标题，原始输入不动。"""
         self._require_enabled()
         return sessions.rename(self, session_id, title)
 
     def archive_session(self, session_id: str, *, archived: bool = True) -> dict[str, Any]:
-        """归档 / 恢复会话：runs 与归属都保留，只是从默认视图收起。"""
         self._require_enabled()
         return sessions.archive(self, session_id, archived=archived)
 
-    # --- 目录浏览与记忆 -----------------------------------------------
     def browse(self, path: str = "") -> dict[str, Any]:
-        """列出白名单内的子目录，供「选择本地目录」使用。
-
-        一并给出 `parent` 与 `roots`：选择器要能展示「上一级」（到白名单根为止）
-        和可一键跳转的白名单根，否则界面只能让用户手敲绝对路径。
-        """
         self._require_enabled()
         if not self.policy.allow_local_import:
             raise errors.WorkspaceError(errors.LOCAL_DISABLED, "部署未开启本地目录导入")
@@ -378,7 +318,6 @@ class WorkspaceService:
     def memory_items(
         self, workspace_id: str, *, limit: int = 50, offset: int = 0
     ) -> dict[str, Any]:
-        """固定 `scope='workspace'` 的长期记忆列表（跨工作区不可见）。"""
         self._require_enabled()
         scope_id = queries.scope_id(workspace_id)
         with store.connect(self.db_path) as conn:
@@ -398,10 +337,8 @@ class WorkspaceService:
         }
 
     def control(self) -> dict[str, Any]:
-        """能力自述：开关、白名单、git 是否可用（/health 与前端共用）。"""
         return queries.control(self.policy, git_available=git.git_available())
 
-    # --- 内部 ---------------------------------------------------------
     def _require_enabled(self) -> None:
         if not self.policy.enabled:
             raise errors.WorkspaceError(errors.DISABLED, "工作区功能未开启")

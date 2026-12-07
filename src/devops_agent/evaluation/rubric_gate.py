@@ -1,9 +1,3 @@
-"""rubric 冻结状态与判分注入。
-
-rubric 的指纹、冻结检查和 prompt 注入与 Grader 构造分开：
-前者是「评分标准是否可信」，后者才关心「怎么把标准交给 LLM」。
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -37,7 +31,6 @@ def rubric_sha(plan: Plan) -> str:
 
 
 def rubric_gate(plan: Plan) -> dict[str, Any]:
-    """判分 rubric 的冻结状态；只做展示，能不能判分由 _build_grader 决定。"""
     from devops_agent.evaluation import rubric
 
     refs = sorted({spec.rubric for spec in plan.judges.values() if spec.rubric})

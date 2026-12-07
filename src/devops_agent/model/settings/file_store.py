@@ -1,16 +1,3 @@
-"""全局默认的落盘层：`config/model.local.yaml`。
-
-为什么要多一个文件：界面上的「保存为部署默认」原先只写 settings 表，
-换台机器、清掉 workspace 后就没了，也进不了 diff。本文件是这份配置的可读副本，
-并且是读路径上的真相（文件优先于 DB）——手改文件同样生效。
-
-三个约束：
-1. 原子写：临时文件 + `os.replace`，半截文件不会被读到；
-2. 手改生效：按 mtime + size 失效缓存，改完刷新即可，不需要重启进程
-   （`load_model()` 的 `@cache` 只覆盖 model.yaml，不覆盖本文件）；
-3. 写失败要吵：静默降级会重新制造「以为保存了其实没有」。
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -30,9 +17,9 @@ logger = logging.getLogger(__name__)
 
 LOCAL_NAME = "model.local.yaml"
 LOCK_NAME = ".model.local.lock"
-# 拿不到锁就重试这么久；单人本地场景，超过这个时长基本是崩溃残留的锁
+
 LOCK_TIMEOUT_S = 2.0
-# 崩溃残留的锁文件超过这个年龄就抢过来
+
 STALE_LOCK_S = 30.0
 
 _HEADER = """\
@@ -41,25 +28,21 @@ _HEADER = """\
 # 本文件不入库（.gitignore）：它是运行时产物，也是可读的备份点。
 """
 
-# (路径, mtime_ns, size, values)：文件没动就不重复解析；路径进 key，
-# 测试切换 CONFIG_DIR 时不会撞上另一个目录的同尺寸文件。
+
 _cache: tuple[str, int, int, dict[str, Any]] | None = None
 
 
 def local_path() -> Path:
-    """落盘文件位置；跟着 `CONFIG_DIR_ENV` 走，测试可整目录隔离。"""
     return config_dir() / LOCAL_NAME
 
 
 def _coerce(field: str, value: Any) -> Any:
-    """把特别写法的值收敛成面板语义：`max_iters` 写成映射时取 default。"""
     if field == "max_iters" and isinstance(value, dict):
         return value.get("default")
     return value
 
 
 def _read_section(path: Path) -> dict[str, Any]:
-    """读 yaml 并取出 `model` 段；损坏、非映射、段缺失都退化成空 dict。"""
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
@@ -72,7 +55,6 @@ def _read_section(path: Path) -> dict[str, Any]:
 
 
 def _clean(section: dict[str, Any]) -> dict[str, Any]:
-    """只留面板能写的标量；`max_iters` 写成按域映射时取 default。"""
     values: dict[str, Any] = {}
     for key, value in section.items():
         if key not in EDITABLE or value is None:
@@ -84,7 +66,6 @@ def _clean(section: dict[str, Any]) -> dict[str, Any]:
 
 
 def load() -> dict[str, Any]:
-    """读本文件的覆盖项。不存在 / 损坏 / 非映射都当作「没有覆盖」。"""
     global _cache
     path = local_path()
     try:
@@ -101,7 +82,6 @@ def load() -> dict[str, Any]:
 
 
 def save(values: dict[str, Any]) -> Path:
-    """整份重写覆盖项（不是合并）。调用方负责先合并好再传进来。"""
     global _cache
     path = local_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -118,7 +98,6 @@ def save(values: dict[str, Any]) -> Path:
 
 
 def _acquire(path: Path) -> int:
-    """O_EXCL 建锁文件；Windows 与 POSIX 语义一致，不需要额外依赖。"""
     deadline = time.monotonic() + LOCK_TIMEOUT_S
     while True:
         try:
@@ -137,11 +116,6 @@ def _acquire(path: Path) -> int:
 
 @contextlib.contextmanager
 def guard() -> Iterator[None]:
-    """跨进程写锁：读-改-写要串行，否则两个 PATCH 会互相覆盖。
-
-    锁用 O_EXCL 文件实现：单机单人，不值得引入 filelock 依赖；进程被 kill
-    留下的锁靠 STALE_LOCK_S 超时清理。写失败时锁一定释放（finally）。
-    """
     path = local_path().with_name(LOCK_NAME)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = _acquire(path)
@@ -152,18 +126,7 @@ def guard() -> Iterator[None]:
         path.unlink(missing_ok=True)
 
 
-# --- settings 表只读迁移源 -------------------------------------------------
-# 旧实现把部署默认写在 `settings['model_config']`，与 `model.local.yaml` 构成
-# 两套写路径。SPEC-0027 后 config.db 是唯一写入口，这里只保留**只读**：老部署
-# 的值在第一次读参数时导入 config.db（`resolve._ensure_migrated`），之后不再
-# 读这张表，也不再写它。
-
-
 def load_setting(key: str) -> tuple[dict[str, Any], int] | None:
-    """读一条 settings（只读，迁移用）；不存在返回 None。
-
-    写路径已删除：`save_setting` 随旧的双真相一起下线。
-    """
     from devops_agent.storage import repository as repo
 
     with repo.connect() as conn:

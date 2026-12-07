@@ -1,10 +1,3 @@
-"""输入解析编排：normalize → detect → expand → attach → redact → budget → compose。
-
-任何阶段都不抛异常：解析失败只影响该阶段的状态与材料完整性，
-对话本身照常进行。`on_secret` 是凭据落库钩子——管线不认存储，
-由网关接上保险箱；不传就只脱敏、不保存（占位符仍会出现在正文里）。
-"""
-
 from __future__ import annotations
 
 import re
@@ -24,7 +17,6 @@ from .render import _compose
 
 
 def _normalize(text: str) -> tuple[str, Stage]:
-    """统一换行、空白与空行：只做不改变语义的整理。"""
     start = time.perf_counter()
     out = text
     notes: list[str] = []
@@ -59,14 +51,12 @@ def _normalize(text: str) -> tuple[str, Stage]:
 
 
 def _build_policy() -> BudgetPolicy:
-    """调用时读包门面的预算常量，保证测试 monkeypatch 门面后仍生效。"""
     from devops_agent.input import pipeline as _pipeline
 
     return BudgetPolicy(total_chars=_pipeline.MAX_TOTAL_CHARS)
 
 
 def default_workspace_root() -> Path | None:
-    """本地引用解析的根目录：DEVOPS_AGENT_WORKSPACE 优先，否则当前工作目录。"""
     override = env_str("DEVOPS_AGENT_WORKSPACE", "").strip()
     if override:
         return Path(override).expanduser()
@@ -81,12 +71,6 @@ def prepare(
     attachments: Sequence[Attachment] = (),
     on_secret: SecretSink | None = None,
 ) -> PreparedInput:
-    """按 normalize → detect → expand → attach → redact → budget → compose 解析输入。
-
-    任何阶段都不抛异常：解析失败只影响该阶段的状态与材料完整性，
-    对话本身照常进行。`on_secret` 是凭据落库钩子——管线不认存储，
-    由网关接上保险箱；不传就只脱敏、不保存（占位符仍会出现在正文里）。
-    """
     root = workspace_root if workspace_root is not None else default_workspace_root()
     namer = _SecretNamer()
 
@@ -97,8 +81,7 @@ def prepare(
     )
     attached, attach_misses, attach_stage = _attach(attachments)
     text, all_blocks, redact_stage = _redact(text, blocks + attached, namer, on_secret)
-    # 失败说明也要进模型上下文，因此同样过一遍脱敏（URL 里可能带 token）。
-    # 这些内容来自用户原文或文件名，正文那一步已经走过 sink，这里不重复入库。
+
     misses = [_redact_text(miss, namer, None)[0] for miss in (*ref_misses, *attach_misses)]
     thin = tuple(_redact_text(value, namer, None)[0] for value in thin_refs)
     text, all_blocks, budget_stage = _budget(text, all_blocks, _build_policy())
@@ -126,11 +109,10 @@ def prepare(
 def _fallback_summary(
     thin: Sequence[str], ref_misses: Sequence[str], attach_misses: Sequence[str]
 ) -> str:
-    """缺口一句话（只描述事实）：怎么补由网关按 net 能力决定，管线不认识联网模式。"""
     parts: list[str] = []
     if thin:
         parts.append(f"{len(thin)} 条引用内容不足")
-    # thin 已经在「内容不足」里算过，这里只报真正没取到的
+
     not_found = max(0, len(ref_misses) - len(thin))
     if not_found:
         parts.append(f"{not_found} 条引用未取到")

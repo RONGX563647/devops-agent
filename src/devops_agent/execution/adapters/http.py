@@ -1,14 +1,3 @@
-"""执行面 HTTP 面（SPEC-0023）—— 状态、诊断、重试。
-
-只做契约映射：状态机与探测全在 `SandboxManager`，检查项全在 `doctor`。
-三条不变量：
-
-1. `GET /api/sandbox/status` 只读，不触发初始化 —— 前端每 5s 轮询它不会把沙箱
-   「点」起来；
-2. `POST /api/sandbox/check` 只读诊断，不建容器、不拉镜像；
-3. `POST /api/sandbox/retry` 才允许清缓存并重新探测，且并发由 manager 内部合并。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -29,7 +18,6 @@ def _manager(request: Request) -> SandboxManager | None:
 
 
 def _empty_status() -> dict[str, Any]:
-    """没有装配 manager（如测试注入 runtime）时的最小自述：本机、无隔离。"""
     return {
         "requested": "local",
         "mode": "local",

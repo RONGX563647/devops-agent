@@ -1,11 +1,3 @@
-"""OpenJudge API —— 批次/用例/对比/覆盖只读，外加「在线发起评测」的四个写端点。
-
-约定：
-- 读接口在库不可用（文件缺失/表缺失）时返回空列表或 404，不放大成 500；
-- 写接口只有「起任务 / 取消」两个动作，真正落库的仍是 `run.execute` 同一条流水线；
-- 字段与 CLI 产出的 summary_json 对齐，前端不用二次解析。
-"""
-
 from __future__ import annotations
 
 import copy
@@ -35,7 +27,6 @@ T = TypeVar("T")
 
 
 def _read(operation: Callable[[sqlite3.Connection], T]) -> T | None:
-    """短连接只读；数据库不可用时返回 None 而不是抛 500。"""
     try:
         with store.connect() as conn:
             store.init_db(conn)
@@ -193,7 +184,6 @@ def _latest_tracks(conn: sqlite3.Connection) -> dict[str, dict[str, object] | No
 
 
 def _review_gate() -> dict[str, object]:
-    """题库审核摘要：只有 approved 可入门禁，legacy-import 单列待复核。"""
     cases = casestore.load_cases()
     pending = benchmark.unreviewed_ids(cases)
     return {
@@ -206,7 +196,6 @@ def _review_gate() -> dict[str, object]:
 
 
 def _calibration_status() -> dict[str, object]:
-    """裁判校准状态；库不可用时 checked=false，前端显示「未知」而非「通过」。"""
     plan = grade.load_plan()
     payload = _read(
         lambda conn: store.calibration_gate(
@@ -308,7 +297,7 @@ class RunStartIn(BaseModel):
     limit: int = Field(default=service.DEFAULT_LIMIT, ge=0, le=service.MAX_LIMIT)
     judge: bool = False
     concurrency: int = Field(default=2, ge=1, le=service.MAX_CONCURRENCY)
-    #: 每条用例重复次数：页面默认 1，CI 可用 3 看稳定性。
+
     trials: int = Field(default=1, ge=1, le=run.MAX_TRIALS)
 
 

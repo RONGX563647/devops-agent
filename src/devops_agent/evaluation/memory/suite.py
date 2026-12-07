@@ -1,9 +1,3 @@
-"""记忆题库解析与计划加载（SPEC-0014 §5/§12）。
-
-题库是数据：一行 JSON 一条用例，字段稳定可 diff。校验在 `validate` 里做，
-任何「探针引用了不存在的会话」「gold 为空」都会在加载期暴露，而不是跑出假绿。
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -123,7 +117,6 @@ def _check_refs(
 
 
 def parse_case(raw: dict[str, Any]) -> MemoryCase:
-    """把一行 JSON 解析成 MemoryCase；结构错误带 case id 抛出。"""
     case_id = _require_id(raw)
     track = _enum(raw.get("track", ""), TRACKS, case_id, "赛道")
     tier = _enum(raw.get("tier", DEFAULT_TIER), TIERS, case_id, "分层")
@@ -152,7 +145,6 @@ def _case_paths(target: Path) -> list[Path]:
 
 
 def load_cases(target: Path) -> list[MemoryCase]:
-    """按路径顺序读取 JSONL；空行忽略，重复 id 直接报错。"""
     cases: list[MemoryCase] = []
     seen: set[str] = set()
     for path in _case_paths(target):
@@ -205,7 +197,6 @@ def _canonical(case: MemoryCase) -> dict[str, Any]:
 
 
 def suite_sha(cases: list[MemoryCase]) -> str:
-    """题库指纹：按 id 排序后规范化 JSON 的 sha256。"""
     digest = hashlib.sha256()
     for case in sorted(cases, key=lambda item: item.id):
         digest.update(json.dumps(_canonical(case), sort_keys=True, ensure_ascii=False).encode())
@@ -240,7 +231,6 @@ def _case_problems(case: MemoryCase) -> list[str]:
 
 
 def validate(cases: list[MemoryCase]) -> list[str]:
-    """题库自洽性：赛道/分层合法、探针可判、gold 非空（记忆必需赛道）。"""
     problems: list[str] = []
     for case in cases:
         problems.extend(_case_problems(case))
@@ -258,7 +248,6 @@ def _resolve_suite(plan_path: Path, suite: str) -> Path:
 
 
 def _variant_name(value: Any) -> str:
-    """YAML 1.1 会把未加引号的 off/on 解析成布尔；写错也要得到稳定的变体名。"""
     if value is True:
         return "on"
     if value is False:
@@ -277,7 +266,6 @@ def _variants(raw: Any) -> dict[str, VariantSpec]:
 
 
 def load_plan(path: Path) -> MemoryPlan:
-    """读取 plan.yaml；缺失字段用安全默认值，不静默放宽门禁。"""
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
         raise ValueError("plan.yaml 必须是对象")

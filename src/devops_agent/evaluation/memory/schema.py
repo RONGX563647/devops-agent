@@ -1,10 +1,3 @@
-"""记忆评测的建表语句（SPEC §11.1）。
-
-与 openjudge 共用同一个 SQLite 文件，但前缀 `oj_memory_` 独立成表：
-记忆批次的主键是 `scenario × variant × trial`，与 `oj_cases` 的 `case × trial`
-不同；混表会让所有现有查询多一个 suite 分支。
-"""
-
 from __future__ import annotations
 
 SCHEMA = """

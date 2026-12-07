@@ -1,5 +1,3 @@
-"""会话 HTTP 面：流式、确认、会话、健康、上下文与模型参数端点。"""
-
 from __future__ import annotations
 
 from devops_agent.conversation.http.confirm import router as confirm_router

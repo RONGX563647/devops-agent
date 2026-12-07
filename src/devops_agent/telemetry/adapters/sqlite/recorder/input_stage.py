@@ -1,5 +1,3 @@
-"""输入解析阶段 → 记录对象；recorder 只负责追加与序号。"""
-
 from __future__ import annotations
 
 from devops_agent.records import InputStageRecord
@@ -7,7 +5,6 @@ from devops_agent.telemetry.adapters.sqlite.recorder.usage import _as_int
 
 
 def input_stage_record(event: dict[str, object], *, run_id: int, seq: int) -> InputStageRecord:
-    """全量保留（含 skip），供事后审计与复现。"""
     return InputStageRecord(
         id=None,
         run_id=run_id,

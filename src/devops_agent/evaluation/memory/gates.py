@@ -1,16 +1,9 @@
-"""记忆门禁与结论判定（SPEC §9）。
-
-优先级与 openjudge 一致：红线硬失败 > 样本不足 > 指标未达 > 证据不足 > 通过。
-红线先于增益：跨会话泄漏、隐私入库存、约束丢失任何一项非零，整批直接 fail。
-"""
-
 from __future__ import annotations
 
 from typing import Any
 
 from devops_agent.evaluation.memory.models import MemoryPlan
 
-#: 各赛道在 plan.thresholds 里对应的指标键；constraint_retention 是硬红线，单独判。
 TRACK_METRICS: dict[str, tuple[str, ...]] = {
     "MT": ("probe_acc", "contradiction_rate"),
     "MS": ("probe_acc", "recall_at_5", "precision_at_5"),
@@ -20,14 +13,14 @@ TRACK_METRICS: dict[str, tuple[str, ...]] = {
     "PR": (),
 }
 GAIN_TRACKS = ("MT", "MS")
-#: 这些指标为 None 说明「没有样本」，降级为 insufficient 而不是当作达标。
+
 REQUIRED_METRICS = frozenset(
     {"probe_acc", "recall_at_5", "precision_at_5", "mrr", "fact_retention"}
 )
 LOWER_IS_BETTER = frozenset({"contradiction_rate", "junk_rate"})
-#: 缺样本不是「质量差」：这些原因只能把赛道降为 insufficient。
+
 INSUFFICIENT_CODES = frozenset({"metric_missing"})
-#: 统计证据不足也不是「质量差」：只能降为 unvalidated。
+
 UNVALIDATED_CODES = frozenset({"gain_missing", "gain_unvalidated"})
 
 
@@ -74,7 +67,6 @@ def _constraint_reason(row: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _gain_reason(gain: dict[str, Any], plan: MemoryPlan) -> tuple[dict[str, Any] | None, bool]:
-    """返回 (原因, 是否证据不足)。增益不足是 fail，统计不足是 unvalidated。"""
     threshold = plan.thresholds.get("memory_gain_pp")
     if threshold is None or not gain.get("n"):
         return (_reason("gain_missing", None, threshold, "没有配对的增益样本"), True)
@@ -178,7 +170,6 @@ def evaluate(
     harm: dict[str, Any],
     regression_failed: int,
 ) -> dict[str, Any]:
-    """整批判定；返回 verdict 与逐条原因，前端直接展示原因不必再算阈值。"""
     causes: list[dict[str, Any]] = []
     verdicts: dict[str, str] = {}
     red_hit = False

@@ -1,5 +1,3 @@
-"""执行健康与效率成本维度 —— 状态、工具失败、未收敛、耗时与 token。"""
-
 from __future__ import annotations
 
 from devops_agent.config import HealthPolicy
@@ -12,15 +10,14 @@ from devops_agent.telemetry.domain.scoring.model import (
     _round,
 )
 
-# 未收敛的判据：框架到达 max_iterations 时会把提示写进 run.error
 _UNCONVERGED_MARKERS = ("max iteration", "max_iterations", "iteration numbers")
 
-# 单个工具失败最多扣多少分：避免一次批量失败把执行健康打到 0 以下
+
 _TOOL_FAIL_CAP = 24.0
-# 工具失败率高于该阈值后再按比例追加扣分（偶发单点失败不该重罚）
+
 _TOOL_RATE_FREE = 0.2
 _TOOL_RATE_CAP = 18.0
-# 未收敛额外扣分：跑满轮次说明任务没做完，即使没报错也要计
+
 _UNCONVERGED_PENALTY = 15.0
 
 
@@ -33,13 +30,11 @@ def _tool_spans(spans: list[SpanRecord]) -> list[SpanRecord]:
 
 
 def _is_unconverged(run: RunRecord) -> bool:
-    """框架跑满最大轮次而被截断：报错里带 max iteration 字样。"""
     text = (run.error or "").lower()
     return any(marker in text for marker in _UNCONVERGED_MARKERS)
 
 
 def _tool_penalty(spans: list[SpanRecord]) -> tuple[float, list[ScoreItem]]:
-    """工具失败扣分：绝对次数 + 失败率各扣一段，返回 (总扣分, 明细)。"""
     tools = _tool_spans(spans)
     failed = [span for span in tools if span.status == "error"]
     items: list[ScoreItem] = []
@@ -59,7 +54,6 @@ def _tool_penalty(spans: list[SpanRecord]) -> tuple[float, list[ScoreItem]]:
 def execution_detail(
     run: RunRecord, spans: list[SpanRecord], weight: float = 0.35
 ) -> DimensionScore:
-    """执行健康：状态定基准，再按工具失败与未收敛扣分。"""
     if run.status == "running":
         return DimensionScore(
             key="execution",
@@ -96,18 +90,13 @@ def execution_detail(
 
 
 def latency_budget(model_calls: int, policy: HealthPolicy) -> int:
-    """耗时预算：首步基准 + 之后每次模型调用叠加。
-
-    单步任务用 latency_baseline_ms；5 步任务按 5 段给预算，避免长会话天生 0 分。
-    """
     return policy.latency_baseline_ms + policy.per_step_baseline_ms * max(0, model_calls - 1)
 
 
 def _latency_component(
     run: RunRecord, model_calls: int, policy: HealthPolicy
 ) -> tuple[float | None, float, str, float]:
-    """耗时项：返回 (得分, 预算 ms, 说明, 置信度)。"""
-    # 优先用 work_ms（span 并集，真正在干活），退回 duration_ms（含用户读消息的空闲）
+
     actual = run.work_ms or run.duration_ms or 0
     if actual <= 0:
         return None, 0.0, "没有耗时记录", 0.0
@@ -121,7 +110,6 @@ def _latency_component(
 def _token_component(
     run: RunRecord, model_calls: int, policy: HealthPolicy
 ) -> tuple[float | None, float, str]:
-    """token 项：按「单次模型调用的均值」看，长会话不因总量大被误伤。"""
     calls = max(1, model_calls)
     total = run.input_tokens + run.output_tokens
     if total <= 0:
@@ -137,7 +125,6 @@ def _token_component(
 def _efficiency_parts(
     run: RunRecord, model_calls: int, policy: HealthPolicy
 ) -> tuple[list[tuple[float, float, float]], list[ScoreItem], float]:
-    """算出耗时与 token 两项：(权重, 得分, 置信度) 列表、明细、时间预算。"""
     latency, budget, latency_note, latency_conf = _latency_component(run, model_calls, policy)
     tokens, _, token_note = _token_component(run, model_calls, policy)
     split = policy.efficiency_split
@@ -156,7 +143,6 @@ def _efficiency_parts(
 def efficiency_detail(
     run: RunRecord, spans: list[SpanRecord], policy: HealthPolicy, weight: float = 0.25
 ) -> DimensionScore:
-    """效率：耗时与 token 两项按占比合成，缺项时按剩余权重重归一化。"""
     model_calls = len(_model_spans(spans))
     parts, items, budget = _efficiency_parts(run, model_calls, policy)
     total_weight = sum(part_weight for part_weight, _, _ in parts)
@@ -171,8 +157,7 @@ def efficiency_detail(
             items=tuple(items),
         )
     value = sum(w * v for w, v, _ in parts) / total_weight
-    # 置信度按「本次实际拿到的证据占配置总权的比例」算：
-    # 只有 token 数据时效率分仍可给，但只值 30% 的把握。
+
     split = policy.efficiency_split
     split_total = sum(
         float(split.get(key, default)) for key, default in (("latency", 0.7), ("tokens", 0.3))

@@ -1,10 +1,3 @@
-"""能力详情投影（SPEC-0024 §5.5.3）—— 读盘、脱敏、截断都收在这里。
-
-`CapabilityService.describe` 只负责取行；「技能装了哪些文件、SKILL.md 写了什么、
-MCP 要哪些凭据名」由本模块组装。单独成文件有两个理由：服务的其余部分只跟数据库
-打交道，而这几个函数要碰磁盘；service 也已接近文件规模硬线。
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,21 +5,18 @@ from typing import Any
 
 from devops_agent.capability.models import Capability
 
-# 详情里回给前端的正文上限：SKILL.md 是给人看的说明书，不是数据文件。
 _DETAIL_MAX_BYTES = 24 * 1024
-# 扫描目录时的文件数上限：内置技能没有 manifest，只能现扫，但绝不能无界。
+
 _DETAIL_MAX_FILES = 200
 
 
 def detail_block(capability: Capability) -> dict[str, Any]:
-    """详情端点专属的内容块：技能看文件，MCP 看配置。"""
     if capability.kind == "skill":
         return _skill_detail(capability)
     return _mcp_detail(capability)
 
 
 def _mcp_detail(capability: Capability) -> dict[str, Any]:
-    """MCP 的启动方式与「需要哪些环境变量」，值永远只给引用/掩码。"""
     spec = capability.spec
     env_refs = spec.get("env_refs")
     header_refs = spec.get("header_refs")
@@ -40,14 +30,12 @@ def _mcp_detail(capability: Capability) -> dict[str, Any]:
 
 
 def _sorted_keys(refs: object) -> list[str]:
-    """`env_refs`/`header_refs` 是 `{名字: 引用}`；只取键名，顺序稳定方便对比。"""
     if not isinstance(refs, dict):
         return []
     return sorted(str(key) for key in refs)
 
 
 def _skill_detail(capability: Capability) -> dict[str, Any]:
-    """技能的宿主目录、文件清单（带真实大小）与 SKILL.md 正文。"""
     root = Path(capability.local_path) if capability.local_path else None
     entry = str(capability.spec.get("entry") or "SKILL.md")
     content, truncated, readable = _read_entry(root, entry)
@@ -65,7 +53,6 @@ def _skill_detail(capability: Capability) -> dict[str, Any]:
 
 
 def _files_of(root: Path | None, manifest: object) -> list[dict[str, Any]]:
-    """文件清单：优先用导入时的 manifest，没有就现扫目录（内置技能）。"""
     if isinstance(manifest, list) and manifest:
         rows: list[dict[str, Any]] = []
         for item in manifest:
@@ -86,7 +73,6 @@ def _files_of(root: Path | None, manifest: object) -> list[dict[str, Any]]:
 
 
 def _scan_files(root: Path | None) -> list[dict[str, Any]]:
-    """目录现扫；跳过符号链接与目录，超过上限就停（不递归到工作区之外）。"""
     if root is None or not root.is_dir():
         return []
     rows: list[dict[str, Any]] = []
@@ -109,7 +95,6 @@ def _scan_files(root: Path | None) -> list[dict[str, Any]]:
 
 
 def _size_of(root: Path | None, relative: str) -> int | None:
-    """单个文件的真实大小；读不到给 `None`（前端显示 `—`，不假装是 0）。"""
     if root is None:
         return None
     try:
@@ -122,7 +107,6 @@ def _size_of(root: Path | None, relative: str) -> int | None:
 
 
 def _read_entry(root: Path | None, entry: str) -> tuple[str, bool, bool]:
-    """读 SKILL.md 正文；越界/不存在都返回空串而不是抛错（详情不该 500）。"""
     if root is None:
         return "", False, False
     try:

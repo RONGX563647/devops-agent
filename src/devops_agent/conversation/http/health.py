@@ -1,10 +1,3 @@
-"""GET /health —— 存活、运行时模式、工具外部依赖就绪状态。
-
-只有一件事需要解释：**缺依赖不返回 5xx**。探针看到 5xx 会重启容器，而重启治不好
-缺少的可执行文件，只会把一次可诊断的降级放大成重启循环。所以状态放 body，
-由调用方判断要不要报警。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -28,20 +21,15 @@ from devops_agent.tooling import health_payload
 
 router = APIRouter()
 
-# 存活标记：只要有响应就是它（进程活着）；真正的问题在 runtime / tools 两段里
+
 HEALTH_STATUS_OK = "ok"
 
 
 def config_status() -> dict[str, Any]:
-    """配置库是否在降级：读不到覆盖时所有域都会静默回落代码默认值。
-
-    只放布尔和一条错误原文：探针关心「现在坏没坏」，逐域明细在 `/api/config`。
-    """
     snapshot = config_health.snapshot()
     try:
         mode = config_mode()
     except ValueError:
-        # 非法模式（拼错）在 create_app 就会抛；这里兜底只为不让 /health 500
         mode = "invalid"
     return {
         "mode": mode,
@@ -74,7 +62,6 @@ def ready(request: Request) -> dict[str, Any]:
 
 
 def capability_status(request: Request) -> dict[str, Any]:
-    """能力中心计数；库不可读时只降级这一段，不让 /health 500。"""
     probe = container_of(request).resolve_optional(CapabilityHealth)
     if probe is None:
         return {}
@@ -85,12 +72,6 @@ def capability_status(request: Request) -> dict[str, Any]:
 
 
 def binding_status() -> dict[str, Any]:
-    """沙箱绑定自述：开关、计数、以及「关了绑定却还在 opensandbox」的不一致。
-
-    不一致标记不阻塞启动（回滚时人正需要这个组合能跑起来把开关关掉），
-    但探针与设置页必须看得见 —— 否则 E-1 的「空沙箱」会静默复发。
-    计数走 `workspace` 的公开入口：conversation 不深导入它的子模块（规则 D3）。
-    """
     try:
         from devops_agent.config import load_sandbox, load_workspace  # noqa: PLC0415
 
@@ -118,19 +99,14 @@ def health(request: Request) -> dict[str, Any]:
     sandbox = describe_sandbox(container.resolve(AppStatus))
     sandbox["binding"] = binding_status()
     config_block = config_status()
-    # 配置面：环境变量清单与非法值。密钥只回 `******`，值永不出现。
+
     config_block["env"] = config_doctor.env_rows()
     config_block["env_invalid"] = config_doctor.invalid_env_rows()
     return {
         "status": HEALTH_STATUS_OK,
         "runtime": describe_runtime(container.resolve(AgentRuntime)),
-        # 会话面：部署是否满足「会话锁在进程内」的单 worker 前提。
-        # 多 worker 时 safe=false，与启动日志说同一句话。
         "session": concurrency_status(),
-        # 模型面：用的是哪个网关的哪个模型、窗口从哪来、哪个网关缺 key。
-        # 与 runtime.kind 分开：后者说「真模型还是回显」，这里说「哪张能力卡」。
         "model": model_status(),
-        # 执行面：模式 / 实际生效 / 降级原因；Docker 不可用或回落本机时这里可见
         "sandbox": sandbox,
         "config": config_block,
         "memory": {
@@ -141,18 +117,12 @@ def health(request: Request) -> dict[str, Any]:
             "requested": status["requested"],
             "effective": status["effective"],
             "reason": status["reason"],
-            # 表里实际有多少条：开关说「打算做什么」，条数说「真的存下来没有」
             "store": status["store"],
-            # 快照损坏退回新会话的次数：非零说明「历史莫名清空」有据可查
             "restores": restore_stats(),
-            # 检索算法与写入摘要：回滚时改的就是这两项，探针要能看见当前值
             "retrieval": status["retrieval"],
             "summarize": status["summarize"],
-            # 预算闭合：ok=false 说明四项分账对不上阈值，压缩会比预算晚触发
             "budget": status["budget"],
-            # 估算漂移：alpha 是实际/估算的中位数比率，1.0 表示没有修正
             "tokens": status["tokens"],
-            # 只放一个布尔：探针关心「记忆现在是不是在降级」，明细在 /api/memory/status
             "degraded": bool(status["health"]["degraded"]),
         },
         "context": status["context"],

@@ -1,17 +1,3 @@
-"""上下文 API —— 这一轮对话真正装了哪些东西，以及这份前缀稳不稳。
-
-轨迹里的「第 0 步」要回答的问题不是「模型说了什么」，而是「模型动手前手里有什么」：
-系统提示词、可用工具 schema、用户这条输入。三者都来自装配区，所以放在 tools 包里
-和 schema 一起暴露；前端只负责展示，不自己拼一份假的上下文。
-
-两条硬约束：
-
-1. **按会话档位返回**。放开档实际挂了 Write/Edit，写死只读四件套会让这张表变成错的。
-2. **给出体积与指纹**。工具 schema 的 JSON 有一万字符，是系统提示的二十多倍；
-   只说「工具 4 个」等于把上下文的大头藏起来。指纹用来判断前缀有没有变——
-   变了，这一枪必然从缓存里读不到。
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -41,7 +27,6 @@ logger = logging.getLogger(__name__)
 
 
 def _session_profile_key(session: str | None) -> str:
-    """从会话快照里取上次使用的档位；读不到就返回空串（走默认档）。"""
     if not session:
         return ""
     try:
@@ -55,7 +40,6 @@ def _session_profile_key(session: str | None) -> str:
 
 
 def _profile_for(session: str | None, profile: str | None) -> PermissionProfile:
-    """确定要用哪个档位：显式参数 > 会话快照 > 默认档。"""
     try:
         return resolve(profile or _session_profile_key(session) or None)
     except UnknownProfile:
@@ -63,14 +47,12 @@ def _profile_for(session: str | None, profile: str | None) -> PermissionProfile:
 
 
 def _search_enabled(profile: PermissionProfile) -> bool:
-    """联网开关：档位声明 > 部署默认环境变量（与装配同源）。"""
     if profile.net is not None:
         return profile.net
     return env_str("DEVOPS_AGENT_ENABLE_SEARCH") == "1"
 
 
 def _search_tool(profile: PermissionProfile) -> WebSearchTool | None:
-    """`tool` 模式下且后端可用时才有的检索工具；`provider` 模式检索在请求体里。"""
     if not _search_enabled(profile) or search_mode() != "tool":
         return None
     backend, _reason = build_backend()
@@ -78,11 +60,6 @@ def _search_tool(profile: PermissionProfile) -> WebSearchTool | None:
 
 
 def _fingerprint(prompt: str, schemas: list[dict[str, Any]]) -> str:
-    """前缀指纹：系统提示 + 工具 schema 的稳定哈希，取前 8 位够人眼比较。
-
-    `sort_keys=True` 与真实下发无关（框架按注册顺序序列化），这里只是保证
-    同一份内容算出同一个指纹；顺序本身由档位里的 tuple 钉住。
-    """
     body = prompt + json.dumps(schemas, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()[:8]
 
@@ -92,7 +69,6 @@ def _short_hash(text: str) -> str:
 
 
 def _tool_rows(schemas: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """把 OpenAI 形状的 schema 摊平成一行一个工具，带体积与完整参数定义。"""
     rows: list[dict[str, Any]] = []
     for item in schemas:
         fn = item.get("function", {}) if isinstance(item, dict) else {}
@@ -110,7 +86,6 @@ def _tool_rows(schemas: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _session_facts(session: str | None) -> dict[str, Any]:
-    """快照与记忆的只读事实；读不到时返回零值，不让上下文接口整体失败。"""
     policy = load_memory()
     snapshot: dict[str, Any] = {
         "version": policy.context.snapshot_version,
@@ -131,8 +106,7 @@ def _session_facts(session: str | None) -> dict[str, Any]:
             repo.init_db(conn)
             saved = repo.load_session_state(conn, session)
             active = repo.active_memory(conn, session)
-            # 绑定工作区的会话共享 workspace scope：统计必须走同一条解析规则，
-            # 否则这里按 session 计数会把工作区记忆报成 0。
+
             binding = repo.get_session_binding(conn, session)
             workspace_id = str(binding["workspace_id"]) if binding else ""
             scope_name = scope.effective_scope(policy, workspace_id or None)
@@ -149,7 +123,6 @@ def _session_facts(session: str | None) -> dict[str, Any]:
 
 
 def _read_snapshot(state_json: str, snapshot: dict[str, Any], memory: dict[str, Any]) -> None:
-    """解析快照的版本、消息数与注入标记；坏 JSON 只记录体积。"""
     snapshot["chars"] = len(state_json)
     if not state_json:
         return
@@ -222,12 +195,9 @@ async def get_context(
         "tools": tools,
         "tools_chars": tools_chars,
         "tools_tokens": tools_tokens,
-        # 前缀 = 系统提示 + 工具 schema：这两段稳定，后面的历史才可能命中缓存
         "prefix_tokens": prompt_tokens + tools_tokens,
-        # 档位约束不占前缀：它跟着每次请求追加在消息末尾，切档不会让历史失效
         "policy_note": note,
         "policy_note_tokens": tokens.estimate_tokens(note),
-        # 工具清单与档位说明同属末尾注入：界面要能看到「模型被告知手里有几个工具」
         "tools_note": inventory_note,
         "tools_note_tokens": tokens.estimate_tokens(inventory_note),
         "tool_inventory": {
@@ -236,7 +206,6 @@ async def get_context(
         },
         "prefix_fingerprint": _fingerprint(system_prompt, schemas),
         "workdir": str(workdir),
-        # 第 0 步：分区、预算与记忆事实（SPEC-0013 §5.9）
         "zones": {
             "prefix": {
                 "system_tokens": prompt_tokens,

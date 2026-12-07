@@ -1,5 +1,3 @@
-"""两批次的可比性判断与逐赛道 delta：纯计算，数据由 store 读出后传入。"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -12,14 +10,12 @@ def _meta(batch: dict[str, Any]) -> dict[str, Any]:
 
 
 def _field(batch: dict[str, Any], key: str) -> Any:
-    """批次列优先；列里没有的（裁判模型 / 参数指纹 / trials）读 summary.meta。"""
     if key in batch:
         return batch.get(key)
     return _meta(batch).get(key)
 
 
 def _compare_reasons(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
-    """任一影响分数的因子变化都判不可比；只比题库/计划会漏掉换模型。"""
     reasons: list[str] = []
     for key, label in (
         ("suite_sha", "题库"),
@@ -40,11 +36,6 @@ def _compare_reasons(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
 
 
 def _track_deltas(base_tracks: dict[str, Any], head_tracks: dict[str, Any]) -> dict[str, Any]:
-    """逐赛道 delta + 两比例检验。
-
-    `mde` 保留给旧前端（1/n），新前端用 `p_value`：n=30 时 1/n≈3.3pp 会让
-    「2pp 的提升」看起来显著，而两比例检验会老实说「不显著」。
-    """
     return {
         track: _track_row(base_tracks.get(track, {}), head_tracks.get(track, {}))
         for track in sorted(set(base_tracks) | set(head_tracks))
@@ -58,7 +49,7 @@ def _n_rate(row: dict[str, Any]) -> tuple[int, float]:
 def _track_row(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     old_n, old_rate = _n_rate(old)
     new_n, new_rate = _n_rate(new)
-    # 一侧没有该赛道就没什么可比：delta 与检验都给 None，不给 0。
+
     p_value = stats.two_proportion_p(old_rate, old_n, new_rate, new_n) if old and new else None
     return {
         "base_pass_rate": old.get("pass_rate"),

@@ -1,24 +1,3 @@
-"""执行面生命周期 —— 启动初始化、后台引导与关闭，全部状态迁移收口在这里。
-
-为什么从 `main.py` 抽出来：lifespan 原先同时做悬挂 run 回收、子进程兼容、沙箱
-ensure、后台 task、reaper 与 close_all，且直接改 `app.state` 的三个字段。它无法
-脱离 FastAPI 单测，异常路径也只能靠读代码推断。
-
-现在只有一个状态机：
-
-    READY ──start(remote)──▶ INITIALIZING ──ensure 成功──▶ READY
-                                    │
-                                    └──ensure 失败/异常──▶ FAILED
-
-- `_ensure` 把 `SandboxUnavailable` 与**任何未预期异常**都归一到 `FAILED`：否则
-  后台 task 里的编程错误会被关闭阶段吞掉，进程以 Echo 静默跑下去；
-- `sandbox_pending` 不再单独写，读的是 `Readiness.INITIALIZING`；
-- 本机模式保持同步初始化（毫秒级），远程模式才起后台 task（首次拉镜像可能几十秒）。
-
-关闭顺序固定：先取消后台 task，再停 reaper，最后 `close_all()`。取消任务时不记
-错误日志（那是正常退出），真实异常才留痕。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -44,25 +23,17 @@ logger = logging.getLogger(__name__)
 
 
 class ExecutionLifecycle:
-    """一次进程生命周期的执行面编排；可由测试用替身 manager 驱动。"""
-
     def __init__(self, state: AppState, *, injected_runtime: AgentRuntime | None = None) -> None:
         self.state = state
-        # 显式注入 runtime（测试/嵌入式）时不自建沙箱，生命周期只做兼容层与回收
+
         self.injected = injected_runtime
         self.manager: SandboxManager | None = None
         self._bootstrap: asyncio.Task[None] | None = None
         self._primary: str = ""
-        # 把自己注册成恢复入口：`execution` 的重试端点按端口调用，不反向 import 组合根。
+
         self.state.sandbox_recovery = self
 
     async def start(self) -> None:
-        """启动执行面。
-
-        1) 回收上次进程遗留的悬挂 run；
-        2) 安装子进程兼容层并按自述决定是否报错；
-        3) 未注入 runtime 时按策略建 manager；本机同步初始化，远程后台初始化。
-        """
         self._reap()
         self._install_subprocess_compat()
         if self.injected is not None:
@@ -84,20 +55,12 @@ class ExecutionLifecycle:
             self._bootstrap = asyncio.create_task(self._ensure(primary))
 
     async def recover(self) -> None:
-        """重试执行面初始化，并把结果写回应用状态（`SandboxRecovery` 端口）。
-
-        为什么必须有这一步：启动失败时 `sandbox_error` 会留在应用状态里，此后
-        **每个对话端点都 503**，即使沙箱后来自己好了。只清 manager 缓存不够 ——
-        错误标记与 runtime 都要一起翻新，否则「重试」按钮点了跟没点一样。
-        """
         if self.manager is None or not self._primary:
-            # 显式注入 runtime 的部署没有沙箱可恢复；状态保持原样。
             return
         await self.manager.retry()
         await self._ensure(Path(self._primary))
 
     async def stop(self) -> None:
-        """先取消后台引导，再停 reaper，最后关闭全部工作区。"""
         if self._bootstrap is not None:
             self._bootstrap.cancel()
             try:
@@ -113,13 +76,11 @@ class ExecutionLifecycle:
             self.manager = None
 
     async def wait(self) -> None:
-        """等待后台初始化结束（测试与诊断用）；没有后台任务时立即返回。"""
         if self._bootstrap is not None:
             await self._bootstrap
 
     async def _ensure(self, primary: str | Path) -> None:
-        """初始化目标执行面；把失败写进状态，而不是让异常逃出后台 task。"""
-        assert self.manager is not None  # start() 保证
+        assert self.manager is not None
         try:
             target = await self.manager.ensure(primary)
         except SandboxUnavailable as exc:
@@ -139,7 +100,6 @@ class ExecutionLifecycle:
             warn_runtime(self.state.runtime)
 
     def _fail(self, exc: SandboxUnavailable) -> None:
-        """统一失败出口：记录原因、置 FAILED，对话端点据此 503。"""
         self.state.sandbox_error = exc
         self.state.readiness = Readiness.FAILED
         logger.error("沙箱初始化失败，对话端点将返回 503：%s", exc)
@@ -150,7 +110,6 @@ class ExecutionLifecycle:
             logger.warning("回收 %d 条悬挂运行记录（上次进程未收尾）", reaped)
 
     def _install_subprocess_compat(self) -> None:
-        """Windows + Selector 循环的窄补丁；装没装上都要按自述决定是否报错。"""
         if not install_subprocess_compat():
             logger.debug("子进程兼容层未安装（缺 agentscope 本地执行面）")
         if not subprocess_report().get("exec_available", True):
@@ -162,7 +121,6 @@ class ExecutionLifecycle:
 def build_lifespan(
     state: AppState, *, injected_runtime: AgentRuntime | None = None
 ) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
-    """构造 FastAPI lifespan；生命周期对象只创建一次，启动/关闭各走一步。"""
     lifecycle = ExecutionLifecycle(state, injected_runtime=injected_runtime)
 
     @asynccontextmanager

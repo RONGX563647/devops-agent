@@ -1,14 +1,3 @@
-"""供应商与模型列表端点（SPEC-0018 §8；网关写入口见 SPEC-0022 §6）。
-
-四个刻意的形状约束：
-
-1. **只回 host，不回完整 URL** —— URL 里可能带 token 查询参数。
-2. **只回 `key_fingerprint`，不回 key 也不回尾号** —— 尾号也是信息。
-3. **不提供 `/v1/models`** —— 本服务不是模型网关，挂兼容路径会让人以为能改写
-   模型或做多租户分流，而那些都不支持。
-4. **写入口只改 `providers` / `default`**，其余 yaml 键原样保留，注释按模板重建。
-"""
-
 from __future__ import annotations
 
 import time
@@ -27,18 +16,11 @@ from devops_agent.model.catalog.aggregate import (
 
 router = APIRouter()
 
-#: 单网关列表页上限：网关可能返回几百条，面板一次只画一屏。
+
 _PAGE_MAX = 500
 
 
 class ProviderBody(BaseModel):
-    """界面提交的一条网关。
-
-    `api_key_ref` 里可以是一个变量名、`none`，也可以是**密钥原文** —— 后者只会
-    被写进本地 `.env`（gitignore），`providers.yaml` 永远只留 `env:NAME`。
-    `api_key_source` 显式声明是哪种（`secret` / `env` / `none`），省略时按形状猜。
-    """
-
     id: str = ""
     kind: str = ""
     label: str = ""
@@ -49,16 +31,12 @@ class ProviderBody(BaseModel):
 
 
 class ProviderWrite(BaseModel):
-    """写请求：`expected_version` 是内容摘要，冲突回 409。"""
-
     expected_version: str | None = None
     provider: ProviderBody
     default: str | None = None
 
 
 class ProviderProbe(BaseModel):
-    """草稿探活：只带「连得上吗」需要的字段，不落任何盘。"""
-
     kind: str = ""
     base_url: str = ""
     api_key_ref: str = ""
@@ -90,7 +68,6 @@ def _clamp(limit: int) -> int:
 
 
 def _payload() -> dict[str, Any]:
-    """读清单 + 内容版本：界面据此做乐观锁，不必自己算摘要。"""
     raw = admin.read_raw()
     body = get_catalog().providers_payload()
     body["version"] = admin.version_of(raw)
@@ -105,7 +82,6 @@ def list_providers() -> dict[str, object]:
     except admin.AdminError as exc:
         raise _admin_error(exc) from exc
     except ProviderError as exc:
-        # 注册表坏了：回 500 而不是空列表 —— 空列表会被当成「没配网关」
         raise HTTPException(
             status_code=500,
             detail={"code": "providers_invalid", "field": exc.field, "reason": exc.reason},
@@ -197,7 +173,6 @@ async def check_provider(provider_id: str) -> dict[str, object]:
     except ProviderError as exc:
         raise _provider_error(exc) from exc
     if spec.discover != "models":
-        # 人工清单 / 离线卡没有上游可打：探活等于「本地清单在不在」
         return {
             "id": spec.id,
             "code": "ok",

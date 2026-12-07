@@ -1,9 +1,3 @@
-"""批次编排：题库 × 变体 × 试验，落库并产出 summary（SPEC §8.2）。
-
-每个 (case, variant, trial) 用临时目录里的独立 SQLite，跑完即弃：
-case 之间不共享记忆，顺序依赖不可能成立。
-"""
-
 from __future__ import annotations
 
 import tempfile
@@ -30,7 +24,7 @@ DEFAULT_PLAN = _REPO_ROOT / "eval" / "memory" / "plan.yaml"
 
 
 class BatchError(ValueError):
-    """题库/计划不合法，不能开跑。"""
+    pass
 
 
 @dataclass(slots=True)
@@ -84,7 +78,6 @@ async def run_plan(
     suite_tier: str = "must_pass",
     variants: list[str] | None = None,
 ) -> BatchResult:
-    """执行一次记忆评测批次；返回落库 id 与 summary。"""
     target = plan_path or DEFAULT_PLAN
     plan, cases, selected, specs, shas = _prepare(target, suite_tier, variants)
     started_at = oj_store.now_iso()

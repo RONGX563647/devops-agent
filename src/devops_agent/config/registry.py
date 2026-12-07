@@ -1,24 +1,3 @@
-"""配置注册表 —— 一个键只在这里声明一次：类、默认、来源链、生效时机、owner。
-
-为什么需要它：仓库里同时存在四套“配置元信息”——
-
-- `store/registry.py` 的域清单与 `ENV_OVERLAY`；
-- pydantic 模型里的默认值与校验；
-- `model/settings/bounds.py` 的 `EDITABLE` / `BOUNDS`；
-- 各模块里直接写死的 `os.environ.get`。
-
-新增一个配置键要改四处，漏一处就出现“界面没有、日志没有、来源说不清”。本模块
-把这些合并成一张 `REGISTRY`：
-
-- 从 pydantic 字段**自动展开**叶子键（默认值、类型）；
-- 从 `environment.ENV_SPECS` 关联环境变量；
-- 从 `DOMAIN_META` 取域级元信息（class / hot / owner / 写入口）；
-- 构建期与密钥类单独登记，运行时只读。
-
-它不是 DI、也不是反射魔法：只在 import 期生成一次数据表，供 doctor / API /
-测试查询。任何“运行时才 import 的字符串”都不允许出现在这里。
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -32,8 +11,6 @@ from devops_agent.config.environment import ENV_SPECS, EnvSpec
 
 
 class ConfigClass(StrEnum):
-    """存储与写权限的分类；决定一个键能出现在哪里、谁能写。"""
-
     RUNTIME = "runtime"
     REVIEWED = "reviewed"
     BUILD = "build"
@@ -44,8 +21,6 @@ class ConfigClass(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ConfigSpec:
-    """一个叶子配置键的完整声明。"""
-
     key: str
     cls: ConfigClass
     domain: str
@@ -61,8 +36,6 @@ class ConfigSpec:
 
 @dataclass(frozen=True, slots=True)
 class DomainMeta:
-    """域级元信息；`store/registry.py` 与面板都从这里派生。"""
-
     key: str
     title: str
     section: str
@@ -174,7 +147,7 @@ DOMAIN_META: tuple[DomainMeta, ...] = (
 
 BY_DOMAIN: dict[str, DomainMeta] = {meta.key: meta for meta in DOMAIN_META}
 
-# 构建期契约：只读、不进库，CI 在干净 checkout 上运行。
+
 _BUILD_KEYS: tuple[tuple[str, str, str], ...] = (
     ("gates.coverage_fail_under", "int", "gates.yaml"),
     ("gates.complexity_threshold", "int", "gates.yaml"),
@@ -218,7 +191,6 @@ def _walk(
     meta: DomainMeta,
     env_by_key: dict[str, EnvSpec],
 ) -> list[ConfigSpec]:
-    """把一个 pydantic 模型展开成叶子键；嵌套模型递归，其余按标量处理。"""
     specs: list[ConfigSpec] = []
     for name, info in model.model_fields.items():
         key = f"{prefix}{name}"
@@ -335,7 +307,6 @@ def domain_meta(domain: str) -> DomainMeta | None:
 
 
 def domain_classes() -> dict[str, str]:
-    """域 → class；面板按它分组。"""
     return {meta.key: meta.cls.value for meta in DOMAIN_META}
 
 

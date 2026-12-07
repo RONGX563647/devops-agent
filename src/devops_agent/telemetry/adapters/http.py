@@ -16,7 +16,7 @@ from devops_agent.records import (
     SpanRecord,
 )
 from devops_agent.storage import repository as repo
-from devops_agent.telemetry.application.cost import cost_payload
+from devops_agent.telemetry.application import cost_payload
 from devops_agent.telemetry.domain import scoring as health_mod
 from devops_agent.telemetry.domain.failures import failure_clusters
 

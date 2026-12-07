@@ -188,7 +188,7 @@ def test_real_runtime_actually_runs_in_the_workspace(
     最后真的落在 `AgentScopeRuntime` 上。当初的缺陷正是「参数看着对、装配时被换掉」。
     """
     from devops_agent.conversation.runtime.workspace_note import WorkspaceNoteMiddleware
-    from devops_agent.permission.presets import resolve
+    from devops_agent.permission.model import resolve
 
     # 只要模型参数齐全，装配阶段不会真的发请求
     monkeypatch.setenv("DEVOPS_AGENT_BASE_URL", "http://localhost:1")

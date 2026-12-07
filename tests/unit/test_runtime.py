@@ -31,8 +31,7 @@ from devops_agent.conversation.runtime.supervisor import (
     build_team_pipeline,
 )
 from devops_agent.model.settings import effective_params
-from devops_agent.permission.model import PROFILES
-from devops_agent.permission.presets import default_profile
+from devops_agent.permission.model import PROFILES, default_profile
 from devops_agent.tooling import search_mode
 
 
@@ -279,7 +278,7 @@ def test_prompt_fingerprint_ignores_workdir(
 def test_system_prompt_is_profile_independent(tmp_path: Path) -> None:
     """系统提示必须与档位无关：那里改一个字，工具 schema 与整段历史全部缓存失效。"""
     from devops_agent.conversation.runtime.profile_note import policy_note
-    from devops_agent.permission.presets import resolve
+    from devops_agent.permission.model import resolve
 
     prompt = build_system_prompt(tmp_path)
     # 档位说明不在系统提示里
@@ -299,7 +298,7 @@ def test_profile_note_middleware_appends_trailing_message(tmp_path: Path) -> Non
     from agentscope.message import UserMsg
 
     from devops_agent.conversation.runtime.profile_note import ProfileNoteMiddleware
-    from devops_agent.permission.presets import resolve
+    from devops_agent.permission.model import resolve
 
     mw = ProfileNoteMiddleware(resolve("readonly"))
     history = [UserMsg(name="user", content="第一问"), UserMsg(name="assistant", content="第一答")]
@@ -456,7 +455,7 @@ def test_search_note_only_appended_when_enabled(monkeypatch: pytest.MonkeyPatch)
         ProfileNoteMiddleware,
         search_note,
     )
-    from devops_agent.permission.presets import resolve
+    from devops_agent.permission.model import resolve
 
     assert search_note(False) == ""
     history = [UserMsg(name="user", content="今天北京天气怎么样？")]
@@ -495,7 +494,7 @@ def test_search_note_hot_swaps_with_toggle(monkeypatch: pytest.MonkeyPatch) -> N
     from agentscope.message import UserMsg
 
     from devops_agent.conversation.runtime.profile_note import ProfileNoteMiddleware
-    from devops_agent.permission.presets import resolve
+    from devops_agent.permission.model import resolve
 
     mw = ProfileNoteMiddleware(resolve("readonly"))
     history = [UserMsg(name="user", content="hi")]

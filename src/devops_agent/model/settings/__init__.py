@@ -30,7 +30,6 @@ from devops_agent.model.settings.params import (
     effective_params,
     params_sha,
 )
-from devops_agent.model.settings.payload import derived, payload
 from devops_agent.model.settings.ports import (
     CapabilityLookup,
     CapabilityView,
@@ -43,8 +42,10 @@ from devops_agent.model.settings.resolve import (
     STORED_TTL_S,
     Resolved,
     Source,
+    derived,
     invalidate,
     layers,
+    payload,
     resolve,
     sources_of,
     stored_db,

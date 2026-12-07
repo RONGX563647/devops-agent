@@ -55,16 +55,16 @@ from devops_agent.permission.model import (
 from devops_agent.permission.model import (
     PermissionProfile as PermissionProfile,
 )
-from devops_agent.permission.presets import (
+from devops_agent.permission.model import (
     UnknownProfile as UnknownProfile,
 )
-from devops_agent.permission.presets import (
+from devops_agent.permission.model import (
     available as available,
 )
-from devops_agent.permission.presets import (
+from devops_agent.permission.model import (
     default_profile as default_profile,
 )
-from devops_agent.permission.presets import (
+from devops_agent.permission.model import (
     resolve as resolve,
 )
 from devops_agent.permission.risk import command_of as command_of

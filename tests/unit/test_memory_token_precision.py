@@ -18,6 +18,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+import pytest
 from agentscope.message import Msg, ToolResultBlock, UserMsg
 
 from devops_agent.conversation.runtime.prompt import build_system_prompt
@@ -25,6 +26,7 @@ from devops_agent.memory import calibration
 from devops_agent.memory.runtime import estimate_prefix_tokens
 from devops_agent.memory.tokens import FAMILIES, Tokenizer, build, count_messages
 from devops_agent.tooling.schema import tool_schemas
+from tests.unit.token_anchor import anchor_platform, platform_key
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "token_calibration.json"
 
@@ -69,6 +71,11 @@ def test_shape_total_and_segment_error_stay_within_band() -> None:
 def test_prefix_matches_online_truth() -> None:
     """固定前缀以线上 `usage.prompt_tokens` 为锚：偏差 ≤2%。"""
     data = _fixture()
+    anchor = anchor_platform(data)
+    if platform_key() != anchor:
+        pytest.skip(
+            f"线上锚点只在 {anchor} 记录过；本平台没有第二个真值可比（CI 在锚点平台上全量执行这条）"
+        )
     tools = asyncio.run(tool_schemas())
     current = estimate_prefix_tokens(build_system_prompt(), tools)
     expected = int(data["expected_tokens"])

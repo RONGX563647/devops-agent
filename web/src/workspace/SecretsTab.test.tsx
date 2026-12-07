@@ -75,15 +75,15 @@ describe('SecretsTab', () => {
 
   it('点查看读取明文，再点隐藏；读取经受控端点并留痕', async () => {
     fetchMock.mockResolvedValue([secret()]);
-    valueMock.mockResolvedValue({ name: 'openai_key', value: 'sk-full-secret-value', found: true });
+    valueMock.mockResolvedValue({ name: 'openai_key', value: 'sk-EXAMPLE-secret-value', found: true });
     renderTab();
 
     fireEvent.click(await screen.findByRole('button', { name: '查看' }));
-    expect(await screen.findByText('sk-full-secret-value')).toBeTruthy();
+    expect(await screen.findByText('sk-EXAMPLE-secret-value')).toBeTruthy();
     expect(valueMock.mock.calls[0]?.[0]).toBe('openai_key');
 
     fireEvent.click(screen.getByRole('button', { name: '隐藏' }));
-    expect(screen.queryByText('sk-full-secret-value')).toBeNull();
+    expect(screen.queryByText('sk-EXAMPLE-secret-value')).toBeNull();
   });
 
   it('明文读回未命中时给出失效提示', async () => {

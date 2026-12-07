@@ -21,22 +21,17 @@ jobs:
         # 浅克隆拿不到 merge-base，diff 判定会静默退化成「只看全局最大值」。
         with:
           fetch-depth: 0
+      # 门禁清单一致性：清单在 config/gate-plan.yaml（唯一事实来源），
+      # 本 job 的 step 名必须与清单里的 id 逐字一致，AGENTS.md §2.2 也要提到。
+      # 这条门禁的作用：把「CI 加了检查但文档没跟上」变成 CI 可执行的事实 ——
+      # 漂移过一次（CI 加了三个 check_*.py，AGENTS.md 没同步，本地全绿、CI 才红）。
+      - name: gate plan consistency
+        run: python scripts/check_gate_plan.py
       # 行尾门禁：.gitattributes 规定全仓库 LF；二进制文件放行。
-      # `git ls-files --eol` 对自动识别的二进制给 `-text`（不是 `none`——`none` 只给
-      # .gitattributes 里显式标 binary 的文件），两种都要放行，否则提交一张 png 就会被
-      # 当成「行尾不是 LF」拦下。
-      # 任何新文件若是 CRLF 或文件内混用，这里直接拦下，不再靠人工 review 发现。
-      - name: line endings (LF only)
-        run: |
-          # git 在管道左侧失败时（缺仓库 / dubious ownership），没有 pipefail 就只是
-          # 输出为空 → bad 为空 → 门禁静默放行。开 pipefail 让失败变成非零退出。
-          set -o pipefail
-          bad="$(git ls-files --eol | awk '$1 != "i/lf" && $1 != "i/none" && $1 != "i/-text" || $2 != "w/lf" && $2 != "w/none" && $2 != "w/-text"')"
-          if [ -n "$bad" ]; then
-            echo "::error::以下文件行尾不是 LF："
-            echo "$bad"
-            exit 1
-          fi
+      # 判据与原来的 bash+awk 版本一致（i/none 与 i/-text 都放行，否则提交一张
+      # png 就会被当成「行尾不是 LF」拦下）；搬成 Python 是为了本地也能跑。
+      - name: line endings
+        run: python scripts/check_line_endings.py
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
@@ -48,6 +43,8 @@ jobs:
         run: npm ci
       - name: lint
         run: ruff check .
+      - name: format
+        run: ruff format --check .
       - name: architecture contracts
         # 把 AGENTS.md 的框架边界与分层约束变成可执行检查。
         run: lint-imports
@@ -88,6 +85,10 @@ jobs:
         run: python scripts/check_complexity.py --base "origin/${{ github.base_ref }}"
       - name: quality gates (config/gates.yaml)
         run: python scripts/check_gates.py
+      - name: secret scan
+        # 复用仓库自己的脱敏规则（devops_agent.security.redaction）扫已跟踪文件：
+        # 运行时认为「这是凭据」的东西，提交时也被拦下。
+        run: python scripts/check_secrets.py
       - name: openjudge suite validate
         # --strict：题量已达门禁，「样本不足」这类 warning 也该阻断 —— 否则题库会安静地
         # 停在 insufficient，评测一直跑但从不给结论。
@@ -95,7 +96,7 @@ jobs:
         # 删掉半个题库它依然全绿；基线把覆盖钉成可 diff 的事实，回退必须先改基线。
         # review-baseline.json 是审核债务棘轮：legacy-import 只能下降。
         run: python -m devops_agent.evaluation validate --strict
-      - name: openjudge D-track smoke (no model)
+      - name: openjudge D-track smoke
         # 真跑离线输入管线用例：不调模型，但能拦住「redact 阶段悄悄失效」这类
         # 规则断言抓不到、必须执行才能发现的问题。单赛道整体是 partial，
         # 所以用 --gate-track D 做组件门禁。
@@ -103,7 +104,7 @@ jobs:
           python -m devops_agent.evaluation run \
             --track D --no-judge --gate-track D \
             --out-dir workspace/evals/pr-d
-      - name: memory eval (deterministic)
+      - name: memory eval
         # SPEC-0014 的确定性切片：不依赖模型 Key，直接驱动 MemoryRuntime。
         run: |
           python -m devops_agent.evaluation memory run \
@@ -116,6 +117,30 @@ jobs:
       # 清单项若已修好却未删除，命令会以 stale 失败，避免豁免长期滞留。
       - name: prompt contract lint
         run: python -m devops_agent.devtools.prompt_lint --known-issues eval/lint-baseline.json
+
+  dependencies:
+    runs-on: ubuntu-latest
+    # 依赖漏洞扫描要联网查公告库，且 pip-audit 解析依赖树要 40 秒 —— 单独一个 job，
+    # 不拖慢 quality（后者是每个 PR 的必经之路）。
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: install scanners
+        # pip-audit 只在扫描时用，不进项目的 [dev] 依赖：它会把 pip/setuptools
+        # 自身的漏洞也算进来，必须用 `pip-audit .` 只扫项目声明的依赖。
+        run: |
+          pip install pip-audit
+          npm ci --prefix web
+      - name: dependency scan
+        # 基线里的已知漏洞放行，新增漏洞阻断。npmmirror 不实现 audit API，
+        # 所以脚本显式指向 registry.npmjs.org。
+        run: python scripts/check_dependencies.py
 
   frontend:
     runs-on: ubuntu-latest
@@ -133,11 +158,11 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: install
         run: npm ci
-      - name: lint
+      - name: web lint
         run: npm run lint
-      - name: typecheck
+      - name: web typecheck
         run: npm run typecheck
-      - name: test + coverage
+      - name: web test
         run: npm run test:coverage
-      - name: build
+      - name: web build
         run: npm run build

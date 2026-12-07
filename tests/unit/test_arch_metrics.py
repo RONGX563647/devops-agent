@@ -14,8 +14,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load_metrics():
+    # 变异测试（mutmut）把源码复制到 `mutants/` 再跑测试，那一刻 `parents[2]`
+    # 指向 `mutants/`，里面没有 `scripts/` —— 收集阶段就 FileNotFoundError。
+    # 向上找真正含 `scripts/arch_metrics.py` 的目录，两种布局下都成立。
+    root = next(
+        candidate
+        for candidate in Path(__file__).resolve().parents
+        if (candidate / "scripts" / "arch_metrics.py").is_file()
+    )
     spec = importlib.util.spec_from_file_location(
-        "arch_metrics_under_test", ROOT / "scripts" / "arch_metrics.py"
+        "arch_metrics_under_test", root / "scripts" / "arch_metrics.py"
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

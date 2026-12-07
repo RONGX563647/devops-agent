@@ -41,26 +41,71 @@ git branch --show-current       # 必须是 feat/xxx，不能是 main
 
 ### 2.2 开发与本地验证
 
-在 worktree 内完成改动后，**提交前**必须跑通全部本地质量门禁：
+门禁清单的**唯一事实来源**是 `config/gate-plan.yaml`：它列出跑哪些检查、每个检查
+归 CI 跑还是本地跑、归本地哪一档。下表的「门禁 id」与该文件的 `id` 逐字一致，
+CI workflow 的 step 名也必须与它一致 —— `scripts/check_gate_plan.py` 会校验这三处，
+**改任何一处而忘了另外两处，CI 直接失败**。
+
+本地装一次钩子（每个克隆都要做一次）：
 
 ```bash
-.venv/Scripts/python.exe -m ruff check .        # 风格（对应 CI 第 1 步）
-.venv/Scripts/python.exe -m ruff format --check .
-.venv/Scripts/python.exe -m mypy src            # 类型（CI 第 2 步）
-.venv/Scripts/python.exe -m vulture src --min-confidence 80  # 死代码（CI 第 3 步）
-.venv/Scripts/python.exe -m pytest --cov=devops_agent --cov-report=term --cov-fail-under=80  # CI 第 5 步
+python scripts/install_hooks.py
 ```
+
+它把 `core.hooksPath` 指向仓库内的 `.githooks/`：
+- `pre-commit` 跑 **fast** 档（秒级：`lint`、`format`、`secret scan`），只查已暂存的文件；
+- `pre-push` 跑 **full** 档（下面的本地清单），在 push 前暴露 CI 问题。
+
+没装钩子时手动跑同一份清单：
+
+```bash
+python scripts/local_gate.py full    # 等价于 pre-push
+python scripts/local_gate.py fast    # 等价于 pre-commit
+```
+
+本地门禁（**提交前必须全部通过**）：
+
+| 门禁 id | 手动命令 | 拦什么 |
+|---|---|---|
+| `lint` | `ruff check .` | 风格与常见缺陷 |
+| `format` | `ruff format --check .` | 格式漂移会让 diff 噪音化 |
+| `type check` | `mypy src` | 类型（strict） |
+| `architecture contracts` | `lint-imports` | 模块边界与分层方向（ADR-0006） |
+| `legacy import guard` | `python scripts/check_legacy_imports.py` | 已删除的兼容门面复活 |
+| `file size ratchet` | `python scripts/check_file_size.py` | 后端软 800 / 硬 1200，前端 500（ADR-0007） |
+| `architecture ratchet` | `python scripts/check_architecture.py` | 模块图 / 深导入 / HTTP 归属（ADR-0006） |
+| `cohesion ratchet` | `python scripts/check_cohesion.py` | 公开符号 / 导入边 / 碎片文件（ADR-0007） |
+| `env read gate` | `python scripts/check_env_reads.py` | 业务模块直读 `os.environ` |
+| `baseline duplicate gate` | `python scripts/check_baseline_duplicates.py` | 运行期基线复制代码默认值 |
+| `config metadata gate` | `python scripts/check_config_metadata.py` | 域模型 / 可编辑字段 / env 取值各只有一份出处 |
+| `python standards gate` | `python scripts/check_python_standards.py --strict` | python-architect 硬规则 |
+| `complexity gate` | `python scripts/check_complexity.py` | 圈复杂度（后端）+ 认知复杂度（前端） |
+| `line endings` | `python scripts/check_line_endings.py` | 全仓库 LF 行尾 |
+| `secret scan` | `python scripts/check_secrets.py` | 提交内容里的凭据形状 |
+| `gate plan consistency` | `python scripts/check_gate_plan.py` | 门禁清单三处一致 |
+| `openjudge suite validate` | `python -m devops_agent.evaluation validate --strict` | 题库结构与覆盖率基线 |
+| `openjudge D-track smoke` | `python -m devops_agent.evaluation run --track D --no-judge --gate-track D` | 离线输入管线真跑 |
+| `memory eval` | `python -m devops_agent.evaluation memory run --plan eval/memory/plan.yaml` | 确定性记忆评测 |
+| `prompt contract lint` | `python -m devops_agent.devtools.prompt_lint --known-issues eval/lint-baseline.json` | 提示词与能力矩阵自洽 |
+| `dependency scan` | `python scripts/check_dependencies.py` | 依赖漏洞（基线外的新增阻断；要联网查公告库） |
+| `web lint` | `cd web && npm run lint` | ESLint |
+| `web typecheck` | `cd web && npm run typecheck` | `tsc --noEmit` |
+
+**只在 CI 跑**（本地跑不划算，别在本地补）：`quality gates (config/gates.yaml)`
+（覆盖率 / 死代码，全量 pytest 带覆盖率要两分半）、`complexity gate (PR diff)`
+（PR 级判定，要 merge-base 历史）、`web test`、`web build`、`dependency scan`
+（要联网查公告库，pip-audit 解析依赖树要 40 秒）。
 
 > 注 1：worktree 目录没有自己的 `.venv`，请用主仓库的 `E:/code/devops-agent/.venv` 绝对路径。
 >
 > 注 2（**重要陷阱**）：`pip install -e` 生成的 `.pth` 指向主仓库的 `src/`，所以在 worktree 里直接跑 pytest，
 > 覆盖率报告里显示的仍是 `E:/code/devops-agent/src/...`——即**测的是主仓库源码，不是 worktree 里的改动**。
 > 要让测试真正加载 worktree 的源码，在 worktree 内显式覆盖：
-
-```bash
-PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=devops_agent --cov-report=term --cov-fail-under=80
-```
-
+>
+> ```bash
+> PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=devops_agent --cov-report=term --cov-fail-under=80
+> ```
+>
 > 注 3：CI 在 Ubuntu + Python 3.11 上跑，本地 3.13 通过不等价于 CI 必过，因此**以 CI 结果为准**。
 >
 > 注 4（远端沙箱）：黄金镜像（`docker/sandbox.Dockerfile`）已把

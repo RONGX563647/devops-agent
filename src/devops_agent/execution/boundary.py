@@ -48,7 +48,8 @@ def _network_policy(raw: dict[str, object]) -> Any:
         return None
     from opensandbox.models.sandboxes import NetworkPolicy
 
-    return NetworkPolicy(**raw)
+    kwargs: dict[str, Any] = dict(raw)
+    return NetworkPolicy(**kwargs)
 
 
 def build_opensandbox_workspace(

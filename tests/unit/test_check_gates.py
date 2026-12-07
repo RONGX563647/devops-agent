@@ -10,7 +10,21 @@ from types import ModuleType
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+
+def _repo_root() -> Path:
+    """向上找同时含 `scripts/check_gates.py` 与 `src/` 的目录。
+
+    不能用 `parents[2]`：变异测试（mutmut）会把源码复制到 `mutants/` 再跑测试，
+    那一刻 `parents[2]` 指向 `mutants/`，里面没有 `scripts/`，收集阶段就报错。
+    找「既有 scripts/ 又有 src/」的祖先，两种布局下都成立。
+    """
+    for candidate in Path(__file__).resolve().parents:
+        if (candidate / "scripts" / "check_gates.py").is_file() and (candidate / "src").is_dir():
+            return candidate
+    raise RuntimeError("找不到仓库根（既没有 scripts/check_gates.py 也没有 src/）")
+
+
+ROOT = _repo_root()
 
 
 def _load_script() -> ModuleType:

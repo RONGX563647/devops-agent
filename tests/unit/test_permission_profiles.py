@@ -13,6 +13,7 @@ from agentscope.permission import (
     PermissionRule,
 )
 
+from devops_agent.contract import GITOPS_TOOL_NAMES
 from devops_agent.permission.compile import WORKDIRS_ENV, build_engine, compile_context
 from devops_agent.permission.decide import bash_decision
 from devops_agent.permission.model import (
@@ -61,12 +62,39 @@ def test_scope_declares_capability_boundary() -> None:
 
 def test_writable_profiles_mount_write_tools() -> None:
     for key in ("workspace", "execute", "auto", "unrestricted"):
-        assert set(PROFILES[key].tools) - set(READONLY_TOOL_NAMES) == set(WRITE_TOOL_NAMES), key
+        extra = set(PROFILES[key].tools) - set(READONLY_TOOL_NAMES) - set(GITOPS_TOOL_NAMES)
+        assert extra == set(WRITE_TOOL_NAMES), key
         assert PROFILES[key].can_write is True, key
 
     assert "write" not in PROFILES["readonly"].tools
     assert "edit" not in PROFILES["readonly"].tools
     assert PROFILES["readonly"].can_write is False
+
+
+def test_publish_tools_skip_profiles_that_cannot_confirm() -> None:
+    for key in ("workspace", "execute", "unrestricted"):
+        assert set(GITOPS_TOOL_NAMES) <= set(PROFILES[key].tools), key
+
+    for key in ("readonly", "auto"):
+        assert not set(GITOPS_TOOL_NAMES) & set(PROFILES[key].tools), key
+
+
+def test_publish_tools_need_confirmation_or_bypass() -> None:
+    kwargs = {
+        "git_push": {"branch": "feat/x"},
+        "gh_pr_create": {"title": "t", "body": "b", "base": "main"},
+    }
+
+    async def decision(profile_key: str, tool_name: str) -> str:
+        engine = build_engine(PROFILES[profile_key], workdir=Path.cwd())
+        toolkit = build_toolkit_for((tool_name,), Path.cwd())
+        tool = await toolkit.get_tool(tool_name)
+        assert tool is not None
+        return (await engine.check_permission(tool, kwargs[tool_name])).behavior.value
+
+    assert asyncio.run(decision("workspace", "git_push")) == "ask"
+    assert asyncio.run(decision("execute", "gh_pr_create")) == "ask"
+    assert asyncio.run(decision("unrestricted", "git_push")) == "allow"
 
 
 def test_only_readonly_profile_denies_writes(tmp_path: Path) -> None:
@@ -241,10 +269,18 @@ def test_bash_decision_reuses_engine(tmp_path: Path) -> None:
 def test_build_toolkit_for_mounts_profile_tools(tmp_path: Path) -> None:
     def registered(names: tuple[str, ...]) -> set[str]:
         toolkit = build_toolkit_for(names, tmp_path)
-        return {asyncio.run(toolkit.get_tool(name.capitalize())).name for name in names}
+        schemas = asyncio.run(toolkit.get_tool_schemas())
+        return {schema["function"]["name"] for schema in schemas}
 
     assert registered(PROFILES["readonly"].tools) == {"Bash", "Read", "Glob", "Grep"}
     assert {"Write", "Edit"} <= registered(PROFILES["workspace"].tools)
+    assert set(GITOPS_TOOL_NAMES) <= registered(PROFILES["workspace"].tools)
+
+
+def test_readonly_profile_cannot_publish(tmp_path: Path) -> None:
+    toolkit = build_toolkit_for(PROFILES["readonly"].tools, tmp_path)
+    names = {schema["function"]["name"] for schema in asyncio.run(toolkit.get_tool_schemas())}
+    assert not set(GITOPS_TOOL_NAMES) & names
 
 
 def test_build_toolkit_for_rejects_unknown_tool(tmp_path: Path) -> None:

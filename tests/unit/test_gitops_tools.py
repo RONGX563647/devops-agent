@@ -369,3 +369,98 @@ def test_base_that_looks_like_gh_option_is_rejected(
     )
     assert "短横线" in _text(chunk)
     assert spy.calls == []
+
+
+def test_gitops_tools_are_reachable_through_the_catalog(workdir: Path) -> None:
+    from devops_agent.tooling import build_toolkit_for
+
+    names = ("read", *GITOPS_TOOL_NAMES)
+    toolkit = build_toolkit_for(names, workdir)
+    registered = {schema["function"]["name"] for schema in asyncio.run(toolkit.get_tool_schemas())}
+    assert set(GITOPS_TOOL_NAMES) <= registered
+
+
+def test_catalog_rejects_unknown_tool_but_accepts_gitops(workdir: Path) -> None:
+    from devops_agent.tooling import build_toolkit_for
+
+    with pytest.raises(ValueError, match="未知工具"):
+        build_toolkit_for(("teleport",), workdir)
+
+    assert build_toolkit_for(GITOPS_TOOL_NAMES, workdir) is not None
+
+
+def test_catalog_shares_tool_middlewares_with_gitops(workdir: Path) -> None:
+    from unittest.mock import MagicMock
+
+    from devops_agent.tooling import build_toolkit_for
+
+    middleware = MagicMock()
+    toolkit = build_toolkit_for(GITOPS_TOOL_NAMES, workdir, [middleware])
+    for name in GITOPS_TOOL_NAMES:
+        tool = asyncio.run(toolkit.get_tool(name))
+        assert tool is not None, name
+        assert middleware in tool._middlewares, name
+
+
+def test_sandbox_target_runs_through_the_backend(workdir: Path) -> None:
+    from agentscope.tool import LocalBackend
+
+    class _RecordingBackend(LocalBackend):
+        def __init__(self) -> None:
+            super().__init__(workdir=str(workdir))
+            self.calls: list[list[str]] = []
+
+        async def exec_shell(
+            self, command: list[str], *, cwd: str | None = None, timeout: float | None = None
+        ) -> Any:
+            self.calls.append(list(command))
+            from agentscope.tool import ExecResult
+
+            return ExecResult(exit_code=0, stdout=b"ok", stderr=b"")
+
+    backend = _RecordingBackend()
+    tools = {
+        tool.name: tool for tool in build_gitops_tools(workdir, backend_factory=lambda: backend)
+    }
+    chunk = asyncio.run(tools["git_push"](branch="feat/x"))
+    assert "成功" in _text(chunk)
+    assert backend.calls == [["git", "push", "-u", "origin", "feat/x"]]
+
+
+def test_sandbox_pr_body_goes_through_a_backend_file(workdir: Path) -> None:
+    from agentscope.tool import ExecResult, LocalBackend
+
+    class _RecordingBackend(LocalBackend):
+        def __init__(self) -> None:
+            super().__init__(workdir=str(workdir))
+            self.commands: list[list[str]] = []
+            self.written: dict[str, bytes] = {}
+
+        async def exec_shell(
+            self, command: list[str], *, cwd: str | None = None, timeout: float | None = None
+        ) -> Any:
+            self.commands.append(list(command))
+            if command[1:4] == ["rev-parse", "--abbrev-ref", "HEAD"]:
+                return ExecResult(exit_code=0, stdout=b"feat/x\n", stderr=b"")
+            return ExecResult(exit_code=0, stdout=b"created", stderr=b"")
+
+        async def write_file(self, path: str, data: bytes) -> None:
+            self.written[path] = data
+
+        async def delete_path(self, path: str) -> None:
+            self.written.pop(path, None)
+
+    backend = _RecordingBackend()
+    tools = {
+        tool.name: tool for tool in build_gitops_tools(workdir, backend_factory=lambda: backend)
+    }
+    chunk = asyncio.run(tools["gh_pr_create"](title="标题", body="正文", base="main"))
+
+    assert "成功" in _text(chunk)
+    pr_call = backend.commands[-1]
+    assert pr_call[:2] == ["gh", "pr"]
+    assert pr_call[pr_call.index("--head") + 1] == "feat/x"
+    body_path = pr_call[-1]
+    assert body_path.endswith(".txt")
+    assert "--body-file" in pr_call
+    assert backend.written == {}

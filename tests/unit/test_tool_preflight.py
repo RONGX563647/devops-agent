@@ -22,8 +22,8 @@ def test_readiness_marks_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight, "check_binary", lambda name: None)
 
     items = preflight.tool_readiness()
-    assert [item.tool for item in items] == ["grep"]
-    grep = items[0]
+    assert [item.tool for item in items] == ["gh_pr_create", "git_push", "grep"]
+    grep = next(item for item in items if item.tool == "grep")
     assert grep.binary == "rg"
     assert grep.available is False
     assert grep.path is None
@@ -43,7 +43,7 @@ def test_readiness_marks_available(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_missing_tools_reflects_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight, "check_binary", lambda name: None)
-    assert preflight.missing_tools() == ["grep"]
+    assert preflight.missing_tools() == ["gh_pr_create", "git_push", "grep"]
 
     monkeypatch.setattr(preflight, "check_binary", lambda name: "/opt/bin/rg")
     assert preflight.missing_tools() == []
@@ -54,15 +54,19 @@ def test_readiness_payload_shape(monkeypatch: pytest.MonkeyPatch) -> None:
 
     payload = preflight.readiness_payload()
     assert payload["ok"] is False
-    assert payload["missing"] == ["grep"]
-    assert payload["tools"][0]["tool"] == "grep"
+    assert payload["missing"] == ["gh_pr_create", "git_push", "grep"]
+    assert [item["tool"] for item in payload["tools"]] == ["gh_pr_create", "git_push", "grep"]
 
 
 def test_health_payload_is_compact(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight, "check_binary", lambda name: None)
 
     payload: dict[str, Any] = preflight.health_payload()
-    assert payload["tools"] == {"grep": {"available": False, "binary": "rg"}}
+    assert payload["tools"] == {
+        "grep": {"available": False, "binary": "rg"},
+        "git_push": {"available": False, "binary": "git"},
+        "gh_pr_create": {"available": False, "binary": "gh"},
+    }
 
     assert set(payload["sanitize"]) == {"sanitizer", "extractor", "degraded", "reason"}
 
@@ -87,6 +91,7 @@ def test_health_endpoint_reports_tool_readiness() -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert body["tools"]["grep"]["binary"] == "rg"
+    assert body["tools"]["git_push"]["binary"] == "git"
 
     assert isinstance(body["tools"]["grep"]["available"], bool)
 
@@ -97,6 +102,8 @@ def test_preflight_endpoint_exposes_install_hint() -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert set(body) == {"ok", "tools", "missing"}
-    assert body["tools"][0]["tool"] == "grep"
-    assert body["tools"][0]["install_hint"]
-    assert body["missing"] == ([] if body["tools"][0]["available"] else ["grep"])
+    tools = {item["tool"]: item for item in body["tools"]}
+    assert set(tools) == {"grep", "git_push", "gh_pr_create"}
+    assert tools["grep"]["install_hint"]
+    assert body["missing"] == [name for name, item in tools.items() if not item["available"]]
+    assert all(name == item["tool"] for name, item in tools.items())

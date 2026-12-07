@@ -7,6 +7,8 @@ from typing import Any
 
 _EXTERNAL_BINARIES: dict[str, str] = {
     "grep": "rg",
+    "git_push": "git",
+    "gh_pr_create": "gh",
 }
 
 
@@ -14,6 +16,14 @@ _INSTALL_HINTS: dict[str, dict[str, str]] = {
     "rg": {
         "nt": "winget install BurntSushi.ripgrep.MSVC",
         "posix": "apt-get install ripgrep（macOS 用 brew install ripgrep）",
+    },
+    "git": {
+        "nt": "winget install Git.Git",
+        "posix": "apt-get install git（macOS 用 brew install git）",
+    },
+    "gh": {
+        "nt": "winget install GitHub.cli",
+        "posix": "apt-get install gh（macOS 用 brew install gh）",
     },
 }
 

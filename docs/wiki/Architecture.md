@@ -328,7 +328,7 @@ patch 回灌（`sandbox_runtime.py` 是其中最大的一块）、会话绑定�
 
 | 现象 | 位置 | 影响 |
 |---|---|---|
-| 单文件偏大 | `capability/service.py` 966 行、`workspace/adapters/sandbox_runtime.py` 907、`execution/manager.py` 732、`storage/repository/workspaces.py` 645、`storage/repository/db.py` 604、`telemetry/adapters/http.py` 511 | 都在软线 800 以下或刚过软线；超过 1200 硬线才失败，且须在 `config/size-baseline.json` 登记 |
+| 单文件偏大 | `workspace/adapters/sandbox_runtime.py` 907、`execution/manager.py` 732、`storage/repository/workspaces.py` 645、`storage/repository/db.py` 604、`telemetry/adapters/http.py` 511 | 都在软线 800 以下或刚过软线；超过 1200 硬线才失败，且须在 `config/size-baseline.json` 登记 |
 | 只装配未接线 | `memory/ledger.py`；`supervisor.py` 的编队能力（HTTP 入口不传 `pipeline`，`workflow_runs` 无执行器） | 架构图上有、运行链路上没有，容易误判能力 |
 | 模块依赖超目标 | 实测 `max_module_deps: 13`（目标 8） | `config/arch-baseline.json` 棘轮只允许下降 |
 | 碎片文件超目标 | 实测 28 个（目标 25） | 同上；`__main__.py` 不计入（SPEC-0028） |

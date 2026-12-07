@@ -89,6 +89,8 @@ def _run(gate: Gate, argv: list[str], root: Path) -> tuple[bool, str]:
 
     src = str(root / "src")
     env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     try:
         result = subprocess.run(
             argv,

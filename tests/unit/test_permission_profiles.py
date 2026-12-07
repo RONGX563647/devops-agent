@@ -21,10 +21,11 @@ from agentscope.permission import (
 
 from devops_agent.permission.compile import WORKDIRS_ENV, build_engine, compile_context
 from devops_agent.permission.decide import bash_decision
-from devops_agent.permission.model import ALLOW_PREFIXES, PROFILES
-from devops_agent.permission.presets import (
+from devops_agent.permission.model import (
+    ALLOW_PREFIXES,
     AVAILABLE_ENV,
     DEFAULT_ENV,
+    PROFILES,
     UnknownProfile,
     available,
     default_profile,

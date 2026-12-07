@@ -65,6 +65,7 @@ class Side:
     key: str
     label: str
     new_code: int
+    granularity: str
 
 
 def _load_gates() -> dict[str, int]:
@@ -157,13 +158,18 @@ def _backend_scores(absolute: int) -> dict[str, list[FunctionScore]]:
 
 def _frontend_scores(absolute: int) -> dict[str, list[FunctionScore]]:
     """前端每个函数的认知复杂度（sonarjs）。"""
+    eslint = WEB / "node_modules" / "eslint" / "bin" / "eslint.js"
+    if not eslint.exists():
+        raise SystemExit(
+            f"找不到 {eslint.relative_to(ROOT)}：前端复杂度探测需要先在 web/ 跑 npm ci"
+        )
     config = WEB / "eslint.complexity-probe.config.js"
     config.write_text(PROBE_CONFIG % absolute, encoding="utf-8")
     try:
         proc = subprocess.run(
             [
                 "node",
-                str(WEB / "node_modules" / "eslint" / "bin" / "eslint.js"),
+                str(eslint),
                 "--no-config-lookup",
                 "--config",
                 str(config),
@@ -186,6 +192,8 @@ def _frontend_scores(absolute: int) -> dict[str, list[FunctionScore]]:
     except json.JSONDecodeError as exc:
         print(proc.stdout[-2000:], file=sys.stderr)
         raise SystemExit("ESLint 探测输出不是合法 JSON") from exc
+    if not payload:
+        raise SystemExit("ESLint 探测没有扫到任何文件：前端复杂度基线会被写成空")
     result: dict[str, list[FunctionScore]] = {}
     for item in payload:
         path = str(item.get("filePath") or "")
@@ -250,41 +258,39 @@ def _changed_lines(base: str) -> dict[str, set[int]]:
     return changed
 
 
-def _load_baseline() -> dict[str, dict[str, dict[str, int]]]:
+def _load_baseline() -> dict[str, dict[str, object]]:
+    """读基线：后端按函数、前端按文件。
+
+    前端不按函数记 —— sonarjs 的消息里只有行号，没有函数名；用行号当标识，
+    上游动一行代码就会让整份基线失效。后端有 radon 的函数名，可以精确到函数。
+    """
     if not BASELINE.exists():
         return {"backend": {}, "frontend": {}}
     data = json.loads(BASELINE.read_text(encoding="utf-8"))
-    return {
-        side: {
-            str(path): {str(name): int(score) for name, score in (entries or {}).items()}
-            for path, entries in (data.get(side) or {}).items()
-        }
-        for side in ("backend", "frontend")
+    backend = {
+        str(path): {str(name): int(score) for name, score in (entries or {}).items()}
+        for path, entries in (data.get("backend") or {}).items()
     }
+    frontend = {str(path): int(score) for path, score in (data.get("frontend") or {}).items()}
+    return {"backend": backend, "frontend": frontend}
 
 
-def _write_baseline(measured: dict[str, dict[str, dict[str, int]]]) -> None:
+def _write_baseline(measured: dict[str, dict[str, object]]) -> None:
     payload = {
         "description": (
-            "复杂度存量基线：只记录**超过新代码上限**的函数"
-            "（文件 → 函数名 → 复杂度）。只允许下降 —— 分数上升、新增超标函数，"
-            "或本次改动把函数推到上限之上，都会让门禁失败。"
+            "复杂度存量基线：后端按函数记（文件 → 函数名 → 复杂度），"
+            "前端按文件记（文件 → 最高认知复杂度）。只允许下降 —— 分数上升、"
+            "新增超标函数，或本次改动把函数推到上限之上，都会让门禁失败。"
         ),
         "backend": {
-            path: dict(sorted(entries.items()))
+            path: dict(sorted((entries or {}).items()))
             for path, entries in sorted(measured["backend"].items())
             if entries
         },
-        "frontend": {
-            path: dict(sorted(entries.items()))
-            for path, entries in sorted(measured["frontend"].items())
-            if entries
-        },
+        "frontend": dict(sorted((measured["frontend"] or {}).items())),
     }
-    BASELINE.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    with BASELINE.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
 
 def _touches(entry: FunctionScore, lines: set[int]) -> bool:
@@ -297,12 +303,15 @@ def _touches(entry: FunctionScore, lines: set[int]) -> bool:
 def _check_side(
     side: Side,
     scores: dict[str, list[FunctionScore]],
-    baseline: dict[str, dict[str, int]],
+    baseline: dict[str, object],
     changed: dict[str, set[int]],
 ) -> list[str]:
     failures: list[str] = []
+    if side.granularity == "file":
+        return _check_by_file(side, scores, baseline, changed)
+    known_by_file = {str(k): v for k, v in (baseline or {}).items()}
     for path, entries in sorted(scores.items()):
-        known = baseline.get(path, {})
+        known = known_by_file.get(path, {})
         for entry in entries:
             if entry.score <= side.new_code:
                 continue
@@ -327,7 +336,7 @@ def _check_side(
                     f"{path}:{entry.line}: 本次改动的函数 {side.label} {entry.score} > "
                     f"{side.new_code}（新代码上限）"
                 )
-    for path, entries in sorted(baseline.items()):
+    for path, entries in sorted(known_by_file.items()):
         current = {entry.name: entry.score for entry in scores.get(path, [])}
         for name in sorted(entries):
             score = current.get(name)
@@ -337,6 +346,40 @@ def _check_side(
                 failures.append(
                     f"{path}: {name} 已降到 {score}（上限 {side.new_code}），请从基线删除该行"
                 )
+    return failures
+
+
+def _check_by_file(
+    side: Side,
+    scores: dict[str, list[FunctionScore]],
+    baseline: dict[str, object],
+    changed: dict[str, set[int]],
+) -> list[str]:
+    """按文件记基线的一侧：文件最高分只能下降。"""
+    failures: list[str] = []
+    known_by_file = {str(k): int(v) for k, v in (baseline or {}).items()}
+    for path, entries in sorted(scores.items()):
+        best = max((entry.score for entry in entries), default=0)
+        if best <= side.new_code:
+            continue
+        allowed = known_by_file.get(path)
+        if allowed is None:
+            failures.append(f"{path}: {side.label} {best} > {side.new_code}（新增超标文件）")
+        elif best > allowed:
+            failures.append(f"{path}: {side.label} {best} > 基线 {allowed}（复杂度上升）")
+        elif best < allowed:
+            failures.append(f"{path}: {side.label} {best} < 基线 {allowed}，请更新基线（欠债已还）")
+        for entry in entries:
+            if not _touches(entry, changed.get(path, set())):
+                continue
+            if entry.score > side.new_code and (allowed is None or entry.score > allowed):
+                failures.append(
+                    f"{path}:{entry.line}: 本次改动的函数 {side.label} {entry.score} > "
+                    f"{side.new_code}（新代码上限）"
+                )
+    for path in sorted(known_by_file):
+        if path not in scores:
+            failures.append(f"{path}: 文件已删除或不再有函数，请从基线删除该行")
     return failures
 
 
@@ -352,25 +395,33 @@ def main() -> int:
             key="backend",
             label="圈复杂度",
             new_code=gates["backend_new_code"],
+            granularity="function",
         ),
         "frontend": Side(
             key="frontend",
             label="认知复杂度",
             new_code=gates["frontend_new_code"],
+            granularity="file",
         ),
     }
     scores = {
         "backend": _backend_scores(gates["backend_new_code"]),
         "frontend": _frontend_scores(gates["frontend_new_code"]),
     }
-    measured = {
-        key: {
+    measured: dict[str, dict[str, object]] = {
+        "backend": {
             path: {
-                entry.name: entry.score for entry in entries if entry.score > sides[key].new_code
+                entry.name: entry.score
+                for entry in entries
+                if entry.score > sides["backend"].new_code
             }
-            for path, entries in entries_map.items()
-        }
-        for key, entries_map in scores.items()
+            for path, entries in scores["backend"].items()
+        },
+        "frontend": {
+            path: max((entry.score for entry in entries), default=0)
+            for path, entries in scores["frontend"].items()
+            if any(entry.score > sides["frontend"].new_code for entry in entries)
+        },
     }
     if args.write_baseline:
         _write_baseline(measured)

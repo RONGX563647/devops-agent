@@ -101,6 +101,42 @@ def test_opensandbox_endpoint_reports_unreachable(monkeypatch: pytest.MonkeyPatc
     assert "opensandbox-server" in checks["osb_endpoint"]["fix"]
 
 
+def test_opensandbox_endpoint_reports_port_taken_by_another_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """端口被别的服务占着时不能判「可达」：404 + 网页不是 OpenSandbox。"""
+    monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
+
+    class _Response:
+        status_code = 404
+        text = "<html><head><title>WordPress</title></head></html>"
+
+    class _Client:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _Client:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def get(self, url: str) -> _Response:
+            assert url.endswith("/health")
+            return _Response()
+
+    monkeypatch.setattr(doctor.httpx, "Client", _Client)
+    policy = SandboxPolicy(
+        mode="opensandbox",
+        opensandbox={"domain": "127.0.0.1:8080", "protocol": "http"},
+    )
+    checks = _by_id(run_checks(policy))
+    assert checks["osb_endpoint"]["status"] == "fail"
+    assert "不是 OpenSandbox" in checks["osb_endpoint"]["detail"]
+    assert "占用" in checks["osb_endpoint"]["fix"]
+
+
 def test_opensandbox_endpoint_reports_healthy(monkeypatch: pytest.MonkeyPatch) -> None:
     """服务端可达时这一项是 pass，诊断面板才不误报。"""
     monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
@@ -108,7 +144,7 @@ def test_opensandbox_endpoint_reports_healthy(monkeypatch: pytest.MonkeyPatch) -
 
     class _Response:
         status_code = 200
-        text = ""
+        text = '{"status":"healthy"}'
 
     class _Client:
         def __init__(self, *_args: object, **_kwargs: object) -> None:

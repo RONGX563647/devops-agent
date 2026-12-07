@@ -7,7 +7,7 @@ from fastapi import FastAPI
 
 from devops_agent.app.container import ApplicationContainer, AppState, build_state
 from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
-from devops_agent.conversation.settings import Settings
+from devops_agent.conversation.runtime.bootstrap import Settings
 from devops_agent.execution import SandboxManager
 from devops_agent.ports import (
     AppStatus,

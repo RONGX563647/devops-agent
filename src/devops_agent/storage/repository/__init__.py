@@ -127,7 +127,13 @@ from .workflow import (
     insert_run as insert_workflow_run,
 )
 from .workflow import (
+    interrupt_runs as interrupt_workflow_runs,
+)
+from .workflow import (
     list_runs as list_workflow_runs,
+)
+from .workflow import (
+    update_run as update_workflow_run,
 )
 from .workspaces import (
     bind_session,
@@ -248,6 +254,8 @@ __all__ = [
     "insert_stage",
     "insert_task",
     "insert_workflow_run",
+    "interrupt_workflow_runs",
+    "update_workflow_run",
     "insert_workspace",
     "insert_workspace_sandbox",
     "list_approvals",

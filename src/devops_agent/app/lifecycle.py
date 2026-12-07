@@ -9,15 +9,21 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from devops_agent.app.container import AppState
+from devops_agent.app.workflow_bridge import build_workflow_launcher, reaper_notice
 from devops_agent.config import load_sandbox
 from devops_agent.conversation.ports import AgentRuntime
-from devops_agent.conversation.runtime.bootstrap import pick_runtime, warn_runtime
+from devops_agent.conversation.runtime.bootstrap import (
+    pick_runtime,
+    warn_runtime,
+    worker_count,
+)
 from devops_agent.conversation.runtime.prompt import resolve_workdir
 from devops_agent.execution import ExecutionTarget, SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
 from devops_agent.execution.subprocess_compat import report as subprocess_report
 from devops_agent.ports import Readiness
 from devops_agent.telemetry import reap_orphan_runs
+from devops_agent.workflow import WorkflowService
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +37,7 @@ class ExecutionLifecycle:
         *,
         injected_runtime: AgentRuntime | None = None,
         recovery_delays: tuple[float, ...] = _RECOVERY_DELAYS_S,
+        workflow_service: WorkflowService | None = None,
     ) -> None:
         self.state = state
 
@@ -40,11 +47,13 @@ class ExecutionLifecycle:
         self._recovery: asyncio.Task[None] | None = None
         self._primary: str = ""
         self._recovery_delays = recovery_delays
+        self._workflow_service = workflow_service
 
         self.state.sandbox_recovery = self
 
     async def start(self) -> None:
         self._reap()
+        self._boot_workflow()
         self._install_subprocess_compat()
         if self.injected is not None:
             self.state.readiness = Readiness.READY
@@ -71,6 +80,7 @@ class ExecutionLifecycle:
         await self._ensure(Path(self._primary))
 
     async def stop(self) -> None:
+        self._stop_workflow()
         await self._cancel(self._recovery)
         self._recovery = None
         await self._cancel(self._bootstrap)
@@ -157,6 +167,24 @@ class ExecutionLifecycle:
         reaped = reap_orphan_runs()
         if reaped:
             logger.warning("回收 %d 条悬挂运行记录（上次进程未收尾）", reaped)
+
+    def _boot_workflow(self) -> None:
+        workers = worker_count()
+        service = self._workflow_service or WorkflowService()
+        if workers > 1:
+            self.state.workflow_refusal = reaper_notice(workers)
+            logger.error("%s", self.state.workflow_refusal)
+            return
+        self.state.workflow_launcher = build_workflow_launcher(service, self.state)
+        interrupted = service.reap_interrupted_runs()
+        if interrupted:
+            logger.warning("标记 %d 条 running/parked 工作流运行为 interrupted", interrupted)
+
+    def _stop_workflow(self) -> None:
+        launcher = self.state.workflow_launcher
+        if launcher is not None:
+            launcher.cancel_all()
+            self.state.workflow_launcher = None
 
     def _install_subprocess_compat(self) -> None:
         if not install_subprocess_compat():

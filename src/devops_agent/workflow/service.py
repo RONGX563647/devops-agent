@@ -20,6 +20,7 @@ from devops_agent.workflow.states import (
     RunStatus,
     StageStatus,
     TaskStatus,
+    run_transition_allowed,
     stage_transition_allowed,
     task_transition_allowed,
 )
@@ -29,7 +30,16 @@ _EnumT = TypeVar("_EnumT")
 
 _PRIORITIES = frozenset({"P0", "P1", "P2", "P3"})
 _PIPELINES = frozenset({"single", "team", "goal"})
+_TERMINAL_RUNS = frozenset(
+    {RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
+)
 _TERMINAL_STAGES = frozenset({StageStatus.SUCCEEDED, StageStatus.FAILED, StageStatus.SKIPPED})
+
+_INTERRUPTED_REASON = "Interrupted: 进程重启，运行未收尾"
+
+
+def _text_or_none(value: object) -> str | None:
+    return None if value is None else str(value)
 
 
 def _now() -> str:
@@ -149,6 +159,36 @@ class WorkflowService:
             raise WorkflowError("workflow_run_not_found", "运行不存在", 404)
         return RunRecord.from_row(row)
 
+    def transition_run(
+        self, run_id: str, status: str, output: str = "", error: str = ""
+    ) -> RunRecord:
+        current_row = self._store.get_run(run_id)
+        if current_row is None:
+            raise WorkflowError("workflow_run_not_found", "运行不存在", 404)
+        current = RunStatus(current_row["status"])
+        target = _parse_enum(RunStatus, status, "status")
+        if not run_transition_allowed(current, target):
+            raise WorkflowError(
+                "workflow_run_transition_invalid",
+                f"运行不能从 {current} 迁移到 {target}",
+                409,
+            )
+        now = _now()
+        started_at = current_row["started_at"] or (now if target is RunStatus.RUNNING else None)
+        ended_at = now if target in _TERMINAL_RUNS else current_row["ended_at"]
+        self._store.update_run(
+            run_id,
+            status=target.value,
+            output=output or str(current_row["output"]),
+            error=error,
+            started_at=_text_or_none(started_at),
+            ended_at=_text_or_none(ended_at),
+        )
+        return self.get_run(run_id)
+
+    def reap_interrupted_runs(self) -> int:
+        return self._store.interrupt_runs(ended_at=_now(), reason=_INTERRUPTED_REASON)
+
     def list_runs(self, task_id: str | None = None) -> list[RunRecord]:
         return [RunRecord.from_row(row) for row in self._store.list_runs(task_id)]
 
@@ -266,6 +306,12 @@ class WorkflowService:
             raise WorkflowError("workflow_approval_decided", "审批已决策", 409)
         updated = self._store.get_approval(approval_id)
         return ApprovalRecord.from_row(updated or {})
+
+    def get_stage(self, stage_id: str) -> StageRecord:
+        row = self._store.get_stage(stage_id)
+        if row is None:
+            raise WorkflowError("workflow_stage_not_found", "阶段不存在", 404)
+        return StageRecord.from_row(row)
 
     def run_detail(self, run_id: str) -> dict[str, object]:
         run = self.get_run(run_id)

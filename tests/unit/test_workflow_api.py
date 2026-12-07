@@ -50,7 +50,7 @@ def test_full_lifecycle(client: TestClient, service: WorkflowService) -> None:
         "/api/workflow/runs",
         json={"task_id": task_id, "pipeline": "team", "agent_key": "agent-a", "input": "做"},
     )
-    assert run_response.status_code == 201
+    assert run_response.status_code == 202
     run_id = run_response.json()["id"]
 
     stage = service.append_stage(str(run_id), "plan")

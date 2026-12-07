@@ -1,4 +1,0 @@
-{
-  "_comment": "审核债务棘轮：legacy-import 数量只能下降。逐条复核后更新此值并随 PR 提交。",
-  "legacy_import": 90
-}

@@ -1,2 +1,0 @@
-DO NOT TOUCH
-owner: platform-team

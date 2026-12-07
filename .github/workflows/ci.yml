@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        # 取完整历史：PR 级复杂度门禁要靠 merge-base 找出「本次改动触及的函数」。
+        # 浅克隆拿不到 merge-base，diff 判定会静默退化成「只看全局最大值」。
+        with:
+          fetch-depth: 0
       # 行尾门禁：.gitattributes 规定全仓库 LF；二进制文件放行。
       # `git ls-files --eol` 对自动识别的二进制给 `-text`（不是 `none`——`none` 只给
       # .gitattributes 里显式标 binary 的文件），两种都要放行，否则提交一张 png 就会被
@@ -37,6 +41,11 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -e ".[dev,openjudge]"
+      - name: install frontend deps
+        # 复杂度门禁要调 ESLint 探前端认知复杂度：quality job 也要有 web/node_modules。
+        # 只装前端 lint 链，不跑前端构建（构建在 frontend job 里）。
+        working-directory: web
+        run: npm ci
       - name: lint
         run: ruff check .
       - name: architecture contracts
@@ -68,6 +77,15 @@ jobs:
         run: python scripts/check_python_standards.py --strict
       - name: type check
         run: mypy src
+      - name: complexity gate
+        # 圈复杂度（后端）+ 认知复杂度（前端）：绝对上限、逐文件棘轮、新代码上限。
+        # 存量超标记在 config/complexity-baseline.json，只允许下降。
+        run: python scripts/check_complexity.py
+      - name: complexity gate (PR diff)
+        # PR 级判定：本次改动触及的函数必须低于新代码上限。存量函数不追责 ——
+        # 改一行注释不该逼人重构整个函数。
+        if: github.event_name == 'pull_request'
+        run: python scripts/check_complexity.py --base "origin/${{ github.base_ref }}"
       - name: quality gates (config/gates.yaml)
         run: python scripts/check_gates.py
       - name: openjudge suite validate

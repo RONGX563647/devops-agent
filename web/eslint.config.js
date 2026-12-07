@@ -22,6 +22,8 @@ export default tseslint.config(
     files: ['**/*.ts'],
     rules: {
       // JSX 条件渲染会被 complexity 计入，故只对纯逻辑 .ts 文件卡阈值。
+      // .tsx 的复杂度由 scripts/check_complexity.py 用认知复杂度统一管，
+      // 两处各管一半会让「阈值从哪来」变成要猜的事。
       complexity: ['error', frontendGates.complexity_threshold ?? 10],
     },
   },

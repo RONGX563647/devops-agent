@@ -1,0 +1,242 @@
+{
+  "backend": {
+    "src/devops_agent/capability/links.py": {
+      "_config_items": 9
+    },
+    "src/devops_agent/capability/service.py": {
+      "CapabilityService._server_spec": 10
+    },
+    "src/devops_agent/config/registry.py": {
+      "_build_registry": 10
+    },
+    "src/devops_agent/conversation/http/context.py": {
+      "_session_facts": 9
+    },
+    "src/devops_agent/conversation/runtime/assembly.py": {
+      "_build_agent": 10
+    },
+    "src/devops_agent/conversation/runtime/bootstrap.py": {
+      "describe_sandbox": 9
+    },
+    "src/devops_agent/conversation/runtime/events.py": {
+      "_from_duck_typed": 10,
+      "_project": 9
+    },
+    "src/devops_agent/conversation/runtime/workspace_note.py": {
+      "_sandbox_brief": 9,
+      "workspace_brief": 10
+    },
+    "src/devops_agent/devtools/prompt_lint/known_issues.py": {
+      "load_known_issues": 9
+    },
+    "src/devops_agent/devtools/prompt_lint/rules.py": {
+      "check_duplicate_prompts": 9
+    },
+    "src/devops_agent/evaluation/benchmark.py": {
+      "validate": 9
+    },
+    "src/devops_agent/evaluation/cli.py": {
+      "_run": 10
+    },
+    "src/devops_agent/evaluation/gates.py": {
+      "calibration_reasons": 9
+    },
+    "src/devops_agent/evaluation/grade.py": {
+      "_fill_buckets": 10,
+      "_finish": 10,
+      "grade_traces": 10
+    },
+    "src/devops_agent/evaluation/harness.py": {
+      "_absorb_block": 9,
+      "_drive": 9,
+      "_final_text": 9
+    },
+    "src/devops_agent/evaluation/memory/gates.py": {
+      "_gain_reason": 10
+    },
+    "src/devops_agent/evaluation/memory/report.py": {
+      "summarize": 10
+    },
+    "src/devops_agent/evaluation/memory/runner.py": {
+      "_prepare": 10
+    },
+    "src/devops_agent/evaluation/memory/store.py": {
+      "insert_case": 9
+    },
+    "src/devops_agent/evaluation/metrics.py": {
+      "failures_of": 10
+    },
+    "src/devops_agent/evaluation/rulegate.py": {
+      "_file_state_item_checks": 9,
+      "_tool_checks": 10
+    },
+    "src/devops_agent/evaluation/store.py": {
+      "insert_case": 10,
+      "machine_samples": 9
+    },
+    "src/devops_agent/evaluation/trace.py": {
+      "TraceRecord.from_dict": 9
+    },
+    "src/devops_agent/execution/adapters/capability_runner.py": {
+      "LocalCapabilityRunner.probe_mcp": 10
+    },
+    "src/devops_agent/input/pipeline/fetch.py": {
+      "_expand": 9
+    },
+    "src/devops_agent/input/pipeline/prepare.py": {
+      "_normalize": 9
+    },
+    "src/devops_agent/memory/candidate.py": {
+      "_drop_line": 9
+    },
+    "src/devops_agent/memory/short_term.py": {
+      "_superseded_reads": 9,
+      "trim_messages": 10
+    },
+    "src/devops_agent/model/catalog/admin.py": {
+      "_reassign": 9
+    },
+    "src/devops_agent/model/catalog/cache.py": {
+      "_from_disk": 10
+    },
+    "src/devops_agent/model/catalog/cards.py": {
+      "match": 10
+    },
+    "src/devops_agent/model/catalog/discover.py": {
+      "discover": 10
+    },
+    "src/devops_agent/model/catalog/normalize.py": {
+      "_gemini": 9,
+      "_int": 10
+    },
+    "src/devops_agent/model/catalog/registry.py": {
+      "_build": 10,
+      "_parse_models": 10,
+      "check_url": 9,
+      "parse_provider": 9
+    },
+    "src/devops_agent/model/settings/bounds.py": {
+      "_check_schema_value": 9
+    },
+    "src/devops_agent/model/settings/resolve.py": {
+      "_apply_capability": 10
+    },
+    "src/devops_agent/permission/paths.py": {
+      "check": 9
+    },
+    "src/devops_agent/permission/shell.py": {
+      "is_compound": 10
+    },
+    "src/devops_agent/ports/capability_runner.py": {
+      "tools_from_schemas": 9
+    },
+    "src/devops_agent/security/middleware.py": {
+      "_is_source_read": 10,
+      "_mask_chunk": 9
+    },
+    "src/devops_agent/storage/repository/workspaces.py": {
+      "_session_rows": 9
+    },
+    "src/devops_agent/telemetry/adapters/http.py": {
+      "metrics_health": 9
+    },
+    "src/devops_agent/tooling/catalog.py": {
+      "_server_spec": 10
+    },
+    "src/devops_agent/tooling/guard.py": {
+      "SensitivePathGuard.on_tool_call": 9
+    },
+    "src/devops_agent/tooling/web_search.py": {
+      "_hit_from": 10
+    },
+    "src/devops_agent/workspace/__main__.py": {
+      "main": 10
+    },
+    "src/devops_agent/workspace/adapters/sandbox_runtime.py": {
+      "finish_session": 9,
+      "prepare": 9,
+      "sync_workspace": 9
+    },
+    "src/devops_agent/workspace/creation.py": {
+      "local": 9
+    },
+    "src/devops_agent/workspace/git.py": {
+      "clone": 10
+    },
+    "src/devops_agent/workspace/paths.py": {
+      "browse_children": 10,
+      "resolve_local_root": 10
+    },
+    "src/devops_agent/workspace/service.py": {
+      "WorkspaceService._assert_deletable": 9,
+      "WorkspaceService._cleanup_managed": 10,
+      "WorkspaceService.update": 9
+    },
+    "src/devops_agent/workspace/sessions.py": {
+      "detail": 10
+    },
+    "src/devops_agent/workspace/store.py": {
+      "session_item": 10
+    }
+  },
+  "description": "复杂度存量基线：只记录**超过新代码上限**的函数（文件 → 函数名 → 复杂度）。只允许下降 —— 分数上升、新增超标函数，或本次改动把函数推到上限之上，都会让门禁失败。",
+  "frontend": {
+    "web/src/pages/Cost.tsx": {
+      "line 39": 15
+    },
+    "web/src/pages/Dashboard.tsx": {
+      "line 29": 15
+    },
+    "web/src/pages/Workspaces.tsx": {
+      "line 34": 13
+    },
+    "web/src/pages/delivery/components/DeployDetailPanel.tsx": {
+      "line 35": 13
+    },
+    "web/src/pages/workspaces/NewWorkspaceDialog.tsx": {
+      "line 34": 29
+    },
+    "web/src/pages/workspaces/WorkspaceDetail.tsx": {
+      "line 93": 41
+    },
+    "web/src/pages/workspaces/WorkspaceList.tsx": {
+      "line 63": 14
+    },
+    "web/src/workspace/CapabilityTab.tsx": {
+      "line 145": 18
+    },
+    "web/src/workspace/ExecutionStatus.tsx": {
+      "line 45": 23
+    },
+    "web/src/workspace/SessionSidebar.tsx": {
+      "line 58": 24
+    },
+    "web/src/workspace/SidebarSessionRow.tsx": {
+      "line 56": 15
+    },
+    "web/src/workspace/TraceInspector.tsx": {
+      "line 344": 14
+    },
+    "web/src/workspace/TraceTab.tsx": {
+      "line 127": 14
+    },
+    "web/src/workspace/Workspace.tsx": {
+      "line 88": 27
+    },
+    "web/src/workspace/capabilities/CapabilityCard.tsx": {
+      "line 57": 27
+    },
+    "web/src/workspace/settings/model/FieldRow.tsx": {
+      "line 49": 15
+    },
+    "web/src/workspace/settings/model/ModelPanel.tsx": {
+      "line 50": 22
+    },
+    "web/src/workspace/settings/providers/ProviderForm.tsx": {
+      "line 103": 18
+    },
+    "web/src/workspace/traceViews/StepRow.tsx": {
+      "line 38": 17
+    }
+  }
+}

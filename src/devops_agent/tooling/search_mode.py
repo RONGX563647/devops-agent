@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-import os
+from devops_agent.config import env_optional, env_str
 
 SEARCH_MODE_ENV = "DEVOPS_AGENT_SEARCH_MODE"
 FORCED_ENV = "DEVOPS_AGENT_SEARCH_FORCED"
@@ -26,7 +26,7 @@ def search_mode() -> str:
     那是运维最难发现的一类状态。旧值 `forced` / `auto` 映射到 `provider`，
     保留一个版本 —— 现有部署不该因为升级就断了检索。
     """
-    raw = (os.environ.get(SEARCH_MODE_ENV) or "").strip().lower()
+    raw = (env_str(SEARCH_MODE_ENV) or "").strip().lower()
     if not raw:
         return DEFAULT_SEARCH_MODE
     if raw in ("forced", "auto"):
@@ -36,13 +36,13 @@ def search_mode() -> str:
 
 def is_legacy_mode() -> bool:
     """部署是否还在用 `forced` / `auto` 这两个旧值（用于启动时提示迁移）。"""
-    raw = (os.environ.get(SEARCH_MODE_ENV) or "").strip().lower()
+    raw = (env_str(SEARCH_MODE_ENV) or "").strip().lower()
     return raw in ("forced", "auto")
 
 
 def _legacy_forced() -> bool | None:
     """旧 `forced` / `auto` 各自对应的强制语义；新值返回 None（无意见）。"""
-    raw = (os.environ.get(SEARCH_MODE_ENV) or "").strip().lower()
+    raw = (env_str(SEARCH_MODE_ENV) or "").strip().lower()
     if raw == "forced":
         return True
     if raw == "auto":
@@ -58,7 +58,7 @@ def forced_on() -> bool:
     只发 `enable_search` 时供应商把裁量权交给模型，实测常常一次都不搜 ——
     「点了按钮但什么都没发生」比多花点钱更糟。
     """
-    explicit = os.environ.get(FORCED_ENV)
+    explicit = env_optional(FORCED_ENV)
     if explicit is not None:
         return explicit.strip().lower() not in ("0", "false", "off", "no")
     legacy = _legacy_forced()

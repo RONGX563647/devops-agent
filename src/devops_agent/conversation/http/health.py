@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
+from devops_agent.config import doctor as config_doctor
 from devops_agent.config import health as config_health
 from devops_agent.config import mode as config_mode
 from devops_agent.conversation.ports import AgentRuntime
@@ -116,6 +117,10 @@ def health(request: Request) -> dict[str, Any]:
     container = container_of(request)
     sandbox = describe_sandbox(container.resolve(AppStatus))
     sandbox["binding"] = binding_status()
+    config_block = config_status()
+    # 配置面：环境变量清单与非法值。密钥只回 `******`，值永不出现。
+    config_block["env"] = config_doctor.env_rows()
+    config_block["env_invalid"] = config_doctor.invalid_env_rows()
     return {
         "status": HEALTH_STATUS_OK,
         "runtime": describe_runtime(container.resolve(AgentRuntime)),
@@ -127,7 +132,7 @@ def health(request: Request) -> dict[str, Any]:
         "model": model_status(),
         # 执行面：模式 / 实际生效 / 降级原因；Docker 不可用或回落本机时这里可见
         "sandbox": sandbox,
-        "config": config_status(),
+        "config": config_block,
         "memory": {
             "short_term": status["short_term"],
             "episodic": status["episodic"],

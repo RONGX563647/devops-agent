@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -21,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from devops_agent.config import config_dir, read_yaml
+from devops_agent.config import config_dir, env_str, read_yaml
 from devops_agent.model.catalog.schema import (
     DISCOVER_MODES,
     CatalogSettings,
@@ -225,7 +224,7 @@ class Registry:
 
 def _anonymous_discover() -> str:
     """环境变量覆盖，非法值按默认处理并留日志，不让一个拼写错误拖垮启动。"""
-    raw = (os.environ.get(DISCOVER_ENV) or "").strip().lower()
+    raw = (env_str(DISCOVER_ENV) or "").strip().lower()
     if not raw:
         return DEFAULT_ANONYMOUS_DISCOVER
     if raw not in DISCOVER_MODES:
@@ -244,9 +243,9 @@ def anonymous_provider() -> ProviderSpec:
     """没有 `providers.yaml` 时的单网关：地址与 key 仍来自既有环境变量。"""
     return ProviderSpec(
         id=DEFAULT_ID,
-        kind=os.environ.get(KIND_ENV) or "openai_chat",
+        kind=env_str(KIND_ENV) or "openai_chat",
         label="默认网关",
-        base_url=os.environ.get(BASE_URL_ENV, ""),
+        base_url=env_str(BASE_URL_ENV, ""),
         api_key=f"env:{API_KEY_ENV}",
         discover=_anonymous_discover(),
     )
@@ -314,8 +313,8 @@ def load_registry() -> Registry:
         return _load_cached(
             str(config_dir()),
             mtime,
-            os.environ.get(BASE_URL_ENV, ""),
-            os.environ.get(KIND_ENV, ""),
+            env_str(BASE_URL_ENV, ""),
+            env_str(KIND_ENV, ""),
         )
     except ProviderError:
         raise

@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from devops_agent.config import env_str
 
 RUBRIC_DIR = Path(__file__).resolve().parents[3] / "eval" / "openjudge" / "rubrics"
 
@@ -156,9 +157,7 @@ async def generate(
 
     from devops_agent.evaluation.grade import judge_model
 
-    model_name = os.environ.get("DEVOPS_AGENT_JUDGE_MODEL") or os.environ.get(
-        "DEVOPS_AGENT_MODEL", ""
-    )
+    model_name = env_str("DEVOPS_AGENT_JUDGE_MODEL") or env_str("DEVOPS_AGENT_MODEL", "")
     # step1: 建配置（1–5 分/中文/4 兜底）
     config = SimpleRubricsGeneratorConfig(
         grader_name=name,

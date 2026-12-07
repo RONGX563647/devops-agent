@@ -8,9 +8,9 @@
 from __future__ import annotations
 
 import math
-import os
 from typing import Any
 
+from devops_agent.config import env_str
 from devops_agent.evaluation import explain, stats
 from devops_agent.evaluation.gates import track_stats
 from devops_agent.evaluation.trace import TraceRecord
@@ -145,7 +145,7 @@ def _case_groups(results: list[dict[str, Any]]) -> dict[str, list[bool]]:
 
 def _cost(tokens: dict[str, int]) -> tuple[float | None, str]:
     """没配单价就返回 None，不写 0.0 冒充「免费」。"""
-    raw = os.environ.get("DEVOPS_AGENT_OPENJUDGE_USD_PER_1K", "").strip()
+    raw = env_str("DEVOPS_AGENT_OPENJUDGE_USD_PER_1K", "").strip()
     try:
         price = float(raw) if raw else 0.0
     except ValueError:

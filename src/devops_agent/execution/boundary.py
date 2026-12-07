@@ -12,12 +12,13 @@ workspace 类，这里不复制任何 Docker / 远端调度逻辑。
 from __future__ import annotations
 
 import hashlib
-import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
 from agentscope.workspace import DockerWorkspace, LocalWorkspace, OpenSandboxWorkspace
+
+from devops_agent.config import env_str
 
 # api_key 是凭据：只从环境变量读，不落配置库、不进 /health、不传给被测命令。
 OSB_API_KEY_ENV = "DEVOPS_AGENT_SANDBOX_OSB_API_KEY"
@@ -102,7 +103,7 @@ def build_opensandbox_workspace(
     return OpenSandboxWorkspace(
         workspace_id=workspace_id,
         image=image,
-        api_key=os.environ.get(OSB_API_KEY_ENV, ""),
+        api_key=env_str(OSB_API_KEY_ENV, ""),
         domain=domain,
         protocol=protocol,
         request_timeout_seconds=request_timeout_seconds,

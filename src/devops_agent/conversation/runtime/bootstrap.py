@@ -6,9 +6,9 @@
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any
 
+from devops_agent.config import env_dynamic
 from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
 from devops_agent.conversation.runtime.assembly import (
     build_agentscope_runtime,
@@ -162,7 +162,7 @@ def model_status() -> dict[str, object]:
 def _worker_count() -> int:
     """从常见的 worker 环境变量里读进程数；解析失败按单进程处理。"""
     for name in WORKERS_ENVS:
-        raw = os.environ.get(name, "").strip()
+        raw = env_dynamic(name, "").strip()
         if not raw:
             continue
         try:

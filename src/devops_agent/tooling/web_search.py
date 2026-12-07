@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -27,6 +26,7 @@ import httpx
 from agentscope.message import TextBlock, ToolResultState
 from agentscope.tool import FunctionTool, ToolChunk
 
+from devops_agent.config import env_str
 from devops_agent.tooling.search_mode import search_mode
 
 #: 单轮上限。连续搜 5 次仍没有答案，说明问题不适合靠检索解决。
@@ -205,12 +205,12 @@ def build_backend() -> tuple[SearchBackend | None, str]:
     if mode == "provider":
         # provider 模式下检索是请求体参数，不注册工具；这里返回原因供接口展示。
         return None, "provider 模式：联网由请求体参数承担，未注册工具"
-    endpoint = os.environ.get("DEVOPS_AGENT_SEARCH_ENDPOINT")
+    endpoint = env_str("DEVOPS_AGENT_SEARCH_ENDPOINT")
     if endpoint:
-        return HttpBackend(endpoint, os.environ.get("DEVOPS_AGENT_SEARCH_API_KEY", "")), ""
-    base_url = os.environ.get("DEVOPS_AGENT_BASE_URL")
-    api_key = os.environ.get("DEVOPS_AGENT_API_KEY")
-    model = os.environ.get("DEVOPS_AGENT_MODEL")
+        return HttpBackend(endpoint, env_str("DEVOPS_AGENT_SEARCH_API_KEY", "")), ""
+    base_url = env_str("DEVOPS_AGENT_BASE_URL")
+    api_key = env_str("DEVOPS_AGENT_API_KEY")
+    model = env_str("DEVOPS_AGENT_MODEL")
     if base_url and api_key and model:
         return ProviderBackend(base_url, api_key, model), ""
     return None, "未配置 DEVOPS_AGENT_SEARCH_ENDPOINT，且缺少模型凭据（DEVOPS_AGENT_*）"

@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import sqlite3
 from collections.abc import Callable
@@ -32,6 +31,7 @@ from typing import Final
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from devops_agent.config import env_str
 from devops_agent.storage import connect, default_db_path
 
 KEY_ENV: Final = "DEVOPS_AGENT_SECRET_KEY"
@@ -91,7 +91,7 @@ def hint(value: str) -> str:
 
 def key_file() -> Path:
     """密钥文件位置：默认与 sqlite 同目录，随 workspace 一起被 gitignore。"""
-    override = os.environ.get(KEY_FILE_ENV, "").strip()
+    override = env_str(KEY_FILE_ENV, "").strip()
     if override:
         return Path(override).expanduser()
     return default_db_path().parent / ".secret.key"
@@ -99,7 +99,7 @@ def key_file() -> Path:
 
 def load_key(path: Path | None = None) -> bytes:
     """取 Fernet 密钥：环境变量 > 已有文件 > 生成新文件。"""
-    raw = os.environ.get(KEY_ENV, "").strip()
+    raw = env_str(KEY_ENV, "").strip()
     if raw:
         return raw.encode()
     target = path if path is not None else key_file()

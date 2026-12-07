@@ -21,7 +21,10 @@ from typing import Any, Literal, cast, get_args
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
+from devops_agent.config import environment
 from devops_agent.config import schema as config_schema
+from devops_agent.config.environment import ENV_SPECS
+from devops_agent.config.registry import DOMAIN_META, ConfigClass
 from devops_agent.config.store.errors import UnknownDomain
 
 # 生效时机：改完之后界面据此显示「立即 / 下一轮 / 重启」。不谎报是硬约定。
@@ -54,80 +57,20 @@ class DomainSpec:
     root: bool = False
 
 
-DOMAINS: tuple[DomainSpec, ...] = (
+DOMAINS: tuple[DomainSpec, ...] = tuple(
     DomainSpec(
-        key="health",
-        title="健康分口径",
-        section="health",
-        model="HealthPolicy",
-        note="四类权重、时间与 token 预算、等级阈值；评分时读取，改完下一单即生效。",
-    ),
-    DomainSpec(
-        key="input",
-        title="输入管线",
-        section="input",
-        model="InputPolicy",
-        note="抓取超时、体积上限、域名黑白名单；每次抓取读取，改完立即生效。",
-    ),
-    DomainSpec(
-        key="memory",
-        title="记忆策略",
-        section="memory",
-        model="MemoryPolicy",
-        hot="next_turn",
-        note="三层记忆的裁剪与预算；装配时读取，改完下一轮生效。",
-    ),
-    DomainSpec(
-        key="gateway",
-        title="网关策略",
-        section="gateway",
-        model="GatewayPolicy",
-        hot="restart",
-        note="确认打扰上限、挂起有效期、SSE 心跳；装配期固定，改完需重启进程。",
-    ),
-    DomainSpec(
-        key="policy",
-        title="确认协议（只读）",
-        section="policy",
-        root=True,
-        model="RuntimePolicy",
-        writable=False,
-        hot="restart",
-        note="高危正则与永不沉淀名单是安全域知识：改这里等于给自己发权限，只能走 git 评审。",
-    ),
-    DomainSpec(
-        key="model",
-        title="模型参数",
-        section="model",
-        model="ModelSettings",
-        writable=False,
-        managed_by="model_settings",
-        note="写入口在设置 › 模型与网关 › 模型参数（会话覆盖 / 全局默认两层）。",
-    ),
-    DomainSpec(
-        key="sandbox",
-        title="沙箱执行面",
-        section="sandbox",
-        model="SandboxPolicy",
-        hot="restart",
-        note="执行模式、是否允许回落、空闲回收与 Docker 参数；启动期固定，改完需重启进程。",
-    ),
-    DomainSpec(
-        key="workspace",
-        title="工作区",
-        section="workspaces",
-        model="WorkspacePolicy",
-        hot="restart",
-        note="本地目录白名单与受管克隆根；装配期固定，改完需重启进程。",
-    ),
-    DomainSpec(
-        key="capability",
-        title="能力中心",
-        section="capability",
-        model="CapabilityPolicy",
-        hot="restart",
-        note="宿主执行 stdio MCP、技能路径导入与数量/体积上限；装配期固定，改完需重启。",
-    ),
+        key=meta.key,
+        title=meta.title,
+        section=meta.section,
+        model=meta.model_cls.__name__ if meta.model_cls else "",
+        writable=meta.writable,
+        hot=meta.hot,  # type: ignore[arg-type]
+        note=meta.note,
+        managed_by=meta.managed_by,
+        root=meta.root,
+    )
+    for meta in DOMAIN_META
+    if meta.cls in (ConfigClass.RUNTIME, ConfigClass.REVIEWED)
 )
 
 BY_KEY: dict[str, DomainSpec] = {spec.key: spec for spec in DOMAINS}
@@ -136,32 +79,23 @@ BY_KEY: dict[str, DomainSpec] = {spec.key: spec for spec in DOMAINS}
 # 静默地让 UI 覆盖 env，会变成「界面写 5、进程跑 10」这种最难查的偏差。
 # 元组第三项是类型，第四项是取值白名单 —— 非法的 env 值沿用旧语义「视为未设置」，
 # 而不是让整份配置校验失败（容器里留一个错字不该把服务拦在启动门外）。
+#: 哪些域接受环境变量覆盖。构建期 / 只读域不在此列。
+_OVERLAY_DOMAINS: frozenset[str] = frozenset({"memory", "capability", "sandbox", "workspace"})
+
+# 环境变量白名单由 `environment.ENV_SPECS` 的 `config_key` 派生：新增一个覆盖
+# 只需在声明表里写一次，不再在这里抄第二份（旧实现正是两处各写一遍）。
 ENV_OVERLAY: dict[str, tuple[tuple[str, str, str, tuple[str, ...]], ...]] = {
-    "memory": (
-        ("enabled", "DEVOPS_AGENT_MEMORY_ENABLED", "bool", ()),
-        ("user_id", "DEVOPS_AGENT_MEMORY_USER_ID", "str", ()),
-        ("long_term.backend", "DEVOPS_AGENT_MEMORY_BACKEND", "str", ENV_BACKENDS),
-        ("long_term.scope", "DEVOPS_AGENT_MEMORY_SCOPE", "str", ("session", "user", "workspace")),
-    ),
-    "capability": (
-        ("enabled", "DEVOPS_AGENT_CAPABILITY_ENABLED", "bool", ()),
-        ("allow_local_exec", "DEVOPS_AGENT_CAPABILITY_ALLOW_LOCAL_EXEC", "bool", ()),
-        ("allow_path_import", "DEVOPS_AGENT_CAPABILITY_ALLOW_PATH_IMPORT", "bool", ()),
-    ),
-    "sandbox": (
-        ("mode", "DEVOPS_AGENT_SANDBOX_MODE", "str", ("local", "docker", "opensandbox", "auto")),
-        ("required", "DEVOPS_AGENT_SANDBOX_REQUIRED", "bool", ()),
-        ("opensandbox.domain", "DEVOPS_AGENT_SANDBOX_OSB_DOMAIN", "str", ()),
-        ("opensandbox.image", "DEVOPS_AGENT_SANDBOX_OSB_IMAGE", "str", ()),
-        ("opensandbox.protocol", "DEVOPS_AGENT_SANDBOX_OSB_PROTOCOL", "str", ("http", "https")),
-    ),
-    "workspace": (
-        ("enabled", "DEVOPS_AGENT_WORKSPACES_ENABLED", "bool", ()),
-        ("root", "DEVOPS_AGENT_WORKSPACE_ROOT", "str", ()),
-        ("allow_local_import", "DEVOPS_AGENT_WORKSPACE_ALLOW_LOCAL", "bool", ()),
-        ("allowed_local_roots", "DEVOPS_AGENT_WORKSPACE_LOCAL_ROOTS", "list", ()),
-        ("allow_git_import", "DEVOPS_AGENT_WORKSPACE_ALLOW_GIT", "bool", ()),
-    ),
+    domain: tuple(
+        (
+            spec.config_key[len(domain) + 1 :],
+            spec.name,
+            spec.kind,
+            spec.choices,
+        )
+        for spec in ENV_SPECS
+        if spec.config_key.startswith(f"{domain}.")
+    )
+    for domain in _OVERLAY_DOMAINS
 }
 
 
@@ -255,12 +189,20 @@ def _walk_bounds(model: type[BaseModel], prefix: str, out: dict[str, dict[str, A
 
 
 def _coerce_env(kind: str, raw: str, allowed: tuple[str, ...]) -> Any:
-    """把环境变量原文转成该字段类型；None 表示「视为未设置」。"""
+    """把环境变量原文转成该字段类型；None 表示「视为未设置」。
+
+    解析规则全部委托给 `config.environment` 的 `parse_*`：Broker 是环境变量语义
+    的唯一出处，这里不再抄第二份（布尔尤其要一致）。
+    """
     if kind == "bool":
-        return raw.strip().lower() in ("1", "true", "yes", "on")
+        return environment.parse_bool(raw)
     if kind == "list":
-        items = [part.strip() for part in raw.split(",") if part.strip()]
+        items = environment.parse_list(raw)
         return items or None
+    if kind == "int":
+        return environment.parse_int(raw)
+    if kind == "float":
+        return environment.parse_float(raw)
     if not allowed or raw in allowed:
         return raw
     return None

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import os
 from typing import Any
+
+from devops_agent.config import env_str
 
 
 def judge_model(name: str = "") -> Any:
@@ -20,8 +21,8 @@ def judge_model(name: str = "") -> Any:
     except ImportError as exc:  # pragma: no cover - 取决于可选依赖
         raise ConfigError("未安装 py-openjudge：uv pip install py-openjudge==0.2.5") from exc
 
-    api_key = os.environ.get("DEVOPS_AGENT_API_KEY", "").strip()
-    base_url = os.environ.get("DEVOPS_AGENT_BASE_URL", "").strip()
+    api_key = env_str("DEVOPS_AGENT_API_KEY", "").strip()
+    base_url = env_str("DEVOPS_AGENT_BASE_URL", "").strip()
     model = name.strip() or settings.resolved()["judge_model"]
     missing = [
         label

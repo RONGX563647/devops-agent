@@ -79,3 +79,45 @@ export interface ConfigAuditEntry {
   at: string;
   by: string;
 }
+
+/** 配置键的分类：决定它存在哪、谁能写（SPEC-0027 / ADR-0010）。 */
+export type ConfigClass =
+  | 'runtime'
+  | 'reviewed'
+  | 'build'
+  | 'secret'
+  | 'bootstrap'
+  | 'facts';
+
+/** 配置树里的一行：任意生效键的完整自述。 */
+export interface ConfigTreeRow {
+  key: string;
+  class: ConfigClass;
+  domain: string;
+  value: unknown;
+  source: string;
+  storage: string;
+  hot: string;
+  owner: string;
+  writable: boolean;
+  env: string;
+  secret: boolean;
+  drifted: boolean;
+}
+
+/** 体检报告：逐键来源 + 异常清单 + 环境变量清单。 */
+export interface ConfigTree {
+  domains: string[];
+  by_class: Record<string, number>;
+  warnings: { kind: string; key?: string; name?: string; note?: string }[];
+  env: {
+    name: string;
+    config_key: string;
+    kind: string;
+    scope: string;
+    secret: boolean;
+    set: boolean;
+    value: string;
+  }[];
+  rows: ConfigTreeRow[];
+}

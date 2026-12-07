@@ -11,9 +11,9 @@
 
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 
+from devops_agent.config import env_str
 from devops_agent.permission.model import (
     DEFAULT_AVAILABLE,
     DEFAULT_PROFILE_KEY,
@@ -49,7 +49,7 @@ def _keys_from(raw: str | None) -> tuple[str, ...]:
 
 def available_keys() -> tuple[str, ...]:
     """当前部署开放的档位 key，保持配置里的顺序。"""
-    return _keys_from(os.environ.get(AVAILABLE_ENV))
+    return _keys_from(env_str(AVAILABLE_ENV))
 
 
 def available() -> list[PermissionProfile]:
@@ -63,7 +63,7 @@ def default_profile() -> PermissionProfile:
     旧实现回落 `sorted(allowed)[0]`，字典序首个是 `auto`（无人值守）—— 配置写错
     反而把用户推向最不想有人盯的档位。`SAFETY_ORDER` 是这个回落的唯一依据。
     """
-    name = os.environ.get(DEFAULT_ENV) or DEFAULT_PROFILE_KEY
+    name = env_str(DEFAULT_ENV) or DEFAULT_PROFILE_KEY
     allowed = available_keys()
     if name in allowed:
         return PROFILES[name]

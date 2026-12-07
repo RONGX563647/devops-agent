@@ -19,6 +19,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from devops_agent.config import env_process
 from devops_agent.workspace import errors
 from devops_agent.workspace.models import RepoInfo
 
@@ -52,7 +53,7 @@ def validate_remote_url(url: str) -> str:
 
 
 def _env_with_secret(secret: str, askpass: Path | None) -> dict[str, str]:
-    env = dict(os.environ)
+    env = env_process()
     env["GIT_TERMINAL_PROMPT"] = "0"
     if askpass is not None:
         env["GIT_ASKPASS"] = str(askpass)

@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import logging
-import os
 import time
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from devops_agent.config import ModelSettings, load_model
+from devops_agent.config import (
+    ModelSettings,
+    env_str,
+    invalidate_config,
+    load_model,
+    patch_managed,
+    raw_overrides,
+    raw_version,
+)
 from devops_agent.config import health as config_health
 from devops_agent.model.settings import file_store
 from devops_agent.model.settings.bounds import EDITABLE
@@ -62,7 +69,7 @@ def _model_name(settings: ModelSettings, declared: set[str]) -> Resolved:
     from_yaml = bool(settings.name) and "name" in declared
     if from_yaml:
         return Resolved(settings.name, Source.YAML)
-    env_name = os.environ.get(MODEL_ENV, "")
+    env_name = env_str(MODEL_ENV, "")
     if env_name:
         return Resolved(env_name, Source.ENV)
     return Resolved(env_name, Source.FRAMEWORK)
@@ -168,8 +175,10 @@ _stored_cache: tuple[float, dict[str, Any], int] | None = None
 
 def invalidate() -> None:
     """写入部署默认后清缓存：本进程立刻看到自己的改动，别的进程靠 TTL 收敛。"""
-    global _stored_cache
+    global _stored_cache, _migrated
     _stored_cache = None
+    _migrated = False
+    invalidate_config("model")
 
 
 def _read_stored() -> tuple[dict[str, Any], int]:
@@ -189,18 +198,83 @@ def _read_stored() -> tuple[dict[str, Any], int]:
     return saved if saved is not None else ({}, 0)
 
 
-def stored_defaults(*, force: bool = False) -> dict[str, Any]:
-    """部署默认参数：DB 旧值叠加 `model.local.yaml`，文件优先。
+_migrated = False
 
-    文件是真相、DB 是账本：这样手改文件立即生效，而老部署里只存在于 DB
-    的值也不会凭空消失（下一次写入会把它一起落盘）。
+
+def _ensure_migrated() -> None:
+    """把旧版 `settings['model_config']` 一次性导入 config.db 的 model 域。
+
+    迁移放在读路径是刻意的：老部署升级后第一次读参数就完成迁移，不需要运维
+    额外执行命令；只在「config.db 里还没有 model 覆盖」时发生，幂等。
     """
-    db, _ = _read_stored_cached(force=force)
-    return {**db, **file_store.load()}
+    global _migrated
+    if _migrated:
+        return
+    _migrated = True
+    try:
+        if raw_overrides("model"):
+            return
+        legacy, _ = _read_stored_cached(force=True)
+        if legacy:
+            patch_managed("model", to_store_values(legacy), by="migrate")
+            logger.info("已把历史模型默认迁移到 config.db（%d 项）", len(legacy))
+    except Exception:  # noqa: BLE001 - 迁移失败仍可按基线运行
+        logger.warning("历史模型默认迁移失败，继续使用 yaml/local 基线", exc_info=True)
+
+
+def _flat_overrides() -> dict[str, Any]:
+    """config.db 的覆盖值 → 模型面板的扁平形状。
+
+    两处形状差异在这里一次性抹平，别的层只认面板形状：
+
+    - `name`（存储 / yaml 的字段名）↔ `model`（面板的键名）；
+    - `max_iters.default`（存储的点号键）↔ `max_iters`（面板的整数）。
+    """
+    raw = dict(raw_overrides("model"))
+    flat: dict[str, Any] = {}
+    for key, value in raw.items():
+        if key == "name":
+            flat["model"] = value
+        elif key == "max_iters.default":
+            flat["max_iters"] = value
+        else:
+            flat[key] = value
+    return flat
+
+
+def to_store_values(values: dict[str, Any]) -> dict[str, Any]:
+    """模型面板的扁平值 → config.db 的点号键（写路径调用）。"""
+    out = dict(values)
+    name = out.pop("model", None)
+    if name is not None:
+        out["name"] = name
+    max_iters = out.pop("max_iters", None)
+    if isinstance(max_iters, int):
+        out["max_iters.default"] = max_iters
+    elif isinstance(max_iters, dict):
+        for domain, value in max_iters.items():
+            out[f"max_iters.{domain}"] = value
+    return out
+
+
+def file_layer() -> dict[str, Any]:
+    """`config/model.local.yaml` 里的覆盖项（手改也生效，低于数据库）。"""
+    return file_store.load()
+
+
+def stored_defaults(*, force: bool = False) -> dict[str, Any]:
+    """部署默认参数：数据库覆盖优先，`model.local.yaml` 作为其下的兜底。
+
+    顺序即优先级：`{**file, **db}` —— 文件里的值只有在数据库没写同一键时才生效。
+    两者都是「部署默认」，来源统一报 `stored`；两层各自的原始值由 `layers()`
+    分别给出，界面能看清到底是哪一层写的。
+    """
+    _ensure_migrated()
+    return {**file_layer(), **_flat_overrides()}
 
 
 def _read_stored_cached(*, force: bool = False) -> tuple[dict[str, Any], int]:
-    """DB 层带 TTL 缓存；文件层自己按 mtime 缓存，两者互不影响。"""
+    """旧版 settings 表：只用于一次性迁移，不再参与运行期解析。"""
     global _stored_cache
     now = time.monotonic()
     if not force and _stored_cache is not None and now - _stored_cache[0] < STORED_TTL_S:
@@ -211,15 +285,15 @@ def _read_stored_cached(*, force: bool = False) -> tuple[dict[str, Any], int]:
 
 
 def stored_version() -> int:
-    """部署默认的版本号，供 GET 与乐观并发使用。"""
-    _, version = _read_stored_cached()
-    return version
+    """部署默认的版本号：与其它运行期域共用 config.db 的版本账本。"""
+    _ensure_migrated()
+    return raw_version("model")
 
 
 def stored_db(*, force: bool = False) -> dict[str, Any]:
-    """只看 DB 层（layers 面板用来区分「文件」和「历史库值」）。"""
-    value, _ = _read_stored_cached(force=force)
-    return value
+    """只看数据库层（layers 面板用来区分基线与覆盖）。"""
+    _ensure_migrated()
+    return _flat_overrides()
 
 
 def layers(
@@ -237,14 +311,14 @@ def layers(
         {"id": "session", "label": "本次会话", "writable": True, "values": dict(session or {})},
         {
             "id": "file",
-            "label": "config/model.local.yaml",
+            "label": "config/model.local.yaml（基线，可手改）",
             "writable": True,
             "path": str(file_store.local_path()),
             "values": file_store.load(),
         },
         {
             "id": "stored",
-            "label": "数据库旧值（迁移残留）",
+            "label": "config.db（部署默认，模型抽屉写入）",
             "writable": True,
             "values": stored_db(),
         },

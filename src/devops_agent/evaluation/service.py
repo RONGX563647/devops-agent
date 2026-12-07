@@ -8,11 +8,11 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
+from devops_agent.config import env_str
 from devops_agent.evaluation import benchmark, casestore, grade, run, run_store, settings, store
 
 ENV_FLAG = "DEVOPS_AGENT_OPENJUDGE_ONLINE"
@@ -27,7 +27,7 @@ _cancelled: set[int] = set()
 
 
 def online_enabled() -> bool:
-    return os.environ.get(ENV_FLAG, "").strip().lower() in {"1", "true", "yes", "on"}
+    return env_str(ENV_FLAG, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def load_cases(track: str = "", limit: int = DEFAULT_LIMIT) -> list[benchmark.Case]:

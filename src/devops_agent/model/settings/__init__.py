@@ -48,7 +48,6 @@ from devops_agent.model.settings.file_store import (
 from devops_agent.model.settings.file_store import (
     load_setting,
     local_path,
-    save_setting,
 )
 from devops_agent.model.settings.file_store import (
     save as save_local,
@@ -78,6 +77,7 @@ from devops_agent.model.settings.resolve import (
     stored_db,
     stored_defaults,
     stored_version,
+    to_store_values,
     values_of,
 )
 
@@ -112,12 +112,12 @@ __all__ = [
     "payload",
     "resolve",
     "save_local",
-    "save_setting",
     "set_lookup",
     "sources_of",
     "stored_db",
     "stored_defaults",
     "stored_version",
+    "to_store_values",
     "validate",
     "values_of",
 ]

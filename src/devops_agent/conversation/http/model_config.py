@@ -21,6 +21,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from devops_agent.config import (
+    ConfigConflict,
+    ConfigUnavailable,
+    raw_version,
+    replace_managed,
+)
 from devops_agent.conversation.http import request_context as session_registry
 from devops_agent.conversation.session_store import SessionStore
 from devops_agent.model import (
@@ -29,8 +35,6 @@ from devops_agent.model import (
     capability_of,
     catalog_block,
     get_catalog,
-    load_setting,
-    save_setting,
     soft_warnings,
 )
 from devops_agent.model import settings as model_settings
@@ -76,36 +80,12 @@ class PreviewRequest(BaseModel):
 # --- 内部：读写与校验 ---------------------------------------------------
 
 
-def _db_now() -> tuple[dict[str, Any], int]:
-    """直接从库里读一份新的 DB 值（不吃 TTL 缓存）：写入前必须看到别人改过的值。"""
-    saved = load_setting(model_settings.SETTING_KEY)
-    return saved if saved is not None else ({}, 0)
-
-
-def _migrate_to_file(db: dict[str, Any]) -> None:
-    """老部署只有 DB 值：第一次读配置时把它落盘，界面上的「已保存」才成立。
-
-    失败只记日志：迁移是尽力而为，读路径仍能从 DB 拿到值。
-    """
-    if not db or model_settings.local_path().exists():
-        return
-    try:
-        with model_settings.file_guard():
-            if not model_settings.local_path().exists():
-                model_settings.save_local(db)
-    except OSError:
-        logger.warning("历史部署默认无法写入配置文件，继续以 DB 值为准", exc_info=True)
-
-
 def _stored_now() -> tuple[dict[str, Any], int]:
-    """全局默认的合并视图（文件优先于 DB）+ 版本号。
+    """部署默认（config.db 的 model 覆盖）+ 版本号。
 
-    版本号仍记在 DB：文件提供不了「读过之后没人改过」的原子凭证，而
-    `settings.version` 已经是现成的乐观锁。
+    模型域与其它运行期域共用同一张覆盖表：文件只作基线，不再提供乐观锁版本。
     """
-    db, version = _db_now()
-    _migrate_to_file(db)
-    return {**db, **model_settings.load_local()}, version
+    return model_settings.stored_defaults(), model_settings.stored_version()
 
 
 def _invalid(exc: InvalidConfig, *, remedy: str | None = None) -> HTTPException:
@@ -232,50 +212,40 @@ def _body_payload(
     return body
 
 
-def _db_save(values: dict[str, Any], *, expected: int) -> int | None:
-    """写 DB 账本；版本不匹配返回 None（由调用方回滚文件并报 409）。"""
-    return save_setting(
-        model_settings.SETTING_KEY,
-        values,
-        expected_version=expected,
-        updated_at=utc_now(),
-    )
-
-
-def _not_persisted(exc: OSError) -> HTTPException:
-    """落盘失败要显式报错：静默降级正是「以为保存了其实没有」的来源。"""
+def _not_persisted(exc: Exception) -> HTTPException:
+    """写失败要显式报错：静默降级正是「以为保存了其实没有」的来源。"""
     return HTTPException(
-        status_code=500,
+        status_code=503,
         detail={
             "code": "model_config_not_persisted",
-            "reason": f"无法写入 {model_settings.local_path()}：{exc}",
+            "reason": f"无法写入 config.db 的 model 域：{exc}",
         },
     )
 
 
-def _save_stored(merged: dict[str, Any], *, expected: int, previous: dict[str, Any]) -> int:
-    """写文件 + 写 DB 账本，返回新版本号。
+def _save_stored(merged: dict[str, Any], *, expected: int) -> int:
+    """整份替换 config.db 的 model 覆盖，返回新版本号。
 
-    顺序是「先文件后 DB」：文件优先于 DB，所以 DB 冲突时必须把文件回滚，
-    否则一次 409 会伴随一份已经生效的新配置。整个读改写持有文件锁，
-    两个并发的 PATCH 不会互相覆盖。
+    与其它运行期域共用同一张覆盖表、同一套事务与审计；冲突时先失效本进程缓存，
+    再返回 409，避免重试仍读到旧版本。
     """
     try:
-        with model_settings.file_guard():
-            model_settings.save_local(merged)
-            saved = _db_save(merged, expected=expected)
-            if saved is None:
-                model_settings.save_local(previous)
-    except OSError as exc:
-        raise _not_persisted(exc) from exc
-    if saved is None:
-        current, version = _stored_now()
-        # 冲突说明本进程缓存里的版本已过时（别的进程写过）。必须先失效再返回 409，
-        # 否则前端拿新版本重试时，本进程仍读旧缓存，可能陷入反复冲突直到 TTL 过期。
+        replace_managed(
+            "model", model_settings.to_store_values(merged), expected=expected, by="model"
+        )
+    except ConfigConflict as exc:
         model_settings.invalidate()
-        raise _conflict(version, model_settings.resolve(stored=current))
+        current, version = _stored_now()
+        raise _conflict(exc.version, model_settings.resolve(stored=current)) from exc
+    except ConfigUnavailable as exc:
+        raise _not_persisted(exc) from exc
+    except InvalidConfig as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "invalid_model_config", "field": "", "reason": str(exc)},
+        ) from exc
     model_settings.invalidate()
-    return saved
+    return raw_version("model")
 
 
 # --- 部署默认 -----------------------------------------------------------
@@ -334,7 +304,7 @@ def patch_model_config(req: PatchRequest, request: Request) -> dict[str, Any]:
     values = _checked_values(merged)
     if "provider" in req.patch and "model" not in req.patch:
         _ensure_model_in_provider(values)
-    new_version = _save_stored(merged, expected=version, previous=stored)
+    new_version = _save_stored(merged, expected=version)
     affected = session_registry.registry_for(request).broadcast_model_defaults()
     return {**_body_payload(merged, new_version), "affected": affected}
 
@@ -366,7 +336,7 @@ def reset_model_config(req: ResetRequest, request: Request) -> dict[str, Any]:
     # reset 也是写路径：库里若被手工写入非法值（运维改库 / 旧版本遗留），
     # 删掉别的键后原样返回给前端就等于绕过校验。服务端是唯一裁判，非法照样 400。
     _checked_values(merged, remedy='可用 {"all": true} 清空全部覆盖项以恢复默认')
-    new_version = _save_stored(merged, expected=version, previous=stored)
+    new_version = _save_stored(merged, expected=version)
     affected = session_registry.registry_for(request).broadcast_model_defaults()
     return {**_body_payload(merged, new_version), "affected": affected}
 

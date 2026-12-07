@@ -1,20 +1,18 @@
 # 能力中心（SPEC-0024）—— Tool / MCP / Skill 的启停与执行位置。
 #
 # 这份 yaml 是部署默认值；启停与绑定是数据库事实，改这里不改变已启用的能力。
-# `allow_local_exec` 默认关：stdio MCP 是在宿主执行任意命令，必须由部署方显式打开。
-capability:
-  enabled: true
-  allow_local_exec: false
-  allow_path_import: false
-  # 内置「能力管理」技能：首次启动登记并默认开启；用户停用后不会被重新打开。
-  seed_builtins: true
-  # 允许从 HTTPS 链接导入技能 zip / MCP 配置；关闭后接口与工具都拒绝。
-  allow_link_import: true
-  link_timeout_seconds: 10
-  probe_timeout_seconds: 8
-  max_servers: 20
-  max_skills: 50
-  max_tools_per_server: 64
-  max_tools_total: 128
-  max_skill_bytes: 5000000
-  skill_roots: []
+#
+# 这里只写**与代码默认不同**的项：默认值只有一个出处（CapabilityPolicy 的字段
+# 默认），yaml 里再抄一遍就成了第二份默认值 —— 代码改了默认值而 yaml 没改时，
+# 只看 yaml 的人会以为配置没生效。门禁见
+# scripts/check_baseline_duplicates.py。
+#
+# 当前没有任何一项与代码默认不同，因此本文件只有说明、没有负载：
+#   - `allow_local_exec` 默认关：stdio MCP 是在宿主执行任意命令，必须由部署方
+#     显式打开；
+#   - `allow_path_import` 默认关：路径导入等于把任意目录交给技能；
+#   - 数量与体积上限有代码默认兜底。
+#
+# 需要调整时在这里写与默认不同的值，例如：
+# capability:
+#   allow_local_exec: true

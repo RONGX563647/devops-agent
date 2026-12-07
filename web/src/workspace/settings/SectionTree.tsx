@@ -21,6 +21,7 @@ interface Props {
 }
 
 const MODEL_LEAVES: SectionLeaf[] = [
+  { key: 'overview', title: '配置总览', meta: '值 / 来源 / 存储' },
   { key: 'model', title: '模型参数', meta: '窗口 / 采样 / 重试' },
   { key: 'providers', title: '网关', meta: 'providers.yaml' },
 ];

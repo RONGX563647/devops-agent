@@ -8,9 +8,9 @@
 （`model_settings/`），再塞一条写路径只会制造第二个真相。注册表把它标成
 `managed_by`，面板据此显示「去模型抽屉改」。
 
-模型类型直接从 `config_schema` 取（旧实现用 `importlib.import_module` 绕开与
-`config.py` 的循环依赖）。现在依赖是单向的：config_schema 是叶子，本模块与
-`config.py` 都只依赖它，拼错模型名在 import 期就会 KeyError，而不是等请求期。
+域模型从 `config.registry` 的 `DOMAIN_META` 取（旧实现用 `importlib.import_module`
+绕开与 `config.py` 的循环依赖，现在依赖是单向的：注册表是叶子）。域的类型不再
+在这里另抄一份映射 —— 拼错域名在 import 期就 KeyError，而不是等请求期。
 """
 
 from __future__ import annotations
@@ -22,16 +22,12 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from devops_agent.config import environment
-from devops_agent.config import schema as config_schema
 from devops_agent.config.environment import ENV_SPECS
 from devops_agent.config.registry import DOMAIN_META, ConfigClass
 from devops_agent.config.store.errors import UnknownDomain
 
 # 生效时机：改完之后界面据此显示「立即 / 下一轮 / 重启」。不谎报是硬约定。
 Hot = Literal["immediate", "next_turn", "restart"]
-
-# 记忆后端的合法取值（与 MemoryPolicy.long_term.backend 的 Literal 同源）
-ENV_BACKENDS = ("auto", "mem0", "agentic", "local", "off")
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,24 +95,20 @@ ENV_OVERLAY: dict[str, tuple[tuple[str, str, str, tuple[str, ...]], ...]] = {
 }
 
 
-# 域模型：静态映射而不是运行时 importlib。少一处「运行时才连」的隐形依赖，
-# 拼错名字在 import 期就炸。
+# 域模型：直接取注册表里的 `model_cls`，不再维护第二份「名字 → 类」映射。
+# 旧实现在这里抄了一份 `MODELS` 字典，与 `DOMAIN_META` 各写一遍；新增域时
+# 漏改一处就会在 import 期 KeyError（或更糟：拼错名字等到请求期才炸）。
 MODELS: dict[str, type[BaseModel]] = {
-    "HealthPolicy": config_schema.HealthPolicy,
-    "InputPolicy": config_schema.InputPolicy,
-    "MemoryPolicy": config_schema.MemoryPolicy,
-    "GatewayPolicy": config_schema.GatewayPolicy,
-    "RuntimePolicy": config_schema.RuntimePolicy,
-    "ModelSettings": config_schema.ModelSettings,
-    "SandboxPolicy": config_schema.SandboxPolicy,
-    "WorkspacePolicy": config_schema.WorkspacePolicy,
-    "CapabilityPolicy": config_schema.CapabilityPolicy,
+    meta.key: meta.model_cls for meta in DOMAIN_META if meta.model_cls is not None
 }
 
 
 def model_for(spec: DomainSpec) -> type[BaseModel]:
-    """取域的 pydantic 模型（名字来自注册表）。"""
-    return MODELS[spec.model]
+    """取域的 pydantic 模型（类型来自注册表，按域 key 而不是按类名）。"""
+    model = MODELS.get(spec.key)
+    if model is None:
+        raise UnknownDomain(spec.key)
+    return model
 
 
 def yaml_segment(spec: DomainSpec) -> str | None:

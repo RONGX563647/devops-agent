@@ -8,27 +8,6 @@ from typing import Any
 # 推理强度：框架 Parameters 允许的取值，超出的会被供应商拒绝
 REASONING_EFFORTS: tuple[str, ...] = ("none", "minimal", "low", "medium", "high", "xhigh")
 
-# 可编辑项：面板里能改的全部字段，顺序即面板顺序。
-# `provider` 排最前：先选网关才能选模型；`context_auto` 紧跟窗口，因为它是窗口的解释。
-EDITABLE: tuple[str, ...] = (
-    "provider",
-    "model",
-    "context_size",
-    "context_auto",
-    "temperature",
-    "max_tokens",
-    "top_p",
-    "reasoning_effort",
-    "thinking_enable",
-    "parallel_tool_calls",
-    "max_iters",
-    "model_max_retries",
-    "agent_max_retries",
-    "trigger_ratio",
-    "reserve_ratio",
-    "context_buffer_ratio",
-)
-
 # 只读项：出现在面板里但禁用，并说明「在哪改」。
 # 完全隐藏会让人以为系统没有这个参数，进而去改代码。
 READONLY: dict[str, str] = {
@@ -101,6 +80,15 @@ BOUNDS: dict[str, Bound] = {
     "reserve_ratio": Bound("float", min=0.01, max=0.89, step=0.01),
     "context_buffer_ratio": Bound("float", min=0, max=1, step=0.05),
 }
+
+# 可编辑项 = 有边界的字段，顺序即面板顺序（`BOUNDS` 的插入顺序）。
+#
+# 旧实现把同一份 16 个字段抄成两个元组（`EDITABLE` 与 `BOUNDS`），新增字段时
+# 漏改一处就会出现「面板列了但不校验」或「能改但界面没有」。现在只有一份事实：
+# 面板顺序、校验范围、可编辑清单都从 `BOUNDS` 派生。
+#
+# `provider` 排最前：先选网关才能选模型；`context_auto` 紧跟窗口，因为它是窗口的解释。
+EDITABLE: tuple[str, ...] = tuple(BOUNDS)
 
 
 def _check_bool(field: str, _bound: Bound, value: Any) -> None:

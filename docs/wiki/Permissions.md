@@ -73,10 +73,10 @@ decision.py   ALLOW/ASK/DENY、LAYER_ENGINE/LAYER_GUARD/LAYER_PROFILE、Decision
 ## 4. 权限不读 yaml：`permission/model.py` 是唯一事实来源
 
 ```python
-PROFILES          # 五档：mode + tools + fallback + note + scope + net
-DEFAULT_AVAILABLE # 默认可用集（含 unrestricted）
-ALLOW_PREFIXES    # execute 档的命令白名单（"pytest:*" 形式）
-BUILTIN_DENY      # builtin deny 规则（Read/Write/Edit/Bash）
+PROFILES  # 五档：mode + tools + fallback + note + scope + net
+DEFAULT_AVAILABLE  # 默认可用集（含 unrestricted）
+ALLOW_PREFIXES  # execute 档的命令白名单（"pytest:*" 形式）
+BUILTIN_DENY  # builtin deny 规则（Read/Write/Edit/Bash）
 DANGER_COMMANDS / INTERPRETER_FLAGS
 SAFETY_ORDER / SCOPE_ORDER
 ```

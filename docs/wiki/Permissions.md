@@ -172,7 +172,11 @@ SEARCH_TOOL_NAME = "web_search"
 - shell 统一用内置 `Bash`：它按命令判定只读（`ls`/`cat`/`git status` 直接放行）；
   `PowerShell` **每条命令都返回 ASK**，服务端没有确认通道时 ASK 会退化成
   「发个确认事件后静默结束」。`Bash` 在 Windows 走 `cmd /c`，POSIX 走 `/bin/sh -c`。
-- `Grep` 依赖外部 `rg`，缺失时 `exit 127`；`tooling/preflight.py` 用 `shutil.which` 探测。
+- `Grep` 依赖外部 `rg`，缺失时 `exit 127`；`tooling/preflight.py` 用 `shutil.which`
+  探测 `rg` / `git` / `gh`，缺失项从工具清单剔除并在档位说明里标「不可用」。
+- `GitPush` / `PRCreate` 由 `tooling/gitops.py` 提供，只挂 `workspace` / `execute` /
+  `unrestricted`（见下节）。本地执行走 `asyncio.to_thread`，容器内走
+  `backend.exec_shell`（PR 正文先写成容器内临时文件，再以 `--body-file` 传入）。
 
 ## 6. 确认挂起与续跑
 

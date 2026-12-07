@@ -217,8 +217,10 @@ shell 统一用 `Bash`：`Bash` 会按命令判定只读（`ls`/`cat`/`git statu
 `Bash` 在 Windows 走 `cmd /c`，POSIX 走 `/bin/sh -c`。
 
 `Grep` 依赖外部 `rg`，缺失时表现为 `exit 127`；`tooling/preflight.py` 用
-`shutil.which` 在启动时探测，经 `/health` 与 `/api/tools/preflight` 暴露。
-`git_push` / `gh_pr_create` 在 `tooling/gitops.py`，同样做参数校验。
+`shutil.which` 在启动时探测（`rg` / `git` / `gh`），经 `/health` 与
+`/api/tools/preflight` 暴露，缺失的工具从清单里剔除并在档位说明里标「不可用」。
+`git_push` / `gh_pr_create` 在 `tooling/gitops.py`，同样做参数校验；本地执行走
+`asyncio.to_thread`，容器内走 `backend.exec_shell`，两条路径都不阻塞事件循环。
 
 ### input/
 

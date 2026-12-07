@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -141,6 +141,64 @@ class CapabilityService:
     ) -> None:
         repository.add_audit(conn, capability_id, action, detail or {}, _now(), self.actor)
 
+    def _record_probe(
+        self,
+        conn: Any,
+        capability_id: str,
+        *,
+        health: str,
+        error: str = "",
+        detail: dict[str, Any],
+    ) -> None:
+        repository.update_capability(
+            conn,
+            capability_id,
+            {
+                "health": health,
+                "last_error": error[:500],
+                "last_probe_at": _now(),
+                "updated_at": _now(),
+            },
+        )
+        self._audit(conn, capability_id, "probe", detail)
+
+    @staticmethod
+    def _mcp_value(
+        payload: dict[str, Any],
+        key: str,
+        current: Capability | None,
+        default: str,
+    ) -> str:
+        value = payload.get(key)
+        if value:
+            return str(value)
+        if current is not None:
+            return str(getattr(current, key, "") or default)
+        return default
+
+    def _mcp_fields(
+        self,
+        conn: Any,
+        payload: dict[str, Any],
+        current: Capability | None = None,
+    ) -> tuple[str, str, str, dict[str, Any]]:
+        name = _validated_name(
+            conn,
+            self._mcp_value(payload, "name", current, "").strip(),
+            current.id if current is not None else "",
+        )
+        transport, placement = _transport_placement(
+            self._mcp_value(payload, "transport", current, "stdio"),
+            self._mcp_value(payload, "placement", current, "local"),
+        )
+        self._check_local_exec(transport, placement)
+        spec = _mcp_spec_payload(
+            payload,
+            transport,
+            base=current.spec if current is not None else None,
+        )
+        return name, transport, placement, spec
+
     def list_capabilities(
         self,
         *,
@@ -209,18 +267,11 @@ class CapabilityService:
         self._require_enabled()
         capability_id = _new_id()
         now = _now()
-        name = str(payload.get("name") or "").strip()
-        transport, placement = _transport_placement(
-            str(payload.get("transport") or "stdio"),
-            str(payload.get("placement") or "local"),
-        )
-        spec = _mcp_spec_payload(payload, transport)
         with self._db() as conn:
-            name = _validated_name(conn, name)
+            name, transport, placement, spec = self._mcp_fields(conn, payload)
             count = len(repository.list_capabilities(conn, kind="mcp"))
             if count >= self.policy.max_servers:
                 raise CapabilityError("capability_limit_exceeded", "MCP 数量超过上限")
-            self._check_local_exec(transport, placement)
             repository.insert_capability(
                 conn,
                 {
@@ -246,17 +297,7 @@ class CapabilityService:
         self._require_enabled()
         with self._db() as conn:
             current = self._get(conn, capability_id)
-            name = _validated_name(
-                conn,
-                str(payload.get("name") or current.name).strip(),
-                capability_id,
-            )
-            transport, placement = _transport_placement(
-                str(payload.get("transport") or current.transport or "stdio"),
-                str(payload.get("placement") or current.placement),
-            )
-            self._check_local_exec(transport, placement)
-            spec = _mcp_spec_payload(payload, transport, base=current.spec)
+            name, transport, placement, spec = self._mcp_fields(conn, payload, current)
             repository.update_capability(
                 conn,
                 capability_id,
@@ -302,26 +343,13 @@ class CapabilityService:
                 ],
                 _now(),
             )
-            repository.update_capability(
+            self._record_probe(
                 conn,
                 capability_id,
-                {
-                    "health": "ready",
-                    "last_error": "",
-                    "last_probe_at": _now(),
-                    "updated_at": _now(),
-                },
+                health="ready",
+                detail={"tools": len(tools.tools), "ok": True},
             )
-            self._audit(conn, capability_id, "probe", {"tools": len(tools.tools), "ok": True})
-            return [
-                {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "input_schema": dict(tool.input_schema),
-                    "read_only": tool.read_only,
-                }
-                for tool in tools.tools
-            ]
+            return _tool_payload(tools.tools)
 
     async def _probe_mcp(self, spec: McpServerSpec) -> ProbeResult:
         runner = self._runner_for(spec.placement)
@@ -332,17 +360,13 @@ class CapabilityService:
             return result
         code = result.error_code or "capability_probe_failed"
         with self._db() as conn:
-            repository.update_capability(
+            self._record_probe(
                 conn,
                 spec.capability_id,
-                {
-                    "health": "failed",
-                    "last_error": result.error[:500],
-                    "last_probe_at": _now(),
-                    "updated_at": _now(),
-                },
+                health="failed",
+                error=result.error,
+                detail={"ok": False, "error": code},
             )
-            self._audit(conn, spec.capability_id, "probe", {"ok": False, "error": code})
         raise CapabilityError(code, result.error)
 
     def _probe_skill(self, conn: Any, capability: Capability) -> list[dict[str, Any]]:
@@ -350,24 +374,15 @@ class CapabilityService:
         missing = [name for name in required if name not in _BUILTIN_TOOLS]
         if missing:
             message = f"缺少依赖工具: {', '.join(missing)}"
-            repository.update_capability(
+            self._record_probe(
                 conn,
                 capability.id,
-                {
-                    "health": "unhealthy",
-                    "last_error": message,
-                    "last_probe_at": _now(),
-                    "updated_at": _now(),
-                },
+                health="unhealthy",
+                error=message,
+                detail={"ok": False, "missing": missing},
             )
-            self._audit(conn, capability.id, "probe", {"ok": False, "missing": missing})
             raise CapabilityError("capability_probe_failed", message)
-        repository.update_capability(
-            conn,
-            capability.id,
-            {"health": "ready", "last_error": "", "last_probe_at": _now(), "updated_at": _now()},
-        )
-        self._audit(conn, capability.id, "probe", {"ok": True})
+        self._record_probe(conn, capability.id, health="ready", detail={"ok": True})
         return []
 
     async def enable(
@@ -797,6 +812,18 @@ def _to_capability(row: dict[str, Any]) -> Capability:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+def _tool_payload(tools: Sequence[Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": tool.name,
+            "description": tool.description,
+            "input_schema": dict(tool.input_schema),
+            "read_only": tool.read_only,
+        }
+        for tool in tools
+    ]
 
 
 def _public_refs(values: dict[str, Any]) -> dict[str, str]:

@@ -9,7 +9,7 @@ from devops_agent.conversation.runtime.assembly import (
     build_agentscope_runtime,
     resolved_model_values,
 )
-from devops_agent.conversation.settings import Settings
+from devops_agent.conversation.sessions import Settings
 from devops_agent.execution import describe_failure
 from devops_agent.execution import report as subprocess_report
 from devops_agent.model import DEFAULT_ID, get_catalog

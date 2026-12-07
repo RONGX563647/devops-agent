@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from devops_agent.config.store import health as health
+from types import SimpleNamespace
+
+from devops_agent.config.store.layers import (
+    LayerHealth,
+    health_reset,
+    health_snapshot,
+    note_failure,
+    note_success,
+)
 from devops_agent.config.store.registry import BY_KEY, DOMAINS, DomainSpec
 from devops_agent.config.store.schema import (
     CONFIG_DB_ENV,
@@ -31,6 +39,15 @@ from devops_agent.config.store.store import (
     resolved,
     version,
 )
+
+health = SimpleNamespace(
+    LayerHealth=LayerHealth,
+    note_failure=note_failure,
+    note_success=note_success,
+    reset=health_reset,
+    snapshot=health_snapshot,
+)
+
 
 __all__ = [
     "BY_KEY",

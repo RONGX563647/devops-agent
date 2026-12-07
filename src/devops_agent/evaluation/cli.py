@@ -66,14 +66,8 @@ def _optional_path(arg: str | None) -> Path | None:
     return Path(arg) if arg else None
 
 
-async def _run(args: argparse.Namespace) -> int:
-
-    cases = _select_cases(args)
-    if not cases:
-        print("没有可执行的用例", file=sys.stderr)
-        return 2
-
-    options = run.RunOptions(
+def _run_options(args: argparse.Namespace) -> Any:
+    return run.RunOptions(
         judge=not args.no_judge,
         concurrency=args.concurrency,
         timeout=args.timeout,
@@ -84,8 +78,25 @@ async def _run(args: argparse.Namespace) -> int:
         target_model=args.target_model or "",
         judge_model=args.judge_model or "",
     )
+
+
+def _run_exit(summary: dict[str, Any], args: argparse.Namespace) -> int:
+    required = _tracks(args.gate_track)
+    if required:
+        return _gate_exit_code(summary, required)
+    if args.exit_on == "fail":
+        return 0 if summary["verdict"] != "fail" else 1
+    return 0 if summary["verdict"] == "pass" else 1
+
+
+async def _run(args: argparse.Namespace) -> int:
+
+    cases = _select_cases(args)
+    if not cases:
+        print("没有可执行的用例", file=sys.stderr)
+        return 2
     try:
-        result = await run.execute(cases, options=options)
+        result = await run.execute(cases, options=_run_options(args))
     except grade.ConfigError as exc:
         print(f"配置错误：{exc}", file=sys.stderr)
         return 2
@@ -99,13 +110,7 @@ async def _run(args: argparse.Namespace) -> int:
     for track, stats in sorted(summary["tracks"].items()):
         print(f"  {track}: {stats['passed']}/{stats['total']} {stats['verdict']}")
     _warn_same_source(summary)
-
-    required = _tracks(args.gate_track)
-    if required:
-        return _gate_exit_code(summary, required)
-    if args.exit_on == "fail":
-        return 0 if summary["verdict"] != "fail" else 1
-    return 0 if summary["verdict"] == "pass" else 1
+    return _run_exit(summary, args)
 
 
 def _tracks(raw: str) -> list[str]:

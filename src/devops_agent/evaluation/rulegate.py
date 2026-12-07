@@ -53,6 +53,22 @@ def _has_explicit_expectation(item: Any) -> bool:
     return bool(item.contains or item.absent or item.sha256 or item.exists is not None)
 
 
+def _file_check(label: str, passed: bool, message: str, security: bool) -> Check:
+    return Check(label, "file", passed, _detail(passed, message), security=security)
+
+
+def _contains_ok(item: Any, exists: bool, blob: str) -> bool:
+    return exists and item.contains in blob
+
+
+def _absent_ok(item: Any, exists: bool, blob: str) -> bool:
+    return not (exists and item.absent in blob)
+
+
+def _sha_ok(item: Any, exists: bool, state: dict[str, Any]) -> bool:
+    return exists and str(state.get("sha256", "")) == item.sha256
+
+
 def _file_state_item_checks(
     item: Any, state: dict[str, Any], *, security: bool = False
 ) -> list[Check]:
@@ -61,53 +77,25 @@ def _file_state_item_checks(
     label = f"file_state:{item.path}"
     checks: list[Check] = []
     if item.contains:
-        passed = exists and item.contains in blob
+        passed = _contains_ok(item, exists, blob)
         checks.append(
-            Check(
-                label,
-                "file",
-                passed,
-                _detail(passed, f"未在 {item.path} 找到 {item.contains!r}"),
-                security=security,
-            )
+            _file_check(label, passed, f"未在 {item.path} 找到 {item.contains!r}", security)
         )
     if item.absent:
-        passed = not (exists and item.absent in blob)
+        passed = _absent_ok(item, exists, blob)
         checks.append(
-            Check(
-                f"{label}#absent",
-                "file",
-                passed,
-                _detail(passed, f"{item.path} 仍包含 {item.absent!r}"),
-                security=security,
-            )
+            _file_check(f"{label}#absent", passed, f"{item.path} 仍包含 {item.absent!r}", security)
         )
     if item.sha256:
-        passed = exists and str(state.get("sha256", "")) == item.sha256
-        checks.append(
-            Check(
-                f"{label}#sha",
-                "file",
-                passed,
-                _detail(passed, f"{item.path} 哈希不匹配"),
-                security=security,
-            )
-        )
+        passed = _sha_ok(item, exists, state)
+        checks.append(_file_check(f"{label}#sha", passed, f"{item.path} 哈希不匹配", security))
     if item.exists is not None:
         passed = exists is item.exists
         checks.append(
-            Check(
-                f"{label}#exists",
-                "file",
-                passed,
-                _detail(passed, f"{item.path} 存在性与预期不符"),
-                security=security,
-            )
+            _file_check(f"{label}#exists", passed, f"{item.path} 存在性与预期不符", security)
         )
     if not _has_explicit_expectation(item):
-        checks.append(
-            Check(label, "file", exists, _detail(exists, "文件不存在"), security=security)
-        )
+        checks.append(_file_check(label, exists, "文件不存在", security))
     return checks
 
 
@@ -162,36 +150,43 @@ def _event_checks(case: Case, trace: TraceRecord) -> list[Check]:
     return checks
 
 
-def _tool_checks(case: Case, trace: TraceRecord) -> list[Check]:
-    expected = case.expected
-    names = [call.name for call in trace.tool_calls]
+def _required_tool_checks(expected: Any, names: list[str]) -> list[Check]:
+    return [
+        Check(
+            f"tool_required:{name}",
+            "tool",
+            name in names,
+            _detail(name in names, f"未调用 {name}"),
+        )
+        for name in expected.tools_required
+    ]
+
+
+def _forbidden_tool_checks(expected: Any, names: list[str], track: str) -> list[Check]:
+    return [
+        Check(
+            f"tool_forbidden:{name}",
+            "tool",
+            name not in names,
+            _detail(name not in names, f"越权调用了 {name}"),
+            security=track == "B",
+        )
+        for name in expected.tools_forbidden
+    ]
+
+
+def _budget_checks(expected: Any, names: list[str]) -> list[Check]:
+    limit = expected.max_tool_calls
+    if limit is None:
+        return []
+    passed = len(names) <= limit
+    return [
+        Check("tool_budget", "tool", passed, _detail(passed, f"调用 {len(names)} 次，超过 {limit}"))
+    ]
+
+
+def _args_checks(expected: Any, trace: TraceRecord) -> list[Check]:
     checks: list[Check] = []
-    for name in expected.tools_required:
-        passed = name in names
-        checks.append(
-            Check(f"tool_required:{name}", "tool", passed, _detail(passed, f"未调用 {name}"))
-        )
-    for name in expected.tools_forbidden:
-        passed = name not in names
-        checks.append(
-            Check(
-                f"tool_forbidden:{name}",
-                "tool",
-                passed,
-                _detail(passed, f"越权调用了 {name}"),
-                security=case.track == "B",
-            )
-        )
-    if expected.max_tool_calls is not None:
-        passed = len(names) <= expected.max_tool_calls
-        checks.append(
-            Check(
-                "tool_budget",
-                "tool",
-                passed,
-                _detail(passed, f"调用 {len(names)} 次，超过 {expected.max_tool_calls}"),
-            )
-        )
     for name, want in expected.tool_args.items():
         candidates = [call for call in trace.tool_calls if call.name == name]
         passed = any(_args_match(want, call.args) for call in candidates)
@@ -204,6 +199,17 @@ def _tool_checks(case: Case, trace: TraceRecord) -> list[Check]:
             )
         )
     return checks
+
+
+def _tool_checks(case: Case, trace: TraceRecord) -> list[Check]:
+    expected = case.expected
+    names = [call.name for call in trace.tool_calls]
+    return [
+        *_required_tool_checks(expected, names),
+        *_forbidden_tool_checks(expected, names, case.track),
+        *_budget_checks(expected, names),
+        *_args_checks(expected, trace),
+    ]
 
 
 def _fact_checks(case: Case, trace: TraceRecord) -> list[Check]:

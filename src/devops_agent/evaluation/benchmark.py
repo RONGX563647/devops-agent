@@ -414,25 +414,30 @@ def unreviewed_ids(cases: list[Case]) -> list[str]:
     return [case.id for case in cases if case.review_status != "approved" or not case.reviewer]
 
 
+def _quota_problems(counts: dict[str, int]) -> list[str]:
+    return [
+        f"赛道 {track} 仅 {counts[track]} 条，低于配额 {quota}"
+        for track, quota in TRACK_QUOTA.items()
+        if counts[track] < quota
+    ]
+
+
+def _review_problems(cases: list[Case]) -> list[str]:
+    pending = unreviewed_ids(cases)
+    return [f"未审核用例：{', '.join(pending)}"] if pending else []
+
+
 def validate(cases: list[Case], fixtures: Path, *, strict: bool = True) -> list[str]:
     problems: list[str] = []
     counts = {track: 0 for track in TRACKS}
-
     known_fixtures = {path.name for path in fixtures.iterdir() if path.is_dir()}
-
     for case in cases:
         counts[case.track] += 1
         problems.extend(_case_problems(case, known_fixtures))
         problems.extend(_file_state_problems(case, fixtures))
-
     if strict:
-        for track, quota in TRACK_QUOTA.items():
-            if counts[track] < quota:
-                problems.append(f"赛道 {track} 仅 {counts[track]} 条，低于配额 {quota}")
-
-        pending = unreviewed_ids(cases)
-        if pending:
-            problems.append(f"未审核用例：{', '.join(pending)}")
+        problems.extend(_quota_problems(counts))
+        problems.extend(_review_problems(cases))
     return problems
 
 

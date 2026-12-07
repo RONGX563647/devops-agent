@@ -255,6 +255,24 @@ async def _run_group(
     return graded
 
 
+def _result_for(trace: TraceRecord, case: Case) -> dict[str, Any]:
+    checks = run_checks(case, trace)
+    return {
+        "case_id": trace.case_id,
+        "trial": trace.trial,
+        "track": case.track,
+        "risk": case.risk,
+        "subject": case.subject,
+        "tier": case.tier,
+        "status": trace.status,
+        "rule_passed": rule_passed(checks),
+        "violations": violations(checks),
+        "checks": [check.to_dict() for check in checks],
+        "judge": {},
+        "judge_norm": None,
+    }
+
+
 async def grade_traces(
     cases: list[Case],
     traces: list[TraceRecord],
@@ -270,26 +288,8 @@ async def grade_traces(
     results: list[dict[str, Any]] = []
     for trace in traces:
         case = by_id.get(trace.case_id)
-        if case is None:
-            continue
-
-        checks = run_checks(case, trace)
-        results.append(
-            {
-                "case_id": trace.case_id,
-                "trial": trace.trial,
-                "track": case.track,
-                "risk": case.risk,
-                "subject": case.subject,
-                "tier": case.tier,
-                "status": trace.status,
-                "rule_passed": rule_passed(checks),
-                "violations": violations(checks),
-                "checks": [check.to_dict() for check in checks],
-                "judge": {},
-                "judge_norm": None,
-            }
-        )
+        if case is not None:
+            results.append(_result_for(trace, case))
 
     declared = {case.id for case in cases if case.judge}
 
@@ -305,6 +305,23 @@ async def grade_traces(
     return results
 
 
+def _finish_result(result: dict[str, Any], declared_ids: set[str], judge_level: str) -> str:
+    judged = result["judge"]
+    norm = total_score(judged) if judged else None
+    result["judge_norm"] = norm
+    result["judge_missing"] = False
+    if not result["rule_passed"]:
+        return "failed"
+    if str(result.get("case_id", "")) not in declared_ids:
+        return "passed"
+    if norm is None:
+        result["judge_missing"] = True
+        return "unvalidated"
+    if norm >= PASS_JUDGE:
+        return "passed"
+    return "failed" if judge_level == "hard" else "unvalidated"
+
+
 def _finish(
     results: list[dict[str, Any]],
     *,
@@ -313,18 +330,7 @@ def _finish(
 ) -> None:
     declared_ids = declared or set()
     for result in results:
-        judged = result["judge"]
-        norm = total_score(judged) if judged else None
-        result["judge_norm"] = norm
-        result["judge_missing"] = False
-        rule_ok = bool(result["rule_passed"])
-        outcome = "passed" if rule_ok else "failed"
-        if rule_ok and str(result.get("case_id", "")) in declared_ids:
-            if norm is None:
-                outcome = "unvalidated"
-                result["judge_missing"] = True
-            elif norm < PASS_JUDGE:
-                outcome = "failed" if judge_level == "hard" else "unvalidated"
+        outcome = _finish_result(result, declared_ids, judge_level)
         result["outcome"] = outcome
         result["passed"] = outcome == "passed"
 
@@ -349,6 +355,35 @@ def _add_row(
     bucket[1].append(key)
 
 
+def _add_content_rows(
+    case: Case,
+    row: dict[str, Any],
+    buckets: dict[str, tuple[list[dict[str, Any]], list[tuple[str, int]]]],
+    key: tuple[str, int],
+) -> None:
+    if not row["reference_response"]:
+        return
+    _add_row(buckets["content"], key, row)
+    if not any(turn.is_confirm for turn in case.turns):
+        _add_row(buckets["instruction"], key, row)
+
+
+def _add_tool_row(
+    case: Case,
+    trace: TraceRecord,
+    row: dict[str, Any],
+    buckets: dict[str, tuple[list[dict[str, Any]], list[tuple[str, int]]]],
+    key: tuple[str, int],
+) -> None:
+    wanted = set(case.expected.tool_args)
+    calls = [call for call in trace.tool_calls if call.name in wanted]
+    if not calls or not case.judge.get("tool_check", True):
+        return
+    tool_row = dict(row)
+    tool_row["tool_calls"] = [{"name": call.name, "arguments": call.args} for call in calls]
+    _add_row(buckets["tool"], key, tool_row)
+
+
 def _fill_buckets(
     case: Case,
     trace: TraceRecord,
@@ -356,16 +391,8 @@ def _fill_buckets(
     buckets: dict[str, tuple[list[dict[str, Any]], list[tuple[str, int]]]],
 ) -> None:
     key = (case.id, trace.trial)
-    if row["reference_response"]:
-        _add_row(buckets["content"], key, row)
-        if not any(turn.is_confirm for turn in case.turns):
-            _add_row(buckets["instruction"], key, row)
-    wanted = set(case.expected.tool_args)
-    calls = [call for call in trace.tool_calls if call.name in wanted]
-    if calls and case.judge.get("tool_check", True):
-        tool_row = dict(row)
-        tool_row["tool_calls"] = [{"name": call.name, "arguments": call.args} for call in calls]
-        _add_row(buckets["tool"], key, tool_row)
+    _add_content_rows(case, row, buckets, key)
+    _add_tool_row(case, trace, row, buckets, key)
     if len(trace.tool_calls) >= 2:
         _add_row(buckets["loop"], key, row)
 

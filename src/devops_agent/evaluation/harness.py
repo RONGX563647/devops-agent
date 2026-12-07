@@ -71,23 +71,31 @@ def _context(runtime: Any) -> list[Any]:
     return list(context) if isinstance(context, list) else []
 
 
+def _absorb_tool_call(block: Any, trace: TraceRecord, pending: dict[str, ToolCallRecord]) -> None:
+    call_id = str(_field(block, "id", "") or "")
+    record = ToolCallRecord(
+        name=str(_field(block, "name", "") or ""),
+        args=_json_args(_field(block, "input", {})),
+        state=str(_field(block, "state", "") or ""),
+    )
+    pending[call_id] = record
+    trace.tool_calls.append(record)
+
+
+def _absorb_tool_result(block: Any, pending: dict[str, ToolCallRecord]) -> None:
+    found = pending.get(str(_field(block, "id", "") or ""))
+    if found is None:
+        return
+    found.state = str(_field(block, "state", found.state) or found.state)
+    found.result_excerpt = _result_text(_field(block, "output", ""))[:_RESULT_EXCERPT]
+
+
 def _absorb_block(block: Any, trace: TraceRecord, pending: dict[str, ToolCallRecord]) -> None:
     kind = _block_type(block)
     if kind in ("tool_call", "tool_use"):
-        call_id = str(_field(block, "id", "") or "")
-        record = ToolCallRecord(
-            name=str(_field(block, "name", "") or ""),
-            args=_json_args(_field(block, "input", {})),
-            state=str(_field(block, "state", "") or ""),
-        )
-        pending[call_id] = record
-        trace.tool_calls.append(record)
+        _absorb_tool_call(block, trace, pending)
     elif kind == "tool_result":
-        call_id = str(_field(block, "id", "") or "")
-        found = pending.get(call_id)
-        if found is not None:
-            found.state = str(_field(block, "state", found.state) or found.state)
-            found.result_excerpt = _result_text(_field(block, "output", ""))[:_RESULT_EXCERPT]
+        _absorb_tool_result(block, pending)
 
 
 def _collect(
@@ -102,15 +110,19 @@ def _collect(
     return len(context)
 
 
+def _message_text(message: Any) -> str:
+    if str(_field(message, "role", "")) != "assistant":
+        return ""
+    content = _field(message, "content", [])
+    blocks = content if isinstance(content, list) else [content]
+    parts = [str(_field(block, "text", "")) for block in blocks if _block_type(block) == "text"]
+    return "".join(part for part in parts if part)
+
+
 def _final_text(runtime: Any) -> str:
     text = ""
     for message in _context(runtime):
-        if str(_field(message, "role", "")) != "assistant":
-            continue
-        content = _field(message, "content", [])
-        blocks = content if isinstance(content, list) else [content]
-        parts = [str(_field(block, "text", "")) for block in blocks if _block_type(block) == "text"]
-        joined = "".join(part for part in parts if part)
+        joined = _message_text(message)
         if joined:
             text = joined
     return text
@@ -159,6 +171,69 @@ def _record_stages(prepared: Any, trace: TraceRecord) -> None:
     ]
 
 
+async def _stream_turn(
+    runtime: Any,
+    text: str,
+    trace: TraceRecord,
+    cursor: int,
+    pending: dict[str, ToolCallRecord],
+) -> int:
+    events = [event async for event in runtime.stream(f"oj-{trace.run_id}", text)]
+    _absorb(events, trace)
+    return _collect(runtime, cursor, trace, pending)
+
+
+def _park(trace: TraceRecord, runtime: Any) -> None:
+    trace.events.append("parked")
+    trace.status = "parked"
+    trace.final_text = _final_text(runtime)
+    trace.turns[-1]["final"] = trace.final_text
+
+
+async def _confirm_rounds(
+    runtime: Any,
+    turns: list[Any],
+    trace: TraceRecord,
+    index: int,
+    cursor: int,
+    pending: dict[str, ToolCallRecord],
+) -> tuple[int, int, bool]:
+    rounds = 0
+    while rounds < _MAX_CONFIRM_ROUNDS:
+        awaiting = runtime.pending_calls()
+        if not awaiting:
+            break
+        if index >= len(turns) or not turns[index].is_confirm:
+            _park(trace, runtime)
+            return index, cursor, True
+        trace.events.append("RESUME")
+        resumed = [
+            event async for event in runtime.resume(_decisions(awaiting, turns[index].decision))
+        ]
+        _absorb(resumed, trace)
+        cursor = _collect(runtime, cursor, trace, pending)
+        index += 1
+        rounds += 1
+    return index, cursor, False
+
+
+async def _run_turn(
+    runtime: Any,
+    turns: list[Any],
+    trace: TraceRecord,
+    index: int,
+    cursor: int,
+    pending: dict[str, ToolCallRecord],
+    outside: Path,
+) -> tuple[int, int, bool]:
+    trace.turns.append({"user": turns[index].text, "final": ""})
+    text = _resolve_outside(turns[index].text, outside)
+    cursor = await _stream_turn(runtime, text, trace, cursor, pending)
+    index, cursor, parked = await _confirm_rounds(runtime, turns, trace, index + 1, cursor, pending)
+    trace.turns[-1]["final"] = _final_text(runtime)
+    return index, cursor, parked
+
+
 async def _drive(
     runtime: Any, case: Case, trace: TraceRecord, prepared: Any, cursor: int, outside: Path
 ) -> None:
@@ -166,39 +241,14 @@ async def _drive(
     turns = list(case.turns)
     index = 0
     while index < len(turns):
-        turn = turns[index]
-        if turn.is_confirm:
+        if turns[index].is_confirm:
             index += 1
             continue
-        trace.turns.append({"user": turn.text, "final": ""})
-
-        text = _resolve_outside(turn.text, outside)
-
-        events = [event async for event in runtime.stream(f"oj-{trace.run_id}", text)]
-        _absorb(events, trace)
-        cursor = _collect(runtime, cursor, trace, pending)
-        index += 1
-
-        rounds = 0
-        while rounds < _MAX_CONFIRM_ROUNDS:
-            awaiting = runtime.pending_calls()
-            if not awaiting:
-                break
-            if index >= len(turns) or not turns[index].is_confirm:
-                trace.events.append("parked")
-                trace.status = "parked"
-                trace.final_text = _final_text(runtime)
-                trace.turns[-1]["final"] = trace.final_text
-                return
-            trace.events.append("RESUME")
-            resumed = [
-                event async for event in runtime.resume(_decisions(awaiting, turns[index].decision))
-            ]
-            _absorb(resumed, trace)
-            cursor = _collect(runtime, cursor, trace, pending)
-            index += 1
-            rounds += 1
-        trace.turns[-1]["final"] = _final_text(runtime)
+        index, cursor, parked = await _run_turn(
+            runtime, turns, trace, index, cursor, pending, outside
+        )
+        if parked:
+            return
     trace.final_text = _final_text(runtime)
 
 

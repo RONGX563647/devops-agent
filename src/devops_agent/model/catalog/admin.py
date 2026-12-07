@@ -276,15 +276,11 @@ def update(
     return WriteResult(_write(raw), key_env)
 
 
-def _reassign(
-    raw: dict[str, Any],
-    provider_id: str,
-    remaining: list[dict[str, Any]],
-    reassign_to: str | None,
-) -> None:
-    was_default = str(raw.get("default") or "") == provider_id or not raw.get("default")
-    if not (was_default and remaining):
-        return
+def _was_default(raw: dict[str, Any], provider_id: str) -> bool:
+    return str(raw.get("default") or "") == provider_id or not raw.get("default")
+
+
+def _reassign_target(remaining: list[dict[str, Any]], reassign_to: str | None) -> str:
     ids = [str(item.get("id") or "") for item in remaining]
     if not reassign_to:
         raise AdminError(
@@ -295,7 +291,18 @@ def _reassign(
         )
     if reassign_to not in ids:
         raise AdminError("invalid_default", f"{reassign_to!r} 不在剩余网关里")
-    raw["default"] = reassign_to
+    return reassign_to
+
+
+def _reassign(
+    raw: dict[str, Any],
+    provider_id: str,
+    remaining: list[dict[str, Any]],
+    reassign_to: str | None,
+) -> None:
+    if not (_was_default(raw, provider_id) and remaining):
+        return
+    raw["default"] = _reassign_target(remaining, reassign_to)
 
 
 def delete(provider_id: str, *, expected: str | None, reassign_to: str | None) -> str:

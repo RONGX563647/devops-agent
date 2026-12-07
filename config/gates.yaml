@@ -19,6 +19,10 @@ quality_gates:
   max_public_symbols_per_file: 8   # 单文件公开顶层符号上限（最终目标）
   max_import_edges_per_file: 12    # 单文件导入边上限（最终目标）
   max_module_public_api: 15        # 模块 __all__ 上限（最终目标）
+  # 结构可维护性指数（radon MI，注释不参与评分）。存量低于下限的登记在
+  # config/maintainability-baseline.json，只能上升（SPEC-0029）。
+  maintainability_min: 20          # 文件级结构 MI 下限，对应 radon A 级
+  max_methods_per_class: 20        # 单类方法数上限（先只报告，Phase D 后收紧）
 
 # 前端门禁阈值（web/ 下的 ESLint / Vitest 读取）
 frontend_gates:

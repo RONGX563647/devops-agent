@@ -6,9 +6,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from devops_agent.contract import PENDING_STATUS, SSE_HEADERS, SSE_MEDIA_TYPE, ErrorCode, http_error
-from devops_agent.conversation.application.ending import RunLimits
 from devops_agent.conversation.application.lease import claim_entry, hold
-from devops_agent.conversation.application.orchestrate import resume_turn
+from devops_agent.conversation.application.orchestrate import RunLimits, resume_turn
 from devops_agent.conversation.application.ports import RuntimePort
 from devops_agent.conversation.http.payloads import ConfirmRequest
 from devops_agent.conversation.http.request_context import (

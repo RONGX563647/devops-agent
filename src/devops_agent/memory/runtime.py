@@ -14,12 +14,11 @@ from devops_agent.memory import events, health
 from devops_agent.memory.budget import Budget, compute_budget
 from devops_agent.memory.calibration import drift
 from devops_agent.memory.candidate import final_prose, is_candidate
-from devops_agent.memory.context import build_note, clip
+from devops_agent.memory.context import build_note, clip, stamp_snapshot
 from devops_agent.memory.long_term import Hit, build_long_term
 from devops_agent.memory.scope import effective_scope, resolve_scope_id
 from devops_agent.memory.short_term import TrimReport, trim_context_for_snapshot
 from devops_agent.memory.sink import MemorySink
-from devops_agent.memory.snapshot import stamp_snapshot
 from devops_agent.memory.store import MemoryStore
 from devops_agent.memory.summarize import kind_of, summarize
 from devops_agent.memory.tokens import count_prefix

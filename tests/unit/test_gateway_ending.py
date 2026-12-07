@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import pytest
 
 from devops_agent.config import GatewayStreamPolicy
-from devops_agent.conversation.application.ending import Ending, RunLimits, decide_ending
+from devops_agent.conversation.application.orchestrate import Ending, RunLimits, decide_ending
 
 _PENDING = [{"tool_call_id": "c1", "name": "Bash", "input": "rm -rf dist", "risk": "danger"}]
 

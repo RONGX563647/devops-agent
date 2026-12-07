@@ -418,7 +418,7 @@ def test_attach_note_falls_back_to_tail_without_user_turn() -> None:
     """没有真实用户输入时（极端情况）不能丢 note，退回末尾。"""
     from agentscope.message import AssistantMsg
 
-    from devops_agent.memory.turns import attach_note
+    from devops_agent.memory.short_term import attach_note
 
     messages = [
         SystemMsg(name="system", content="sys"),

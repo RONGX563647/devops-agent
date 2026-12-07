@@ -455,8 +455,8 @@ def measure_architecture(
         if _apirouter_calls(tree) and not any(part in posix for part in apirouter_globs):
             apirouter_outside += 1
         lines = count_lines(path)
-        # `__init__.py` 是包结构，不是可合并的碎片；真正要治理的是非 init 碎片。
-        if path.name != "__init__.py":
+        # `__init__.py` / `__main__.py` 是包结构与进程入口，不是可合并的碎片。
+        if path.name not in ("__init__.py", "__main__.py"):
             if lines < FRAGMENT_LINES:
                 fragment_files += 1
                 fragment_non_init += 1
@@ -521,7 +521,8 @@ def measure_cohesion(soft: int = 800, hard: int = 1200) -> dict:
                 "public_symbols": len(public_symbols(tree)),
                 "import_edges": len(import_edges(tree)),
                 "generic": bool(GENERIC_NAME_RE.match(path.name)),
-                "fragment": lines < FRAGMENT_LINES and path.name != "__init__.py",
+                "fragment": lines < FRAGMENT_LINES
+                and path.name not in ("__init__.py", "__main__.py"),
                 "forwarder": lines < FRAGMENT_LINES and _is_forwarder(tree),
             }
         )

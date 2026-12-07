@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from devops_agent.config import load_sandbox
 from devops_agent.workspace import WorkspaceError, WorkspaceService
 from devops_agent.workspace.adapters import sandbox_runtime
-from devops_agent.workspace.adapters.bindings import workspace_service_of
+from devops_agent.workspace.adapters.sandbox_runtime import workspace_service_of
 
 logger = logging.getLogger(__name__)
 

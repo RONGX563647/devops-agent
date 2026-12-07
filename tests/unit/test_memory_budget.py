@@ -1,5 +1,3 @@
-"""上下文预算与记忆策略测试（SPEC-0013 §5.4）。"""
-
 from devops_agent.config import clear_cache, load_memory
 from devops_agent.config.memory_policy import LongTermPolicy, MemoryPolicy
 from devops_agent.memory.budget import compute_budget
@@ -25,7 +23,6 @@ def _budget(**overrides: object):
 
 
 def test_budget_subtracts_prefix_and_output_reserve() -> None:
-    """Hmax = 0.8×128000 − 8000 − 12800 = 81600。"""
     budget = _budget()
     assert budget.history_max == 81600
     assert budget.short_term == 40800

@@ -1,9 +1,3 @@
-"""跨网关聚合（SPEC-0022 §5.2）：一个网关挂了不该拖垮整张列表。
-
-用假目录而不是真 HTTP：这里验的是「并发取数、逐项降级、全部失败才报错」
-这套编排，上游回什么是 `discover` 的事（另有用例）。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,8 +22,6 @@ class FakeRegistry:
 
 
 class FakeCatalog:
-    """只实现聚合用到的两个入口；`bodies` 里可以放异常表示该网关超时。"""
-
     def __init__(self, specs: list[ProviderSpec], bodies: dict[str, Any]) -> None:
         self.registry = FakeRegistry(specs)
         self._bodies = bodies
@@ -96,7 +88,6 @@ def test_one_gateway_down_does_not_fail_the_list() -> None:
 
 
 def test_all_gateways_down_raises_instead_of_empty_list() -> None:
-    """空数组会被读成「没有模型」，与「读不到」必须分开。"""
     catalog = FakeCatalog(
         [_spec("a"), _spec("b")],
         {"a": _body([], "unauthorized"), "b": _body([], "unavailable")},

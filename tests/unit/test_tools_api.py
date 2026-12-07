@@ -1,5 +1,3 @@
-"""工具 schema 接口单测：前端 Inspector 的「Schema」页签依赖它。"""
-
 from fastapi.testclient import TestClient
 
 from devops_agent.app import app

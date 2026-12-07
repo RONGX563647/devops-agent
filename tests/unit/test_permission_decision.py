@@ -1,5 +1,3 @@
-"""统一权限决策：引擎与守卫必须产出同一种形状，拦截可归因到层与规则。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -63,7 +61,7 @@ def test_buffer_drains_only_non_allow_events() -> None:
     assert event["layer"] == LAYER_GUARD
     assert event["rule"] == ".env"
     assert contract_error(event) is None
-    # drain 是取走语义：同一帧不能重复下发
+
     assert buffer.drain() == []
 
 
@@ -72,7 +70,6 @@ class _ReadTool:
 
 
 def test_guard_writes_denied_decisions_to_sink(tmp_path: Path) -> None:
-    """守卫装进 toolkit 后，拒绝必须留下一条可观测决策。"""
     buffer = DecisionBuffer("s1")
     guard = SensitivePathGuard(workdir=tmp_path, scope="workspace", sink=buffer)
 

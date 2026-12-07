@@ -1,9 +1,3 @@
-"""模型参数端点测试：三层覆盖、热替换、deferred、乐观并发、错误码。
-
-用假运行时（能收 apply_model_params）驱动，不发真实模型请求：
-这里要验的是「参数有没有真的走到运行时」，不是模型回什么。
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -28,7 +22,6 @@ client = TestClient(app)
 
 
 def _external_model_write(values: dict[str, object]) -> int:
-    """模拟「另一个进程」直接写 config.db：绕过本进程缓存，版本号 +1。"""
     import json
 
     with config_schema.transaction() as conn:
@@ -51,8 +44,6 @@ def _external_model_write(values: dict[str, object]) -> int:
 
 
 class HotRuntime:
-    """能热替换参数的假运行时：只记「收到过哪组参数」。"""
-
     def __init__(self) -> None:
         self.applied: list[Any] = []
 
@@ -69,9 +60,9 @@ def hot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[HotRuntime]
     runtime = HotRuntime()
     app.state.runtime = runtime
     monkeypatch.setenv(repo.DB_PATH_ENV, str(tmp_path / "model.db"))
-    # 模型默认写 config.db：必须隔离，否则测试会污染仓库的 workspace/config.db
+
     monkeypatch.setenv(cfg.CONFIG_DB_ENV, str(tmp_path / "config.db"))
-    # 整目录拷到 tmp，别污染仓库的 config/
+
     config_copy = tmp_path / "config"
     shutil.copytree(cfg.config_dir(), config_copy)
     (config_copy / "model.local.yaml").unlink(missing_ok=True)
@@ -92,11 +83,6 @@ def hot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[HotRuntime]
 
 
 def _entry(session: str = "s1"):
-    """建一份和端点共用的注册表，并放一个活跃会话进去。
-
-    注册表平时由 `registry_for` 懒建；这里显式建好挂到 app.state，
-    端点取到的就是同一个实例，测试才能直接操作那个 entry。
-    """
     registry = SessionRegistry(session_runtime_factory(app.state.runtime))
     app.state.sessions = registry
     app.state.sessions_base = app.state.runtime
@@ -108,7 +94,7 @@ def test_defaults_expose_sources_and_derived(hot: HotRuntime) -> None:
     assert body["effective"]["context_size"] == 128_000
     assert body["sources"]["context_size"] == "yaml"
     assert body["derived"]["compression_threshold"] == 102_400
-    # 两级重试必须能算出乘积，而不是被合成一个数
+
     assert body["derived"]["worst_case_attempts"] == 16
     assert body["derived"]["context_uncalibrated"] is True
     assert "temperature" in body["editable"]
@@ -133,7 +119,7 @@ def test_patch_rejects_stale_version(hot: HotRuntime) -> None:
     assert resp.status_code == 409
     detail = resp.json()["detail"]
     assert detail["code"] == "config_version_conflict"
-    # 冲突要带回当前版本与现值，前端才能让用户选「覆盖」还是「放弃」
+
     assert detail["version"] == 1
     assert detail["effective"]["temperature"] == 0.3
 
@@ -173,7 +159,7 @@ def test_session_override_wins_and_is_hot_swapped(hot: HotRuntime) -> None:
     assert body["effective_from"] == "下一次模型调用"
     assert hot.applied[-1].temperature == 0.2
     assert hot.applied[-1].max_iters == 30
-    # 合并语义：另一次 PATCH 只改一项，不把之前的覆盖冲掉
+
     body = client.patch("/api/session/s1/model-config", json={"overrides": {"top_p": 0.5}}).json()
     assert body["overrides"] == {"temperature": 0.2, "max_iters": 30, "top_p": 0.5}
 
@@ -199,7 +185,6 @@ def test_session_delete_falls_back_to_defaults(hot: HotRuntime) -> None:
 
 
 def test_override_survives_registry_rebuild(hot: HotRuntime) -> None:
-    """覆盖必须落库：LRU 淘汰后重建也要带上，不能只在内存里。"""
     _entry()
     client.patch("/api/session/s1/model-config", json={"overrides": {"temperature": 0.2}})
     registry = app.state.sessions
@@ -209,13 +194,12 @@ def test_override_survives_registry_rebuild(hot: HotRuntime) -> None:
 
 
 def test_running_session_is_deferred_then_flushed(hot: HotRuntime) -> None:
-    """正在跑的会话不打断：先记 pending，run 结束后补上。"""
     registry, entry = _entry()
-    entry.lock._locked = True  # 模拟「这一轮正在跑」
+    entry.lock._locked = True
     body = client.patch("/api/model-config", json={"patch": {"temperature": 0.4}}).json()
     assert body["affected"] == {"applied": 0, "deferred": 1}
     assert entry.pending_model is True
-    # 跑着的会话不能被改
+
     assert all(item.temperature != 0.4 for item in hot.applied)
 
     entry.lock._locked = False
@@ -235,21 +219,19 @@ def test_reset_clears_deployment_defaults(hot: HotRuntime) -> None:
 
 
 def test_conflict_invalidates_local_cache(hot: HotRuntime) -> None:
-    """409 后本进程必须立刻看到最新版本，不能继续吃 TTL 内的旧缓存。"""
     client.patch("/api/model-config", json={"patch": {"temperature": 0.3}})
     assert ms.stored_version() == 1
-    # 模拟另一个进程写 config.db：本进程缓存仍停在 v1
+
     assert _external_model_write({"temperature": 0.5}) == 2
     resp = client.patch("/api/model-config", json={"patch": {"temperature": 0.4}, "version": 1})
     assert resp.status_code == 409
     assert resp.json()["detail"]["version"] == 2
-    # 冲突分支若不 invalidate，这里仍会读到缓存里的 1
+
     assert ms.stored_version() == 2
 
 
 def test_reset_rejects_invalid_stored_values(hot: HotRuntime) -> None:
-    """reset 也是写路径：库里的非法值不能被原样放行（服务端是唯一裁判）。"""
-    # 模拟运维手工改库 / 旧版本遗留：塞一个越界值
+
     _external_model_write({"temperature": 9, "max_iters": 30})
     ms.invalidate()
     resp = client.post("/api/model-config/reset", json={"keys": ["max_iters"]})
@@ -257,7 +239,7 @@ def test_reset_rejects_invalid_stored_values(hot: HotRuntime) -> None:
     detail = resp.json()["detail"]
     assert detail["field"] == "temperature"
     assert "all" in detail["reason"]
-    # all=true 是自救出口：清空全部覆盖后回落默认
+
     body = client.post("/api/model-config/reset", json={"all": True}).json()
     assert body["effective"]["temperature"] is None
     assert body["sources"]["temperature"] == "yaml"
@@ -265,7 +247,6 @@ def test_reset_rejects_invalid_stored_values(hot: HotRuntime) -> None:
 
 
 def test_run_record_keeps_only_non_default_params(hot: HotRuntime) -> None:
-    """run 记录里的参数快照：只含非默认值，改一项才变。"""
     db = repo.default_db_path()
     params = ms.ModelParams.from_values({"temperature": 0.3, "model": "qwen-test"})
     recorder = RunRecorder(db_path=db, model="qwen-test", model_params=params.record())

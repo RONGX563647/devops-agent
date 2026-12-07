@@ -1,13 +1,3 @@
-"""事件契约测试：投影结果必须满足 `contract.events` 的字段组。
-
-三个断言方向：
-
-1. golden：代表性事件的完整投影形状固定下来，改字段必须显式改这份期望；
-2. 契约：每个投影结果都通过 `contract_error`（type 非空、基础字段是字符串）；
-3. 前后端一致：解析 `web/src/api/stream/handlers/*.ts` 的 type，必须是
-   `EVENT_TYPES` 的子集 —— 后端新增事件却没登记时，这条先红。
-"""
-
 from __future__ import annotations
 
 import re
@@ -64,7 +54,6 @@ class FakeMemory:
 
 
 def test_golden_model_call_end() -> None:
-    """golden：完整投影形状。新增/删除字段必须同时改这里。"""
     data = event_to_dict(
         FakeModelEnd(
             type=FakeEnum("MODEL_CALL_END"),
@@ -91,7 +80,6 @@ def test_golden_model_call_end() -> None:
 
 
 def test_confirm_event_keeps_renderable_tool_calls() -> None:
-    """确认事件必须保留精简 tool_calls，否则前端卡片是空壳。"""
     data = event_to_dict(
         FakeConfirm(
             type=FakeEnum("REQUIRE_USER_CONFIRM"),
@@ -109,7 +97,6 @@ def test_confirm_event_keeps_renderable_tool_calls() -> None:
 
 
 def test_memory_fields_survive_projection() -> None:
-    """记忆事件的结构化字段不能被投影层丢掉（历史上丢过，前端只看到空壳）。"""
     data = event_to_dict(
         FakeMemory(
             type=FakeEnum("MEMORY_RETRIEVE_END"),
@@ -128,7 +115,6 @@ def test_memory_fields_survive_projection() -> None:
 
 
 def test_every_projection_has_base_fields() -> None:
-    """基础字段永远存在，缺失时补空串 —— 下游不必写 getattr 兜底。"""
     data = event_to_dict(FakeEnum("UNKNOWN"))
     for key in EVENT_BASE_FIELDS:
         assert key in data
@@ -136,17 +122,11 @@ def test_every_projection_has_base_fields() -> None:
 
 
 def test_unknown_event_types_are_reported_but_not_fatal() -> None:
-    """未知类型只报告、不抛异常：框架升级新增事件时投影层应透传而不是丢帧。"""
     assert unknown_event_types([{"type": "FUTURE_EVENT"}]) == ["FUTURE_EVENT"]
     assert contract_error({"type": "FUTURE_EVENT"}) is None
 
 
 def test_frontend_handlers_are_covered_by_event_types() -> None:
-    """前端 handler 消费的每个 type 都必须登记在 `EVENT_TYPES`。
-
-    反过来不要求：后端有些事件（如内部 delta）前端暂时不渲染。
-    这条测试的失败信息会直接列出缺失的 type。
-    """
     pattern = re.compile(r"^  ([A-Z][A-Z0-9_]+):", re.MULTILINE)
     consumed: set[str] = set()
     for path in sorted(_HANDLERS.glob("*.ts")):

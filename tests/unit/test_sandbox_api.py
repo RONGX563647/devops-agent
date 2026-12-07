@@ -1,5 +1,3 @@
-"""执行面 HTTP 面：状态 / 诊断 / 重试，以及未装配 manager 时的兜底。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -17,8 +15,6 @@ from devops_agent.execution.manager import SandboxManager
 
 
 class _FakeLocal(LocalWorkspace):
-    """不落盘的本机替身：只计初始化/关闭次数。"""
-
     async def initialize(self) -> None:
         return None
 
@@ -74,11 +70,6 @@ def test_retry_endpoint_returns_status(tmp_path: Path) -> None:
 
 
 def test_retry_endpoint_calls_recovery_port(tmp_path: Path) -> None:
-    """重试端点必须走恢复端口：应用级错误标记只有它能清掉。
-
-    少了这一步，「重试」只清了 manager 缓存，而 `sandbox_error` 还在 —— 对话
-    端点继续 503，用户只能重启进程。
-    """
     manager = _manager(SandboxPolicy(mode="local"))
     called: list[str] = []
 

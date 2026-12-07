@@ -1,10 +1,3 @@
-"""输入准备的降级语义测试。
-
-本模块的全部价值就是「失败即退化」：附件读不到、保险箱锁着、解析管线炸了，
-都不能让这一轮对话失败。所以每条降级分支都必须有用例 —— 否则改着改着就会
-有人把 `except` 删掉，而线上表现是「偶发对话失败」，很难反向定位到这里。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -15,15 +8,11 @@ from devops_agent.conversation.application import input_prep
 
 
 class _BrokenStore:
-    """模拟附件存储不可用。"""
-
     def load(self, ids: list[str]) -> list[Any]:
         raise RuntimeError("attachment store down")
 
 
 class _BrokenVault:
-    """模拟保险箱不可解锁。"""
-
     def put(self, name: str, value: str, *, source: str) -> None:
         raise RuntimeError("vault locked")
 
@@ -58,6 +47,5 @@ def test_redact_failure_falls_back_to_raw_text(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_vault_failure_is_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """存不下凭据只是「下次还要问用户要」，不能让这一轮中断。"""
     monkeypatch.setattr(input_prep, "get_vault", _BrokenVault)
     assert input_prep.save_secret("api_key", "sk-x") is None

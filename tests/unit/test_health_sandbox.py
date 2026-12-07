@@ -1,5 +1,3 @@
-"""`/health.sandbox` 与 required 失败时的 503。"""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -102,7 +100,6 @@ def test_ready_unknown_without_manager() -> None:
 
 
 def test_no_sandbox_error_does_not_block() -> None:
-    """没有执行面错误时守卫是空操作，请求继续走到后续校验。"""
     original = app.state.sandbox_error
     app.state.sandbox_error = None
     try:

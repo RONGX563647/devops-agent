@@ -1,5 +1,3 @@
-"""集成测试：从工厂装配到网关调用的最小闭环。"""
-
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient

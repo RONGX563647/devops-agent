@@ -1,5 +1,3 @@
-"""工具 backend 注入与 tool_cwd 透传（Docker 执行面的接线点）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -17,12 +15,6 @@ _REMOTE_HELPER = "/root/.agentscope/_glob_helper.py"
 
 
 class _RemoteBackend:
-    """非 `LocalBackend` 的替身：POSIX 拼接 + 记录 argv（模拟容器内 backend）。
-
-    `Glob` 用 `isinstance(backend, LocalBackend)` 决定解释器与脚本路径，
-    所以「远端」必须用真不是 `LocalBackend` 的替身，不能拿 LocalBackend 冒充。
-    """
-
     def __init__(self, root: str = "/workspace") -> None:
         self._root = root
         self.calls: list[list[str]] = []
@@ -51,8 +43,6 @@ class _RemoteBackend:
 
 
 class _CapturingLocal(LocalBackend):
-    """本机 backend 的替身：只截获 argv，不真的去跑脚本。"""
-
     def __init__(self) -> None:
         super().__init__()
         self.calls: list[list[str]] = []
@@ -81,7 +71,6 @@ def _backends(toolkit: Toolkit) -> dict[str, object]:
 
 
 def test_injected_backend_is_shared(tmp_path: Path) -> None:
-    """Docker 模式：六个工具共用一个无状态 backend。"""
     shared = LocalBackend()
     toolkit = build_toolkit_for(
         _ALL, tmp_path, backend_factory=lambda: shared, tool_cwd="/workspace"
@@ -107,10 +96,6 @@ def _call_glob(toolkit: Toolkit) -> None:
 
 
 def test_remote_glob_helper_uses_container_path(tmp_path: Path) -> None:
-    """远端 backend 不能用宿主安装路径：容器里解析成 `/workspace/E:\\…` 必失败。
-
-    断言落在 argv 上而不是私有属性上——「路径对了、解释器错了」同样找不到文件。
-    """
     backend = _RemoteBackend()
     toolkit = build_toolkit_for(
         ["glob"], tmp_path, backend_factory=lambda: backend, tool_cwd="/workspace"
@@ -124,11 +109,6 @@ def test_remote_glob_helper_uses_container_path(tmp_path: Path) -> None:
 
 
 def test_local_backend_from_a_factory_keeps_the_host_path(tmp_path: Path) -> None:
-    """注入的 backend 是本机 backend 时，路径必须跟着解释器回到宿主。
-
-    回归点：判据若用「有没有注入 factory」，这一组合会得到
-    `sys.executable + /root/.agentscope/_glob_helper.py` —— 宿主上没有这个文件。
-    """
     backend = _CapturingLocal()
     toolkit = build_toolkit_for(["glob"], tmp_path, backend_factory=lambda: backend)
     _call_glob(toolkit)
@@ -140,7 +120,6 @@ def test_local_backend_from_a_factory_keeps_the_host_path(tmp_path: Path) -> Non
 
 
 def test_default_backends_stay_local_and_distinct(tmp_path: Path) -> None:
-    """不注入时保持既有语义：每个工具独占一个锚在工作目录的 backend。"""
     toolkit = build_toolkit_for(["grep", "glob"], tmp_path)
 
     async def inspect() -> tuple[str, str, object, object]:

@@ -1,9 +1,3 @@
-"""环境变量 Broker：统一解析、声明完备、非法值可见、密钥脱敏。
-
-这一层存在的理由是「能不能回答『有哪些变量、怎么解析、能不能读』」——
-原先 52 个变量散在 31 个模块里直读 `os.environ`，三个问题都答不上来。
-"""
-
 from __future__ import annotations
 
 import os
@@ -14,7 +8,6 @@ from devops_agent.config import environment as env
 
 
 def test_bool_semantics_are_unified(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`1/true/yes/on` 都算真；空串与其它值算假。"""
     for raw in ("1", "true", "TRUE", "yes", "on"):
         monkeypatch.setenv("DEVOPS_AGENT_ENABLE_SEARCH", raw)
         assert env.env_bool("DEVOPS_AGENT_ENABLE_SEARCH") is True, raw
@@ -31,7 +24,7 @@ def test_unset_bool_uses_declared_default(monkeypatch: pytest.MonkeyPatch) -> No
 def test_list_and_path_split(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEVOPS_AGENT_WORKSPACE_LOCAL_ROOTS", " /a , /b ")
     assert env.env_list("DEVOPS_AGENT_WORKSPACE_LOCAL_ROOTS") == ["/a", "/b"]
-    # 路径列表按平台分隔符拆：Windows 是 `;`，POSIX 是 `:`（与 permission.compile 一致）
+
     monkeypatch.setenv("DEVOPS_AGENT_WORKDIRS", f"/x{os.pathsep}/y")
     assert env.env_paths("DEVOPS_AGENT_WORKDIRS") == ["/x", "/y"]
 
@@ -46,13 +39,11 @@ def test_optional_distinguishes_unset_from_empty(monkeypatch: pytest.MonkeyPatch
 
 
 def test_undeclared_variable_raises() -> None:
-    """读未声明的变量是编程错误，不能静默返回空串。"""
     with pytest.raises(env.UnknownEnv):
         env.env_str("DEVOPS_AGENT_TOTALLY_UNKNOWN")
 
 
 def test_dynamic_names_are_allowed() -> None:
-    """provider 的 `env:NAME` 指向任意变量名：允许，但只能通过 Broker 读。"""
     assert env.env_dynamic("DEVOPS_AGENT_KEY_SOMETHING") == ""
     assert env.env_dynamic("DEVOPS_AGENT_API_KEY") == env.env_str("DEVOPS_AGENT_API_KEY")
 

@@ -1,8 +1,3 @@
-"""权限端点测试：档位校验、挂起、确认幂等、pending 归属校验。
-
-用一个「第一次调用就挂起」的假运行时驱动完整链路，不发真实模型请求。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -24,8 +19,6 @@ client = TestClient(app)
 
 
 class ParkRuntime:
-    """第一次 stream 结束时留下一条待确认调用；resume 后清空并结束。"""
-
     def __init__(self) -> None:
         self.pending: list[dict[str, Any]] = []
         self.resumed: list[list[Any]] = []
@@ -57,7 +50,7 @@ def park_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     runtime = ParkRuntime()
     app.state.runtime = runtime
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "perm.db"))
-    # 测试断言的是「默认白名单」，不能继承本机 .env 里显式开放的档位
+
     monkeypatch.delenv("DEVOPS_AGENT_PERMISSION_PROFILES", raising=False)
     try:
         yield runtime
@@ -96,7 +89,6 @@ def test_permissions_listing_includes_unrestricted(park_runtime: ParkRuntime) ->
 def test_requesting_unavailable_profile_is_403(
     park_runtime: ParkRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """收窄可用集后，越权档位必须显式拒绝，不能静默降级 —— 否则用户以为自己在放开档。"""
     monkeypatch.setenv("DEVOPS_AGENT_PERMISSION_PROFILES", "readonly,workspace,execute,auto")
     resp = client.post(
         "/run/stream",
@@ -109,7 +101,6 @@ def test_requesting_unavailable_profile_is_403(
 def test_switch_permission_applies_to_live_session(
     park_runtime: ParkRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """运行中切档走热替换：实例不变，且能说明生效范围。"""
     seen: list[str] = []
     monkeypatch.setattr(
         park_runtime,
@@ -131,7 +122,6 @@ def test_switch_permission_applies_to_live_session(
 def test_switch_permission_validates_whitelist_and_session(
     park_runtime: ParkRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """切档不是提权后门：未开放档仍 403，路径与 body 的会话必须一致。"""
     monkeypatch.setenv("DEVOPS_AGENT_PERMISSION_PROFILES", "readonly,workspace,execute,auto")
     forbidden = client.post(
         "/api/session/s1/permission",
@@ -145,15 +135,13 @@ def test_switch_permission_validates_whitelist_and_session(
         json={"session_id": "s2", "permission": "readonly"},
     )
     assert mismatch.status_code == 400
-    # 400 是「请求自相矛盾」（路径与 body 各说一套），与「不是你的会话」（403）有意区分：
-    # 前者是调用方拼错，后者是越权，前端与排障需要的反应不同。
+
     assert mismatch.json()["detail"] == "request_mismatch"
 
 
 def test_switch_permission_without_live_session_is_honest(
     park_runtime: ParkRuntime,
 ) -> None:
-    """没有正在跑的实例时不谎称立即生效：下一轮按新档装配。"""
     resp = client.post(
         "/api/session/nobody/permission",
         json={"session_id": "nobody", "permission": "readonly"},
@@ -166,7 +154,6 @@ def test_switch_permission_without_live_session_is_honest(
 def test_confirm_honors_permission_switched_while_parked(
     park_runtime: ParkRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """确认卡片上切档后点允许：按新档执行，不再锁死发起轮。"""
     seen: list[str] = []
     monkeypatch.setattr(
         park_runtime,
@@ -198,7 +185,7 @@ def test_stream_parks_instead_of_done(park_runtime: ParkRuntime) -> None:
     assert parked["run_id"] > 0
     assert parked["tool_calls"][0]["tool_call_id"] == "c1"
     assert parked["tool_calls"][0]["risk"] == "danger"
-    # 挂起时必须没有 done：前端据此区分「等确认」和「已完成」
+
     assert "event: done" not in body
 
     with repo.connect() as conn:
@@ -241,7 +228,7 @@ def test_confirm_resumes_same_run(park_runtime: ParkRuntime) -> None:
 
     done = [frame for frame in _frames(body) if frame.get("type") == "RUN_DONE"]
     assert done and done[0]["run_id"] == run_id
-    # 高危命令的服务端降级：prefix 请求被改成 once，不会沉淀成永久放行
+
     assert park_runtime.resumed[0][0].confirmed is True
     assert park_runtime.resumed[0][0].scope == "prefix"
 
@@ -254,7 +241,6 @@ def test_confirm_resumes_same_run(park_runtime: ParkRuntime) -> None:
 
 
 def test_confirm_is_idempotent(park_runtime: ParkRuntime) -> None:
-    """双击「允许一次」只能执行一次。"""
     run_id = int(_park(_post_stream({"session_id": "s1", "user_input": "删掉 dist"}))["run_id"])
     payload = {
         "session_id": "s1",
@@ -277,17 +263,13 @@ def test_confirm_rejects_empty_results(park_runtime: ParkRuntime) -> None:
 
 
 def test_bump_asks_counts_per_run(park_runtime: ParkRuntime) -> None:
-    """重复 ASK 只能按 run 计数 —— 换写法重试会产生新的 tool_call_id。"""
     run_id = int(_park(_post_stream({"session_id": "s1", "user_input": "x"}))["run_id"])
     with repo.connect() as conn:
-        # 挂起时已经计过一次
         assert repo.bump_asks(conn, run_id) == 2
         assert repo.bump_asks(conn, run_id) == 3
 
 
 class ReParkRuntime(ParkRuntime):
-    """被批准后又要求确认一次：用来验证超限后的自动拒绝兜底。"""
-
     async def resume(self, decisions: list[Any]) -> AsyncIterator[dict[str, Any]]:
         self.resumed.append(list(decisions))
         if any(item.confirmed for item in decisions):
@@ -301,7 +283,6 @@ class ReParkRuntime(ParkRuntime):
 
 
 def test_ask_limit_auto_rejects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一 run 反复确认超过上限后，服务端自动拒绝，不再弹卡片。"""
     original = app.state.runtime
     runtime = ReParkRuntime()
     app.state.runtime = runtime
@@ -324,19 +305,12 @@ def test_ask_limit_auto_rejects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     assert "RUN_PARKED" not in body
     assert "event: done" in body
-    # 第一次是用户的批准，第二次是服务端自动发出的拒绝
+
     assert runtime.resumed[0][0].confirmed is True
     assert all(item.confirmed is False for item in runtime.resumed[1])
 
 
 class StuckRuntime(ParkRuntime):
-    """模拟框架的保护逻辑：挂起没结清就再开跑，会抛「received no event」。
-
-    真实报错来自 `Agent._check_incoming_event`：它数着还有 N 个调用在等结果，
-    而新事件里没有确认结果，于是直接抛错，整轮变成 RUN_ERROR。
-    假运行时必须照着抛，否则「结清挂起」这段代码被删掉测试也发现不了。
-    """
-
     async def stream(self, session_id: str, user_input: str) -> AsyncIterator[dict[str, Any]]:
         if self.pending:
             raise RuntimeError(
@@ -350,11 +324,6 @@ class StuckRuntime(ParkRuntime):
 def test_new_message_after_park_settles_previous(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """卡片弹出后没作答就发新消息：先把旧的按拒绝结清，新版照常跑起来。
-
-    这是用户报的「运行失败 / Agent is waiting for 1 tool calls ... but received
-    no event」的直接回归测试。
-    """
     original = app.state.runtime
     runtime = StuckRuntime()
     app.state.runtime = runtime
@@ -369,20 +338,13 @@ def test_new_message_after_park_settles_previous(
 
     assert "RUN_ERROR" not in body, body
     assert "received no event" not in body
-    # 结清必须是拒绝：没批准的调用不能因为「又发了一条消息」被放行
+
     assert runtime.resumed and all(item.confirmed is False for item in runtime.resumed[0])
 
 
 def test_confirm_disconnect_marks_run_finished(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """续跑途中断连：run 必须落终态，不能停在「已解挂、ended_at 为空」。
-
-    这是改造前真实存在的缺口 —— 收尾逻辑有两份，主链路有断连兜底、确认续跑没有。
-    现在两者共用 `lease.SessionLease.close()`，本用例钉住这条。
-    模拟方式与主链路一致：直接驱动生成器，`aclose()` 触发 GeneratorExit
-    （它不是 Exception，只有 finally 能兜住）。
-    """
     original = app.state.runtime
     app.state.runtime = ParkRuntime()
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "resume-abort.db"))
@@ -400,9 +362,9 @@ def test_confirm_disconnect_marks_run_finished(
                 request,
             )
             iterator = cast(AsyncIterator[str], response.body_iterator)
-            await iterator.__anext__()  # 首帧注释心跳
-            frame = await iterator.__anext__()  # resume 的第一条 data 帧
-            await iterator.aclose()  # 模拟客户端断开
+            await iterator.__anext__()
+            frame = await iterator.__anext__()
+            await iterator.aclose()
             return frame
 
         frame = asyncio.run(drive())

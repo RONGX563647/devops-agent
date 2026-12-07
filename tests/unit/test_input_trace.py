@@ -1,5 +1,3 @@
-"""输入解析的对外契约：事件形状、落库完整性与 API 读取。"""
-
 from pathlib import Path
 
 import pytest
@@ -76,14 +74,14 @@ def test_recorder_persists_every_stage_including_skips(tmp_path: Path) -> None:
         stages = repo.list_input_stages(conn, run_id)
     assert [stage.stage for stage in stages] == [stage.stage for stage in prepared.stages]
     assert [stage.seq for stage in stages] == list(range(len(stages)))
-    assert any(stage.status == "skip" for stage in stages)  # 无改动阶段照样落库
+    assert any(stage.status == "skip" for stage in stages)
     assert all(stage.run_id == run_id for stage in stages)
 
 
 def test_recorder_ignores_stage_when_run_not_started(tmp_path: Path) -> None:
     recorder = RunRecorder(db_path=tmp_path / "x.db", domain="debug", model="m")
     recorder.consume(ev.stage_event(next(iter(prepare("x", workspace_root=None).stages)), _STAMP))
-    assert recorder.finish() == -1  # 未开始即未落库，不抛错
+    assert recorder.finish() == -1
 
 
 @pytest.fixture

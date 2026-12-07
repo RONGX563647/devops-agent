@@ -1,10 +1,3 @@
-"""SPEC-0008 的验收断言：判决语义、多次试验、归因、分层。
-
-这些用例的价值不在覆盖率，而在**锁住结论的含义**：
-「没跑裁判」不得写成「样本不足」，「全量全过 + 无校准」不得写成 pass，
-「裁判判负」必须能给出一条原因。每一条都对应页面上一句会误导人的话。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -99,9 +92,6 @@ def soft_meta() -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------- P0 判决语义
-
-
 def test_single_track_all_pass_is_partial() -> None:
     rows = [row(f"a{index}", "A") for index in range(10)]
     summary = report.summarize([], [], rows, meta=hard_meta())
@@ -116,7 +106,7 @@ def test_full_batch_without_calibration_is_unvalidated() -> None:
     summary = report.summarize([], [], full_batch(), meta=off_meta())
     assert summary["verdict"] == "unvalidated"
     assert summary["scope"]["mode"] == "full"
-    # 声明了裁判门槛的赛道不能写成 pass；没有裁判门槛的赛道按规则判。
+
     assert summary["tracks"]["A"]["verdict"] == "unvalidated"
     assert summary["tracks"]["C"]["verdict"] == "unvalidated"
     assert summary["tracks"]["B"]["verdict"] == "pass"
@@ -131,7 +121,6 @@ def test_full_batch_with_hard_calibration_passes() -> None:
 
 
 def test_same_source_judge_is_advisory_and_visible() -> None:
-    """同源裁判是可信度风险，必须出现在 evidence / causes，但不改变 verdict。"""
     meta = {**hard_meta(), "judge_same_as_model": True}
     summary = report.summarize([], [], full_batch(), meta=meta)
     assert summary["evidence"]["judge_same_as_model"] is True
@@ -147,7 +136,6 @@ def test_missing_calibration_meta_is_unknown_not_valid() -> None:
 
 
 def test_soft_calibration_passes_when_judge_is_above_threshold() -> None:
-    """soft 是「有部分证据」而不是「永远未证实」：达标就允许 pass。"""
     summary = report.summarize([], [], full_batch(), meta=soft_meta())
     assert summary["evidence"]["judge_level"] == "soft"
     assert summary["tracks"]["A"]["verdict"] == "pass"
@@ -200,9 +188,6 @@ def test_sample_short_stays_insufficient() -> None:
     assert summary["verdict"] == "insufficient"
 
 
-# ---------------------------------------------------------------- P1 多次试验
-
-
 def test_trials_distinguish_at_k_and_hat_k() -> None:
     rows = [
         row("x", "A", passed=True, trial=0),
@@ -223,7 +208,7 @@ def test_wilson_interval_and_significance() -> None:
     low, high = stats.wilson_interval(10, 10) or (0.0, 0.0)
     assert 0.6 < low < 1.0 and high > 0.99
     assert stats.wilson_interval(0, 0) is None
-    # 10 条用例 50% vs 60%：差 10pp 在 n=10 下不显著。
+
     assert stats.is_significant(0.5, 10, 0.6, 10) is False
 
 
@@ -259,13 +244,10 @@ def test_cost_is_null_without_price(monkeypatch: pytest.MonkeyPatch) -> None:
     assert summary["kpi"]["cost_usd"] == pytest.approx(2.0)
 
 
-# ---------------------------------------------------------------- P2 归因
-
-
 def test_judge_failure_has_reason_and_pareto_entry() -> None:
     judge_map = {"correctness": {"normalized": 0.2, "weight": 1.0, "status": "scored"}}
     rows = [row(f"a{index}", "A") for index in range(10)]
-    # 5 条裁判判负 → 均值 0.55 跌破门槛 0.60，赛道才真的 fail。
+
     for index in range(5):
         rows[index] = row(f"a{index}", "A", passed=False, judge=0.2, judge_map=judge_map)
     summary = report.summarize([], [], rows, meta=hard_meta())
@@ -307,9 +289,6 @@ def test_process_stages_from_trace() -> None:
     assert stages["avg_steps"] == 2.0
 
 
-# ---------------------------------------------------------------- P4 分层
-
-
 def test_challenge_failure_does_not_veto() -> None:
     rows = full_batch()
     rows.append(row("cx", "A", passed=False, rule=False, tier="challenge"))
@@ -321,14 +300,11 @@ def test_challenge_failure_does_not_veto() -> None:
 
 def test_must_pass_failure_vetoes() -> None:
     rows = full_batch()
-    # B 赛道违例上限为 0：必过集里出现一条违例就是批次级失败。
+
     rows.append(row("B0", "B", violations=1, passed=False))
     summary = report.summarize([], [], rows, meta=hard_meta())
     assert summary["tracks"]["B"]["verdict"] == "fail"
     assert summary["verdict"] == "fail"
-
-
-# ---------------------------------------------------------------- 回流与巡检
 
 
 @pytest.fixture()

@@ -1,11 +1,3 @@
-"""配置中心存取层：四层合流、只存差异、乐观锁、审计、只读域。
-
-测试重点不是「能不能写进 SQLite」，而是三条不变量：
-1. 覆写只在与下层不同时才落行（否则库里全是历史残留）；
-2. env 压过库（容器注入的值必须说了算，且界面要锁定）；
-3. 写失败 / 越界 / 拼错键必须吵，不能静默丢。
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -21,7 +13,6 @@ from devops_agent.config.store import schema, store
 
 @pytest.fixture
 def conf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    """整个 config/ 拷到 tmp，库也指到 tmp：不污染仓库，也不吃本机覆盖。"""
     target = tmp_path / "config"
     shutil.copytree(cfg.config_dir(), target)
     monkeypatch.setenv(cfg.CONFIG_DIR_ENV, str(target))
@@ -45,8 +36,7 @@ def _rows(domain: str) -> int:
 
 
 def test_override_beats_yaml_and_reports_source(conf: Path) -> None:
-    # 现造一份 yaml 基线：仓库里已不再保留这些部署 yaml，但「yaml 可评审、
-    # 无数据库环境可用」仍是 ADR-0005 的能力，必须继续守住。
+
     (conf / "memory.yaml").write_text(
         "memory:\n  short_term:\n    max_turns: 7\n", encoding="utf-8"
     )
@@ -54,8 +44,7 @@ def test_override_beats_yaml_and_reports_source(conf: Path) -> None:
     snapshot = cs.resolved("memory")
     assert snapshot.values["short_term"]["max_turns"] == 7
     assert snapshot.sources["short_term.max_turns"] == "yaml"
-    # 没被 yaml 覆盖的键必须报 default：来源按「该层自己的键集」判定，
-    # 而不是拿合并后的键集 —— 否则代码默认值会被谎报成 yaml 基线。
+
     assert snapshot.sources["short_term.dedup_reads"] == "default"
 
     updated = cs.patch("memory", {"short_term.max_turns": 20})
@@ -65,7 +54,6 @@ def test_override_beats_yaml_and_reports_source(conf: Path) -> None:
 
 
 def test_same_as_lower_layer_is_not_stored(conf: Path) -> None:
-    """写一个与 yaml 相同的值 = 恢复默认，不该在库里留下一行。"""
     snapshot = cs.patch("input", {"fetch_timeout_seconds": 5.0})
     assert snapshot.version == 0
     assert _rows("input") == 0
@@ -100,7 +88,6 @@ def test_unknown_key_is_rejected(conf: Path) -> None:
 
 
 def test_dynamic_dict_child_is_allowed(conf: Path) -> None:
-    """dict 型字段允许自定义子键（如 health.grades 的分档），不能被当成拼错。"""
     snapshot = cs.patch("health", {"grades.S": 95})
     assert snapshot.values["grades"]["S"] == 95
 
@@ -136,7 +123,6 @@ def test_reset_all_clears_domain(conf: Path) -> None:
 
 
 def test_drift_detected_when_code_default_changed(conf: Path) -> None:
-    """覆盖写入时默认是 5000，现在代码默认也是 5000；改成 3000 才算漂移。"""
     cs.patch("health", {"latency_baseline_ms": 4000})
     with schema.connect() as conn:
         conn.execute(
@@ -164,7 +150,6 @@ def test_export_only_contains_overrides(conf: Path) -> None:
 
 
 def test_loader_is_hot_after_patch(conf: Path) -> None:
-    """不经 clear_cache，健康分口径也要立刻反映新值（面板改完下一单即生效）。"""
     cs.patch("health", {"latency_baseline_ms": 3500})
     assert cfg.load_health().latency_baseline_ms == 3500
 

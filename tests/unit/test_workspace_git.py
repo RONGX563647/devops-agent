@@ -1,5 +1,3 @@
-"""Git 导入与删除语义（SPEC-0021 A3/A11）。"""
-
 from __future__ import annotations
 
 import subprocess
@@ -57,9 +55,8 @@ def _service(tmp_path: Path, **policy: object) -> WorkspaceService:
 def test_git_import_records_commit_and_disables_hooks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A3：Git 导入 managed=true、base_commit 非空、core.hooksPath 被禁用。"""
     bare = _seed_repo(tmp_path)
-    # 远端白名单只放行网络形态；测试用本地裸仓，直接替掉校验函数
+
     monkeypatch.setattr(git, "validate_remote_url", lambda url: url)
     service = _service(tmp_path)
     workspace = service.create_git("repo", str(bare))
@@ -79,7 +76,6 @@ def test_git_import_records_commit_and_disables_hooks(
 def test_dirty_clone_delete_requires_force_and_writes_patch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A11：脏的克隆工作区先 409；force 删除前落 patch，目录被清理。"""
     bare = _seed_repo(tmp_path)
     monkeypatch.setattr(git, "validate_remote_url", lambda url: url)
     service = _service(tmp_path)
@@ -95,7 +91,6 @@ def test_dirty_clone_delete_requires_force_and_writes_patch(
 
 
 def test_remote_url_forms() -> None:
-    """远端只接受 https / ssh / git@host:path，拒绝 file:// 与本地路径。"""
     assert git.validate_remote_url("https://example.com/a.git")
     assert git.validate_remote_url("ssh://git@example.com/a.git")
     assert git.validate_remote_url("git@example.com:a.git")

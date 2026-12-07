@@ -1,5 +1,3 @@
-"""配置 CLI 与新增读接口：doctor / tree / env / resolved。"""
-
 from __future__ import annotations
 
 import json

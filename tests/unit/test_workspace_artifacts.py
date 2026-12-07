@@ -1,9 +1,3 @@
-"""回灌 patch 的取用闭环（SPEC-0026 §6.3）。
-
-只钉四件事：列表能区分截断文件；apply 先 check 再落盘；冲突返回 409；
-prune 只删超过保留期的文件。全部用真实 git，不 mock 子进程。
-"""
-
 from __future__ import annotations
 
 import os
@@ -48,9 +42,8 @@ def _artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _patch_for(repo: Path, workspace_id: str, name: str = "manual-s1.patch") -> Path:
-    """改一个已跟踪文件生成 patch，再把宿主恢复到原状。"""
     (repo / "README.md").write_text("changed\n", encoding="utf-8", newline="\n")
-    # sandbox_kit.git 会 strip 输出，patch 少一个换行就会 corrupt；这里取原始 stdout。
+
     body = subprocess.run(
         ["git", "-C", str(repo), "diff"], capture_output=True, text=True, check=True
     ).stdout

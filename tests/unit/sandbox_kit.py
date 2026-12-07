@@ -1,16 +1,3 @@
-"""沙箱测试工具：一个「本机替身沙箱」+ 造仓库的小函数。
-
-`Shell` 把 `exec_shell` 直接跑在本机 `sh` 上、`read_file` / `write_file` 直接
-读写文件。于是 git / split / head 都是**真的**，测的是真实的分块拼接与分支行为，
-而不是「mock 被调用了几次」。
-
-代价是依赖 PATH 里的 POSIX 工具（Git for Windows 自带）。换来的是能钉住三个用
-mock 永远发现不了的坑：分块顺序、`_fetch` 的 upstream 取错分支、空仓重播的
-`rm -rf`。前两个都已在这套测试里抓到过真 bug。
-
-模块名不以 `test_` 开头，pytest 不会收集它。
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -23,8 +10,6 @@ SH = shutil.which("sh") or "sh"
 
 
 class Shell:
-    """本机替身沙箱：命令真跑，文件真写。"""
-
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
         self.writes: list[str] = []
@@ -59,7 +44,6 @@ class Shell:
 
 
 def git(root: Path, *args: str) -> str:
-    """跑一次 git 并返回 stdout（失败即抛，测试里不需要容错）。"""
     done = subprocess.run(  # noqa: S603 - 同上
         ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
     )
@@ -67,7 +51,6 @@ def git(root: Path, *args: str) -> str:
 
 
 def make_repo(root: Path, *, extra: dict[str, str] | None = None) -> Path:
-    """建一个有初始提交的真仓库（宿主侧）。"""
     root.mkdir(parents=True, exist_ok=True)
     git(root, "init", "-q")
     git(root, "config", "user.email", "host@local")
@@ -83,5 +66,4 @@ def make_repo(root: Path, *, extra: dict[str, str] | None = None) -> Path:
 
 
 def posix(path: Path) -> str:
-    """`sh` 认正斜杠；Windows 的反斜杠在单引号脚本里是转义符。"""
     return path.as_posix()

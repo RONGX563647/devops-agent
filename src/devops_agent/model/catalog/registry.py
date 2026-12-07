@@ -48,14 +48,17 @@ def is_loopback(host: str) -> bool:
         return False
 
 
-def check_url(url: str) -> None:
-    if not url:
-        return
-    parts = urlsplit(url)
+def _check_scheme(parts: Any) -> None:
     if parts.scheme not in {"http", "https"}:
         raise ProviderError("base_url", f"协议必须是 http/https，收到 {parts.scheme or '空'}")
+
+
+def _check_credentials(parts: Any) -> None:
     if parts.username or parts.password:
         raise ProviderError("base_url", "不允许把凭据写在 URL 里（user:pass@host）")
+
+
+def _check_host(parts: Any) -> None:
     if not parts.hostname:
         raise ProviderError("base_url", "缺少主机名")
     if parts.scheme == "http" and not is_loopback(parts.hostname):
@@ -65,10 +68,31 @@ def check_url(url: str) -> None:
         )
 
 
+def check_url(url: str) -> None:
+    if not url:
+        return
+    parts = urlsplit(url)
+    _check_scheme(parts)
+    _check_credentials(parts)
+    _check_host(parts)
+
+
 def _require(raw: dict[str, Any], key: str, where: str) -> Any:
     if key not in raw or raw[key] in (None, ""):
         raise ProviderError(f"{where}.{key}", "必填项缺失")
     return raw[key]
+
+
+def _parse_model_item(item: Any, spot: str) -> ManualModel | None:
+    if isinstance(item, str):
+        return ManualModel(name=item) if item else None
+    if not isinstance(item, dict):
+        raise ProviderError(spot, "应为字符串或映射")
+    name = _require(item, "name", spot)
+    size = item.get("context_size")
+    if size is not None and not isinstance(size, int):
+        raise ProviderError(f"{spot}.context_size", "应为整数")
+    return ManualModel(name=str(name), context_size=size, label=str(item.get("label") or ""))
 
 
 def _parse_models(raw: Any, where: str) -> tuple[ManualModel, ...]:
@@ -76,23 +100,12 @@ def _parse_models(raw: Any, where: str) -> tuple[ManualModel, ...]:
         return ()
     if not isinstance(raw, list):
         raise ProviderError(f"{where}.models", "应为列表")
-    items: list[ManualModel] = []
+    parsed: list[ManualModel] = []
     for index, item in enumerate(raw):
-        spot = f"{where}.models[{index}]"
-        if isinstance(item, str):
-            if item:
-                items.append(ManualModel(name=item))
-            continue
-        if not isinstance(item, dict):
-            raise ProviderError(spot, "应为字符串或映射")
-        name = _require(item, "name", spot)
-        size = item.get("context_size")
-        if size is not None and not isinstance(size, int):
-            raise ProviderError(f"{spot}.context_size", "应为整数")
-        items.append(
-            ManualModel(name=str(name), context_size=size, label=str(item.get("label") or ""))
-        )
-    return tuple(items)
+        model = _parse_model_item(item, f"{where}.models[{index}]")
+        if model is not None:
+            parsed.append(model)
+    return tuple(parsed)
 
 
 def _parse_discover(raw: Any, where: str) -> str:
@@ -106,36 +119,49 @@ def _parse_discover(raw: Any, where: str) -> str:
     return value
 
 
-def parse_provider(raw: Any, index: int) -> ProviderSpec:
-    where = f"providers[{index}]"
-    if not isinstance(raw, dict):
-        raise ProviderError(where, "应为映射")
+def _provider_id(raw: dict[str, Any], where: str) -> str:
     pid = str(_require(raw, "id", where))
     if not ID_PATTERN.match(pid):
         raise ProviderError(
             f"{where}.id", f"{pid!r} 不合法（小写字母/数字/下划线/中划线，≤32 字符）"
         )
-    kind = str(_require(raw, "kind", where))
+    return pid
 
+
+def _provider_kind(raw: dict[str, Any], where: str) -> str:
+    kind = str(_require(raw, "kind", where))
     from devops_agent.model.catalog.kinds import KINDS
 
     if kind not in KINDS:
         raise ProviderError(
             f"{where}.kind", f"未知协议 {kind!r}；合法值：{', '.join(sorted(KINDS))}"
         )
-    url = str(raw.get("base_url") or "")
-    check_url(url)
+    return kind
+
+
+def _provider_key(raw: dict[str, Any], where: str, pid: str) -> str:
     key = raw.get("api_key")
     if key in (None, ""):
         raise ProviderError(f"{where}.api_key", "必填（env:NAME / none / 字面量）")
-    key = str(key)
-    if not key.startswith("env:") and key != "none":
+    value = str(key)
+    if not value.startswith("env:") and value != "none":
         logger.warning("providers.%s.api_key 是字面量，建议改为 env:NAME", pid)
+    return value
+
+
+def parse_provider(raw: Any, index: int) -> ProviderSpec:
+    where = f"providers[{index}]"
+    if not isinstance(raw, dict):
+        raise ProviderError(where, "应为映射")
+    pid = _provider_id(raw, where)
+    kind = _provider_kind(raw, where)
+    url = str(raw.get("base_url") or "")
+    check_url(url)
     return ProviderSpec(
         id=pid,
         kind=kind,
         base_url=url,
-        api_key=key,
+        api_key=_provider_key(raw, where, pid),
         label=str(raw.get("label") or ""),
         discover=_parse_discover(raw.get("discover"), where),
         models=_parse_models(raw.get("models"), where),
@@ -228,23 +254,39 @@ def _settings(catalog_raw: dict[str, Any], default: str) -> CatalogSettings:
     )
 
 
-def _build(raw: dict[str, Any]) -> Registry:
+def _registry_entries(raw: dict[str, Any]) -> list[Any]:
     entries = raw.get("providers") or []
     if not isinstance(entries, list):
         raise ProviderError("providers", "应为列表")
-    if not entries:
-        return Registry((anonymous_provider(),), DEFAULT_ID, CatalogSettings())
+    return entries
 
-    specs = _parse_all(entries)
-    catalog_raw = raw.get("catalog") or {}
-    if not isinstance(catalog_raw, dict):
-        raise ProviderError("catalog", "应为映射")
+
+def _default_id(
+    raw: dict[str, Any], catalog_raw: dict[str, Any], specs: tuple[ProviderSpec, ...]
+) -> str:
     default = str(raw.get("default") or catalog_raw.get("default") or specs[0].id)
     known = {spec.id for spec in specs}
     if default not in known:
         raise ProviderError(
             "default", f"{default!r} 不在 providers 里；可用：{', '.join(sorted(known))}"
         )
+    return default
+
+
+def _catalog_settings(raw: dict[str, Any]) -> dict[str, Any]:
+    catalog_raw = raw.get("catalog") or {}
+    if not isinstance(catalog_raw, dict):
+        raise ProviderError("catalog", "应为映射")
+    return catalog_raw
+
+
+def _build(raw: dict[str, Any]) -> Registry:
+    entries = _registry_entries(raw)
+    if not entries:
+        return Registry((anonymous_provider(),), DEFAULT_ID, CatalogSettings())
+    specs = _parse_all(entries)
+    catalog_raw = _catalog_settings(raw)
+    default = _default_id(raw, catalog_raw, specs)
     return Registry(specs, default, _settings(catalog_raw, default))
 
 

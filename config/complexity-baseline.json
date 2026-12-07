@@ -31,34 +31,6 @@
       "_superseded_reads": 9,
       "trim_messages": 10
     },
-    "src/devops_agent/model/catalog/admin.py": {
-      "_reassign": 9
-    },
-    "src/devops_agent/model/catalog/cache.py": {
-      "_from_disk": 10
-    },
-    "src/devops_agent/model/catalog/cards.py": {
-      "match": 10
-    },
-    "src/devops_agent/model/catalog/discover.py": {
-      "discover": 10
-    },
-    "src/devops_agent/model/catalog/normalize.py": {
-      "_gemini": 9,
-      "_int": 10
-    },
-    "src/devops_agent/model/catalog/registry.py": {
-      "_build": 10,
-      "_parse_models": 10,
-      "check_url": 9,
-      "parse_provider": 9
-    },
-    "src/devops_agent/model/settings/bounds.py": {
-      "_check_schema_value": 9
-    },
-    "src/devops_agent/model/settings/resolve.py": {
-      "_apply_capability": 10
-    },
     "src/devops_agent/permission/paths.py": {
       "check": 9
     },

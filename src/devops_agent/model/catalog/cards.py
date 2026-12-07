@@ -58,20 +58,32 @@ def cards_for(kind: str) -> list[object]:
     return list(_load(kind, _mtime(kind)))
 
 
+def _exact(cards: list[object], model: str) -> object | None:
+    return next((card for card in cards if getattr(card, "name", "") == model), None)
+
+
+def _prefix(cards: list[object], model: str) -> object | None:
+    prefixed = [card for card in cards if model.startswith(getattr(card, "name", ""))]
+    if not prefixed:
+        return None
+    prefixed.sort(key=lambda card: (-len(getattr(card, "name", "")), getattr(card, "name", "")))
+    return prefixed[0]
+
+
+def _normalized(cards: list[object], model: str) -> object | None:
+    target = normalize_name(model)
+    return next(
+        (card for card in cards if normalize_name(getattr(card, "name", "")) == target), None
+    )
+
+
 def match(cards: list[object], model: str) -> tuple[object | None, str]:
     if not model or not cards:
         return None, "none"
-    for card in cards:
-        if getattr(card, "name", "") == model:
-            return card, "exact"
-    prefixed = [card for card in cards if model.startswith(getattr(card, "name", ""))]
-    if prefixed:
-        prefixed.sort(key=lambda card: (-len(getattr(card, "name", "")), getattr(card, "name", "")))
-        return prefixed[0], "prefix"
-    target = normalize_name(model)
-    for card in cards:
-        if normalize_name(getattr(card, "name", "")) == target:
-            return card, "normalized"
+    for strategy, label in ((_exact, "exact"), (_prefix, "prefix"), (_normalized, "normalized")):
+        card = strategy(cards, model)
+        if card is not None:
+            return card, label
     return None, "none"
 
 

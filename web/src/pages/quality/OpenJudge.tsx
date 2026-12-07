@@ -1,11 +1,3 @@
-/**
- * OpenJudge 评测视图的编排层：查询、URL 参数、下钻路由都在这里，
- * 展示细节下放给 `run/` 下的组件。
- *
- * URL 是唯一视图状态：批次页、用例页、筛选条件都能从地址栏还原，
- * 分享一个链接看到的就是同一批数据。
- */
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -38,7 +30,6 @@ import { SuitesCard } from './run/SuitesCard';
 import { TrackTable } from './run/TrackTable';
 
 const PAGE_SIZES = [10, 20, 50, 100];
-/** 批次一页 20 条：一屏能扫完，又不会一次拉几百个 chip。 */
 const BATCH_PAGE = 20;
 
 function parsePageSize(raw: string | null): number {
@@ -50,7 +41,6 @@ function parseOffset(raw: string | null): number {
   return Math.max(0, Number(raw ?? 0) || 0);
 }
 
-/** jsdom 里没有 scrollIntoView；有也不保证接受 options，逐层防护。 */
 function reveal(node: HTMLElement | null): void {
   if (!node || typeof node.scrollIntoView !== 'function') return;
   try {
@@ -80,7 +70,6 @@ export function OpenJudge({ focusScoreFlow = false }: { focusScoreFlow?: boolean
           if (value) next.set(key, value);
           else next.delete(key);
         }
-        // 用例页与批次页各自独立：改一个不能把另一个悄悄重置成首页。
         if (!('offset' in changes)) next.delete('offset');
         return next;
       }, { replace: true });
@@ -177,7 +166,6 @@ export function OpenJudge({ focusScoreFlow = false }: { focusScoreFlow?: boolean
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // 从概览点「看评分流程」进来时才滚过去：直接打开这个视图不该抢焦点。
   useEffect(() => {
     if (!focusScoreFlow || !summary) return;
     const timer = window.setTimeout(() => {
@@ -201,10 +189,6 @@ export function OpenJudge({ focusScoreFlow = false }: { focusScoreFlow?: boolean
     [queryClient, updateParams],
   );
 
-  /**
-   * 定位一条失败用例：先按赛道缩小范围翻页找行（不再写死 500 条），
-   * 找到后再决定抽屉默认停在哪一页签。
-   */
   const locateFailure = useCallback(
     async (failure: OjFailure, tab?: DrawerTab) => {
       if (activeId === null) return;
@@ -243,7 +227,6 @@ export function OpenJudge({ focusScoreFlow = false }: { focusScoreFlow?: boolean
     [activeId, rows, queryClient],
   );
 
-  /** 门禁/阶段下钻：按点击的那一项筛失败，而不是永远跳第一条。 */
   const inspect = useCallback(
     (scope: InspectScope) => {
       const target = pickFailure(summary?.failures ?? [], scope);
@@ -273,7 +256,6 @@ export function OpenJudge({ focusScoreFlow = false }: { focusScoreFlow?: boolean
       .catch(() => setToast('复制失败，请手动选择命令'));
   }, []);
 
-  /** 回流：把线上出过问题的用例变成一条草稿，人工确认后才进必过集。 */
   const backfill = useCallback(
     async (failure: OjFailure) => {
       if (activeId === null) return;

@@ -1,12 +1,3 @@
-/**
- * 运行策略里的一个域（SPEC-0022 §4.2 / §9）。
- *
- * 相对旧实现的四处改动，都是针对「139 行同构输入框」这个根因：
- * 1. 分组可折叠（原生 `<details>`），默认只展开前两组 —— 记忆域 39 个键不再一次铺满。
- * 2. 组内搜索：按路径与中文名过滤，找不到时明确说「没有匹配」。
- * 3. 标签用中文名 + 原键名（见 `ConfigField`），来源用文字徽标。
- * 4. 操作条 sticky 在底部，改完不用滚到表单末尾找保存。
- */
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,7 +16,6 @@ const HOT_LABEL = {
   restart: '重启进程后生效',
 } as const;
 
-/** 分组名的中文：yaml 段名直接当标题仍然是「读列名」。 */
 const GROUP_TITLES: Record<string, string> = {
   '': '常规',
   weights: '权重',
@@ -257,14 +247,12 @@ export function DomainEditor({ domain, onDirtyChange }: Props) {
     );
   }
   if (!data) {
-    // 骨架屏：整块空白会被读成「这个域没有参数」
     return (
       <div className="cfg-skeleton" aria-busy="true" aria-label="正在读取配置">
         <span /><span /><span /><span />
       </div>
     );
   }
-  // key 带版本：换域或别人改过之后重挂，草稿不会跨版本残留
   return (
     <EditorBody key={`${data.domain}:${data.version}`} data={data} onDirtyChange={onDirtyChange} />
   );

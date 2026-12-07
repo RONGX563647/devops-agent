@@ -1,8 +1,3 @@
-/** 工作区文案工具：错误码翻译与路径压缩。
- *
- * 这些函数是「后端只说错误码」和「用户要看到下一步」之间唯一的翻译层，
- * 所以覆盖的是映射本身，而不是渲染。
- */
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/http';
 import { basename, errorText, repoName, shortPath, sourceDetail, sourceLabel } from './meta';
@@ -45,7 +40,6 @@ describe('工作区文案', () => {
     expect(repoName('git@github.com:acme/demo.git')).toBe('demo');
     expect(sourceDetail({ source: 'git', branch: 'main' })).toBe('受管克隆 · main');
     expect(sourceDetail({ source: 'local', branch: '' })).toBe('原地引用');
-    // 工作树是第三种来源：既不是克隆也不是原地引用，分支一定带出来
     expect(sourceLabel({ source: 'worktree' })).toBe('本地工作树');
     expect(sourceDetail({ source: 'worktree', branch: 'agent/demo-1a2b' })).toBe(
       '工作树 · agent/demo-1a2b',

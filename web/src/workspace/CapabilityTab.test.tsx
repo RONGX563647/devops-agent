@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-/** 能力页的三块内容各有来源，用例分别盯：工具的就绪标注、技能的折叠、
- * MCP 的未生效原因，以及能力中心不可用时的降级（不能整页白掉）。 */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -204,7 +202,6 @@ describe('会话能力页', () => {
 
     renderTab();
 
-    // 能力卡与未生效块都会出现这个名字：等它到位，再断言徽章与原因
     expect((await screen.findAllByText('github')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('本会话未生效')).toBeTruthy();
     expect(await screen.findByText('当前权限档不允许')).toBeTruthy();

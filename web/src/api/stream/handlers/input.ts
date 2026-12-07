@@ -1,5 +1,3 @@
-/** 输入解析、上下文预算与压缩事件。 */
-
 import type { EventHandler } from '../state';
 import { eventAt, patchStep, upsertStep } from '../state';
 import { parseStepId, parseSummary, toParseStage } from '../parse';
@@ -7,7 +5,6 @@ import { beginCompression, closeCompression } from '../compression';
 
 /** 事件注册表：新增该族事件类型在此登记，键为 SSE 事件的 type。 */
 export const INPUT_HANDLERS: Record<string, EventHandler> = {
-  // 输入解析：先建父行，再逐阶段补明细，END 把总账写进 detail。
   INPUT_PARSE_START: (s, e) => ({
     ...s,
     steps: upsertStep(s.steps, {
@@ -24,7 +21,6 @@ export const INPUT_HANDLERS: Record<string, EventHandler> = {
     const id = parseStepId(e);
     const stage = toParseStage(e);
     const found = s.steps.find((item) => item.id === id);
-    // 同一阶段重复到达时覆盖而不是追加，保证 stage 在父行里唯一
     const stages = [...(found?.parseStages ?? []).filter((item) => item.stage !== stage.stage), stage];
     return {
       ...s,
@@ -57,8 +53,6 @@ export const INPUT_HANDLERS: Record<string, EventHandler> = {
     };
   },
 
-  // 上下文预算与压缩：圆环与压缩时间线全靠这三类帧。
-  // 预算在流最开始到达一次；压缩帧由后端钩子在每次推理前的检查中发出。
   CONTEXT_BUDGET: (s, e) => ({
     ...s,
     contextThreshold: e.threshold ?? s.contextThreshold,
@@ -67,7 +61,6 @@ export const INPUT_HANDLERS: Record<string, EventHandler> = {
   CONTEXT_COMPRESSION_START: (s, e) => ({
     ...s,
     contextThreshold: e.threshold ?? s.contextThreshold,
-    // 压缩前这一刻的占用就是圆环该显示的当前值
     contextTokens: e.before_tokens ?? s.contextTokens,
     compressions: [...s.compressions, beginCompression(s, e)],
   }),

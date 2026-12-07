@@ -1,9 +1,3 @@
-"""上下文压缩可观测性测试：钩子采集、帧顺序、装配。
-
-这些用例不碰真实模型：token 计数与上下文都由假对象提供，
-要验证的是「压缩发生时前端能看到什么」。
-"""
-
 import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
@@ -25,8 +19,6 @@ from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime
 
 
 class FakeModel:
-    """只提供压缩链路需要的两个属性：窗口大小与计数能力。"""
-
     context_size = 128000
 
     def __init__(self, tokens: int = 0, fail: bool = False) -> None:
@@ -68,7 +60,6 @@ def _run(coro: Any) -> Any:
 
 
 def test_context_budget_uses_trigger_ratio_and_window() -> None:
-    """阈值必须与框架口径一致：0.8 × 128000 = 102400。"""
     frame = context_budget(FakeAgent())  # type: ignore[arg-type]
     assert frame == {
         "type": CONTEXT_BUDGET,
@@ -79,7 +70,6 @@ def test_context_budget_uses_trigger_ratio_and_window() -> None:
 
 
 def test_context_budget_survives_missing_model_size() -> None:
-    """模型没有 context_size 时退回默认窗口，不抛异常。"""
 
     class Bare:
         context_config = ContextConfig()
@@ -90,19 +80,17 @@ def test_context_budget_survives_missing_model_size() -> None:
 
 
 def test_count_tokens_returns_zero_when_counting_fails() -> None:
-    """计数失败只影响展示，绝不能让压缩主流程炸掉。"""
     agent = FakeAgent(fail_count=True)
     assert _run(count_context_tokens(agent)) == 0  # type: ignore[arg-type]
 
 
 def test_middleware_reports_compressed_when_summary_changes() -> None:
-    """真压缩：START 带检查前 token，END 带压缩后 token 与摘要长度。"""
     agent = FakeAgent(tokens=103053)
     sink = CompressionSink()
     middleware = CompressionMiddleware(sink)
 
     async def next_handler(**_kwargs: Any) -> None:
-        # 模拟框架把上下文压成摘要
+
         agent.state.summary = "摘要" * 100
         agent.model.tokens = 21000
 
@@ -127,10 +115,6 @@ def test_middleware_reports_compressed_when_summary_changes() -> None:
 
 
 def test_middleware_marks_noop_when_below_threshold() -> None:
-    """没到阈值：框架直接 return，END 里 compressed 必须是 False。
-
-    前端据此只画真正压缩的记录，不然每轮推理都会刷一条空记录。
-    """
     agent = FakeAgent(tokens=5000, summary="旧摘要")
     sink = CompressionSink()
     middleware = CompressionMiddleware(sink)
@@ -152,7 +136,6 @@ def test_middleware_marks_noop_when_below_threshold() -> None:
 
 
 def test_stream_emits_budget_then_drains_compression_frames() -> None:
-    """流顺序：预算帧在最前，压缩帧紧跟触发它的框架事件之后。"""
 
     class E:
         def __init__(self, kind: str) -> None:
@@ -169,7 +152,7 @@ def test_stream_emits_budget_then_drains_compression_frames() -> None:
             self._agent = self
 
         async def reply_stream(self, msg: object) -> AsyncIterator[object]:
-            # 模拟压缩钩子在这次事件的处理过程中写入
+
             sink.emit({"type": CONTEXT_COMPRESSION_START, "before_tokens": 103053})
             yield E("REPLY_START")
             yield E("REPLY_END")
@@ -188,7 +171,6 @@ def test_stream_emits_budget_then_drains_compression_frames() -> None:
 
 
 def test_stream_without_sink_keeps_event_sequence_unchanged() -> None:
-    """Echo/测试替身不挂 sink 时不得凭空多出预算帧。"""
 
     class E:
         def __init__(self, kind: str) -> None:
@@ -211,7 +193,6 @@ async def _collect(source: AsyncIterator[dict[str, Any]]) -> list[dict[str, Any]
 
 
 def test_build_runtime_wires_compression_middleware(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """装配层必须真的把中间件挂到 Agent 上，并且运行时持有同一个 sink。"""
     monkeypatch.setenv("DEVOPS_AGENT_API_KEY", "sk-test")
     monkeypatch.setenv("DEVOPS_AGENT_BASE_URL", "https://example.com/v1")
     monkeypatch.setenv("DEVOPS_AGENT_MODEL", "qwen-test")
@@ -224,7 +205,6 @@ def test_build_runtime_wires_compression_middleware(tmp_path, monkeypatch) -> No
 
 @pytest.mark.parametrize("ratio", [0.5, 0.9])
 def test_context_budget_respects_custom_trigger_ratio(ratio: float) -> None:
-    """阈值不是写死的：换 trigger_ratio 后前端拿到的数字必须跟着变。"""
     agent = FakeAgent()
     agent.context_config = ContextConfig(trigger_ratio=ratio)
     assert context_budget(agent)["threshold"] == int(ratio * 128000)  # type: ignore[arg-type]

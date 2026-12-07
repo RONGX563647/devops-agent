@@ -1,9 +1,3 @@
-/**
- * 运行栏：发起一次在线评测并跟踪进度。
- *
- * 单飞锁由服务端保证：撞到已有任务时返回 409，`detail.run_id` 指向正在跑的那个。
- * 这里不把 409 当错误弹出来，而是直接挂上去继续轮询 —— 用户要的是进度，不是提示。
- */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -32,7 +26,6 @@ const STATUS_TEXT: Record<string, string> = {
   cancelled: '已取消',
 };
 
-/** 默认值刻意保守：10 条、不跑裁判，避免一次误点烧掉额度。 */
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 30;
 const MAX_SELECTED = 30;
@@ -53,7 +46,6 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : '请求失败';
 }
 
-/** 409 时取出正在跑的任务 id；其它错误返回 null。 */
 function conflictRunId(err: unknown): number | null {
   if (!(err instanceof ApiError) || err.status !== 409) return null;
   const detail = err.detail as OjRunConflictDetail | null;
@@ -66,7 +58,6 @@ interface CasePickerProps {
   onClear: () => void;
 }
 
-/** 失败用例多选面板：只列历史批次里失败过的用例，按 id IR 取题库元数据。 */
 function CasePicker({ selected, onToggle, onClear }: CasePickerProps) {
   const [search, setSearch] = useState('');
   const query = useQuery({
@@ -83,7 +74,6 @@ function CasePicker({ selected, onToggle, onClear }: CasePickerProps) {
     return <p className="muted">失败用例不可用</p>;
   }
 
-  // 失败用例 id 来自各批次 summary.failures（单一来源），再去题库取元数据。
   const failedIds = new Set(
     batches.data.items.flatMap((batch) =>
       (batch.summary?.failures ?? []).map((failure) => failure.case_id),
@@ -143,7 +133,6 @@ function CasePicker({ selected, onToggle, onClear }: CasePickerProps) {
 }
 
 interface RunBarProps {
-  /** 批次落库后回调：父组件据此切到新批次。 */
   onFinished: (batchId: number) => void;
 }
 

@@ -1,5 +1,3 @@
-"""观测 API 端到端单测（TestClient + tmp_path 隔离 DB）。"""
-
 from pathlib import Path
 
 import pytest
@@ -15,7 +13,6 @@ client = TestClient(app)
 
 @pytest.fixture
 def db(monkeypatch: object, tmp_path: Path) -> Path:
-    """把 DB 指到临时目录，灌入两条 run 与若干 span。"""
     path = tmp_path / "obs.db"
     monkeypatch.setenv(repo.DB_PATH_ENV, str(path))  # type: ignore[attr-defined]
     clear_cache()
@@ -82,8 +79,8 @@ def test_list_runs_and_filters(db: Path) -> None:
     body = resp.json()
     assert body["total"] == 2
     assert len(body["items"]) == 2
-    assert body["items"][0]["session_id"] == "s2"  # 倒序
-    # 失败原因必须随 run 一起返回：老数据的 span 里没有 error，只剩这一份
+    assert body["items"][0]["session_id"] == "s2"
+
     assert body["items"][0]["error"] == "ClientDisconnected: 客户端断开，本轮中止"
     assert body["items"][1]["error"] == ""
 
@@ -120,7 +117,6 @@ def test_run_health(db: Path) -> None:
 
 
 def test_run_health_explains_every_dimension(db: Path) -> None:
-    """单次健康分要能回答「为什么是这个分」：等级、置信度、每维扣分项都在。"""
     body = client.get("/api/runs/1/health").json()
     assert body["version"] == "v2"
     assert body["grade"] in {"A", "B", "C", "D", "F"}
@@ -130,7 +126,7 @@ def test_run_health_explains_every_dimension(db: Path) -> None:
     assert execution["label"] == "执行健康"
     assert execution["value"] == 100.0
     assert execution["items"] and execution["items"][0]["label"] == "运行状态"
-    # 一次模型调用 → 预算就是首步基准
+
     assert body["model_calls"] == 1
     assert body["budget_ms"] == 5000
     assert body["actual_ms"] == 2000
@@ -144,7 +140,7 @@ def test_metrics_health_aggregates_distribution(db: Path) -> None:
     assert len(body["distribution"]) == 10
     assert set(body["dimensions"]) == {"execution", "efficiency", "quality", "safety"}
     assert body["weights"]["execution"] == 0.35
-    # 没有 correctness 评分 → quality 无均值，也不该出现在拖分排行里
+
     assert body["dimensions"]["quality"]["avg"] is None
     assert all(row["key"] != "quality" for row in body["deficits"])
     assert body["grades"]
@@ -159,7 +155,7 @@ def test_metrics_health_limit_is_bounded(db: Path) -> None:
 def test_metrics_breakdown(db: Path) -> None:
     body = client.get("/api/metrics/breakdown").json()
     assert body["outcome"] == {"total": 2, "success": 1, "failed": 1, "running": 0}
-    # 没有工具/权限 span 时不编造比率
+
     assert body["tool"]["calls"] == 0
     assert body["tool"]["failure_rate"] is None
     assert body["permission"]["deny_rate"] is None
@@ -167,10 +163,10 @@ def test_metrics_breakdown(db: Path) -> None:
     assert body["model"]["avg_tokens_per_call"] == 150
     assert body["tokens"]["input"] == 160
     assert body["tokens"]["output"] == 70
-    # 输入量在、缓存量为 0 → 命中率是 0%，但「有没有缓存数据」要单独说清
+
     assert body["tokens"]["cache_hit_rate"] == 0.0
     assert body["tokens"]["cache_recorded"] is False
-    # 失败原因取 run.error 原文，kind=run 标明来源
+
     assert body["failures"] == [
         {
             "reason": "ClientDisconnected: 客户端断开，本轮中止",
@@ -225,7 +221,6 @@ def test_feedback_and_trends(db: Path) -> None:
 
 
 def test_feedback_rejects_unknown_dimension(db: Path) -> None:
-    """非法评测维度应在入口被拒（422），不污染 DB。"""
     bad = client.post("/api/feedback/1", json={"score": 1.0, "dimension": "not_a_dimension"})
     assert bad.status_code == 422
     trends = client.get("/api/eval/trends").json()
@@ -233,7 +228,6 @@ def test_feedback_rejects_unknown_dimension(db: Path) -> None:
 
 
 def _add_span(db: Path, **overrides: object) -> int:
-    """往临时库里补一条 span：新指标的测试要能自己造样本。"""
     base: dict[str, object] = {
         "id": None,
         "run_id": 1,
@@ -253,7 +247,6 @@ def _add_span(db: Path, **overrides: object) -> int:
 
 
 def test_failure_clusters_include_span_errors(db: Path) -> None:
-    """工具失败也要进失败原因榜：只聚 run.error 会漏掉全部工具报错。"""
     _add_span(
         db,
         type="tool",
@@ -267,7 +260,6 @@ def test_failure_clusters_include_span_errors(db: Path) -> None:
 
 
 def test_metrics_cost_unpriced_model_is_not_free(db: Path) -> None:
-    """没配单价 → cost 为 None、总额 None，不能按 0 元计入。"""
     _add_span(db, input_tokens=1000, output_tokens=500, ttft_ms=800)
     body = client.get("/api/metrics/cost").json()
     assert body["priced_models"] == 0
@@ -275,7 +267,7 @@ def test_metrics_cost_unpriced_model_is_not_free(db: Path) -> None:
     assert body["total_cost"] is None
     assert body["models"][0]["cost"] is None
     assert body["models"][0]["priced"] is False
-    # TTFT 只有一条样本：均值给得出，p95 没有分位可言
+
     assert body["ttft"] == {"avg": 800, "p95": None, "samples": 1}
     assert body["tool_ms"]["samples"] == 0
 
@@ -283,7 +275,6 @@ def test_metrics_cost_unpriced_model_is_not_free(db: Path) -> None:
 def test_metrics_cost_uses_configured_prices(
     db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """按 yaml 单价算：输入/输出分别计价，按模型分开统计。"""
     cfg = tmp_path / "cfg"
     cfg.mkdir()
     (cfg / "model_prices.yaml").write_text(
@@ -291,7 +282,7 @@ def test_metrics_cost_uses_configured_prices(
         encoding="utf-8",
     )
     monkeypatch.setenv("DEVOPS_AGENT_CONFIG_DIR", str(cfg))
-    # 库里原有 qwen span 的 token 分拆是 0，再补一条有分拆的，合计 1000 入 / 500 出
+
     _add_span(db, input_tokens=1000, output_tokens=500, ttft_ms=800)
 
     body = client.get("/api/metrics/cost").json()
@@ -299,7 +290,7 @@ def test_metrics_cost_uses_configured_prices(
     assert qwen["calls"] == 2
     assert qwen["input_tokens"] == 1000
     assert qwen["output_tokens"] == 500
-    # (1000 × 2 + 500 × 8) / 1e6 = 0.006
+
     assert qwen["cost"] == 0.006
     assert body["total_cost"] == 0.006
     assert body["currency"] == "CNY"
@@ -312,11 +303,6 @@ def test_metrics_cost_rejects_bad_limit(db: Path) -> None:
 
 
 def test_metrics_filter_by_workspace(db: Path) -> None:
-    """工作区过滤：runs 与 span 口径都只算归属该工作区的运行。
-
-    span 表本身没有 workspace_id，仓库层必须通过 run_id 子查询归属，
-    否则工作区视图会把别的库的工具失败、token 与耗时一起算进来。
-    """
     with repo.connect(db) as conn:
         run_id = repo.create_run(
             conn,

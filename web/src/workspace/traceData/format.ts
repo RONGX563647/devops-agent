@@ -1,8 +1,5 @@
-/** 轨迹视图的文本与 diff 格式化。 */
-
 import type { ProcessEntry, TraceDiff } from '../../types';
 
-/** Edit / Write 的 diff 单侧最多展示的行数。 */
 const MAX_DIFF_LINES = 14;
 
 export function toMs(value?: string | null): number {
@@ -61,7 +58,6 @@ export function summarizeArgs(args?: string): string {
       }
     }
   } catch {
-    // 不是 JSON（旧数据或纯文本入参）：按原文压一行
   }
   return compact(raw, 64);
 }
@@ -80,10 +76,8 @@ export function summarizeResult(
   return `${failed}${head}${suffix}`;
 }
 
-/** 只有写入类工具才有「旧串 → 新串」可比。 */
 const DIFF_TOOLS = /^(edit|write|multiedit|notebookedit)$/i;
 
-/** 按顺序取第一个字符串字段：不同版本的写入工具字段名不一致。 */
 function pickString(record: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
     const value = record[key];

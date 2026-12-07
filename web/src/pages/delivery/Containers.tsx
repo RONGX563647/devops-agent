@@ -1,4 +1,3 @@
-/** 容器：左侧服务列表 + 右侧常驻详情（状态 / 日志 / 环境变量 / 重启与删除）。 */
 import { useState } from 'react';
 import { formatAgo } from '../../workspace/time';
 import { ContainerDetailPanel } from './components/ContainerDetailPanel';

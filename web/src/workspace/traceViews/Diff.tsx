@@ -1,5 +1,3 @@
-/** Edit / Write 的增删行 diff。 */
-
 import type { TraceStep } from '../../types';
 
 export function Diff({ step }: { step: TraceStep }) {

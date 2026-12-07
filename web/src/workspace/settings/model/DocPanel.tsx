@@ -1,9 +1,3 @@
-/**
- * 模型参数页的右栏（SPEC-0022 §7.1）：常驻说明 + 实时影响 + 四层来源链。
- *
- * 「影响」必须说具体数字，否则就退化成「调大更贵」这种正确的废话。数字全部
- * 来自后端（`derived` / `catalog`），前端只做单位与句式包装 —— 口径只能有一处。
- */
 import type { CatalogBlock, ModelDerived, ModelLayer, ModelValues } from '../../../types';
 import { formatTokens } from '../../ContextRing';
 import type { ParamDoc } from '../docs';
@@ -16,15 +10,12 @@ interface Props {
   derived?: ModelDerived;
   catalog?: CatalogBlock;
   error?: string;
-  /** 该字段在草稿里被改过：说明右栏数字是预览值。 */
   live: boolean;
-  /** 收起状态：保留节点但隐藏，`aria-controls` 仍有目标。 */
   hidden?: boolean;
 }
 
 const RISK_LABEL = { low: '低风险', mid: '中等风险', high: '高风险' } as const;
 
-/** 哪些字段会改变「最坏请求数」：与后端 `worst_case_attempts` 的口径一致。 */
 const ATTEMPT_FIELDS = new Set(['max_iters', 'model_max_retries', 'agent_max_retries']);
 const THRESHOLD_FIELDS = new Set(['trigger_ratio', 'reserve_ratio', 'context_size']);
 

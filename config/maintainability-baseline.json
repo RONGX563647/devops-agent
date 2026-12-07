@@ -1,0 +1,113 @@
+{
+  "description": "结构可维护性指数基线（注释不参与评分）：MI 只允许上升；达到下限的文件从基线删除，防止基线腐烂。",
+  "files": {
+    "src/devops_agent/capability/service.py": {
+      "complexity": 201,
+      "mi": 0.0,
+      "sloc": 530,
+      "volume": 2477
+    },
+    "src/devops_agent/evaluation/benchmark.py": {
+      "complexity": 90,
+      "mi": 11.28,
+      "sloc": 330,
+      "volume": 1248
+    },
+    "src/devops_agent/evaluation/cli.py": {
+      "complexity": 75,
+      "mi": 17.09,
+      "sloc": 282,
+      "volume": 584
+    },
+    "src/devops_agent/evaluation/memory/harness.py": {
+      "complexity": 72,
+      "mi": 16.69,
+      "sloc": 224,
+      "volume": 1561
+    },
+    "src/devops_agent/evaluation/metrics.py": {
+      "complexity": 81,
+      "mi": 17.17,
+      "sloc": 205,
+      "volume": 1180
+    },
+    "src/devops_agent/execution/manager.py": {
+      "complexity": 159,
+      "mi": 0.0,
+      "sloc": 430,
+      "volume": 2036
+    },
+    "src/devops_agent/memory/observer.py": {
+      "complexity": 73,
+      "mi": 19.05,
+      "sloc": 208,
+      "volume": 865
+    },
+    "src/devops_agent/memory/short_term.py": {
+      "complexity": 95,
+      "mi": 8.86,
+      "sloc": 326,
+      "volume": 2300
+    },
+    "src/devops_agent/model/catalog/admin.py": {
+      "complexity": 69,
+      "mi": 19.94,
+      "sloc": 190,
+      "volume": 1023
+    },
+    "src/devops_agent/model/catalog/registry.py": {
+      "complexity": 74,
+      "mi": 18.41,
+      "sloc": 207,
+      "volume": 1036
+    },
+    "src/devops_agent/telemetry/adapters/sqlite/recorder/recorder.py": {
+      "complexity": 81,
+      "mi": 15.59,
+      "sloc": 228,
+      "volume": 1423
+    },
+    "src/devops_agent/tooling/guard.py": {
+      "complexity": 74,
+      "mi": 17.59,
+      "sloc": 191,
+      "volume": 1743
+    },
+    "src/devops_agent/workspace/adapters/sandbox_runtime.py": {
+      "complexity": 111,
+      "mi": 3.24,
+      "sloc": 466,
+      "volume": 2365
+    },
+    "src/devops_agent/workspace/git.py": {
+      "complexity": 69,
+      "mi": 18.18,
+      "sloc": 214,
+      "volume": 1257
+    }
+  },
+  "max_methods_per_class": 20,
+  "method_limit_exempt": [
+    {
+      "class": "CapabilityService",
+      "file": "src/devops_agent/capability/service.py",
+      "methods": 45
+    },
+    {
+      "class": "SandboxManager",
+      "file": "src/devops_agent/execution/manager.py",
+      "methods": 41
+    },
+    {
+      "class": "RunRecorder",
+      "file": "src/devops_agent/telemetry/adapters/sqlite/recorder/recorder.py",
+      "methods": 26
+    },
+    {
+      "class": "WorkspaceService",
+      "file": "src/devops_agent/workspace/service.py",
+      "methods": 29
+    }
+  ],
+  "min": 20.0
+}

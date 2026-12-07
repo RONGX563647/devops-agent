@@ -1,5 +1,3 @@
-/** 题库卡片：每个赛道的规模、门禁阈值与最近一批结论。 */
-
 import { useQuery } from '@tanstack/react-query';
 import { fetchOpenJudgeSuites } from '../../../api/client';
 import { formatPercent } from '../format';

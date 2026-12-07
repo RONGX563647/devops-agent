@@ -1,9 +1,3 @@
-"""会话并发自述：多 worker 必须可见，而不是靠日志碰运气。
-
-`SessionRegistry` 的锁与 Agent 实例都在进程内，`session_states` 又是整份覆盖写。
-这里验证 `/health.session` 与启动告警对同一组环境变量给出一致结论。
-"""
-
 from __future__ import annotations
 
 import logging
@@ -49,7 +43,6 @@ def test_uvicorn_workers_env_is_also_read(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_invalid_worker_value_falls_back_to_single(monkeypatch: pytest.MonkeyPatch) -> None:
-    """拼错的 env 不能把部署判成多进程；按单进程处理并保持 safe=true。"""
     _clear_workers(monkeypatch)
     monkeypatch.setenv("WEB_CONCURRENCY", "two")
     assert concurrency_status()["safe"] is True

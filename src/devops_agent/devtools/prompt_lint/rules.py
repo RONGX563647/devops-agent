@@ -5,7 +5,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from string import Formatter
 
-from devops_agent.contract import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
+from devops_agent.contract import (
+    GITOPS_TOOL_NAMES,
+    READONLY_TOOL_NAMES,
+    WRITE_TOOL_NAMES,
+    tool_display_name,
+)
 from devops_agent.conversation import profile_note as runtime_profile_note
 from devops_agent.conversation import prompt as runtime_prompt
 from devops_agent.evaluation import Case
@@ -15,10 +20,10 @@ policy_note = runtime_profile_note.policy_note
 _TOOL_PROMPT = runtime_prompt._TOOL_PROMPT
 DEFAULT_SYSTEM_PROMPT = runtime_prompt.DEFAULT_SYSTEM_PROMPT
 
-ALL_TOOL_NAMES: tuple[str, ...] = (*READONLY_TOOL_NAMES, *WRITE_TOOL_NAMES)
+ALL_TOOL_NAMES: tuple[str, ...] = (*READONLY_TOOL_NAMES, *WRITE_TOOL_NAMES, *GITOPS_TOOL_NAMES)
 
 
-_TOOL_WORDS: dict[str, str] = {name: name.capitalize() for name in ALL_TOOL_NAMES}
+_TOOL_WORDS: dict[str, str] = {name: tool_display_name(name) for name in ALL_TOOL_NAMES}
 
 
 _EXPECTED_PLACEHOLDERS = frozenset(

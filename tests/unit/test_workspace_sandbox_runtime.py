@@ -1,15 +1,3 @@
-"""绑定运行期验收（SPEC-0026 §7/§9/§12）。
-
-三块必须钉住的东西：
-
-1. **不许回落**（§9.2）：绑定过沙箱的工作区一旦落到 local，Agent 就在宿主那份
-   代码树上改，而用户以为改的是沙箱那份 —— 这是数据分叉，不是降级。两条路径
-   都要拦：模式解析就落 local，以及「解析成 opensandbox 但启动失败」。
-2. **seed 判据**（§5.4）：按宿主指纹决定要不要重播，不是「有没有指纹」；
-   否则要么每轮重推（`rm -rf` 抹掉沙箱改动），要么宿主新提交永远进不去。
-3. **删除顺序**（§7.3）：先回灌再销毁，回灌失败一律 409 且不动远端。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -53,10 +41,6 @@ def _service(tmp_path: Path) -> WorkspaceService:
 
 
 def _workspace(service: WorkspaceService, root: Path, name: str = "one") -> Workspace:
-    """本文件的用例都验证「沙箱绑定」；把来源标成 git 才会走绑定路径。
-
-    本地目录并存的用例见 `test_prepare_local_source_stays_local_under_remote_policy`。
-    """
     workspace = service.create_local(name, str(root), mode="in_place")
     with store.connect(service.db_path) as conn:
         conn.execute(
@@ -67,8 +51,6 @@ def _workspace(service: WorkspaceService, root: Path, name: str = "one") -> Work
 
 
 class _FakeWorkspace:
-    """够 build_target 用的 workspace 替身（本地分支）。"""
-
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
         self.closed = False
@@ -85,8 +67,6 @@ class _FakeWorkspace:
 
 
 class _Factory:
-    """记录每次构造：(模式, 宿主目录, bind_key)。"""
-
     def __init__(self, *, fail: bool = False) -> None:
         self.calls: list[tuple[str, str, str]] = []
         self.fail = fail
@@ -113,7 +93,6 @@ def _manager(
 
 
 def test_bound_workspace_never_falls_back_in_local_mode(tmp_path: Path) -> None:
-    """配置成 local 而工作区已绑定沙箱：直接拒绝，连工厂都不该被叫。"""
     factory = _Factory()
     manager = _manager(mode="local", factory=factory)
     with pytest.raises(SandboxUnavailable) as exc:
@@ -123,7 +102,6 @@ def test_bound_workspace_never_falls_back_in_local_mode(tmp_path: Path) -> None:
 
 
 def test_bound_workspace_never_falls_back_on_init_failure(tmp_path: Path) -> None:
-    """解析成 opensandbox 但启动失败：也不许退到 local（第二个漏点）。"""
     factory = _Factory(fail=True)
     manager = _manager(mode="opensandbox", factory=factory)
     with pytest.raises(SandboxUnavailable) as exc:
@@ -133,7 +111,6 @@ def test_bound_workspace_never_falls_back_on_init_failure(tmp_path: Path) -> Non
 
 
 def test_auto_with_none_state_is_allowed_to_fall_back(tmp_path: Path) -> None:
-    """从未建过沙箱（`state=none`）：宿主就是唯一副本，回落是合法的。"""
     factory = _Factory()
     manager = _manager(mode="auto", factory=factory, osb_ok=False)
     target = asyncio.run(
@@ -144,7 +121,6 @@ def test_auto_with_none_state_is_allowed_to_fall_back(tmp_path: Path) -> None:
 
 
 def test_auto_with_bound_state_refuses_local(tmp_path: Path) -> None:
-    """`auto` 探测全失败 + 已绑定：拒绝，而不是「先降级再说」。"""
     factory = _Factory()
     manager = _manager(mode="auto", factory=factory, osb_ok=False)
     with pytest.raises(SandboxUnavailable) as exc:
@@ -154,7 +130,6 @@ def test_auto_with_bound_state_refuses_local(tmp_path: Path) -> None:
 
 
 def test_bind_key_replaces_host_path_as_identity(tmp_path: Path) -> None:
-    """opensandbox 的身份是 `bind_key`：同键同宿主命中缓存，换键才会新建。"""
     factory = _Factory()
     manager = _manager(mode="opensandbox", factory=factory)
     kwargs = {"bind_key": "ws_a", "sandbox_state": "ready", "binding": True}
@@ -171,7 +146,6 @@ def test_bind_key_replaces_host_path_as_identity(tmp_path: Path) -> None:
 def test_tool_workdir_is_threaded_into_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """会话工作树路径必须落到 `tool_workdir`，否则模型还在仓库根上改。"""
     captured: dict[str, Any] = {}
 
     def fake_target(workspace: Any, host: Path, **kwargs: Any) -> Any:
@@ -202,7 +176,6 @@ def test_tool_workdir_is_threaded_into_target(
 
 
 def test_tool_workdir_three_modes(tmp_path: Path) -> None:
-    """无会话 / 非 git / 关掉每会话树都退回仓库根；git + 会话才给工作树。"""
     service = _service(tmp_path)
     git_root = make_repo(tmp_path / "gitrepo")
     plain_root = tmp_path / "plain"
@@ -219,7 +192,6 @@ def test_tool_workdir_three_modes(tmp_path: Path) -> None:
 
 
 def test_needs_seed_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """seed 判据：空指纹必播、空仓等首个提交、非 git 只播一次、git 比指纹。"""
     service = _service(tmp_path)
     root = make_repo(tmp_path / "repo")
     workspace = _workspace(service, root)
@@ -237,7 +209,7 @@ def test_needs_seed_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert sandbox_runtime._needs_seed(service, workspace.id, row(sandbox_seed.NO_COMMITS)) is True
     original = sandbox_seed.digest_of(root)
     assert sandbox_runtime._needs_seed(service, workspace.id, row(original)) is False
-    # 未提交改动不进指纹：bundle 只带 refs，改了也播不过去。
+
     (root / "README.md").write_text("dirty\n", encoding="utf-8")
     assert sandbox_seed.digest_of(root) == original
     assert sandbox_runtime._needs_seed(service, workspace.id, row(original)) is False
@@ -245,7 +217,6 @@ def test_needs_seed_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert sandbox_seed.digest_of(root) != original
     assert sandbox_runtime._needs_seed(service, workspace.id, row(original)) is True
 
-    # 空仓库：宿主还没有第一个提交时不重播（否则每轮 `git init`）
     empty = tmp_path / "empty"
     empty.mkdir()
     git(empty, "init", "-q")
@@ -257,7 +228,6 @@ def test_needs_seed_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     )
     assert sandbox_runtime._needs_seed(service, empty_ws.id, stale) is False
 
-    # 非 git：快照没有增量语义，播过就够
     plain_row = WorkspaceSandbox(
         workspace_id=plain_ws.id, state="ready", seed_digest=sandbox_seed.digest_of(plain)
     )
@@ -267,7 +237,6 @@ def test_needs_seed_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 def test_seed_marks_provisioning_before_pushing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """seed 期间状态是 `provisioning`：界面不能显示「ready 但没代码」。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -298,7 +267,6 @@ def test_seed_marks_provisioning_before_pushing(
 def test_converge_seeds_once_and_records_digest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """收敛一轮：seed → 指纹落库 → 第二轮不再重推（否则沙箱改动被冲掉）。"""
     monkeypatch.setattr(sandbox_seed, "BUNDLE", posix(tmp_path / "seed.bundle"))
     service = _service(tmp_path)
     root = make_repo(tmp_path / "repo")
@@ -327,12 +295,11 @@ def test_converge_seeds_once_and_records_digest(
 
     writes_after_first = len(shell.writes)
     asyncio.run(sandbox_runtime._converge(service, entry, target, ""))
-    assert len(shell.writes) == writes_after_first  # 第二轮一个字节都没推
+    assert len(shell.writes) == writes_after_first
     del remote
 
 
 def test_converge_preserves_behind_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """ff-only 没追上时写 `sandbox_seed_behind`；下一轮收敛不能把它清掉。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -364,7 +331,6 @@ def test_converge_preserves_behind_error(tmp_path: Path, monkeypatch: pytest.Mon
 def test_converge_marks_host_dirty_and_clears_after_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """宿主未提交改动播不进沙箱：写 `workspace_dirty`，提交后自动清掉。"""
     service = _service(tmp_path)
     root = make_repo(tmp_path / "repo")
     workspace = _workspace(service, root)
@@ -401,7 +367,6 @@ def test_converge_marks_host_dirty_and_clears_after_commit(
 def test_pre_delete_syncs_before_destroying(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """删除顺序：先回灌，再销毁；返回的 patch 路径要能被调用方拿到。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -435,7 +400,6 @@ def test_pre_delete_syncs_before_destroying(
 def test_pre_delete_refuses_when_sync_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """回灌失败就是 409，且**不许**销毁：销毁之后改动再也取不回来。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -462,7 +426,6 @@ def test_pre_delete_refuses_when_sync_fails(
 def test_pre_delete_without_history_still_destroys(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """没有 git 历史（导不出 patch）不该阻塞删除：那不是「有改动没取回」。"""
     service = _service(tmp_path)
     plain = tmp_path / "plain"
     plain.mkdir()
@@ -481,7 +444,6 @@ def test_pre_delete_without_history_still_destroys(
 
 
 def test_pre_delete_skips_unbound_workspace(tmp_path: Path) -> None:
-    """从未建过沙箱（`state=none`）：不动远端，也不假装同步过。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -493,7 +455,6 @@ def test_pre_delete_skips_unbound_workspace(tmp_path: Path) -> None:
 def test_unconfirmed_destroy_keeps_orphan_after_workspace_delete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """销毁未确认时留独立记录：工作区行被删掉后，`/health` 仍能看到风险。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -511,7 +472,6 @@ def test_unconfirmed_destroy_keeps_orphan_after_workspace_delete(
 
 
 def test_confirmed_destroy_resolves_orphan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """重试销毁成功：孤儿记录关闭，但行保留供审计。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -535,7 +495,6 @@ def test_confirmed_destroy_resolves_orphan(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_reap_orphans_keeps_row(tmp_path: Path) -> None:
-    """超时的 `deleting` 只标 `orphan_unconfirmed`，行留着 —— 那是唯一线索。"""
     service = _service(tmp_path)
     stale_ws = _workspace(service, make_repo(tmp_path / "a"), "a")
     fresh_ws = _workspace(service, make_repo(tmp_path / "b"), "b")
@@ -554,12 +513,11 @@ def test_reap_orphans_keeps_row(tmp_path: Path) -> None:
         assert rows[stale_ws.id].error_code == "orphan_unconfirmed"
         assert rows[stale_ws.id].state == sandbox.STATE_DELETING
         assert rows[fresh_ws.id].error_code == "sandbox_destroyed"
-        # 幂等：再扫一遍不会重复计数
+
         assert sandbox_lifecycle.reap_orphans(conn) == 0
 
 
 def test_reap_orphans_respects_minutes_floor(tmp_path: Path) -> None:
-    """没超时的 `deleting` 不动：销毁请求可能正在路上。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -569,7 +527,6 @@ def test_reap_orphans_respects_minutes_floor(tmp_path: Path) -> None:
 
 
 def test_destroy_without_sdk_is_unsupported() -> None:
-    """没装 `[opensandbox]` extra：返回 unsupported，由 TTL 兜底而不是假装删掉。"""
     assert asyncio.run(sandbox_lifecycle.destroy("sbx-1", config=None)) in (
         "unsupported",
         "failed",
@@ -578,7 +535,6 @@ def test_destroy_without_sdk_is_unsupported() -> None:
 
 
 def test_osb_env_name_matches_execution(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`_api_key()` 不 import execution（分层），只能靠同名约定 —— 这条把它钉住。"""
     from devops_agent.execution import boundary
 
     monkeypatch.setenv(boundary.OSB_API_KEY_ENV, "secret-key")
@@ -588,7 +544,6 @@ def test_osb_env_name_matches_execution(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_guard_uses_container_path_without_realpath() -> None:
-    """容器路径不能被 `realpath` 改写：Windows 上 `/workspace` 会变成 `\\workspace`。"""
     policy = paths.build_policy(["/workspace/repo"], real=False)
     assert str(policy.roots[0]).replace("\\", "/") == "/workspace/repo"
 
@@ -600,7 +555,6 @@ def test_guard_uses_container_path_without_realpath() -> None:
 
 
 def test_binding_status_reports_counts() -> None:
-    """`/health.sandbox.binding` 至少要有开关与计数三件套；不一致只标记不阻塞。"""
     from devops_agent.conversation.http.health import binding_status
 
     payload = binding_status()
@@ -632,7 +586,6 @@ def _async_str(value: str) -> Any:
 
 
 def test_workspace_brief_switches_to_sandbox_paths() -> None:
-    """提示词要分开说「沙箱里的仓库」与「你看不到的宿主副本」（E-5 的错法）。"""
     from devops_agent.conversation.runtime.workspace_note import workspace_brief
     from devops_agent.workspace.models import WorkspaceRef
 
@@ -674,8 +627,6 @@ def test_workspace_brief_switches_to_sandbox_paths() -> None:
 
 
 class _RecordingManager:
-    """记下「被要求建哪台、带什么参数、什么时候被关」，不碰真沙箱。"""
-
     def __init__(self, *, mode: str = "opensandbox", target: Any = None) -> None:
         self.policy = SimpleNamespace(mode=mode)
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -701,15 +652,11 @@ class _RecordingManager:
 
 
 class _DeadBackend:
-    """执行命令就抛：模拟平台已回收、进程内还留着旧句柄。"""
-
     async def exec_shell(self, *_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("sandbox gone")
 
 
 class _SwitchManager(_RecordingManager):
-    """按顺序返回不同 target：第一次给死句柄，重建后给新实例。"""
-
     def __init__(self, targets: list[Any]) -> None:
         super().__init__(target=targets[0])
         self.targets = list(targets)
@@ -726,7 +673,6 @@ def _request_with(service: WorkspaceService, manager: Any) -> Any:
 
 
 def test_prepare_without_binding_keeps_old_path(tmp_path: Path) -> None:
-    """全局模式是 local：Git 工作区也走本机，且不建沙箱绑定。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     manager = _RecordingManager(mode="local")
@@ -736,7 +682,6 @@ def test_prepare_without_binding_keeps_old_path(tmp_path: Path) -> None:
 
 
 def test_prepare_local_source_stays_local_under_remote_policy(tmp_path: Path) -> None:
-    """全局是 opensandbox 时，本地目录工作区仍然在本机执行，且不产生绑定行。"""
     service = _service(tmp_path)
     root = tmp_path / "local-dir"
     root.mkdir()
@@ -755,7 +700,6 @@ def test_prepare_local_source_stays_local_under_remote_policy(tmp_path: Path) ->
 def test_prepare_binding_threads_bind_key_and_workdir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """绑定模式：bind_key / tool_workdir / sandbox_state 一个都不能少。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     manager = _RecordingManager()
@@ -782,13 +726,12 @@ def test_prepare_binding_threads_bind_key_and_workdir(
             (workspace.id,),
         ).fetchone()
     assert lease is not None
-    assert lease[0] == ""  # 收敛结束后必须释放，否则别的 worker 永远抢不到
+    assert lease[0] == ""
 
 
 def test_prepare_reports_provisioning_when_lease_held(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """另一个进程正在收敛：短暂等待后返回 503，不并发再跑一次 seed。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -806,7 +749,6 @@ def test_prepare_reports_provisioning_when_lease_held(
 def test_prepare_recovers_dead_cached_sandbox(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """缓存句柄探活失败：记 lost、清缓存、按同一 bind_key 重建。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     dead = SimpleNamespace(
@@ -840,7 +782,6 @@ def test_prepare_recovers_dead_cached_sandbox(
 
 
 def _git_workspace(service: WorkspaceService, repo: Path, name: str = "one") -> Workspace:
-    """标成 git 来源并打开 `detected_git`，让工作树逻辑真的走。"""
     workspace = _workspace(service, repo, name)
     with store.connect(service.db_path) as conn:
         conn.execute(
@@ -860,7 +801,6 @@ def _worktree_target(shell: Any, repo: Path) -> Any:
 
 
 def test_worktree_cap_reclaims_idle_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """达到上限时，回收最久未用且干净的工作树，再给新会话建树。"""
     service = _service(tmp_path)
     repo = make_repo(tmp_path / "repo")
     workspace = _git_workspace(service, repo)
@@ -886,7 +826,6 @@ def test_worktree_cap_reclaims_idle_tree(tmp_path: Path, monkeypatch: pytest.Mon
 def test_worktree_cap_refuses_when_all_trees_dirty(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """没有可安全回收的树时拒绝新会话，不静默丢改动。"""
     service = _service(tmp_path)
     repo = make_repo(tmp_path / "repo")
     workspace = _git_workspace(service, repo)
@@ -916,7 +855,6 @@ def test_worktree_cap_refuses_when_all_trees_dirty(
 def test_finish_session_syncs_then_removes_worktree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """归档顺序：先回灌成 patch，再移除工作树并标记登记。"""
     service = _service(tmp_path)
     workspace = _git_workspace(service, make_repo(tmp_path / "repo"))
     service.bind_session("s1", workspace.id)
@@ -963,14 +901,13 @@ def test_finish_session_syncs_then_removes_worktree(
 
 
 def test_prepare_missing_root_is_409(tmp_path: Path) -> None:
-    """工作区目录没了：409，而不是「按需建一个空目录再干活」。"""
     from fastapi import HTTPException
 
     service = _service(tmp_path)
     root = tmp_path / "gone"
     root.mkdir()
     workspace = _workspace(service, root)
-    shutil.rmtree(root)  # 用户把目录删了（非 git 目录，Windows 上删得干净）
+    shutil.rmtree(root)
     manager = _RecordingManager()
     with pytest.raises(HTTPException) as exc:
         asyncio.run(sandbox_runtime.prepare(_request_with(service, manager), workspace, ""))
@@ -981,7 +918,6 @@ def test_prepare_missing_root_is_409(tmp_path: Path) -> None:
 def test_sync_workspace_is_noop_outside_sandbox(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """local / docker 下没有回灌可言：返回空结果，不写 `last_sync_at`。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
 
@@ -996,7 +932,6 @@ def test_sync_workspace_is_noop_outside_sandbox(
 
 
 def test_sync_workspace_rejects_unbound_session(tmp_path: Path) -> None:
-    """会话 id 决定取哪棵工作树；不属于本工作区就 404，不能读别人的 diff。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     other = _workspace(service, make_repo(tmp_path / "repo2"), "two")
@@ -1012,7 +947,6 @@ def test_sync_workspace_rejects_unbound_session(tmp_path: Path) -> None:
 
 
 def test_sync_workspace_records_timestamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """回灌成功要记 `last_sync_at`：前端靠它说「改动什么时候取回来的」。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -1039,7 +973,6 @@ def test_sync_workspace_records_timestamp(tmp_path: Path, monkeypatch: pytest.Mo
 def test_sync_workspace_surfaces_unavailable_history(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """导不出历史要给错误码，不能当成「同步成功、内容为空」。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -1071,7 +1004,6 @@ def test_sync_workspace_surfaces_unavailable_history(
 def test_rebuild_marks_lost_and_reprovisions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """重建：先销毁，再 `epoch+1` 清指纹，然后立刻重播一次。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -1093,16 +1025,15 @@ def test_rebuild_marks_lost_and_reprovisions(
     monkeypatch.setattr(sandbox_runtime, "prepare", fake_prepare)
     result = asyncio.run(sandbox_runtime.rebuild(_request_with(service, None), workspace.id))
     assert order == ["destroy", "prepare"]
-    # 这里 prepare 是替身，不会收敛；真路径由 `_converge` 把状态推回 ready
+
     assert result == {"rebuilt": True, "sandbox_id": "new", "state": sandbox.STATE_LOST}
     with store.connect(service.db_path) as conn:
         row = store.get_sandbox(conn, workspace.id)
     assert row is not None
-    assert row.seed_digest == ""  # 旧指纹必须清掉，否则新沙箱永远不播种
+    assert row.seed_digest == ""
 
 
 def test_suspend_pauses_and_records_state(tmp_path: Path) -> None:
-    """suspend 只 pause + 记状态，不销毁：下一次对话要能接回同一台。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -1116,7 +1047,6 @@ def test_suspend_pauses_and_records_state(tmp_path: Path) -> None:
 
 
 def test_ref_of_carries_sandbox_projection(tmp_path: Path) -> None:
-    """运行期投影要带上沙箱状态与仓库路径：提示词与详情页都读它。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -1129,7 +1059,6 @@ def test_ref_of_carries_sandbox_projection(tmp_path: Path) -> None:
 
 
 def test_unknown_workspace_is_404(tmp_path: Path) -> None:
-    """不存在的 id：404，而不是静默建一行。"""
     service = _service(tmp_path)
     with pytest.raises(WorkspaceError) as exc:
         sandbox_runtime.workspace_of(service, "ws_nope")
@@ -1137,7 +1066,6 @@ def test_unknown_workspace_is_404(tmp_path: Path) -> None:
 
 
 def test_destroy_remote_without_id_is_none(tmp_path: Path) -> None:
-    """没有 sandbox_id 就不该调销毁：那会变成「按空 id 查一遍」。"""
     service = _service(tmp_path)
     workspace = _workspace(service, make_repo(tmp_path / "repo"))
     with store.connect(service.db_path) as conn:
@@ -1147,11 +1075,10 @@ def test_destroy_remote_without_id_is_none(tmp_path: Path) -> None:
         sandbox_runtime._destroy_remote(_request_with(service, manager), service, workspace)
     )
     assert outcome == "none"
-    assert manager.closed  # 仍然 close 一次：先让本地句柄失效
+    assert manager.closed
 
 
 def _fake_opensandbox(monkeypatch: pytest.MonkeyPatch, handle_factory: Any) -> None:
-    """把 `opensandbox` 换成假包：只实现 `Sandbox.connect()`。"""
 
     class _Sandbox:
         @staticmethod
@@ -1162,7 +1089,6 @@ def _fake_opensandbox(monkeypatch: pytest.MonkeyPatch, handle_factory: Any) -> N
 
 
 def test_connection_config_maps_policy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """连接参数从策略来；凭据只在非空时才带，避免把空串当 key 发出去。"""
     captured: dict[str, Any] = {}
 
     class _Config:
@@ -1187,7 +1113,6 @@ def test_connection_config_maps_policy(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_destroy_prefers_kill(monkeypatch: pytest.MonkeyPatch) -> None:
-    """先试 `kill()`：`close()` 只是 pause，账单不会停。"""
     calls: list[str] = []
 
     class _Handle:
@@ -1205,7 +1130,6 @@ def test_destroy_prefers_kill(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_destroy_prefers_destroy_when_sdk_provides_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """SDK 1.3.0 提供 `destroy()`（= kill + close）：优先用它，一次调用收尾。"""
     calls: list[str] = []
 
     class _Handle:
@@ -1221,7 +1145,6 @@ def test_destroy_prefers_destroy_when_sdk_provides_it(
 
 
 def test_destroy_falls_back_to_delete(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`kill()` 不存在 / 失败就试 `delete()`。"""
     calls: list[str] = []
 
     class _Handle:
@@ -1237,13 +1160,11 @@ def test_destroy_falls_back_to_delete(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_destroy_reports_unsupported_without_api(monkeypatch: pytest.MonkeyPatch) -> None:
-    """SDK 没有销毁能力：如实说 unsupported，由 `deleting` + TTL 兜底。"""
     _fake_opensandbox(monkeypatch, lambda: SimpleNamespace())
     assert asyncio.run(sandbox_lifecycle.destroy("sbx-1", config=None)) == "unsupported"
 
 
 def test_destroy_reports_failed_when_reconnect_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    """平台已回收 / 凭据变了：连不回来按失败记，别假装删掉了。"""
 
     class _Sandbox:
         @staticmethod

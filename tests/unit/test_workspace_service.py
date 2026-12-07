@@ -1,5 +1,3 @@
-"""工作区服务验收（SPEC-0021 A1/A2/A4/A5/A11/A12/A14）。"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,7 +21,6 @@ def _service(tmp_path: Path, **policy: object) -> WorkspaceService:
 
 
 def test_create_local_is_managed_false_and_realpath(tmp_path: Path) -> None:
-    """A1：白名单内的本地目录 → managed=false，root_path 是 realpath。"""
     repo = tmp_path / "code"
     repo.mkdir()
     service = _service(tmp_path)
@@ -36,7 +33,6 @@ def test_create_local_is_managed_false_and_realpath(tmp_path: Path) -> None:
 
 
 def test_local_outside_whitelist_and_symlink_escape_rejected(tmp_path: Path) -> None:
-    """A2：白名单外 / 符号链接逃逸 / `..` 全部拒绝。"""
     outside = tmp_path.parent / "outside"
     outside.mkdir(exist_ok=True)
     service = _service(tmp_path)
@@ -54,7 +50,6 @@ def test_local_outside_whitelist_and_symlink_escape_rejected(tmp_path: Path) -> 
 
 
 def test_local_import_requires_flag_and_roots(tmp_path: Path) -> None:
-    """白名单未开或 flag 关时本地创建 403。"""
     repo = tmp_path / "code"
     repo.mkdir()
     disabled = WorkspaceService(
@@ -73,7 +68,6 @@ def test_local_import_requires_flag_and_roots(tmp_path: Path) -> None:
 
 
 def test_duplicate_name_and_root_conflict(tmp_path: Path) -> None:
-    """A4：同名 active 409；同一 realpath 被第二个工作区引用 409。"""
     first = tmp_path / "a"
     second = tmp_path / "b"
     first.mkdir()
@@ -89,7 +83,6 @@ def test_duplicate_name_and_root_conflict(tmp_path: Path) -> None:
 
 
 def test_bind_and_resolve_rejects_rebinding(tmp_path: Path) -> None:
-    """A5：会话绑定后请求不同工作区 → 409；未绑定请求返回 None。"""
     repo = tmp_path / "a"
     repo.mkdir()
     other = tmp_path / "b"
@@ -107,7 +100,6 @@ def test_bind_and_resolve_rejects_rebinding(tmp_path: Path) -> None:
 
 
 def test_archive_blocks_bind_but_keeps_memory(tmp_path: Path) -> None:
-    """A12：归档后新绑定 409；长期记忆仍可读。"""
     from devops_agent.storage import repository as repo
 
     code = tmp_path / "a"
@@ -133,7 +125,6 @@ def test_archive_blocks_bind_but_keeps_memory(tmp_path: Path) -> None:
 
 
 def test_delete_local_reference_keeps_user_directory(tmp_path: Path) -> None:
-    """A11：删除本地引用只注销登记，目录仍在。"""
     repo = tmp_path / "keep"
     repo.mkdir()
     (repo / "file.txt").write_text("x", encoding="utf-8")
@@ -146,7 +137,6 @@ def test_delete_local_reference_keeps_user_directory(tmp_path: Path) -> None:
 
 
 def test_delete_with_bound_sessions_needs_force(tmp_path: Path) -> None:
-    """有会话持有时删除 409，force 才允许。"""
     repo = tmp_path / "a"
     repo.mkdir()
     service = _service(tmp_path)
@@ -161,7 +151,6 @@ def test_delete_with_bound_sessions_needs_force(tmp_path: Path) -> None:
 def test_store_connect_initializes_schema_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """同一库路径只建表/补列一次：一次收敛会开 6+ 次连接。"""
     from devops_agent.storage import repository as repo
     from devops_agent.workspace import store
 
@@ -181,7 +170,6 @@ def test_store_connect_initializes_schema_once(
 
 
 def test_preflight_delete_rejects_without_side_effects(tmp_path: Path) -> None:
-    """只读校验：有会话持有时抛 409，且登记与目录都还在。"""
     repo = tmp_path / "preflight"
     repo.mkdir()
     service = _service(tmp_path)
@@ -195,7 +183,6 @@ def test_preflight_delete_rejects_without_side_effects(tmp_path: Path) -> None:
 
 
 def test_browse_only_lists_whitelisted_dirs(tmp_path: Path) -> None:
-    """A14：browse 只列白名单内目录，不返回文件内容。"""
     root = tmp_path / "root"
     (root / "child").mkdir(parents=True)
     (root / "file.txt").write_text("secret", encoding="utf-8")
@@ -210,7 +197,6 @@ def test_browse_only_lists_whitelisted_dirs(tmp_path: Path) -> None:
 
 
 def test_disabled_service_refuses_everything(tmp_path: Path) -> None:
-    """enabled=false：所有入口都 workspace_disabled（路由层翻成 404）。"""
     service = WorkspaceService(WorkspacePolicy(enabled=False), db_path=tmp_path / "o.db")
     with pytest.raises(errors.WorkspaceError) as exc:
         service.list()
@@ -218,7 +204,6 @@ def test_disabled_service_refuses_everything(tmp_path: Path) -> None:
 
 
 def test_limit_and_update(tmp_path: Path) -> None:
-    """max_workspaces 生效；改名成功、重名 409。"""
     service = _service(tmp_path, max_workspaces=2)
     first = tmp_path / "a"
     first.mkdir()
@@ -240,23 +225,21 @@ def test_limit_and_update(tmp_path: Path) -> None:
 
 
 def test_restore_and_missing_detail(tmp_path: Path) -> None:
-    """归档可恢复；不存在返回 404 码。"""
     repo = tmp_path / "a"
     repo.mkdir()
     service = _service(tmp_path)
     ws = service.create_local("a", str(repo))
     service.archive(ws.id)
-    assert service.archive(ws.id).status == "archived"  # 幂等
+    assert service.archive(ws.id).status == "archived"
     restored = service.restore(ws.id)
     assert restored.status == "active"
-    assert service.restore(ws.id).status == "active"  # 已 active 时也是幂等
+    assert service.restore(ws.id).status == "active"
     with pytest.raises(errors.WorkspaceError) as exc:
         service.detail("ws_missing")
     assert exc.value.code == errors.NOT_FOUND
 
 
 def test_resolve_with_requested_auto_binds(tmp_path: Path) -> None:
-    """显式 workspace_id 首次出现即绑定；后续未带 id 也沿用该工作区。"""
     repo = tmp_path / "a"
     repo.mkdir()
     service = _service(tmp_path)
@@ -268,7 +251,6 @@ def test_resolve_with_requested_auto_binds(tmp_path: Path) -> None:
 
 
 def test_browse_disabled_when_local_import_off(tmp_path: Path) -> None:
-    """本地导入关闭时 browse 403。"""
     service = WorkspaceService(
         WorkspacePolicy(
             enabled=True,
@@ -283,7 +265,6 @@ def test_browse_disabled_when_local_import_off(tmp_path: Path) -> None:
 
 
 def test_control_reports_capabilities(tmp_path: Path) -> None:
-    """control 自述开关与 git 可用性（/health 用）。"""
     control = _service(tmp_path).control()
     assert control["enabled"] is True
     assert control["allow_local_import"] is True

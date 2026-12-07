@@ -29,12 +29,13 @@ ENV GATEWAY_HOME=/root/.agentscope \
 # 1) 系统依赖：uv 安装器需要 curl/ca-certificates，Grep 工具需要 ripgrep，
 #    seed 与会话工作树需要 git（SPEC-0026 E-6：缺 git 时 seed 必失败，
 #    `require_git=true` 会直接给出可行动的 503，而不是一个空仓库）。
+#    gh 供 PRCreate 在沙箱内建 PR（SPEC-0030 PR 4）。
 #    sqlite3/jq/make/fd 是仓库排障与 fixture 脚本的常用入口（SPEC-0021）。
 #    libstdc++6 供下面从 Node 阶段复制过来的 node 二进制使用。
 #    与框架 bootstrap 命令同构，只是提前到构建期完成。
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      curl ca-certificates ripgrep git sqlite3 jq make fd-find libstdc++6 \
+      curl ca-certificates ripgrep git gh sqlite3 jq make fd-find libstdc++6 \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
  && curl -LsSf https://astral.sh/uv/install.sh \

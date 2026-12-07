@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 网关页（SPEC-0022 §6）：列表、增删改、探活、草稿试连。
- *
- * 这一层能看见的约定：
- * - 密钥可以直接粘贴：默认来源就是「直接填密钥」，粘进来的密钥不会被当成变量名拒掉；
- * - 「测试连接」在保存前就能用，结果用一句话说清下一步该改什么；
- * - 删默认网关必须指定接任者，否则会话会指向一个不存在的家；
- * - 服务端 code 翻成人话，同时不吞掉认不出的码。
- */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -155,7 +146,6 @@ describe('新增与编辑', () => {
     fireEvent.change(screen.getByLabelText('密钥'), {
       target: { value: 'wbk_test-0123456789abcdef0123456789abcdef' },
     });
-    // 变量名会明说是哪一个，不让用户去猜
     expect(screen.getByText(/DEVOPS_AGENT_KEY_WORKBUDDY/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '保存到 providers.yaml' }));

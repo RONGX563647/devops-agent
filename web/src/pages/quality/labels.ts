@@ -1,9 +1,4 @@
-/**
- * 质量页共用文案：赛道名、结论、范围、校准档位与配色。
- *
- * 结论是**单一来源**：任何页面新增结论态都必须先在这里加文案，
- * 否则 `verdictText` 会把原始英文枚举直接吐到界面上。
- */
+/** 质量页共用文案：赛道名、结论、范围、校准档位与配色。 */
 
 /** 赛道固定顺序：表格永远五行，缺哪条就显式标「未测」，不隐藏。 */
 export const TRACK_KEYS = ['A', 'B', 'C', 'D', 'E'] as const;
@@ -16,7 +11,6 @@ export const TRACK_LABEL: Record<string, string> = {
   E: 'E 多轮会话',
 };
 
-/** 短文案：徽标与列表用；长文案：概览结论用。 */
 const VERDICT_SHORT: Record<string, string> = {
   pass: '通过',
   fail: '未达标',
@@ -47,10 +41,7 @@ export function verdictText(verdict: string, verbose = false): string {
   return table[verdict] ?? verdict;
 }
 
-/**
- * 配色：`partial` 用中性蓝而不是黄 —— 它不是「差」，是「范围不够」，
- * 与 `unvalidated` 的「证据不够」也要能一眼分开。
- */
+/** 配色：`partial` 用中性蓝而不是黄 —— 它不是「差」，是「范围不够」，。 */
 export function verdictClass(verdict: string): string {
   if (verdict === 'pass') return 'is-pass';
   if (verdict === 'fail') return 'is-fail';

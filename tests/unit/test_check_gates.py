@@ -1,5 +1,3 @@
-"""门禁脚本单元测试：阈值读取、变异得分解析、失败文案与超时处理。"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -12,12 +10,6 @@ import pytest
 
 
 def _repo_root() -> Path:
-    """向上找同时含 `scripts/check_gates.py` 与 `src/` 的目录。
-
-    不能用 `parents[2]`：变异测试（mutmut）会把源码复制到 `mutants/` 再跑测试，
-    那一刻 `parents[2]` 指向 `mutants/`，里面没有 `scripts/`，收集阶段就报错。
-    找「既有 scripts/ 又有 src/」的祖先，两种布局下都成立。
-    """
     for candidate in Path(__file__).resolve().parents:
         if (candidate / "scripts" / "check_gates.py").is_file() and (candidate / "src").is_dir():
             return candidate
@@ -55,12 +47,10 @@ def test_parse_mutation_score() -> None:
 
 
 def test_mutation_score_rounds_down() -> None:
-    """139/200 = 69.5：round 的银行家舍入会给出 70，门禁宁严勿松必须取 69。"""
     assert check_gates.parse_mutation_score("Survived mutants (61/200)") == 69
 
 
 def test_threshold_wording_flips_on_failure() -> None:
-    """失败行不能印「62.3% >= 80%」这种自相矛盾的满足式。"""
     assert check_gates._at_least("62.3%", 80, False) == "62.3% < 80"
     assert check_gates._at_least("85.0%", 80, True) == "85.0% >= 80"
     assert check_gates._at_most("12", 10, False) == "12 > 10"
@@ -68,13 +58,11 @@ def test_threshold_wording_flips_on_failure() -> None:
 
 
 def test_pct_truncates_instead_of_rounding() -> None:
-    """79.96% 不能显示成 80.0%，否则日志看着像门禁算错了。"""
     assert check_gates._pct(79.96) == "79.9%"
     assert check_gates._pct(80.0) == "80.0%"
 
 
 def test_run_times_out_with_gate_label() -> None:
-    """超时要转成带门禁名的异常，而不是抛出没有上下文的 TimeoutExpired。"""
     with pytest.raises(check_gates._GateTimeout) as excinfo:
         check_gates.run(
             [sys.executable, "-c", "import time; time.sleep(5)"],
@@ -87,7 +75,6 @@ def test_run_times_out_with_gate_label() -> None:
 def test_main_reports_timeout_as_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """超时走失败路径：打印哪个门禁卡住并返回 1，不能向上抛栈。"""
 
     def boom(_: int) -> bool:
         raise check_gates._GateTimeout("complexity", 120)
@@ -101,7 +88,6 @@ def test_main_reports_timeout_as_failure(
 def test_dead_code_echoes_stderr(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """vulture 崩溃也是非零退出，必须回显 stderr 才能与「扫到死代码」区分。"""
     proc = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="boom: 配置错误")
     monkeypatch.setattr(check_gates, "run", lambda *_args, **_kwargs: proc)
 

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/** 能力详情面板：技能看「装在哪、有哪些文件、说明书写了什么」，
- * MCP 看「怎么起来的、要什么凭据、工具收什么参数」。
- *
- * 这几块只在展开时拉（`GET /api/capabilities/{id}`），用例都从点开卡片开始。
- * 详情失败不能拖垮卡片：基础信息与操作仍然可用。
- */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -123,7 +117,6 @@ describe('能力详情', () => {
     expect(screen.getByText('scripts/run.sh')).toBeTruthy();
     expect(screen.getByText('2.0 KB')).toBeTruthy();
     expect(screen.getByText(/按清单过一遍/)).toBeTruthy();
-    // 含脚本要说清「不会自动运行」，否则容易被读成「导入即执行」
     expect(screen.getByText(/不会自动运行/)).toBeTruthy();
     expect(fetchCapabilityDetail).toHaveBeenCalledWith('cap-1');
   });

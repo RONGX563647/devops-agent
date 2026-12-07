@@ -1,9 +1,3 @@
-/** 独立路由的轻外壳：/runs、/dashboard、/quality、/cost 不在工作台里，
- * 原先既没有内边距也没有回工作台的入口 —— 只能靠浏览器倒退。
- *
- * 这里补一条 52px 顶栏（产品标识 + 四个跨会话视图 + 回工作台）与一层内容留白，
- * 工作台内（/）不用它，避免出现两层栏。
- */
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 

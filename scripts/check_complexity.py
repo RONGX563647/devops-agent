@@ -1,22 +1,3 @@
-"""复杂度门禁 —— 后端圈复杂度 + 前端认知复杂度，带 PR 级 diff 判定。
-
-三条规则一起管，缺一条就漏一类退化：
-
-1. **绝对上限**：任何函数不得越过各自的阈值（后端圈复杂度、前端认知复杂度）。
-   这一层只看全局最大值，挡不住「一个 8 分函数慢慢长到 10 分」。
-2. **逐文件棘轮**：每个文件的最高复杂度只允许比基线低。基线记录每个文件今天的
-   最高分，于是「本来 5 分的文件涨到 9 分」也会被拦下。
-3. **PR 级 diff 判定**：本次改动触及的函数必须低于 `new_code_*` 阈值。存量再复杂的
-   函数也不追责（改一行注释不该逼人重构整个函数），但新写的代码一开始就得干净。
-
-前端用 `sonarjs/cognitive-complexity` 而不是 ESLint 自带的 `complexity`：后者把
-JSX 里线性罗列的 `&&` / 三元按分支计分，「按状态渲染几种界面」这种最正常的写法
-反而超标；前者按**嵌套深度**计分，嵌套才加分，线性罗列不加分 —— 正是要拦的形态。
-
-阈值与基线分数都来自 `config/gates.yaml` 与 `config/complexity-baseline.json`，
-前后端不各维护一份数字。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -32,8 +13,6 @@ SRC = ROOT / "src" / "devops_agent"
 WEB = ROOT / "web"
 BASELINE = ROOT / "config" / "complexity-baseline.json"
 
-# 探测用的 ESLint 配置：只开认知复杂度一条规则。必须带 typescript-eslint 的
-# parser —— 默认 espree 解析不了 TS 标注，整批文件会变成解析错误、结果全空。
 PROBE_CONFIG = """import tseslint from 'typescript-eslint';
 import sonarjs from 'eslint-plugin-sonarjs';
 
@@ -50,8 +29,6 @@ export default tseslint.config(
 
 @dataclass(frozen=True)
 class FunctionScore:
-    """一个函数的复杂度与行范围。"""
-
     name: str
     score: int
     line: int
@@ -60,8 +37,6 @@ class FunctionScore:
 
 @dataclass(frozen=True)
 class Side:
-    """一侧（后端 / 前端）的门禁参数。"""
-
     key: str
     label: str
     new_code: int
@@ -88,7 +63,6 @@ def _relative(path: str | Path) -> str:
 
 
 def _python_spans(path: Path) -> dict[tuple[str, str], int]:
-    """`(类名, 函数名) -> 结束行`：radon 只给起始行，diff 判定需要结束行。"""
 
     class Spans(ast.NodeVisitor):
         def __init__(self) -> None:
@@ -122,7 +96,6 @@ def _python_spans(path: Path) -> dict[tuple[str, str], int]:
 
 
 def _backend_scores(absolute: int) -> dict[str, list[FunctionScore]]:
-    """后端每个函数的圈复杂度（radon）与行范围（ast）。"""
     proc = subprocess.run(
         [sys.executable, "-m", "radon", "cc", str(SRC), "-j"],
         capture_output=True,
@@ -157,7 +130,6 @@ def _backend_scores(absolute: int) -> dict[str, list[FunctionScore]]:
 
 
 def _frontend_scores(absolute: int) -> dict[str, list[FunctionScore]]:
-    """前端每个函数的认知复杂度（sonarjs）。"""
     eslint = WEB / "node_modules" / "eslint" / "bin" / "eslint.js"
     if not eslint.exists():
         raise SystemExit(
@@ -214,7 +186,6 @@ def _frontend_scores(absolute: int) -> dict[str, list[FunctionScore]]:
 
 
 def _score_of(message: str) -> int | None:
-    """从 sonarjs 文案里取分数：`... reduce its Cognitive Complexity from 41 to ...`。"""
     marker = "from "
     if marker not in message:
         return None
@@ -226,7 +197,6 @@ def _score_of(message: str) -> int | None:
 
 
 def _changed_lines(base: str) -> dict[str, set[int]]:
-    """相对 `base` 提交，被改动的行号集合（按文件）。"""
     proc = subprocess.run(
         ["git", "diff", "--unified=0", f"{base}...HEAD", "--", "src", "web/src"],
         cwd=ROOT,
@@ -259,11 +229,6 @@ def _changed_lines(base: str) -> dict[str, set[int]]:
 
 
 def _load_baseline() -> dict[str, dict[str, object]]:
-    """读基线：后端按函数、前端按文件。
-
-    前端不按函数记 —— sonarjs 的消息里只有行号，没有函数名；用行号当标识，
-    上游动一行代码就会让整份基线失效。后端有 radon 的函数名，可以精确到函数。
-    """
     if not BASELINE.exists():
         return {"backend": {}, "frontend": {}}
     data = json.loads(BASELINE.read_text(encoding="utf-8"))
@@ -294,7 +259,6 @@ def _write_baseline(measured: dict[str, dict[str, object]]) -> None:
 
 
 def _touches(entry: FunctionScore, lines: set[int]) -> bool:
-    """函数是否与被改动的行有交集。"""
     if not lines:
         return False
     return any(entry.line <= number <= entry.end_line for number in lines)
@@ -355,7 +319,6 @@ def _check_by_file(
     baseline: dict[str, object],
     changed: dict[str, set[int]],
 ) -> list[str]:
-    """按文件记基线的一侧：文件最高分只能下降。"""
     failures: list[str] = []
     known_by_file = {str(k): int(v) for k, v in (baseline or {}).items()}
     for path, entries in sorted(scores.items()):

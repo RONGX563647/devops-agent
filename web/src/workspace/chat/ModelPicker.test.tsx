@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 会话内模型选择器（SPEC-0022 §5）：一个 chip、一份跨网关列表。
- *
- * 盯两件事：
- * - 用户想的是「换个模型」，所以列表按网关分组但只有一层（A-1）；
- * - 服务端拒绝「这个网关没有这个模型」时，要把候选直接摆出来让人改（A-3），
- *   而不是只弹一句「保存失败」。
- */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,7 +44,6 @@ describe('chip', () => {
     renderPicker();
     expect(screen.getByText('qwen3-max')).toBeTruthy();
     expect(screen.getByText('131,072')).toBeTruthy();
-    // 打开前不打上游：一个 chip 不该在页面加载时惊动所有网关
     expect(modelsMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }));
@@ -60,7 +51,6 @@ describe('chip', () => {
   });
 });
 
-/** 列表项里的模型名会与 chip 里的当前模型重名，所以按 role=option 取。 */
 function option(name: string): HTMLElement {
   const found = screen
     .getAllByRole('option')
@@ -75,12 +65,10 @@ describe('跨网关列表', () => {
     fireEvent.click(screen.getByRole('button', { name: '选择模型' }));
     expect(await screen.findByText('qwen-flash')).toBeTruthy();
 
-    // 组头 + 底部「当前网关」都会写网管名，所以按出现次数断言
     expect(screen.getAllByText('百炼').length).toBeGreaterThan(0);
     expect(screen.getAllByText('内网 vLLM').length).toBeGreaterThan(0);
     expect(screen.getByText('2 个可用')).toBeTruthy();
     expect(screen.getAllByRole('option')).toHaveLength(3);
-    // 窗口未知的项不留空，也不假装是 0
     expect(screen.getByText('窗口未知')).toBeTruthy();
   });
 
@@ -151,7 +139,6 @@ describe('切换与拒绝', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'glm-4-flash' }));
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(2));
-    // 重试用的是当前网关 + 候选名，不是原来那个错的组合
     expect(saveMock.mock.calls[1][1]).toEqual({ provider: 'dashscope', model: 'glm-4-flash' });
   });
 

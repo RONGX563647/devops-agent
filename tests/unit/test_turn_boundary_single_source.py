@@ -1,9 +1,3 @@
-"""轮次边界只有一处实现（SPEC-0015 §5）。
-
-旧状况：短期裁剪与召回各写一份 `role == "user" and name not in ("system", "user")`，
-锚点是名字；注入侧改个命名，裁剪与召回就会朝不同方向坏，而且只有一处能被测到。
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -27,7 +21,6 @@ def _text(value: str) -> list[TextBlock]:
 
 
 def test_no_module_but_turns_constructs_injected_user_messages() -> None:
-    """注入消息必须走 `injected_note()`，否则判定会再次分叉。"""
     offenders = [
         path.relative_to(ROOT).as_posix()
         for path in (ROOT / "src").rglob("*.py")
@@ -38,7 +31,6 @@ def test_no_module_but_turns_constructs_injected_user_messages() -> None:
 
 
 def test_predicate_is_not_duplicated() -> None:
-    """旧谓词的字符串不许再出现在任何模块里。"""
     offenders = [
         path.relative_to(ROOT).as_posix()
         for path in (ROOT / "src").rglob("*.py")
@@ -59,7 +51,6 @@ def test_real_input_is_a_user_turn() -> None:
 
 
 def test_legacy_snapshot_without_metadata_still_recognised() -> None:
-    """旧快照里的注入消息没有 metadata，只能靠名字兜底，否则会被算成新轮次。"""
     legacy = Msg(name="system", role="user", content=_text("旧的记忆注脚"))
     assert is_injected(legacy) is True
     assert is_user_turn(legacy) is False

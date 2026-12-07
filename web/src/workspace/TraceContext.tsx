@@ -1,14 +1,3 @@
-/** 上下文页签：模型动手前手里到底有什么，给完整原文而不是摘要。
- *
- * 和列表里第 00 步（ContextRow）同源同口径，只是这里不折叠进一行：
- * - 构成条：系统提示 / 工具 schema / 历史 / 本轮输入 / 档位约束
- * - 历史上下文：本轮之前每一轮的「用户说了什么、助手回了什么」，按轮分开
- * - 本轮输入、系统提示词、工具清单、档位约束：原文照录
- *
- * token 只用模型回传的精确值：首枪 input_tokens 与其中命中的 cache_input_tokens。
- * 历史/各段的 token 拆分一律不估算——那会把误差全堆到「历史」那一段。
- * 历史正文直接从 messages 派生的 TraceTurn 里取，不另外请求接口。
- */
 import type { AgentContext } from '../api/client';
 import type { TraceTurn } from '../types';
 import { Composition, fmtTok } from './traceViews/TraceList';
@@ -16,18 +5,15 @@ import { Composition, fmtTok } from './traceViews/TraceList';
 interface Props {
   context: AgentContext | null;
   turn: TraceTurn;
-  /** 全部轮次：历史 = index 比本轮小的那些。 */
   turns: TraceTurn[];
 }
 
-/** 助手在这一轮说出的最终正文：合成行就是模型输出，不参与耗时。 */
 function assistantText(turn: TraceTurn): string {
   return turn.items.find((step) => step.synthetic && step.kind === 'text')?.text ?? '';
 }
 
 export function ContextTab({ context, turn, turns }: Props) {
   const tools = context?.tools ?? [];
-  // token 只用模型回传的精确值：首枪输入与其中命中的缓存量。
   const firstIn = turn.firstCall?.in ?? 0;
   const hit = turn.firstCall?.cache ?? 0;
   const inputChars = (turn.userText ?? '').length;
@@ -55,7 +41,6 @@ export function ContextTab({ context, turn, turns }: Props) {
         <p className="trace-detail-empty">上下文接口不可用，读不到这一轮装配了什么。</p>
       )}
 
-      {/* 历史上下文：分开按轮列，默认收起——长会话全展开等于没分块 */}
       <section className="ctx-section">
         <div className="ctx-section-head">
           <span>历史上下文</span>

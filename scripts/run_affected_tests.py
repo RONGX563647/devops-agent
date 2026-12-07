@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""跑「受本次改动影响」的测试子集，而不是全量。
-
-为什么需要：全量 pytest 要两分半（本地 Windows 更久）。放进 pre-push 的话
-每次推送都付两分半 —— 那等于没有门禁（人会开始 `--no-verify`）。
-
-怎么挑：`scripts/select_tests.py` 按导入图算出受影响的测试文件；挑不出
-（改了脚本 / 配置 / pyproject）就跑全量。
-
-用法：
-
-    python scripts/run_affected_tests.py                    # 对比 origin/main
-    python scripts/run_affected_tests.py --base HEAD        # 只看未提交改动
-"""
 
 from __future__ import annotations
 
@@ -26,15 +13,29 @@ from select_tests import MODE_NONE, select
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _xdist_workers(python: str) -> list[str]:
+    probe = subprocess.run(
+        [python, "-c", "import xdist"], capture_output=True, cwd=ROOT, check=False
+    )
+    return ["-n", "auto"] if probe.returncode == 0 else []
+
+
 def run_tests(paths: list[str], python: str) -> int:
     env = {
         **dict(os.environ),
-        # worktree 里 `pip install -e` 的 .pth 指向主仓库的 src/：不加 PYTHONPATH
-        # 跑的是主仓库源码，不是这次改动的（AGENTS.md 注 2）。
         "PYTHONPATH": str(ROOT / "src"),
     }
     result = subprocess.run(
-        [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "auto", *paths],
+        [
+            python,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            *_xdist_workers(python),
+            *paths,
+        ],
         cwd=ROOT,
         env=env,
         check=False,

@@ -1,5 +1,3 @@
-"""本地 .env 加载单元测试。"""
-
 from __future__ import annotations
 
 import os

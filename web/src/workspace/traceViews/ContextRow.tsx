@@ -1,5 +1,3 @@
-/** 每轮第 0 步：模型动手前手里有什么。 */
-
 import { useState } from 'react';
 import type { AgentContext } from '../../api/client';
 import type { TraceTurn } from '../../types';
@@ -11,7 +9,6 @@ export function ContextRow({ turn, context }: { turn: TraceTurn; context: AgentC
   const files = turn.attachments ?? turn.parse?.attachments ?? 0;
   const tools = context?.tools ?? [];
   const prompt = context?.system_prompt ?? '';
-  // token 只用模型回传的精确值：首枪输入与其中命中的缓存量。历史/各段占比不再估算。
   const firstIn = turn.firstCall?.in ?? 0;
   const hit = turn.firstCall?.cache ?? 0;
   const inputChars = (turn.userText ?? '').length;
@@ -36,7 +33,6 @@ export function ContextRow({ turn, context }: { turn: TraceTurn; context: AgentC
               {files ? ` · 附件 ${files}` : ''}
             </span>
           </span>
-          {/* 缓存 / 占比两列：占位也要渲染，否则整行会错位 */}
           <span className="trace-cache-slot" aria-hidden="true" />
           <span className="trace-share" aria-hidden="true" />
           <span className="trace-dur mono">—</span>

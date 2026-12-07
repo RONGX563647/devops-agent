@@ -1,10 +1,3 @@
-/** 新建工作区对话框：两种来源并列，能力不足时直接禁用并说明原因。
- *
- * 用原生 `<dialog>`：焦点、Esc、背景 inert 交给浏览器；挂载即 `showModal()`，
- * 关闭由 `close` 事件回传（Esc 与「取消」走同一条路径）。
- * 表单挂载即新实例（父级按打开次数重挂），所以不需要「重置」逻辑。
- */
-
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { createWorkspace } from '../../api/client';
@@ -19,7 +12,6 @@ import { FolderIcon, GitIcon } from './icons';
 import { basename, errorText, repoName } from './meta';
 
 const SETTINGS_LINK = '/?tab=settings&domain=workspace';
-// 禁用原因与来源单选组绑定：读屏落到禁用选项时也能听到「为什么不能用」
 const BLOCKED_ID = 'wsp-source-blocked';
 
 export type SourceKind = 'local' | 'git';
@@ -244,7 +236,7 @@ function GitFields({
           onChange={(event) => onUrl(event.target.value)}
         />
         <p className="wsp-field-hint">
-          支持 https:// / ssh:// / git@host:path；只接受远端地址，不接受本地路径。
+          支持 https:
         </p>
       </div>
       <div className="wsp-grid-2">
@@ -293,8 +285,6 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [path, setPath] = useState('');
-  // 默认工作树：用户选本地目录的本意是「让 Agent 在那个仓库里干活」，
-  // 而不是「在我的检出上乱改」。
   const [landing, setLanding] = useState<LocalLanding>('worktree');
   const [localBranch, setLocalBranch] = useState('');
   const [url, setUrl] = useState('');
@@ -303,8 +293,6 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // 本地与 Git 可以并存：本地目录在本机执行，Git 工作区跟随部署的沙箱模式。
-  // 对话框只按「能力开关」禁用来源，不再因为全局是远端沙箱就把本地目录挡掉。
   const kind: SourceKind = selectedKind;
 
   const localBlocked = Boolean(
@@ -312,8 +300,6 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
   );
   const gitBlocked = Boolean(control && (!control.allow_git_import || control.git_available === false));
 
-  // 本地来源不可用的原因。必须与「禁用」同时出现，不能只在选中后才说明 ——
-  // 选不中就没有「选中之后」，说明会永远看不到。
   const blockedReason = (() => {
     if (!localBlocked || !control) return null;
     return (
@@ -335,8 +321,6 @@ export function NewWorkspaceDialog({ initialKind, control, onDismiss, onCreated 
     if (!dialog) return undefined;
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
-    // showModal 会把焦点交给第一个可聚焦元素（这里是右上角关闭按钮），
-    // 但用户打开对话框是为了填表，焦点应当直接落在名称上。
     nameRef.current?.focus();
     function onClose() {
       dismissRef.current();

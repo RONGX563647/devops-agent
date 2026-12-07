@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** 记忆评测视图：结论、六赛道门禁、配对增益与用例明细。 */
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

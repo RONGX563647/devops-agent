@@ -1,10 +1,3 @@
-/** 参数分组：左树的层级与右表单的渲染顺序都来自这里。
- *
- * 为什么把分类写死成常量而不是从后端拿：分组的依据是「人怎么理解这些参数」
- * （连接 / 采样 / 执行 / 压缩），不是接口契约；后端加参数时只需要在
- * `EDITABLE` 与这里的 items 各补一条，未归类的字段会在「高级」组兜底。
- */
-
 import type { ModelValues } from '../../../types';
 
 export type FieldKey = keyof ModelValues;
@@ -31,7 +24,6 @@ export interface FieldSpec {
 export interface GroupSpec {
   id: string;
   label: string;
-  /** 一句话说明这组参数影响什么，展开时显示在标题下。 */
   summary: string;
   items: FieldSpec[];
 }
@@ -42,7 +34,6 @@ export const GROUPS: GroupSpec[] = [
     label: '连接',
     summary: '用哪个网关的哪个模型、能吃多长的上下文',
     items: [
-      // 顺序即因果：先选网关，它的 /models 才决定模型候选；选了模型才有能力卡
       { key: 'provider', label: '网关', kind: 'provider' },
       { key: 'model', label: '模型名', kind: 'model' },
       { key: 'context_auto', label: '窗口跟随', kind: 'auto' },

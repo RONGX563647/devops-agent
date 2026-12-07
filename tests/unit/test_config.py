@@ -1,5 +1,3 @@
-"""配置加载层单元测试：默认值、环境变量覆盖、按域 max_iters、非法值校验。"""
-
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -29,11 +27,10 @@ def test_config_dir_env_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 
 
 def test_load_policy_from_repo() -> None:
-    """policy.yaml 现在只剩确认协议；权限档位已迁到 governance/model.py。"""
     policy = cfg.load_policy()
     assert policy.confirm.display_limit == 2000
     assert policy.confirm.rules.scopes == ["once", "exact", "prefix"]
-    assert cfg.load_policy() is policy  # 缓存命中
+    assert cfg.load_policy() is policy
 
 
 def test_load_gates_from_repo() -> None:
@@ -76,7 +73,7 @@ def test_custom_yaml_values(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     assert model.agent_max_retries == 5
     assert gates.coverage_fail_under == 91
     assert gates.complexity_threshold == 6
-    assert gates.mutation_score == 70  # 未声明项回退默认
+    assert gates.mutation_score == 70
 
 
 def test_max_iters_for_fallback() -> None:
@@ -87,11 +84,6 @@ def test_max_iters_for_fallback() -> None:
 
 
 def test_invalid_confirm_value_is_rejected(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """确认协议的域知识仍在加载期校验：越界值不该等到用户点确认才炸。
-
-    权限段已迁到 governance/model.py（代码常量，由 mypy + 单测覆盖），
-    所以这里换成 confirm 段的非法值。
-    """
     (tmp_path / "policy.yaml").write_text("confirm:\n  display_limit: 10\n", encoding="utf-8")
     monkeypatch.setenv(cfg.CONFIG_DIR_ENV, str(tmp_path))
     with pytest.raises(ValidationError):

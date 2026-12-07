@@ -59,7 +59,6 @@ describe('StepRow', () => {
     );
     expect(container.querySelector('.step-line.error')).not.toBeNull();
     expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('true');
-    // 摘要行与展开的返回块各出现一次
     expect(screen.getAllByText('连接超时')).toHaveLength(2);
   });
 
@@ -90,7 +89,6 @@ describe('StepRow', () => {
       <StepRow step={step({ kind: 'text', label: '正文输出', detail: '这是一整段正文' })} />,
     );
     expect(screen.getByText('正文输出')).toBeTruthy();
-    // 结束后不再重复标状态，正文本身已经说明“写完了”
     expect(container.querySelector('.step-state')).toBeNull();
     expect(container.textContent).not.toContain('这是一整段正文');
   });

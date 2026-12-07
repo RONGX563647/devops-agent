@@ -1,5 +1,3 @@
-"""MCP 工具包装：名字带命名空间、读写标注透传、调用走 runner（SPEC-0024 §6.3）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -51,7 +49,6 @@ def _server() -> Capability:
 
 
 def test_build_mcp_tools_names_and_calls() -> None:
-    """工具名是 mcp__<server>__<tool>，调用转发给 runner。"""
     runner = _Runner()
     tools = build_mcp_tools((_server(),), runner)
     assert [tool.name for tool in tools] == ["mcp__github-mcp__search"]
@@ -66,7 +63,6 @@ def test_build_mcp_tools_names_and_calls() -> None:
 
 
 def test_build_mcp_tools_skips_unexposed() -> None:
-    """没有 exposed 名的工具不会进入 Toolkit。"""
     server = _server()
     server.tools[0].exposed = ""
     assert build_mcp_tools((server,), _Runner()) == []

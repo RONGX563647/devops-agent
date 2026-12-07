@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/** 工作区页：列表 → 详情 → 新建的交互契约。
- *
- * 这些用例盯的是「界面有没有把能力说清楚」：
- * - 列表按来源区分本地 / Git，进页面默认选中第一条；
- * - 本地新建走目录浏览，选中哪一层就提交哪一层，名称跟着末段自动带出；
- * - Git 新建只发远端地址，分支为空时不下发空串；
- * - 白名单为空时本地入口直接禁用，而不是让人填完表单才收到 400。
- */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -103,7 +95,6 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  // jsdom 31 还没有 HTMLDialogElement.showModal/close：补最小实现，让「取消」走 close 事件。
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute('open', '');
   };
@@ -177,13 +168,10 @@ describe('工作区页', () => {
     await screen.findByText('原地引用 · 4 个会话');
     fireEvent.click(screen.getByTitle('新建工作区'));
     expect(await screen.findByRole('heading', { name: '新建工作区' })).toBeTruthy();
-    // 选择器落到第一个白名单根
     await screen.findByText('/srv/code');
     const path = document.querySelector<HTMLInputElement>('#wsp-path');
     expect(path?.value).toBe('/srv/code');
-    // 初始名称由白名单根末段带出
     expect(screen.getByLabelText<HTMLInputElement>('名称').value).toBe('code');
-    // 进入子目录
     fireEvent.click(await screen.findByText('repo-a'));
     await waitFor(() =>
       expect(document.querySelector<HTMLInputElement>('#wsp-path')?.value).toBe(
@@ -195,7 +183,6 @@ describe('工作区页', () => {
     await waitFor(() =>
       expect(createWorkspace).toHaveBeenCalledWith({
         name: 'repo-a',
-        // 默认「工作树」：不在用户检出上乱改，见 workspace/creation.py
         source: { kind: 'local', path: '/srv/code/repo-a', mode: 'worktree', branch: undefined },
       }),
     );
@@ -259,12 +246,10 @@ describe('工作区页', () => {
     renderPage();
     await screen.findByText('原地引用 · 4 个会话');
     fireEvent.click(screen.getByTitle('新建工作区'));
-    // 白名单已配置，默认就落在本地
     expect(document.querySelector('#wsp-path')).toBeTruthy();
     fireEvent.click(screen.getByText('Git 仓库', { selector: '.wsp-kind-title' }));
     expect(document.querySelector('#wsp-path')).toBeNull();
     expect(screen.getByLabelText('Git 地址')).toBeTruthy();
-    // 切回来：这条是「选了 Git 之后还想选本地」的唯一出路
     fireEvent.click(screen.getByText('本地目录', { selector: '.wsp-kind-title' }));
     expect(document.querySelector('#wsp-path')).toBeTruthy();
     expect(document.querySelector('#wsp-url')).toBeNull();
@@ -287,9 +272,7 @@ describe('工作区页', () => {
     fireEvent.click(screen.getByTitle('新建工作区'));
     const [localRadio, gitRadio] = screen.getAllByRole('radio') as HTMLInputElement[];
     expect(localRadio.disabled).toBe(true);
-    // 禁用时默认落到 Git，用户至少还能用另一种来源
     expect(gitRadio.checked).toBe(true);
-    // 原因必须当场可见：说明原先挂在「已选本地」的分支里，而那是进不去的分支
     const notice = document.getElementById('wsp-source-blocked');
     expect(notice?.textContent).toContain('还没有配置本地目录白名单');
     expect(notice?.getAttribute('role')).toBe('status');
@@ -330,7 +313,6 @@ describe('工作区页', () => {
     expect(await screen.findByRole('heading', { name: '执行沙箱' })).toBeTruthy();
     expect(screen.getByText('/workspace/repo')).toBeTruthy();
     expect(screen.getByText('就绪')).toBeTruthy();
-    // 文案必须说清「模型看不到这个宿主目录」，否则用户会以为改的是这里
     expect(screen.getByText(/远端沙箱里执行/)).toBeTruthy();
     expect(screen.getByText(/宿主目录只在 seed 与回灌时用到/)).toBeTruthy();
   });
@@ -356,7 +338,6 @@ describe('工作区页', () => {
     expect(await screen.findByRole('heading', { name: '回灌补丁' })).toBeTruthy();
     expect(await screen.findByText('manual-s1-20260101.patch')).toBeTruthy();
     expect(screen.getByText('已截断')).toBeTruthy();
-    // 只有完整补丁有「应用」按钮：截断的 apply 必然失败，不该给用户一个会失败的入口
     const applyButtons = screen.getAllByRole('button', { name: '应用' });
     expect(applyButtons).toHaveLength(1);
   });
@@ -375,7 +356,6 @@ describe('工作区页', () => {
     renderPage();
     await screen.findByRole('heading', { name: '回灌补丁' });
     fireEvent.click((await screen.findAllByRole('button', { name: '应用' }))[0]);
-    // 确认框：应用会改用户工作树，必须先问
     const dialog = await screen.findByRole('dialog');
     expect(
       within(dialog).getByRole('heading', { name: '把这个补丁应用到工作区？' }),

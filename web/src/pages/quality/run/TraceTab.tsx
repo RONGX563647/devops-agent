@@ -1,5 +1,3 @@
-/** 轨迹证据 Tab：时间线分节折叠，长文本默认只给摘要。 */
-
 import { useState, type ReactNode } from 'react';
 import type { OjCaseDetail } from '../../../types';
 import { excerpt, statusText } from './diagnosis';

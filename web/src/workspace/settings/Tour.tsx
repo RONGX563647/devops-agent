@@ -1,13 +1,3 @@
-/**
- * 首次引导与场景预设（SPEC-0022 §8.4）。
- *
- * 为什么引导只有三步、且不遮页面：参数面板的学习成本不在「点哪里」，
- * 而在「这个数字改了会怎样」。所以引导只交代三件事（模型在哪换、来源徽标怎么读、
- * 保存范围），真正的解释留给右栏常驻说明。
- *
- * 预设把「参数组合」翻译成意图（省钱 / 长文 / 严格）。它只填**草稿**，
- * 不自动保存 —— 预设是起点，不是一次不可见的写入。
- */
 import { useEffect, useState } from 'react';
 import type { ModelPatch } from '../../types';
 
@@ -32,7 +22,7 @@ function readFlag(): boolean {
   try {
     return localStorage.getItem(TOUR_KEY) === 'done';
   } catch {
-    return true; // 存储不可用时不打扰（隐私模式下 localStorage 会抛）
+    return true;
   }
 }
 
@@ -40,7 +30,6 @@ function writeFlag(): void {
   try {
     localStorage.setItem(TOUR_KEY, 'done');
   } catch {
-    /* 存不下就下次再提示，不影响功能 */
   }
 }
 

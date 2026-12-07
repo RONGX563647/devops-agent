@@ -15,6 +15,10 @@ class RunRequest(BaseModel):
 
     workspace_id: str | None = None
 
+    agent_id: str | None = None
+
+    workflow_run_id: str | None = None
+
 
 class ConfirmItem(BaseModel):
     tool_call_id: str

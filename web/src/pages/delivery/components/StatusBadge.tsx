@@ -1,4 +1,3 @@
-/** 交付对象的状态徽标：颜色 + 文字，不只靠颜色表达。 */
 import type { ContainerState, DeployState, Priority, TaskStatus } from '../types';
 
 type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'muted';

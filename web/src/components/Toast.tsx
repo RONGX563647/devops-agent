@@ -1,10 +1,3 @@
-/** 全局轻提示：操作成功 / 失败在右下角停留，可关闭，不打断当前页面。
- *
- * 用模块级订阅而不是 Context：调用点在异步回调里（改名、归档、复制），
- * 拿不到 Provider 的 hooks，`toast()` 直接调用最省事。
- * 容器用 popover="manual" 常驻：消息不因点击页面其他位置而消失；
- * 不支持 Popover 的浏览器退回普通 fixed 容器。
- */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 export type ToastTone = 'ok' | 'error';
@@ -33,7 +26,6 @@ function schedule(id: number) {
   );
 }
 
-/** 手动关闭或超时移除；清理计时器，避免泄漏。 */
 function dismiss(id: number) {
   const timer = timers.get(id);
   if (timer !== undefined) globalThis.clearTimeout(timer);
@@ -43,14 +35,12 @@ function dismiss(id: number) {
   items = items.filter((item) => item.id !== id);
   emit();
   if (hadFocus) {
-    // 当前焦点随该条提示一起被移除：把焦点交给下一条，或让浏览器收回
     globalThis.setTimeout(() => {
       (document.querySelector('.toast-close') as HTMLElement | null)?.focus();
     }, 0);
   }
 }
 
-/** 键盘焦点进入提示时暂停自动消失，离开后重新计时。 */
 function pause(id: number) {
   const timer = timers.get(id);
   if (timer === undefined) return;
@@ -95,14 +85,12 @@ export function Toaster() {
         try {
           region.showPopover();
         } catch {
-          // 已经在顶层或浏览器拒绝：保持当前显示即可
         }
       }
     } else if (typeof region.hidePopover === 'function' && region.matches(':popover-open')) {
       try {
         region.hidePopover();
       } catch {
-        // 忽略
       }
     }
   }, [list.length]);

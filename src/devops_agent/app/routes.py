@@ -22,6 +22,7 @@ from devops_agent.model.adapters.http import router as providers_router
 from devops_agent.security.adapters.http import router as secrets_router
 from devops_agent.telemetry.adapters.http import router as observability_router
 from devops_agent.tooling.adapters.http import router as tools_router
+from devops_agent.workflow.adapters.http import router as workflow_router
 from devops_agent.workspace.adapters.http import router as workspace_router
 
 _BUSINESS_ROUTES: tuple[APIRouter, ...] = (
@@ -40,6 +41,7 @@ _BUSINESS_ROUTES: tuple[APIRouter, ...] = (
     memory_router,
     workspace_router,
     capability_router,
+    workflow_router,
 )
 
 

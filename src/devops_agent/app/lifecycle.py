@@ -13,7 +13,7 @@ from devops_agent.config import load_sandbox
 from devops_agent.conversation.ports import AgentRuntime
 from devops_agent.conversation.runtime.bootstrap import pick_runtime, warn_runtime
 from devops_agent.conversation.runtime.prompt import resolve_workdir
-from devops_agent.execution import SandboxManager, SandboxUnavailable
+from devops_agent.execution import ExecutionTarget, SandboxManager, SandboxUnavailable
 from devops_agent.execution.subprocess_compat import install as install_subprocess_compat
 from devops_agent.execution.subprocess_compat import report as subprocess_report
 from devops_agent.ports import Readiness
@@ -21,15 +21,25 @@ from devops_agent.telemetry import reap_orphan_runs
 
 logger = logging.getLogger(__name__)
 
+_RECOVERY_DELAYS_S: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0, 60.0)
+
 
 class ExecutionLifecycle:
-    def __init__(self, state: AppState, *, injected_runtime: AgentRuntime | None = None) -> None:
+    def __init__(
+        self,
+        state: AppState,
+        *,
+        injected_runtime: AgentRuntime | None = None,
+        recovery_delays: tuple[float, ...] = _RECOVERY_DELAYS_S,
+    ) -> None:
         self.state = state
 
         self.injected = injected_runtime
         self.manager: SandboxManager | None = None
         self._bootstrap: asyncio.Task[None] | None = None
+        self._recovery: asyncio.Task[None] | None = None
         self._primary: str = ""
+        self._recovery_delays = recovery_delays
 
         self.state.sandbox_recovery = self
 
@@ -61,15 +71,10 @@ class ExecutionLifecycle:
         await self._ensure(Path(self._primary))
 
     async def stop(self) -> None:
-        if self._bootstrap is not None:
-            self._bootstrap.cancel()
-            try:
-                await self._bootstrap
-            except asyncio.CancelledError:
-                pass
-            except Exception:  # noqa: BLE001 - 关闭阶段不抛出，但必须留痕
-                logger.warning("后台执行面初始化收尾失败", exc_info=True)
-            self._bootstrap = None
+        await self._cancel(self._recovery)
+        self._recovery = None
+        await self._cancel(self._bootstrap)
+        self._bootstrap = None
         if self.manager is not None:
             self.manager.stop_reaper()
             await self.manager.close_all()
@@ -79,25 +84,69 @@ class ExecutionLifecycle:
         if self._bootstrap is not None:
             await self._bootstrap
 
+    @staticmethod
+    async def _cancel(task: asyncio.Task[None] | None) -> None:
+        if task is None:
+            return
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        except Exception:  # noqa: BLE001 - 关闭阶段不抛出，但必须留痕
+            logger.warning("后台执行面初始化收尾失败", exc_info=True)
+
     async def _ensure(self, primary: str | Path) -> None:
         assert self.manager is not None
         try:
             target = await self.manager.ensure(primary)
         except SandboxUnavailable as exc:
             self._fail(exc)
+            self._schedule_recovery(primary)
         except Exception as exc:  # noqa: BLE001 - 未预期异常同样必须变成 FAILED
             logger.exception("执行面初始化出现未预期异常，按不可用处理")
             self._fail(SandboxUnavailable("sandbox_unavailable", str(exc)))
+            self._schedule_recovery(primary)
         else:
-            self.state.execution = target
-            self.state.runtime = pick_runtime(execution=target)
-            self.state.sandbox_error = None
-            self.state.readiness = Readiness.READY
-            if target.degraded_reason:
-                logger.warning("沙箱降级为 %s：%s", target.mode, target.degraded_reason)
-            else:
-                logger.info("执行面就绪：mode=%s tool_workdir=%s", target.mode, target.tool_workdir)
-            warn_runtime(self.state.runtime)
+            self._apply(target)
+
+    def _apply(self, target: ExecutionTarget) -> None:
+        self.state.execution = target
+        self.state.runtime = pick_runtime(execution=target)
+        self.state.sandbox_error = None
+        self.state.readiness = Readiness.READY
+        if target.degraded_reason:
+            logger.warning("沙箱降级为 %s：%s", target.mode, target.degraded_reason)
+        else:
+            logger.info("执行面就绪：mode=%s tool_workdir=%s", target.mode, target.tool_workdir)
+        warn_runtime(self.state.runtime)
+
+    def _schedule_recovery(self, primary: str | Path) -> None:
+        if self._recovery is not None or self.manager is None:
+            return
+        self._recovery = asyncio.create_task(self._recovery_loop(primary))
+
+    async def _recovery_loop(self, primary: str | Path) -> None:
+        assert self.manager is not None
+        delays = self._recovery_delays
+        attempt = 0
+        while True:
+            delay = delays[min(attempt, len(delays) - 1)]
+            attempt += 1
+            await asyncio.sleep(delay)
+            if self.state.readiness is Readiness.READY:
+                return
+            try:
+                await self.manager.retry()
+                target = await self.manager.ensure(primary)
+            except SandboxUnavailable:
+                logger.debug("执行面仍未就绪，%.0f 秒后重试", delays[min(attempt, len(delays) - 1)])
+                continue
+            except Exception:  # noqa: BLE001 - 单次失败不该让恢复循环停摆
+                logger.warning("执行面自动恢复尝试失败，继续等待", exc_info=True)
+                continue
+            self._apply(target)
+            return
 
     def _fail(self, exc: SandboxUnavailable) -> None:
         self.state.sandbox_error = exc

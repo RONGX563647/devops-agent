@@ -1,4 +1,3 @@
-/** 项目 / 环境上下文：放在 URL 上，部署、容器、任务页共享同一选择。 */
 import { useSearchParams } from 'react-router-dom';
 import { useDeliveryData } from './demoStore';
 import type { DeliveryState, EnvName, Project } from './types';

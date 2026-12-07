@@ -17,7 +17,6 @@ const INITIAL: StreamState = {
   running: true,
 };
 
-/** 服务端给的一条待确认调用：input 是展示文本，不是可回传的命令。 */
 const CALLS: PendingCall[] = [
   { tool_call_id: 't1', name: 'Bash', input: 'rm -rf build', risk: 'danger' },
 ];
@@ -54,7 +53,6 @@ describe('输入解析事件', () => {
       changed: false,
     });
     expect(state.steps[0].parseStages?.map((item) => item.stage)).toEqual(['normalize', 'budget']);
-    // 父行摘要只算生效的那一个阶段
     expect(state.steps[0].detail).toBe('1/2 阶段生效');
 
     state = applyEvent(state, {
@@ -133,7 +131,6 @@ describe('applyEvent', () => {
     const next = applyEvent(INITIAL, { type: 'TEXT_BLOCK_DELTA', delta: 'hi' });
     expect(next.text).toBe('hi');
     expect(next.eventCount).toBe(1);
-    // 正文不再额外写一条 text 步骤，避免双份
     expect(next.steps).toHaveLength(0);
   });
 
@@ -337,7 +334,6 @@ describe('applyEvent', () => {
     expect(s.outputTokens).toBe(34);
     expect(s.cacheInputTokens).toBe(8);
     expect(s.steps[0].state).toBe('success');
-    // 泳道要按模型调用画区间，token 挂在步骤上供 Inspector 展示
     expect(s.steps[0]).toMatchObject({ tokensIn: 12, tokensOut: 34, cacheTokens: 8 });
     s = applyEvent(s, { type: 'EXCEED_MAX_ITERS', reply_id: 'r1', name: 'devops' });
     expect(s.steps[1]).toMatchObject({ kind: 'error', label: '达到最大迭代次数', state: 'error' });
@@ -396,7 +392,6 @@ describe('applyEvent', () => {
       output_tokens: 30,
       cache_input_tokens: 9216,
     });
-    // 只留最后一次会让命中率被低估「调用次数」倍：这里必须累加
     expect(s.inputTokens).toBe(3060 + 9645);
     expect(s.cacheInputTokens).toBe(9216);
 
@@ -509,10 +504,7 @@ describe('streamRun', () => {
 
     const body = JSON.parse(String(spy.mock.calls[0][1]?.body));
     expect(body.attachments).toEqual([]);
-    // 没选档位就不发字段：让服务端用默认档，前端不猜
     expect('permission' in body).toBe(false);
-    // 联网必须显式表态：省略会被服务端当成「按部署默认」，
-    // 部署开了检索时界面上的「关」就关不掉这一轮。
     expect(body.web_search).toBe(false);
   });
 
@@ -585,7 +577,6 @@ describe('streamConfirm', () => {
       session_id: 's-1',
       results: [{ tool_call_id: 't1', confirmed: true, scope: 'once' }],
     });
-    // 客户端不回传命令原文：要执行什么以服务端挂起态为准
     expect(String(init?.body)).not.toContain('rm -rf');
     expect(events.map((event) => event.type)).toEqual(['RUN_DONE']);
   });
@@ -672,7 +663,6 @@ describe('consumeStream', () => {
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        // 5 个 chunk：注释帧、半个 data 帧、补齐、未闭合尾帧、关闭
         controller.enqueue(encoder.encode(': ping\n\n'));
         controller.enqueue(encoder.encode('data: {"type":"TEXT_B'));
         controller.enqueue(encoder.encode('LOCK_DELTA","delta":"a"}\n\n'));
@@ -688,7 +678,6 @@ describe('consumeStream', () => {
         activity += 1;
       },
     );
-    // 字节层保活：每个非空 chunk 都算一次活动，与帧能否解析无关
     expect(activity).toBe(4);
   });
 
@@ -702,7 +691,6 @@ describe('consumeStream', () => {
           controller.enqueue(encoder.encode('data: {"type":"TEXT_BLOCK_DELTA","delta":"a"}\n\n'));
           return;
         }
-        // 第二次读开始失败：模拟传输中断
         controller.error(new Error('stream boom'));
       },
     });
@@ -711,7 +699,6 @@ describe('consumeStream', () => {
     await expect(consumeStream(body, (event) => events.push(event))).rejects.toThrow('stream boom');
 
     expect(events.map((event) => event.type)).toEqual(['TEXT_BLOCK_DELTA']);
-    // 没有 finally 释放时这里会是 true，调用方连重读都做不到，UI 只能卡在 loading
     expect(body.locked).toBe(false);
   });
 });
@@ -726,7 +713,6 @@ describe('上下文预算与压缩', () => {
     });
     expect(state.contextThreshold).toBe(102400);
     expect(state.contextSize).toBe(128000);
-    // 没有实测用量前保持 null：圆环据此不画，避免显示成 0%
     expect(state.contextTokens).toBeNull();
   });
 
@@ -758,7 +744,6 @@ describe('上下文预算与压缩', () => {
       after: 41208,
       summaryChars: 2140,
     });
-    // 压完之后圆环显示的是压缩后的量
     expect(state.contextTokens).toBe(41208);
   });
 
@@ -801,7 +786,6 @@ describe('上下文预算与压缩', () => {
       output_tokens: 300,
       cache_input_tokens: 4000,
     });
-    // 占用是「窗口里现在有多少」，和累计消耗不是一回事
     expect(state.contextTokens).toBe(5000);
     expect(state.inputTokens).toBe(5000);
     expect(state.outputTokens).toBe(300);
@@ -824,7 +808,6 @@ describe('上下文预算与压缩', () => {
     });
     expect(state.contextTokens).toBe(103053);
     expect(state.contextThreshold).toBe(102400);
-    // 系统提醒不是执行过程，不应出现在步骤时间线上
     expect(state.steps).toHaveLength(0);
   });
 });

@@ -1,9 +1,3 @@
-/** 轨迹工具栏：维度切换、仅看异常、搜索。
- *
- * 折叠/展开不在这里出按钮：点「轮次」自身就是全部折叠 ↔ 全部展开的开关，
- * 少两个按钮也少一处「按钮和胶囊状态不一致」的可能。
- */
-
 import type { RefObject } from 'react';
 import { MODE_HINTS, MODES, type TraceMode } from './modes';
 

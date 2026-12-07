@@ -1,9 +1,3 @@
-/**
- * 健康分图表 —— 四维雷达、分数直方图、拖分排行。
- *
- * 与 `pages/quality/charts.tsx` 同一套约定：图必须配一行文字结论（figcaption），
- * 空数据给空态文案而不是空白画布；颜色只表达「好/中/坏」，不表达涨跌。
- */
 import type { ReactNode } from 'react';
 import {
   Bar,

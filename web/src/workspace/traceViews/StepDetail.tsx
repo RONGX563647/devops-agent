@@ -1,8 +1,5 @@
-/** 就地展开的原文：入参 / 返回 / 正文。 */
-
 import type { TraceStep } from '../../types';
 
-/** JSON 入参折成多行再看；不是 JSON 就原样返回，别把日志改样。 */
 function pretty(text: string): string {
   const raw = text.trim();
   if (!raw.startsWith('{') && !raw.startsWith('[')) return raw;

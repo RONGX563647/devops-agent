@@ -105,8 +105,25 @@ from devops_agent.contract.frames import (
 
 READONLY_TOOL_NAMES: tuple[str, ...] = ("bash", "read", "glob", "grep")
 WRITE_TOOL_NAMES: tuple[str, ...] = ("write", "edit")
+GITOPS_TOOL_NAMES: tuple[str, ...] = ("git_push", "gh_pr_create")
 
 SEARCH_TOOL_NAME = "web_search"
+
+TOOL_DISPLAY_NAMES: dict[str, str] = {
+    "bash": "Bash",
+    "read": "Read",
+    "glob": "Glob",
+    "grep": "Grep",
+    "write": "Write",
+    "edit": "Edit",
+    "git_push": "GitPush",
+    "gh_pr_create": "PRCreate",
+    SEARCH_TOOL_NAME: SEARCH_TOOL_NAME,
+}
+
+
+def tool_display_name(tool: str) -> str:
+    return TOOL_DISPLAY_NAMES.get(tool, tool)
 
 
 def shell_name() -> str:
@@ -127,6 +144,7 @@ __all__ = [
     "FRAME_RUN_ERROR",
     "FRAME_RUN_META",
     "FRAME_RUN_PARKED",
+    "GITOPS_TOOL_NAMES",
     "PENDING_EXPIRES_AT",
     "PENDING_STATUS",
     "PENDING_TOOL_CALLS",
@@ -138,6 +156,7 @@ __all__ = [
     "SSE_HEADERS",
     "SSE_MEDIA_TYPE",
     "STATUS_OF",
+    "TOOL_DISPLAY_NAMES",
     "WRITE_TOOL_NAMES",
     "ErrorCode",
     "PendingPayload",
@@ -154,4 +173,5 @@ __all__ = [
     "unknown_event_types",
     "workspace_http",
     "status_for",
+    "tool_display_name",
 ]

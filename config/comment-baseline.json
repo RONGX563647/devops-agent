@@ -1,0 +1,5 @@
+{
+  "description": "非契约注释存量（docstring + 行内注释；路由 docstring、导出 JSDoc 与机器指令不计）。只允许减少：新增文件必须零注释，存量文件按基线棘轮（SPEC-0028 / SPEC-0029 Phase E）。",
+  "python": {},
+  "web": {}
+}

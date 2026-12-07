@@ -1,13 +1,3 @@
-"""长期写入只存「说过的话」，不存工具调用的机器负载。
-
-线上库实测的病：长期层里躺着 `{"head_limit": 40, "pattern": "src/.../**/*.py"}`。
-根因不是候选过滤漏了，而是取正文时用了 `message_text` —— 它为 token 估算服务，
-会把 `tool_call.input` 与 `tool_result.output` 一起拍平；这些行没有句读、却因为
-带路径/命令在抽取式摘要里拿到最高优先级，最后整条记忆只剩工具参数。
-
-这一组钉三件事：正文提取只取正文块、写入不落机器负载、只有问题没有回答时不写。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -78,16 +68,14 @@ def _write(agent: Msg, user_text: str, tmp_path: Path) -> list[dict[str, Any]]:
 
 
 def test_message_prose_drops_tool_payload() -> None:
-    """正文提取只留 TextBlock：工具入参与工具结果都不算「说过的话」。"""
     msg = _tool_call_msg()
     assert message_prose(msg) == CONCLUSION
-    # 对照组：token 估算那条路径仍然要看到全部内容，否则计数会偏低
+
     flattened = message_text(msg)
     assert "head_limit" in flattened and "runtime.py:1" in flattened
 
 
 def test_write_keeps_prose_not_tool_arguments(tmp_path: Path) -> None:
-    """写入的正文是结论，不是工具参数 JSON。"""
     rows = _write(_tool_call_msg(), "为啥工具调用失败这么多？", tmp_path)
     assert len(rows) == 1
     text = str(rows[0]["text"])
@@ -96,11 +84,6 @@ def test_write_keeps_prose_not_tool_arguments(tmp_path: Path) -> None:
 
 
 def test_tool_only_reply_does_not_store_the_question(tmp_path: Path) -> None:
-    """回答正文为空（只有工具调用）且用户只是在提问：不写长期层。
-
-    tool-only 回合以前会把问句本身当记忆存下来 —— 下次召回回来的就是「用户问过
-    什么」，没有任何信息量，还占掉 note 预算。
-    """
     tool_only = Msg(
         name="devops",
         role="assistant",
@@ -146,6 +129,5 @@ def test_question_without_answer_is_not_a_candidate() -> None:
 
 
 def test_statement_without_answer_is_still_a_candidate() -> None:
-    """用户陈述事实、助手没说话：照常可写 —— 别把「没有回答」一刀切成不记。"""
     ok, _reason = is_candidate("以后统一用 ruff，不要用 flake8", "")
     assert ok is True

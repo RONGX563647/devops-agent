@@ -1,5 +1,3 @@
-/** 调用组统计面板：点「调用」视图里的一级节点，右侧回答「这组到底稳不稳」。 */
-
 import type { TraceStep } from '../../types';
 import { failureReasons, type CallGroup } from '../traceData/calls';
 import { percentile } from '../traceData/stats';
@@ -10,7 +8,6 @@ const KIND_TEXT: Record<CallGroup['type'], string> = {
   tool: '工具调用组',
 };
 
-/** 百分比：分母为 0 时给 —，不把「没有调用」说成 0%。 */
 function rate(part: number, whole: number): string {
   return whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—';
 }

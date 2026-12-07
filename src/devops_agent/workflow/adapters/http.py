@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from devops_agent.workflow.models import WorkflowError
+from devops_agent.workflow.service import WorkflowService
+
+router = APIRouter(prefix="/api/workflow", tags=["workflow"])
+
+
+class _TaskBody(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    description: str = ""
+    priority: Literal["P0", "P1", "P2", "P3"] = "P2"
+    project_id: str = ""
+    workspace_id: str = ""
+    source: str = "manual"
+    source_ref: str = ""
+    assignee: str = ""
+
+
+class _TaskMoveBody(BaseModel):
+    status: Literal["todo", "doing", "review", "done", "blocked"]
+
+
+class _RunBody(BaseModel):
+    task_id: str = ""
+    pipeline: Literal["single", "team", "goal"]
+    agent_key: str = ""
+    input: str = ""
+
+
+class _ApprovalBody(BaseModel):
+    gate: Literal["pr", "test", "prod"]
+    stage_id: str = ""
+
+
+class _DecisionBody(BaseModel):
+    approved: bool
+    decided_by: str = Field(min_length=1, max_length=200)
+    note: str = ""
+
+
+def _service() -> WorkflowService:
+    return WorkflowService()
+
+
+def _fail(exc: WorkflowError) -> HTTPException:
+    return HTTPException(
+        status_code=exc.status_code, detail={"code": exc.code, "message": exc.message}
+    )
+
+
+@router.get("/tasks")
+def _list_tasks(
+    status: str | None = None,
+    project_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """任务列表；可按状态与项目过滤。"""
+    try:
+        tasks = _service().list_tasks(status=status, project_id=project_id)
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return [task.to_dict() for task in tasks]
+
+
+@router.post("/tasks", status_code=201)
+def _create_task(body: _TaskBody) -> dict[str, Any]:
+    """新建任务，初始状态为 todo。"""
+    try:
+        task = _service().create_task(
+            body.title,
+            description=body.description,
+            priority=body.priority,
+            project_id=body.project_id,
+            workspace_id=body.workspace_id,
+            source=body.source,
+            source_ref=body.source_ref,
+            assignee=body.assignee,
+        )
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return task.to_dict()
+
+
+@router.patch("/tasks/{task_id}")
+def _move_task(task_id: str, body: _TaskMoveBody) -> dict[str, Any]:
+    """推进任务状态；非法迁移返回 409。"""
+    try:
+        return _service().move_task(task_id, body.status).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/runs")
+def _list_runs(task_id: str | None = None) -> list[dict[str, Any]]:
+    """运行列表；可按任务过滤。"""
+    return [run.to_dict() for run in _service().list_runs(task_id)]
+
+
+@router.post("/runs", status_code=201)
+def _create_run(body: _RunBody) -> dict[str, Any]:
+    """新建运行（排队态）；执行器由后续 PR 提供。"""
+    try:
+        run = _service().create_run(
+            body.task_id, body.pipeline, agent_key=body.agent_key, input=body.input
+        )
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return run.to_dict()
+
+
+@router.get("/runs/{run_id}")
+def _run_detail(run_id: str) -> dict[str, Any]:
+    """运行详情：run + stages + artifacts + approvals 一次取全。"""
+    try:
+        return _service().run_detail(run_id)
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/runs/{run_id}/approvals", status_code=201)
+def _request_approval(run_id: str, body: _ApprovalBody) -> dict[str, Any]:
+    """发起人工审批，初始状态 pending。"""
+    try:
+        approval = _service().request_approval(run_id, body.gate, body.stage_id)
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return approval.to_dict()
+
+
+@router.post("/approvals/{approval_id}/decision")
+def _decide_approval(approval_id: str, body: _DecisionBody) -> dict[str, Any]:
+    """决策审批；重复决策返回 409。"""
+    try:
+        approval = _service().decide_approval(
+            approval_id, body.approved, body.decided_by, body.note
+        )
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return approval.to_dict()

@@ -32,17 +32,14 @@ vi.mock('../api/client', () => ({
   uploadAttachment: (file: File) => uploadAttachment(file),
   deleteAttachment: (id: string) => deleteAttachment(id),
   fetchPermissions: () => fetchPermissions(),
-  // 运行时模式：默认按真实模型返回，专门测 Echo 的用例再覆盖
   fetchHealth: () => fetchHealth(),
   fetchModelConfig: (session?: string) => fetchModelConfig(session),
   fetchSearchToolStatus: () => fetchSearchToolStatus(),
   switchSessionPermission: (...args: unknown[]) => switchPermission(...args),
-  // 模型 chip：点开才取列表，选中即提交（详见 ModelPicker.test.tsx）
   fetchModels: () => Promise.resolve({ items: [], providers: [], default: null, truncated: false }),
   patchSessionModelConfig: () => Promise.resolve({ overrides: {} }),
 }));
 
-/** 服务端开放的档位：不含 unrestricted，和后端默认一致。 */
 const AVAILABLE = [
   { key: 'readonly', label: '只读', note: '只能读', fallback: 'deny', write: false },
   { key: 'workspace', label: '工作区可写', note: '可写工作区', fallback: 'ask', write: false },
@@ -50,12 +47,10 @@ const AVAILABLE = [
   { key: 'auto', label: '无人值守', note: '定时任务用', fallback: 'deny', write: false },
 ];
 
-/** 一条待确认调用；input 是服务端给的展示文本。 */
 const CALLS: PendingCall[] = [
   { tool_call_id: 't1', name: 'Bash', input: 'rm -rf build', risk: 'danger' },
 ];
 
-/** 可变的会话快照：测试直接改写 messages / 运行态后 rerender，模拟流式推进。 */
 const snapshot = {
   sessionId: 's-1',
   messages: [] as ChatMessage[],
@@ -69,7 +64,6 @@ const snapshot = {
   modelName: '',
   permission: 'workspace' as PermissionKey,
   awaiting: null as AwaitingState | null,
-  // 上下文链路：默认没有用量（圆环不画）、也没压过
   contextTokens: null as number | null,
   contextThreshold: null as number | null,
   contextSize: null as number | null,
@@ -124,11 +118,9 @@ vi.mock('./store/actions', () => ({
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-/** 统一套一层 QueryProvider：档位选择器依赖 react-query。 */
 function tab(props: Partial<Parameters<typeof ChatTab>[0]> = {}): ReactElement {
   return (
     <QueryClientProvider client={queryClient}>
-      {/* 输入栏的模型 chip 与齿轮都是链接：抽屉下线后它们指向设置页 */}
       <MemoryRouter initialEntries={['/?tab=chat&session=s-1']}>
         <ChatTab session="s-1" {...props} />
       </MemoryRouter>
@@ -165,9 +157,7 @@ function reset() {
   fetchPermissions.mockReset();
   fetchPermissions.mockResolvedValue({ default: 'workspace', available: AVAILABLE });
   fetchModelConfig.mockReset();
-  // 默认没有会话覆盖：面板与 chat-meta 都靠这份数据判断
   fetchModelConfig.mockResolvedValue({ overrides: {} });
-  // 默认检索后端可用：按钮的 disabled 态由它决定，缺了整条 tab 都渲染不出来
   fetchSearchToolStatus.mockReset();
   fetchSearchToolStatus.mockResolvedValue({
     configured: true,
@@ -196,7 +186,6 @@ function submit(text: string) {
   fireEvent.click(screen.getByRole('button', { name: /发送/ }));
 }
 
-/** 造一个挂起态：卡片挂在助手消息上，发送按钮看快照里的 awaiting。 */
 function park(calls: PendingCall[] = CALLS) {
   const awaiting: AwaitingState = { runId: 12, calls, expiresAt: null };
   const last = assistant();
@@ -205,7 +194,6 @@ function park(calls: PendingCall[] = CALLS) {
   snapshot.running = false;
 }
 
-/** 服务端返回的附件元信息，测试按需覆盖字段。 */
 function attachment(over: Partial<Attachment> = {}): Attachment {
   return {
     id: 'a1b2c3d4e5f60718',
@@ -219,7 +207,6 @@ function attachment(over: Partial<Attachment> = {}): Attachment {
   };
 }
 
-/** 选中本地文件：jsdom 的 file input 没有 setter，直接改写 files 属性。 */
 function pickFiles(files: File[]) {
   const input = screen.getByLabelText('选择要上传的文件') as HTMLInputElement;
   Object.defineProperty(input, 'files', { value: files, configurable: true });
@@ -230,12 +217,12 @@ beforeEach(reset);
 
 describe('shouldStickToBottom', () => {
   it('贴底或接近底部时继续吸底', () => {
-    expect(shouldStickToBottom(1000, 600, 400)).toBe(true); // 正好在底部
-    expect(shouldStickToBottom(1000, 550, 400)).toBe(true); // 距底 50px
+    expect(shouldStickToBottom(1000, 600, 400)).toBe(true);
+    expect(shouldStickToBottom(1000, 550, 400)).toBe(true);
   });
 
   it('上翻超过阈值后不再吸底，避免拽回阅读位置', () => {
-    expect(shouldStickToBottom(1000, 400, 400)).toBe(false); // 距底 200px
+    expect(shouldStickToBottom(1000, 400, 400)).toBe(false);
   });
 
   it('内容不足一屏时始终吸底', () => {
@@ -359,7 +346,7 @@ describe('ChatTab', () => {
       document.querySelectorAll('.chat-steps-fold'),
     ) as HTMLDetailsElement[];
     expect(folds.length).toBe(2);
-    expect(folds.every((fold) => !fold.open)).toBe(true); // 两组都默认折叠
+    expect(folds.every((fold) => !fold.open)).toBe(true);
     expect(folds[0].querySelector('.step-kind')?.textContent).toBe('已完成过程');
     expect(folds[1].querySelector('.step-kind')?.textContent).toBe('进行中');
     expect(folds[0].querySelector('.chat-steps-summary')?.textContent).toContain('调用工具 · bash');
@@ -375,14 +362,12 @@ describe('ChatTab', () => {
     expect(foldIndexes[0]).toBeLessThan(bodyIndex);
     expect(foldIndexes[1]).toBeGreaterThan(bodyIndex);
 
-    // 展开已完成组，工具行仍可点开返回
     fireEvent.click(folds[0].querySelector('.chat-steps-summary') as HTMLElement);
     const line = screen.getByRole('button', { name: /调用工具 · bash/ });
     expect(line.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(line);
     expect(document.querySelector('.step-result')?.textContent).toBe('ls -la');
 
-    // 思考步骤收尾后归并到正文上方，只剩一组过程
     assistant().steps = assistant().steps.map((step) =>
       step.state === 'running' ? { ...step, state: 'success' as const } : step,
     );
@@ -605,7 +590,6 @@ describe('ChatTab 附件', () => {
     const [, text, attached] = send.mock.calls[0];
     expect(text).toBe('');
     expect((attached as Attachment[]).map((item) => item.name)).toEqual(['run.log']);
-    // 输入区的芯片随发送清空，气泡里的标签重新渲染
     expect(document.querySelector('.attach-row')).toBeNull();
     expect(document.querySelector('.chat-attachments .attach-tag')?.textContent).toBe('run.log');
   });
@@ -656,7 +640,6 @@ describe('联网搜索开关', () => {
   it('默认关闭，点开后随本轮请求带上 web_search', async () => {
     render(tab());
     const toggle = screen.getByRole('button', { name: '联网搜索' });
-    // 能力探测是异步的：拿到 configured 之前按钮是禁用态，先等它变可点
     await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false));
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
 
@@ -682,8 +665,6 @@ describe('联网搜索开关', () => {
     });
     render(tab());
     const toggle = screen.getByRole('button', { name: '联网搜索' });
-    // 点了没反应的开关最难排查：必须禁用，并把「缺什么」写在 title 上。
-    // 等 title 更新而不是等 disabled —— 首屏（数据未到）本来就是禁用的。
     await waitFor(() =>
       expect(toggle.getAttribute('title')).toContain('DEVOPS_AGENT_SEARCH_ENDPOINT'),
     );
@@ -712,7 +693,6 @@ describe('运行时降级提示', () => {
       },
     });
     render(tab());
-    // 不提示的话，回显会被当成「模型答非所问」，用户只会反复重试
     expect(await screen.findByText(/当前回复只是回显输入/)).toBeTruthy();
   });
 

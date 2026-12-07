@@ -1,14 +1,3 @@
-/** 会话能力页：这一轮模型真正挂上的工具、技能与 MCP，以及没挂上的原因。
- *
- * 三块内容的来源不同，别混成一个「能力列表」：
- * - 工具来自框架装配（`/api/tools/schema`，带 session 时已合并就绪的 MCP 工具），
- *   这里只补「依赖装没装」——声明存在与真能跑是两件事；
- * - 技能与 MCP 来自能力中心，`effective` 由三重闸门（绑定 / 健康 / 档位）算出来。
- *
- * 这一页也能改：添加、全局启停、会话级覆盖、重新探测与删除。开关是悲观更新
- * （`enable` 先探测成功才落库），因为「显示开着但其实跑不起来」比「慢一点」更糟。
- */
-
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { fetchContext, fetchToolSchemas, type ToolSchema } from '../api/client';
@@ -25,14 +14,12 @@ import {
   healthTone,
 } from './capabilities/CapabilityCard';
 
-/** 三重闸门的三种未通过原因；未知值原样透出，不假装成「未启用」。 */
 const HIDDEN_REASON: Record<string, string> = {
   disabled: '本会话未打开',
   unhealthy: '探测未就绪',
   permission: '当前权限档不允许',
 };
 
-/** 依赖表按工具名小写对齐：schema 里是 `Bash`，预检里可能写成 `bash`。 */
 function readinessMap(preflight: ToolPreflight | undefined): Map<string, ToolReadiness> {
   const map = new Map<string, ToolReadiness>();
   for (const item of preflight?.tools ?? []) map.set(item.tool.toLowerCase(), item);
@@ -195,7 +182,6 @@ function ToolDetail({
 }
 
 export function CapabilityTab({ session }: { session: string | null }) {
-  // 档位决定内置工具集：不传就看不出「为什么这轮没有 Write」。
   const context = useQuery({
     queryKey: ['context', session],
     queryFn: () => fetchContext(session ?? undefined),
@@ -236,7 +222,6 @@ export function CapabilityTab({ session }: { session: string | null }) {
   const hidden = effective.data?.hidden ?? [];
   const nameOf = (id: string): string => items.find((item) => item.id === id)?.name ?? id;
 
-  // 左栏是简介、右栏是详情：选中项用稳定 key 记录，数据刷新后仍能指回同一条。
   const toolEntries = toolList.map((schema) => ({
     kind: 'tool' as const,
     key: toolKey(schema),

@@ -1,5 +1,3 @@
-"""运行时选择逻辑：env 决定真实模型还是 Echo。"""
-
 from devops_agent.app import select_runtime
 from devops_agent.conversation.ports import EchoRuntime
 from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime

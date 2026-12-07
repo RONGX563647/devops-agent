@@ -1,9 +1,3 @@
-"""run 结束回灌调度（SPEC-0026 §7.1）。
-
-只钉三件事：远端沙箱 + 已绑定会话才调度；local/docker 不碰；流异常结束
-（客户端断连）也要走 finally 调度。
-"""
-
 from __future__ import annotations
 
 import asyncio

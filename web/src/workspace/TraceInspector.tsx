@@ -1,11 +1,3 @@
-/** 轨迹详情检查面板：概述 / 上下文 / 参数 / 结果 / Schema / 计时。
- *
- * 与列表并排常驻，点哪条看哪条，不需要来回展开——这是排查工具调用失败时
- * 最常用的一段路径（看参数形状 → 看返回原文 → 看计时来源）。
- *
- * 三种粒度：选中步骤看这一步；只选中轮次（点轮次标题）时看整轮概要 + 完整上下文；
- * 在「调用」视图点一级节点时看这一组的统计（失败率、原因分类、最慢调用）。
- */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AgentContext } from '../api/client';
@@ -29,16 +21,11 @@ import {
 interface Props {
   step: TraceStep | null;
   turn: TraceTurn | null;
-  /** 「调用」视图选中的聚合组：点一级节点时展示这组的统计。 */
   group?: CallGroup | null;
   totalMs: number;
-  /** 当前会话档位：Schema 页签要按同一档位的工具集查，否则会答「没有这个工具」。 */
   profile?: string;
-  /** 本轮装配的上下文：上下文页签与列表第 00 步同源。 */
   context?: AgentContext | null;
-  /** 全部轮次：上下文页签要用它列出本轮之前的历史。 */
   turns?: TraceTurn[];
-  /** 组内点「查看」直接跳到失败/最慢的那一步。 */
   onSelectStep?: (step: TraceStep) => void;
 }
 
@@ -56,7 +43,6 @@ async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard?.writeText(text);
   } catch {
-    // 非安全上下文没有剪贴板：忽略
   }
 }
 
@@ -74,7 +60,6 @@ function Block({ label, text }: { label: string; text: string }) {
   );
 }
 
-/** 解析阶段：只列真正生效或出错的，无改动的折成一句计数。 */
 function Stages({ stages }: { stages: NonNullable<TraceStep['stages']> }) {
   const visible = stages.filter(
     (stage) => stage.changed || stage.status === 'error' || stage.failed > 0,
@@ -96,7 +81,6 @@ function Stages({ stages }: { stages: NonNullable<TraceStep['stages']> }) {
   );
 }
 
-/** 比例条：这一条占本轮 / 全会话多少，比只看毫秒数直观。 */
 function Ratio({ label, value, total }: { label: string; value: number; total: number }) {
   const ratio = total > 0 ? Math.min(1, value / total) : 0;
   return (
@@ -111,7 +95,6 @@ function Ratio({ label, value, total }: { label: string; value: number; total: n
 }
 
 function Summary({ step, turn }: { step: TraceStep; turn: TraceTurn | null }) {
-  // 分母用本轮实测耗时（span 并集）：墙钟含用户空闲，除出来会把占比压小
   const turnMs = turn ? turn.measuredMs : 0;
   return (
     <div className="inspect-summary">
@@ -177,7 +160,6 @@ function Summary({ step, turn }: { step: TraceStep; turn: TraceTurn | null }) {
   );
 }
 
-/** 轮次概览：这一轮问了什么、花了多久、跑了几步、吐了多少 token。 */
 function TurnSummary({ turn }: { turn: TraceTurn }) {
   const slowest = turn.items
     .filter((item) => !item.synthetic && item.timing.source !== 'estimated')
@@ -236,7 +218,6 @@ function TurnSummary({ turn }: { turn: TraceTurn }) {
   );
 }
 
-/** 轮次计时：实测与墙钟分开列，别把用户读消息的空闲算进模型耗时。 */
 function TurnTiming({ turn, totalMs }: { turn: TraceTurn; totalMs: number }) {
   return (
     <div className="inspect-timing">

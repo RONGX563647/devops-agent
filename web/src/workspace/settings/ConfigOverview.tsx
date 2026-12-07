@@ -1,14 +1,3 @@
-/**
- * 配置总览（SPEC-0027）：一张表回答「这个值哪来的、写在哪、谁能改」。
- *
- * 为什么单独一页而不是塞进域编辑器：域编辑器按域组织，读者要回答的是
- * 「这个键到底是什么」——它可能来自代码默认、yaml、config.db 或环境变量，
- * 跨域、跨存储。逐域翻找等于没有答案。
- *
- * 表格语义按 modern-web-guidance 的 `responsive-table`：
- * 语义化 `<table>` + `<caption>` + `<th scope>`，表头 sticky，
- * 窄容器下用 `@container` 转成卡片式堆叠并注入列标签。
- */
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchConfigTree } from '../../api/client';
@@ -57,7 +46,6 @@ function renderValue(row: ConfigTreeRow): string {
   return String(row.value);
 }
 
-/** 分类筛选；空数组表示全选。 */
 type Filter = ConfigClass | '';
 
 export function ConfigOverview() {

@@ -1,33 +1,22 @@
 /** 模型参数（SPEC-0001）：与后端 Pydantic 响应对齐的前端类型。 */
 
-/** 一个参数值是从哪一层来的：会话覆盖 > 部署默认 > yaml > 环境变量 > 框架默认。
- *
- * 后三项来自能力合并（SPEC-0018）：它们不是「哪个人填的」，而是
- * 「这个数字是怎么查出来的」。渲染时一律走 `sourceLabel()`，
- * 后端将来新增来源也不会让界面崩（A44）。
- */
+/** 一个参数值是从哪一层来的：会话覆盖 > 部署默认 > yaml > 环境变量 > 框架默认。 */
 export type ModelSource =
   | 'session'
   | 'stored'
   | 'yaml'
   | 'env'
   | 'framework-default'
-  /** 本地校准表 config/models[.local].yaml */
   | 'calibrated'
-  /** 网关 /models 的声明 */
   | 'discovered'
-  /** AgentScope 内置模型卡 */
   | 'card'
-  /** 后端新增而本前端还不认识的来源：只用于渲染兜底，不会出现在打字处 */
   | (string & {});
 
 /** 生效参数集：键与后端 `effective` 一一对应。 */
 export interface ModelValues {
-  /** 网关 id，空串表示「跟随注册表默认」。 */
   provider: string;
   model: string;
   context_size: number;
-  /** 窗口是否跟随模型能力；false 时手填值不被覆盖。 */
   context_auto: boolean;
   temperature: number | null;
   max_tokens: number | null;
@@ -43,11 +32,7 @@ export interface ModelValues {
   context_buffer_ratio: number;
 }
 
-/** 一层的参数覆盖：`null` = 删掉本层的覆盖、回落下层（与后端 apply_patch 同义）。
- *
- * 不能用 `Partial<ModelValues>`：那会把 `context_size` 这类非空字段收窄成
- * `number | undefined`，清空时只能写回继承值，「取消覆盖」就无从表达。
- */
+/** 一层的参数覆盖：`null` = 删掉本层的覆盖、回落下层（与后端 apply_patch 同义）。 */
 export type ModelPatch = { [K in keyof ModelValues]?: ModelValues[K] | null };
 
 /** 一个字段的取值区间：滑杆上下限与越界提示都来自它，前端不自己写死数字。 */
@@ -64,11 +49,8 @@ export interface ModelBound {
 export interface ModelDerived {
   compression_threshold: number;
   worst_case_attempts: number;
-  /** 上下文窗口还没被部署者确认过：面板要显示醒目提示。 */
   context_uncalibrated: boolean;
-  /** 窗口这个数字的来源（calibrated / discovered / card / yaml / …）。 */
   context_source?: string;
-  /** 来自内置卡时窗口可能滞后于新模型：提示「这个数字可能过期」。 */
   context_card_may_be_stale?: boolean;
 }
 
@@ -88,7 +70,6 @@ export interface CatalogCurrent {
 /** `catalog` 段：这个模型的能力是从哪个网关的哪张卡查出来的。 */
 export interface CatalogBlock {
   providers_configured: number;
-  /** 已生效的网关 id（空 provider 由后端补成注册表默认项）。 */
   provider: string;
   current: CatalogCurrent;
 }
@@ -101,9 +82,7 @@ export interface ProviderInfo {
   base_url_host: string;
   discover: 'models' | 'manual' | 'off';
   has_key: boolean;
-  /** sha256 前 8 位：判断「配置是不是被改过」，不可反推。 */
   key_fingerprint: string;
-  /** 上次发现到的模型数；0 表示还没取过或取空了。 */
   models: number;
   last_check: { at: string; code: string } | null;
 }
@@ -123,11 +102,7 @@ export interface ProvidersPayload {
   kinds: CatalogKind[];
 }
 
-/** `GET /api/providers/{id}/models` 的一项。
- *
- * `context_size` 已经是**合并后**的值（网关声明 > 内置卡 > 兜底），
- * 面板直接显示它，不再自己挑来源。
- */
+/** `GET /api/providers/{id}/models` 的一项。 */
 export interface ProviderModel {
   id: string;
   label: string;
@@ -136,9 +111,7 @@ export interface ProviderModel {
   output_size: number | null;
   input_types: string[];
   status: string;
-  /** upstream（网关声明） / manual（人工清单） / card（内置卡） */
   origin: string;
-  /** 与内置卡的匹配方式：`none` 说明窗口是按未校准处理的。 */
   matched_by?: MatchKind | string;
 }
 
@@ -146,7 +119,6 @@ export interface ProviderModel {
 export interface ProviderModels {
   provider: string;
   fetched_at: string;
-  /** 回的是旧缓存（上游此刻不可达）。 */
   stale: boolean;
   code: string;
   http_status: number | null;
@@ -179,18 +151,13 @@ export interface ModelConfig {
   sources: Record<string, ModelSource>;
   bounds: Record<string, ModelBound>;
   editable: string[];
-  /** 只读项 → 「在哪改」的说明；面板里禁用但可见。 */
   readonly: Record<string, string>;
   derived: ModelDerived;
   warnings: string[];
   version: number;
-  /** 部署默认落盘的位置（config/model.local.yaml 的绝对路径）。 */
   file_path?: string;
-  /** 该会话的覆盖项（GET 带 session 时返回）。 */
   overrides?: Partial<ModelValues>;
-  /** 改部署默认后的传播结果：多少会话已生效、多少等当前轮结束。 */
   affected?: { applied: number; deferred: number };
-  /** 能力目录：这个模型的窗口从哪来、注册表里配了几个网关。 */
   catalog?: CatalogBlock;
 }
 
@@ -230,9 +197,7 @@ export interface ProviderDraft {
   kind: string;
   label: string;
   base_url: string;
-  /** 变量名、`none`，或用户直接粘贴的密钥原文（只会写进本地 `.env`）。 */
   api_key_ref: string;
-  /** `secret` / `env` / `none`；省略表示由服务端按形状判断（老接口兼容）。 */
   api_key_source?: string;
   discover: 'models' | 'manual' | 'off' | string;
 }
@@ -243,7 +208,6 @@ export interface ProviderProbeResult {
   http_status: number | null;
   latency_ms: number;
   total: number;
-  /** 前几个模型 id，用来让人一眼确认「连的是不是那台网关」。 */
   sample: string[];
 }
 

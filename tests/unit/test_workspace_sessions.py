@@ -1,8 +1,3 @@
-"""会话注册表的工作区归属（SPEC-0021 A6）。
-
-本文件依赖 runtime 包（间接 import agentscope），本地缺框架时由 CI 运行。
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,8 +13,6 @@ from devops_agent.workspace.models import WorkspaceRef
 
 
 class FakeRuntime:
-    """最小替身：只需可序列化状态与热替换能力。"""
-
     def __init__(self, state: str = "") -> None:
         self.state = state
 
@@ -44,7 +37,6 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_workspace_binds_workdir_and_rebuilds_on_change(db: Path) -> None:
-    """A6：绑定工作区后 entry 记录 id；换工作区重建；None 表示沿用。"""
     seen: list[str] = []
 
     def factory(
@@ -54,6 +46,7 @@ def test_workspace_binds_workdir_and_rebuilds_on_change(db: Path) -> None:
         web_search: bool = False,
         model_config: dict[str, Any] | None = None,
         workspace: WorkspaceRef | None = None,
+        agent_key: str = "",
     ) -> FakeRuntime:
         seen.append(workspace.id if workspace is not None else "")
         return FakeRuntime()
@@ -74,7 +67,6 @@ def test_workspace_binds_workdir_and_rebuilds_on_change(db: Path) -> None:
     assert changed.workspace_id == "ws_b"
     assert seen == ["ws_a", "ws_b"]
 
-    # workspace=None 表示「不改归属」：沿用当前实例，而不是退回旧路径
     kept = registry.acquire("s1", PROFILES["workspace"])
     assert kept is changed
     assert seen == ["ws_a", "ws_b"]

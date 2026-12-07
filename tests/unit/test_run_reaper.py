@@ -1,12 +1,3 @@
-"""悬挂 run 回收：进程没跑到 finish() 的记录不能永远停在 running。
-
-线上库里 10 条 `running` 行跨了 5 天：进程被杀（`--reload`、Ctrl-C、崩溃）时
-`finally` 不保证跑到，这些行让失败率被算低、前端一直显示「进行中」，还没有
-`ended_at` 去污染耗时统计。
-
-两条边界是本文件重点：太新的不碰（可能是别的进程正在跑的轮次），已收尾的不碰。
-"""
-
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -75,7 +66,6 @@ def test_old_running_row_is_closed(db: Path) -> None:
 
 
 def test_recent_running_row_is_left_alone(db: Path) -> None:
-    """刚起的 run 可能是别的进程正在跑的轮次，回收它就是篡改别人的观测数据。"""
     run_id = _add(db, "live", _iso(timedelta(minutes=1)))
     assert reap_orphan_runs(db, now=NOW) == 0
     row = _status(db, run_id)
@@ -103,7 +93,6 @@ def test_finished_row_is_not_touched(db: Path) -> None:
 
 
 def test_existing_error_is_preserved(db: Path) -> None:
-    """已有失败原因的行不覆盖：回收只补「没写」的那部分。"""
     run_id = _add(db, "with-error", _iso(timedelta(days=2)))
     with repo.connect(db) as conn:
         conn.execute("UPDATE runs SET error='上游 500' WHERE id=?", (run_id,))
@@ -112,7 +101,6 @@ def test_existing_error_is_preserved(db: Path) -> None:
 
 
 def test_broken_db_does_not_raise(tmp_path: Path) -> None:
-    """观测库不可用不能让服务起不来：回收失败返回 0。"""
     broken = tmp_path / "nope" / "x.db"
     broken.parent.mkdir()
     broken.write_text("not a database", encoding="utf-8")

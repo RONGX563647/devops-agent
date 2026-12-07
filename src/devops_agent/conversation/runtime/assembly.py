@@ -12,7 +12,15 @@ from agentscope.model import ChatModelBase
 from agentscope.state import AgentState
 from agentscope.tool import ToolBase, Toolkit, ToolMiddlewareBase
 
-from devops_agent.config import env_str, load_memory, load_model
+from devops_agent.config import (
+    DEFAULT_AGENT_KEY,
+    definition_prompt,
+    effective_tools,
+    env_str,
+    load_agent,
+    load_memory,
+    load_model,
+)
 from devops_agent.contract import SEARCH_TOOL_NAME
 from devops_agent.conversation.runtime.chat_model import ModelPlan, build_chat_model
 from devops_agent.conversation.runtime.compression import (
@@ -28,6 +36,11 @@ from devops_agent.conversation.runtime.scope_runtime import (
     PROFILE_KEY,
     AgentScopeRuntime,
 )
+from devops_agent.conversation.runtime.supervisor import (
+    PipelineSpec,
+    build_pipeline,
+    pipeline_root,
+)
 from devops_agent.conversation.runtime.workspace_note import (
     WorkspaceNoteMiddleware,
     workspace_brief,
@@ -42,7 +55,11 @@ from devops_agent.model import (
     stored_defaults,
     values_of,
 )
-from devops_agent.permission import DecisionBuffer, PermissionProfile, default_profile
+from devops_agent.permission import (
+    DecisionBuffer,
+    PermissionProfile,
+    default_profile,
+)
 from devops_agent.permission import compile as permission_compile
 from devops_agent.security import middleware as security_middleware
 from devops_agent.tooling import (
@@ -141,6 +158,9 @@ class RuntimeParts:
     memory: MemoryRuntime | None = None
     agent: Agent | None = None
 
+    agent_key: str = DEFAULT_AGENT_KEY
+    tools: tuple[str, ...] | None = None
+
 
 def _execution_paths(
     workdir: str | os.PathLike[str] | None,
@@ -215,17 +235,26 @@ def _build_middlewares(
         search=parts.search_tool is not None,
         exec_available=bool(subprocess_report().get("exec_available")),
     )
+    agent_inventory = (
+        resolve_inventory(
+            parts.tools,
+            search=parts.search_tool is not None,
+            exec_available=bool(subprocess_report().get("exec_available")),
+        )
+        if parts.tools is not None
+        else inventory
+    )
     return replace(
         parts,
         note_mw=ProfileNoteMiddleware(
-            parts.profile, web_search=parts.web_search, inventory=inventory
+            parts.profile, web_search=parts.web_search, inventory=agent_inventory
         ),
         workspace_mw=WorkspaceNoteMiddleware(parts.workspace_brief),
         toolkit_mws=[security_middleware.build_secret_middleware()],
         compression_sink=CompressionSink(),
         decision_sink=DecisionBuffer(session_id),
         memory=memory,
-        inventory=inventory,
+        inventory=agent_inventory,
     )
 
 
@@ -267,10 +296,17 @@ def _agent_middlewares(parts: RuntimeParts) -> list[Any]:
     ]
 
 
-def _agent_toolkit(parts: RuntimeParts, extra: dict[str, ToolBase]) -> Toolkit:
+def _agent_toolkit(
+    parts: RuntimeParts, extra: dict[str, ToolBase], tools: tuple[str, ...] | None = None
+) -> Toolkit:
     assert parts.inventory is not None
+    if tools is None:
+        names = parts.inventory.registered
+    else:
+        available = set(parts.inventory.registered)
+        names = tuple(tool for tool in tools if tool in available)
     return build_toolkit_for(
-        parts.inventory.registered,
+        names,
         parts.workdir,
         middlewares=parts.toolkit_mws,
         scope=parts.profile.scope,
@@ -282,27 +318,40 @@ def _agent_toolkit(parts: RuntimeParts, extra: dict[str, ToolBase]) -> Toolkit:
     )
 
 
+def _apply_definition(parts: RuntimeParts, agent_key: str) -> RuntimeParts:
+    definition = load_agent(agent_key)
+    tools = effective_tools(definition, parts.profile.tools)
+    return replace(
+        parts,
+        agent_key=definition.key,
+        tools=tools,
+        system_prompt=definition_prompt(definition, parts.system_prompt),
+    )
+
+
 def _build_agent(parts: RuntimeParts) -> RuntimeParts:
+    definition = load_agent(parts.agent_key)
     plan = ModelPlan.from_params(parts.params)
     agent = build_agent(
-        name="devops",
+        name=definition.name,
         system_prompt=parts.system_prompt,
         model=build_chat_model(enable_search=parts.web_search, params=parts.params),
-        toolkit=_agent_toolkit(parts, _extra_tools(parts)),
+        toolkit=_agent_toolkit(parts, _extra_tools(parts), parts.tools),
         middlewares=_agent_middlewares(parts),
         context_config=plan.context_config,
-        max_iters=plan.max_iters,
+        max_iters=definition.max_iters if definition.max_iters is not None else plan.max_iters,
         max_retries=plan.max_retries,
         state=parts.state,
     )
     return replace(parts, agent=agent)
 
 
-def _wrap_runtime(parts: RuntimeParts) -> AgentScopeRuntime:
+def _wrap_runtime(parts: RuntimeParts, driver: Any | None = None) -> AgentScopeRuntime:
     agent = parts.agent
     assert agent is not None
     return AgentScopeRuntime(
         agent,
+        driver=driver,
         profile=parts.profile,
         workdir=parts.workdir,
         note_middleware=parts.note_mw,
@@ -314,12 +363,25 @@ def _wrap_runtime(parts: RuntimeParts) -> AgentScopeRuntime:
         search_tool=parts.search_tool,
         params=parts.params,
         execution=parts.execution,
+        agent_key=parts.agent_key,
     )
 
 
 def resolved_model_values(domain: str) -> dict[str, object]:
     values = values_of(resolve(stored=stored_defaults(), domain=domain))
     return dict(values)
+
+
+def _driver_for(parts: RuntimeParts, pipeline: PipelineSpec | None) -> Any:
+    if pipeline is None:
+        return parts.agent
+    agent = parts.agent
+    assert agent is not None
+    if pipeline.kind in ("single", "team") and pipeline.leader is None:
+        pipeline = replace(pipeline, leader=agent)
+    if pipeline.kind == "goal" and pipeline.executor is None and pipeline.leader is None:
+        pipeline = replace(pipeline, executor=agent)
+    return build_pipeline(pipeline)
 
 
 def build_agentscope_runtime(
@@ -334,6 +396,8 @@ def build_agentscope_runtime(
     execution: ExecutionTarget | None = None,
     workspace_id: str = "",
     workspace_brief: str = "",
+    pipeline: PipelineSpec | None = None,
+    agent_key: str = DEFAULT_AGENT_KEY,
 ) -> AgentScopeRuntime:
 
     parts = _resolve_runtime_inputs(
@@ -343,6 +407,8 @@ def build_agentscope_runtime(
     if workspace_brief:
         parts = replace(parts, workspace_brief=workspace_brief)
 
+    parts = _apply_definition(parts, agent_key)
+
     parts = _build_search_tool(parts)
 
     parts = _build_middlewares(parts, session_id, memory_policy, workspace_id)
@@ -351,7 +417,11 @@ def build_agentscope_runtime(
 
     parts = _build_agent(parts)
 
-    return _wrap_runtime(parts)
+    driver = _driver_for(parts, pipeline)
+    if driver is not parts.agent:
+        parts = replace(parts, agent=pipeline_root(driver))
+
+    return _wrap_runtime(parts, driver)
 
 
 def session_runtime_factory(base: object) -> Callable[..., Any]:
@@ -364,6 +434,7 @@ def session_runtime_factory(base: object) -> Callable[..., Any]:
         model_config: dict[str, Any] | None = None,
         workspace: Any | None = None,
         execution: Any | None = None,
+        agent_key: str = "",
     ) -> Any:
         if not isinstance(base, AgentScopeRuntime):
             return base
@@ -383,6 +454,7 @@ def session_runtime_factory(base: object) -> Callable[..., Any]:
             workspace_id=workspace_id,
             execution=target,
             workspace_brief=workspace_brief(workspace, str(workdir or ""), target),
+            agent_key=agent_key or base.agent_key,
         )
 
     return make

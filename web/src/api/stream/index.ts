@@ -1,8 +1,3 @@
-/** SSE 流式运行：帧解码、事件折叠与 POST 单流读取。
- *
- * 只保留纯逻辑（可单测），会话生命周期与持久化由 workspace/store 负责。
- */
-
 import type { ConfirmDecision, StreamEvent } from '../../types';
 import { parseFrame } from './parse';
 import type { EventHandler, StreamState } from './state';
@@ -17,7 +12,6 @@ export { INITIAL_STATE } from './state';
 export type { StreamState } from './state';
 export { parseContextHint, parseFrame, parseSummary } from './parse';
 
-/** 各事件族的注册表合并成一张按 type 分派的总表。 */
 const HANDLERS: Record<string, EventHandler> = {
   ...INPUT_HANDLERS,
   ...LIFECYCLE_HANDLERS,
@@ -34,12 +28,7 @@ export function applyEvent(prev: StreamState, event: StreamEvent): StreamState {
   return handler ? handler(next, event) : next;
 }
 
-/** 逐帧读取 SSE 流并回调；抽成独立函数便于单测。
- *
- * onActivity 在「读到任意字节」时触发，与帧内容无关：注释心跳帧、工具输出
- * 增量、未闭合的 chunk 都算活动。这样保活判定不依赖 parseFrame 能否解析出
- * 事件（注释帧会被 parseFrame 丢弃，但同样证明连接还活着）。
- */
+/** 逐帧读取 SSE 流并回调；抽成独立函数便于单测。 */
 export async function consumeStream(
   body: ReadableStream<Uint8Array>,
   onEvent: (event: StreamEvent) => void,
@@ -52,7 +41,6 @@ export async function consumeStream(
     while (true) {
       const { done, value } = await reader.read();
       if (done) {
-        // 流结束时把解码器里残留的字节与未闭合的尾帧一起 flush，避免丢掉最后一帧。
         buffer += decoder.decode();
         break;
       }
@@ -68,12 +56,9 @@ export async function consumeStream(
     const tail = parseFrame(buffer);
     if (tail) onEvent(tail);
   } finally {
-    // 读失败或回调抛错时也要解锁：否则 body 一直被锁住，调用方连重读都做不到。
-    // 仍有未 settle 的 read 时 releaseLock 会抛，这里忽略——不能拿清理的错盖掉原始异常。
     try {
       reader.releaseLock();
     } catch {
-      // 忽略
     }
   }
 }
@@ -89,7 +74,6 @@ export async function streamRun(
   permission?: string,
   webSearch = false,
   onActivity?: () => void,
-  /** 草稿会话要落进的工作区；省略时后端按已绑定归属解析执行目录。 */
   workspace?: string | null,
 ): Promise<void> {
   const resp = await fetch('/run/stream', {
@@ -98,14 +82,11 @@ export async function streamRun(
       'Content-Type': 'application/json',
       'X-Request-ID': requestId,
     },
-    // 只带 id：附件正文留在服务端，由解析管线取用并统一脱敏/裁预算
     body: JSON.stringify({
       session_id: sessionId,
       user_input: userInput,
       attachments: attachmentIds,
       ...(permission ? { permission } : {}),
-      // 每次都显式表态：省略会被服务端理解为「按部署默认」，
-      // 部署开了 DEVOPS_AGENT_ENABLE_SEARCH 时，界面上的「关」就关不掉了。
       web_search: webSearch,
       ...(workspace ? { workspace_id: workspace } : {}),
     }),
@@ -124,14 +105,12 @@ export async function streamConfirm(
   decisions: ConfirmDecision[],
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
-  /** 挂起中用户切过档时带上：续跑按当前档位，不再锁死发起轮。 */
   permission?: string,
   onActivity?: () => void,
 ): Promise<void> {
   const resp = await fetch(`/run/${runId}/confirm`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    // 只给 id 与决策：命令原文以服务端挂起态为准，客户端改不了要执行的东西
     body: JSON.stringify({
       session_id: sessionId,
       results: decisions,

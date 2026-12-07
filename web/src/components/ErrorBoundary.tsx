@@ -1,4 +1,3 @@
-/** 渲染错误边界：单个面板崩溃时给出可见错误，而不是整页空白。 */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface Props {
@@ -17,7 +16,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // 保留控制台栈，方便定位是哪个面板炸了
     console.error('页面渲染失败', error, info.componentStack);
   }
 

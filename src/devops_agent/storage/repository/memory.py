@@ -14,6 +14,20 @@ def _expires_at(days: int) -> str:
     return (_now() + timedelta(days=days)).isoformat()
 
 
+def _stamp(conn: sqlite3.Connection) -> str:
+    latest = conn.execute(
+        "SELECT MAX(COALESCE(last_hit_at, created_at)) FROM long_term_memories"
+    ).fetchone()[0]
+    now = _now()
+    if latest:
+        previous = datetime.fromisoformat(str(latest))
+        if previous.tzinfo is None:
+            previous = previous.replace(tzinfo=UTC)
+        if previous >= now:
+            now = previous + timedelta(microseconds=1)
+    return now.isoformat()
+
+
 def _loads(raw: Any) -> list[str]:
     try:
         value = json.loads(str(raw or "[]"))
@@ -172,7 +186,7 @@ def save_long_term(
         (scope, scope_id, normalized, text),
     ).fetchone()
     if existing is not None:
-        now = _now().isoformat()
+        now = _stamp(conn)
 
         keep = text if len(text) >= len(str(existing["text"])) else str(existing["text"])
         conn.execute(
@@ -186,13 +200,13 @@ def save_long_term(
             "id": int(existing["id"]),
             "hits": int(existing["hits"] or 0) + 1,
         }
-    created_at = _now().isoformat()
+    created_at = _stamp(conn)
     cur = conn.execute(
         """INSERT INTO long_term_memories
            (scope, scope_id, kind, text, score, hits, last_hit_at, norm_text,
             created_at, expires_at)
-           VALUES (?, ?, ?, ?, 0, 1, ?, ?, ?, ?)""",
-        (scope, scope_id, kind, text, created_at, normalized, created_at, _expires_at(ttl_days)),
+           VALUES (?, ?, ?, ?, 0, 1, NULL, ?, ?, ?)""",
+        (scope, scope_id, kind, text, normalized, created_at, _expires_at(ttl_days)),
     )
     assert cur.lastrowid is not None
     new_id = int(cur.lastrowid)
@@ -203,7 +217,7 @@ def save_long_term(
 def merge_long_term(
     conn: sqlite3.Connection, memory_id: int, *, text: str, norm_text: str, kind: str
 ) -> dict[str, Any]:
-    now = _now().isoformat()
+    now = _stamp(conn)
     conn.execute(
         """UPDATE long_term_memories
            SET text=?, norm_text=?, kind=?, hits=hits+1, last_hit_at=?
@@ -220,7 +234,7 @@ def merge_long_term(
 def touch_long_term(conn: sqlite3.Connection, memory_ids: list[int]) -> None:
     if not memory_ids:
         return
-    now = _now().isoformat()
+    now = _stamp(conn)
     conn.executemany(
         "UPDATE long_term_memories SET hits=hits+1, last_hit_at=? WHERE id=?",
         [(now, int(memory_id)) for memory_id in memory_ids],

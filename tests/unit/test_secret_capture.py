@@ -1,10 +1,3 @@
-"""输出侧敏感信息捕获：识别明文 → 登记入库 → 换成占位符。
-
-重点钉住两条边界：
-- 工具自己读到的明文（不在注入集合里）必须被捕获，模型上下文不许出现原文；
-- 普通文本/日志不能误伤（熵不够、无凭据语义词就放行）。
-"""
-
 from __future__ import annotations
 
 import math
@@ -28,18 +21,16 @@ def test_finds_known_prefixes() -> None:
 
 
 def test_finds_assigned_high_entropy_value() -> None:
-    value = "Tr0ub4dor3xKq9mZpL2nQ"  # 高熵、长度 ≥20
+    value = "Tr0ub4dor3xKq9mZpL2nQ"
     found = find_secrets(f'db_password = "{value}"')
     assert any(item.value == value for item in found)
 
 
 def test_plain_log_not_captured() -> None:
-    """普通日志/低熵串不该被误伤。"""
     assert find_secrets("BUILD SUCCESS in 3.2s, 42 files changed") == []
 
 
 def test_short_token_near_keyword_not_captured() -> None:
-    """有语义词但太短的串（如 `token=abc`）放行，避免抹掉正常输出。"""
     assert find_secrets("token=abc123") == []
 
 

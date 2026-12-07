@@ -1,8 +1,3 @@
-/** 执行环境条：常驻 badge + 降级横幅 + 失败阻断卡片 + 诊断面板。
- *
- * 三层递进：状态条说明「在哪跑」，降级横幅说明「为什么降级」，阻断卡片说明
- * 「为什么不能发」。local 永远带「无隔离」，避免用户把它当成沙箱。
- */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -193,7 +188,6 @@ export function ExecutionStatus() {
 
   const status = useQuery({
     queryKey: ['sandbox-status'],
-    // 失败不抛到界面：状态条拿不到就静默，不打扰对话
     queryFn: async () => {
       try {
         return await fetchSandboxStatus();
@@ -204,7 +198,6 @@ export function ExecutionStatus() {
     retry: 0,
     staleTime: 4000,
     refetchOnWindowFocus: true,
-    // 只在需要关注的状态下轮询；正常时减少无意义请求
     refetchInterval: (query) => {
       const state = query.state.data?.state;
       return state === 'degraded' || state === 'failed' || state === 'checking' ? 5000 : false;
@@ -273,7 +266,6 @@ export function ExecutionStatus() {
   );
 }
 
-/** 复制修复命令：按钮 + 独立 role=status 气泡（气泡不放进按钮内，否则不播报）。 */
 function CopyCommand({ command }: { command: string }) {
   const [message, setMessage] = useState('');
 

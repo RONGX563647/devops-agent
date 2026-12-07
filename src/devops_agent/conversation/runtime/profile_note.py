@@ -7,6 +7,7 @@ from agentscope.agent import Agent
 from agentscope.message import Msg
 from agentscope.middleware import MiddlewareBase
 
+from devops_agent.contract import GITOPS_TOOL_NAMES
 from devops_agent.memory import injected_note
 from devops_agent.permission import ALLOW_PREFIXES, PermissionProfile
 from devops_agent.tooling import ToolInventory, search_mode
@@ -19,8 +20,10 @@ _WRITE_RULES: dict[str, str] = {
         "越界操作会要求确认。"
     ),
     "auto": (
-        "本会话是无人值守档：工作区内可以读写文件与执行命令；"
-        "越界操作一律被拒绝（框架的 ASK 在本档按拒绝处理），且不会有人确认。"
+        "本会话是无人值守档：工作区内可以读写文件。"
+        "Bash 只放行本来就无需确认的命令（ls / cat / grep / find / git status 一类）；"
+        "pytest / make / npm / 输出重定向这类需要确认的命令在本档直接拒绝，因为没人在。"
+        "被拒后不要换写法重试，改用 Read / Grep 或直接据现有信息作答。"
     ),
     "unrestricted": "本会话可直接改文件；但 .git/ 与 .env 类路径被硬性拒绝，不要绕过。",
 }
@@ -29,11 +32,18 @@ _WRITE_TOOL_LINE = (
     "可用写操作：{write_tool} / {edit_tool}（在工作区内新建文件、按片段替换已有内容）。"
 )
 
+_PUBLISH_TOOL_LINE = (
+    "可用发布操作：{push_tool} 推送功能分支、{pr_tool} 创建 PR；"
+    "两者都不能推送 main/master，也不能 force push。"
+)
+
 
 _RETRY_RULE = "被拒绝后不要重试同一条命令或同一种写法。"
 
 
-_POLICY_TAIL = """本会话权限：{profile_label}。{write_tool_line}{write_rule} {retry_rule}"""
+_POLICY_TAIL = (
+    "本会话权限：{profile_label}。{write_tool_line}{publish_tool_line}{write_rule} {retry_rule}"
+)
 
 
 def _allow_summary() -> str:
@@ -47,6 +57,7 @@ def _allow_summary() -> str:
 
 def policy_note(profile: PermissionProfile) -> str:
     writes = "write" in profile.tools
+    publishes = bool(set(profile.tools) & set(GITOPS_TOOL_NAMES))
     rule = _WRITE_RULES.get(profile.key, _WRITE_RULES["workspace"])
     if "{allow}" in rule:
         rule = rule.format(allow=_allow_summary())
@@ -54,6 +65,9 @@ def policy_note(profile: PermissionProfile) -> str:
         profile_label=profile.label,
         write_tool_line=(
             _WRITE_TOOL_LINE.format(write_tool="Write", edit_tool="Edit") if writes else ""
+        ),
+        publish_tool_line=(
+            _PUBLISH_TOOL_LINE.format(push_tool="GitPush", pr_tool="PRCreate") if publishes else ""
         ),
         write_rule=rule,
         retry_rule=_RETRY_RULE,

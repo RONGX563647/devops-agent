@@ -1,28 +1,14 @@
-/**
- * 参数说明文案（SPEC-0022 §8）。
- *
- * 四段式固定：`title` 中文名、`what` 它是什么、`impact` 改了会怎样、`risk` 风险。
- * 为什么写在前端而不是从后端拿：这些是「人怎么理解参数」的解释，属于文案而不是
- * 接口契约；后端只负责值与边界。但**数字**不在这里 —— 影响里的具体数来自
- * `derived` / `catalog`，前端不重算口径。
- *
- * 未写文档的键走 `docFor()` 兜底：显示中文兜底标题 + 原键名 + 类型与范围，
- * 不空白也不报错。`fallback-allowlist.json` 记录缺口，只许减（与行数棘轮同思路）。
- */
+/** 参数说明文案（SPEC-0022 §8）。 */
 
 export interface ParamDoc {
-  /** 中文名：界面上做标签。 */
   title: string;
-  /** 它是什么（一句话）。 */
   what: string;
-  /** 改了会怎样（带方向）。 */
   impact: string;
   unit?: string;
   risk?: 'low' | 'mid' | 'high';
 }
 
 export const PARAM_DOCS: Record<string, ParamDoc> = {
-  // --- 模型参数（用户直接面对的 16 项）---
   provider: {
     title: '网关',
     what: '请求发往哪个网关实例（config/providers.yaml 里的一个 id）。',
@@ -128,7 +114,6 @@ export const PARAM_DOCS: Record<string, ParamDoc> = {
     risk: 'mid',
   },
 
-  // --- 运行策略里最常改的 12 个键 ---
   'memory.short_term.tool_output_chars': {
     title: '单个工具输出上限',
     what: '旧轮次的工具结果最多保留多少字符（最新几个结果豁免）。',

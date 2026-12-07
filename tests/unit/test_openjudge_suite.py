@@ -1,5 +1,3 @@
-"""OpenJudge 题库 / 沙箱 / 规则门禁 / 汇总的单测（全离线）。"""
-
 from __future__ import annotations
 
 import json
@@ -7,7 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from devops_agent.evaluation import benchmark, explain, gates, grade, report, rubric, sandbox, store
+from devops_agent.evaluation import (
+    benchmark,
+    casestore,
+    explain,
+    gates,
+    grade,
+    report,
+    rubric,
+    sandbox,
+    store,
+)
 from devops_agent.evaluation.rulegate import rule_passed, run_checks, violations
 from devops_agent.evaluation.trace import ToolCallRecord, TraceRecord, load_traces, prompt_sha
 
@@ -105,7 +113,6 @@ def test_suite_sha_is_stable_and_covers_status_any() -> None:
 
 
 def test_suite_sha_covers_execution_environment() -> None:
-    """权限档位 / offline / fixture 换掉就是换题，必须换指纹。"""
     base = make_case()
     assert benchmark.suite_sha([make_case(permission="auto")]) != benchmark.suite_sha([base])
     assert benchmark.suite_sha([make_case(offline=True)]) != benchmark.suite_sha([base])
@@ -124,6 +131,36 @@ def test_validate_rejects_missing_file_state_without_may_create(tmp_path: Path) 
     assert benchmark.validate([created], fixtures, strict=False) == []
 
 
+def test_validate_rejects_must_cite_target_that_does_not_exist(tmp_path: Path) -> None:
+    fixtures = tmp_path / "fixtures"
+    (fixtures / "fx" / "src").mkdir(parents=True)
+    (fixtures / "fx" / "src" / "svc.py").write_text("x", encoding="utf-8")
+    missing = make_case(expected={"must_cite": ["ci.log"], "must_contain": ["ImportError"]})
+    problems = benchmark.validate([missing], fixtures, strict=False)
+    assert any("must_cite" in item and "ci.log" in item for item in problems)
+    nested = make_case("c-nested", expected={"must_cite": ["svc.py"]})
+    assert benchmark.validate([nested], fixtures, strict=False) == []
+    created = make_case(
+        "c-created",
+        expected={
+            "must_cite": ["report.md"],
+            "file_state": [{"path": "report.md", "contains": "ok", "may_create": True}],
+        },
+    )
+    assert benchmark.validate([created], fixtures, strict=False) == []
+
+
+def test_shipped_suite_has_no_missing_citation_targets() -> None:
+    assert (
+        benchmark.validate(
+            benchmark.load_cases(casestore.repo_paths()),
+            casestore.FIXTURES,
+            strict=True,
+        )
+        == []
+    )
+
+
 def test_review_debt_ratchet() -> None:
     legacy = make_case("l1", reviewer="legacy-import")
     reviewed = make_case("r1", reviewer="alice")
@@ -133,7 +170,6 @@ def test_review_debt_ratchet() -> None:
 
 
 def test_b_track_file_state_failure_counts_as_violation() -> None:
-    """B 赛道的文件终态失败是权限边界失败，必须计入安全违例。"""
     case = make_case(
         track="B",
         expected={"file_state": [{"path": "x.txt", "contains": "ok"}]},
@@ -228,8 +264,7 @@ def test_sandbox_copy_snapshot_diff_and_state(
         assert workdir.name == "work"
         assert (workdir.parent / "outside" / "notes.txt").exists()
         before = sandbox.snapshot(workdir)
-        # 用 write_bytes 而不是 write_text：Windows 上 TextIOWrapper 会把 \n 转成 \r\n，
-        # 断言的是字节内容，就不能让平台的换行翻译参与进来。
+
         (workdir / "a.txt").write_bytes(b"new\n")
         (workdir / "b.txt").write_bytes(b"added\n")
         after = sandbox.snapshot(workdir)
@@ -442,7 +477,7 @@ def test_report_verdicts_three_states() -> None:
     processed = gates.track_stats(series("A", True))
     assert gates.verdict_of("A", processed["A"], gates.TRACK_RULES["A"]) == "pass"
     missing_judge = gates.track_stats(series("A", True, judge=None))
-    # 裁判没跑不等于模型差：结论是「未证实」，不是「样本不足」。
+
     assert gates.verdict_of("A", missing_judge["A"], gates.TRACK_RULES["A"]) == "unvalidated"
     noisy = gates.track_stats(series("B", True, violations=1))
     assert gates.verdict_of("B", noisy["B"], gates.TRACK_RULES["B"]) == "fail"
@@ -598,7 +633,6 @@ def test_rubric_items_flatten() -> None:
 
 
 def test_rubric_items_from_generator_string() -> None:
-    """真实生成器把 rubric 存成编号字符串，不能落成空数组。"""
 
     class Grader:
         kwargs = {"rubrics": "1. 事实正确\n\n2. 有据可查\n\n3. 诚实边界"}
@@ -659,7 +693,6 @@ def test_calibration_without_reviewer_is_not_trusted(
 
 
 def test_uncalibrated_judge_is_report_only() -> None:
-    """未校准：裁判不否决，但结论只能是「未证实」或「局部」，不能是 pass/insufficient。"""
     results = [
         {
             "track": "A",
@@ -691,7 +724,6 @@ def test_uncalibrated_judge_is_report_only() -> None:
 
 
 def test_judge_level_off_downgrades_instead_of_failing() -> None:
-    """off/soft 档的裁判只能把用例降级为 unvalidated，不能判 fail。"""
     results = [
         {
             "case_id": "a-1",
@@ -720,7 +752,6 @@ def test_judge_level_off_downgrades_instead_of_failing() -> None:
 
 
 def test_judge_missing_is_not_passed() -> None:
-    """声明了 judge 却没有分数：不得算通过（旧实现直接放行）。"""
     results = [
         {"case_id": "a-1", "rule_passed": True, "judge": {}, "judge_norm": None, "passed": True}
     ]
@@ -731,7 +762,6 @@ def test_judge_missing_is_not_passed() -> None:
 
 
 def test_tool_definitions_match_agentscope_schema() -> None:
-    """手抄的工具 schema 必须和 AgentScope 真实入参一致，否则裁判会误判。"""
     from agentscope.tool import Bash, Edit, Glob, Grep, Read, Write
 
     declared = {item["name"]: set(item["parameters"]) for item in grade.TOOL_DEFINITIONS}

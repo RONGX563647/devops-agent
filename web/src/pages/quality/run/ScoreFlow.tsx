@@ -1,13 +1,3 @@
-/**
- * 五阶段评分流程 + 三道可信度门禁：流程可见、问题可追溯。
- *
- * 两个关键区分：
- * - 门禁状态说的是「证据齐不齐」，批次 verdict 说的是「模型好不好」；
- *   两者用不同的词，避免读者把「裁判未校准」读成「评测没通过」。
- * - 校准没到 hard 只是 advisory（裁判不否决），所以门禁用琥珀色而不是红色；
- *   原来一律画成红色「未校准」，把一个提示级问题说成了阻断级。
- */
-
 import { useState } from 'react';
 import type {
   OjBatchSummary,
@@ -31,7 +21,6 @@ interface Stage {
 
 interface GateItem {
   name: string;
-  /** pass / warn / unknown，不复用批次 verdict 的三态。 */
   tone: 'pass' | 'warn' | 'unknown';
   label: string;
   value: string;
@@ -55,7 +44,6 @@ interface Props {
   summary: OjBatchSummary;
   config: OjScoringConfig | null;
   gates?: OjGates;
-  /** 优先用批次快照；老批次没有时回落到当前状态。 */
   calibration?: OjCalibrationStatus;
   defaultOpen: boolean;
   onInspect: (scope: InspectScope) => void;
@@ -107,7 +95,6 @@ function rubricGate(gate: OjRubricGate | undefined): GateItem {
   };
 }
 
-/** 校准进度条：没有记录时给「先标 N 条」，不画一根 0% 的空条。 */
 function calibrationGate(status: OjCalibrationStatus | undefined): GateItem {
   const name = '裁判校准';
   if (!status?.checked) {
@@ -242,7 +229,6 @@ export function ScoreFlow({
         </div>
         <div className="oj-gate-block">
           <h3>可信度门禁</h3>
-          {/* Safari 会把 list-style:none + grid 的 ul 语义抹掉，显式恢复。 */}
           <ul className="oj-gate-list" role="list">
             {gateItems.map((item) => (
               <li key={item.name}>

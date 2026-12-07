@@ -1,4 +1,3 @@
-/** Agent 编队（M3 / M4）：五个角色、输入输出与三条交接契约。 */
 import { DeliveryShell } from './DeliveryShell';
 import { useDeliveryContext } from './useDeliveryContext';
 

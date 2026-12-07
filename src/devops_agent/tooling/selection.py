@@ -3,25 +3,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
-from devops_agent.contract import SEARCH_TOOL_NAME
+from devops_agent.contract import SEARCH_TOOL_NAME, tool_display_name
 from devops_agent.tooling.preflight import dependency_of, missing_tools
-
-_DISPLAY_NAMES: dict[str, str] = {
-    "bash": "Bash",
-    "read": "Read",
-    "glob": "Glob",
-    "grep": "Grep",
-    "write": "Write",
-    "edit": "Edit",
-    SEARCH_TOOL_NAME: SEARCH_TOOL_NAME,
-}
-
 
 _SUBPROCESS_TOOLS: tuple[str, ...] = ("bash", "glob", "grep")
 
 
 def display_name(tool: str) -> str:
-    return _DISPLAY_NAMES.get(tool, tool)
+    return tool_display_name(tool)
 
 
 @dataclass(frozen=True, slots=True)

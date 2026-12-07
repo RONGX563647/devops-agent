@@ -62,6 +62,9 @@
 超过硬线的文件只有两条路：拆职责，或登记到 `config/size-baseline.json` 并在 PR 描述里
 说明理由。禁止用压缩空行、堆注释、`# noqa` 规避行数门禁。
 
+注释也不是复杂度的补偿：需要长注释才能读懂的代码应重写，论证进 ADR / spec。
+源码默认零解释性注释，例外见 SPEC-0028。
+
 ## 影响
 
 - `config/gates.yaml` 的 `quality_gates.max_lines` 改为 `soft_lines` / `hard_lines`；

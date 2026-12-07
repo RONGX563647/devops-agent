@@ -134,9 +134,14 @@ git fetch origin && git checkout main && git pull
      类泛化命名；存量记录在 `config/arch-baseline.json`，只能向目标收敛。
    - **禁止为降行数拆文件，也禁止为「文件够大」把无关代码塞在一起**；禁止用压缩空行、
      堆注释或 `# noqa` 规避门禁。详见 ADR-0007。
-   - 注释分三层：模块 docstring 写不变量与长「为什么」；函数 docstring 一句话职责，
-     超过 20 行的编排函数写 3–6 条编号步骤；行内注释只写顺序、不变量、反直觉实现，
-     单条不超过 3 行，禁止复述代码。长解释放 docstring / ADR，不在函数中间堆段落。
+   - **源码默认不写解释性注释与 docstring。** 可读性由命名、类型、小函数与测试承担；
+     长「为什么」、失败矩阵、事故复盘放 ADR / spec / commit message / 测试名，
+     不放函数中间。禁止用注释为绕的实现辩护：删掉注释后代码站不住，就重写代码。
+   - **例外仅三类**：`# noqa` / `# type: ignore` 等机器指令；FastAPI 路由函数 docstring
+     （会进入 OpenAPI）；SQL / YAML 模板等运行时字符串内容（不是源码注释）。
+     `# noqa` 仍不得用于规避门禁。
+   - **存量例外**：19 个 <60 行的模块暂时保留原文以维持内聚棘轮，清单与退出条件见
+     SPEC-0028 §3；合并后删除。新增代码不得再引入解释性注释。
 8. **前端改动必用 modern-web-guidance skill**：凡修改 `web/**`（TS / TSX / CSS / HTML，
    含 `web/src/pages/**`、`web/src/styles.css` 等），开始前必须先读取
    `skills/.seed/modern-web-guidance/SKILL.md` 并按其流程执行：
@@ -170,7 +175,7 @@ git fetch origin && git checkout main && git pull
 - [ ] 本地质量门禁全部通过（含文件行数棘轮）
 - [ ] 新增代码有测试覆盖，覆盖率门禁未被放宽
 - [ ] 后端源码超过 1200 行已拆分或已登记豁免；公开符号 / 导入边未超过基线
-- [ ] 编排函数有步骤注释且行内长注释已收敛
+- [ ] 新增代码没有解释性注释/docstring；长论证已放 ADR / spec / commit / 测试名
 - [ ] 提交信息符合 `<type>: <描述>`
 - [ ] 没有 force push、没有 `--no-verify`
 - [ ] CI `quality` 通过后才请求合并

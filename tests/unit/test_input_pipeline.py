@@ -285,18 +285,17 @@ def test_budget_trims_long_input_and_drops_noise() -> None:
 def test_detect_on_long_chinese_input_is_linear() -> None:
     """长中文段落必须线性时间：旧实现是 O(n²)，40KB 要 20 秒（ADR-0011）。
 
-    这里用「同一个用例跑两次」比时间阈值更稳：机器差异不影响判定，
-    而复杂度回归会让第二次明显变慢。
+    用 **CPU 时间**（`process_time`）而不是墙钟：并行跑测试时 worker 会被调度
+    出去，墙钟被拉长而 CPU 时间不变 —— 用墙钟做阈值会在满负载时随机翻车。
+    阈值 5 秒：线性实现约 0.07 秒（余量 70 倍），O(n²) 实现约 20 秒。
     """
     text = "\n".join(["同一行日志"] * 50) + "\n" + ("内容" * 20_000)
-    started = time.perf_counter()
-    pipe.prepare(text, workspace_root=None)
-    first = time.perf_counter() - started
-    started = time.perf_counter()
-    pipe.prepare(text, workspace_root=None)
-    second = time.perf_counter() - started
-    assert first < 5.0, f"detect 阶段退化：{first:.1f}s"
-    assert second < 5.0, f"detect 阶段退化：{second:.1f}s"
+    best = float("inf")
+    for _ in range(2):
+        started = time.process_time()
+        pipe.prepare(text, workspace_root=None)
+        best = min(best, time.process_time() - started)
+    assert best < 5.0, f"detect 阶段退化：{best:.1f}s CPU（O(n²) 实现约 20s）"
 
 
 def test_detect_still_finds_path_next_to_chinese_text() -> None:

@@ -119,7 +119,7 @@ gates:
     argv: [python, scripts/check_gates.py, --only, coverage, --only, dead_code]
     ci: true
     local: null
-    description: 覆盖率 / 死代码（覆盖率要两分半，只在 CI 跑）
+    description: 覆盖率 / 死代码（覆盖率约 35 秒，只在 CI 跑）
 
   - id: openjudge suite validate
     argv: [python, -m, devops_agent.evaluation, validate, --strict]

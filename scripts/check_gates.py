@@ -205,8 +205,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="从 config/gates.yaml 执行质量门禁")
     parser.add_argument(
         "--only",
+        action="append",
         choices=["coverage", "dead_code", "complexity", "mutation"],
-        help="只跑指定门禁",
+        help="只跑指定门禁（可重复）",
     )
     parser.add_argument("--with-mutation", action="store_true", help="追加变异测试（慢）")
     args = parser.parse_args()
@@ -223,7 +224,7 @@ def main() -> int:
         "mutation": lambda: check_mutation(gates["mutation_score"]),
     }
 
-    selected = [args.only] if args.only else ["complexity", "dead_code", "coverage"]
+    selected = list(args.only) if args.only else ["complexity", "dead_code", "coverage"]
     if args.with_mutation and "mutation" not in selected:
         selected.append("mutation")
 

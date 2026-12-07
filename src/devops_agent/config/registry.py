@@ -239,8 +239,9 @@ def _spec_for(
     )
 
 
-def _build_registry() -> tuple[dict[str, ConfigSpec], dict[str, tuple[ConfigSpec, ...]]]:
-    env_by_key = {spec.config_key: spec for spec in ENV_SPECS if spec.config_key}
+def _domain_specs(
+    env_by_key: dict[str, Any],
+) -> tuple[dict[str, ConfigSpec], dict[str, tuple[ConfigSpec, ...]]]:
     by_key: dict[str, ConfigSpec] = {}
     by_domain: dict[str, tuple[ConfigSpec, ...]] = {}
     for meta in DOMAIN_META:
@@ -250,9 +251,12 @@ def _build_registry() -> tuple[dict[str, ConfigSpec], dict[str, tuple[ConfigSpec
         by_domain[meta.key] = tuple(specs)
         for spec in specs:
             by_key[spec.key] = spec
+    return by_key, by_domain
 
-    for key, type_name, _source in _BUILD_KEYS:
-        spec = ConfigSpec(
+
+def _build_specs() -> list[ConfigSpec]:
+    return [
+        ConfigSpec(
             key=key,
             cls=ConfigClass.BUILD,
             domain="build",
@@ -262,42 +266,60 @@ def _build_registry() -> tuple[dict[str, ConfigSpec], dict[str, tuple[ConfigSpec
             owner="ci",
             writable_via="",
         )
-        by_key[key] = spec
-        by_domain.setdefault("build", ())
-        by_domain["build"] += (spec,)
+        for key, type_name, _source in _BUILD_KEYS
+    ]
 
+
+def _env_specs() -> list[ConfigSpec]:
+    specs: list[ConfigSpec] = []
     for env in ENV_SPECS:
         if env.scope == "bootstrap":
-            spec = ConfigSpec(
-                key=f"bootstrap.{env.name}",
-                cls=ConfigClass.BOOTSTRAP,
-                domain="bootstrap",
-                type_name=env.kind,
-                default=env.default,
-                env=env.name,
-                hot="restart",
-                owner="app",
-                secret=env.secret,
+            specs.append(
+                ConfigSpec(
+                    key=f"bootstrap.{env.name}",
+                    cls=ConfigClass.BOOTSTRAP,
+                    domain="bootstrap",
+                    type_name=env.kind,
+                    default=env.default,
+                    env=env.name,
+                    hot="restart",
+                    owner="app",
+                    secret=env.secret,
+                )
             )
-            by_key[spec.key] = spec
-            by_domain.setdefault("bootstrap", ())
-            by_domain["bootstrap"] += (spec,)
         elif env.secret:
-            spec = ConfigSpec(
-                key=f"secret.{env.name}",
-                cls=ConfigClass.SECRET,
-                domain="secret",
-                type_name=env.kind,
-                default="",
-                env=env.name,
-                hot="restart",
-                owner="security",
-                secret=True,
+            specs.append(
+                ConfigSpec(
+                    key=f"secret.{env.name}",
+                    cls=ConfigClass.SECRET,
+                    domain="secret",
+                    type_name=env.kind,
+                    default="",
+                    env=env.name,
+                    hot="restart",
+                    owner="security",
+                    secret=True,
+                )
             )
-            by_key[spec.key] = spec
-            by_domain.setdefault("secret", ())
-            by_domain["secret"] += (spec,)
+    return specs
 
+
+def _add_specs(
+    by_key: dict[str, ConfigSpec],
+    by_domain: dict[str, tuple[ConfigSpec, ...]],
+    specs: list[ConfigSpec],
+) -> None:
+    for spec in specs:
+        by_key[spec.key] = spec
+        by_domain.setdefault(spec.domain, ())
+        by_domain[spec.domain] += (spec,)
+
+
+def _build_registry() -> tuple[dict[str, ConfigSpec], dict[str, tuple[ConfigSpec, ...]]]:
+    env_by_key = {spec.config_key: spec for spec in ENV_SPECS if spec.config_key}
+    by_key, by_domain = _domain_specs(env_by_key)
+    _add_specs(by_key, by_domain, _build_specs())
+    _add_specs(by_key, by_domain, _env_specs())
     return by_key, by_domain
 
 

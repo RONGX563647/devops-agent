@@ -15,6 +15,18 @@ def _is_substitution(command: str, index: int, quote: str | None) -> bool:
     return command.startswith("$(", index) or command[index] == "`"
 
 
+def _breaks_at(command: str, index: int, separators: Collection[str]) -> bool:
+    return _is_substitution(command, index, None) or any(
+        command.startswith(sep, index) for sep in separators
+    )
+
+
+def _quote_step(command: str, index: int, quote: str) -> tuple[bool, int, str | None]:
+    if _is_substitution(command, index, quote):
+        return True, index, quote
+    return False, index + 1, None if command[index] == quote else quote
+
+
 def is_compound(command: str, separators: Collection[str]) -> bool:
     quote: str | None = None
     index = 0
@@ -24,20 +36,15 @@ def is_compound(command: str, separators: Collection[str]) -> bool:
             index += 2
             continue
         if quote is not None:
-            if _is_substitution(command, index, quote):
+            found, index, quote = _quote_step(command, index, quote)
+            if found:
                 return True
-            if char == quote:
-                quote = None
-            index += 1
             continue
         if char in ("'", '"'):
             quote = char
             index += 1
             continue
-
-        if _is_substitution(command, index, quote) or any(
-            command.startswith(sep, index) for sep in separators
-        ):
+        if _breaks_at(command, index, separators):
             return True
         index += 1
     return False

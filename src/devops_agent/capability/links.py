@@ -198,13 +198,23 @@ def _server_payload(name: str, config: object) -> dict[str, object]:
     return _stdio_payload(name, config)
 
 
+def _server_map(data: dict[str, object]) -> list[tuple[str, object]] | None:
+    servers = data.get("mcpServers")
+    return list(servers.items()) if isinstance(servers, dict) else None
+
+
+def _list_items(data: list[object]) -> list[tuple[str, object]]:
+    return [(str(item.get("name") or ""), item) for item in data if isinstance(item, dict)]
+
+
 def _config_items(data: object) -> list[tuple[str, object]]:
-    if isinstance(data, dict) and isinstance(data.get("mcpServers"), dict):
-        return list(data["mcpServers"].items())
-    if isinstance(data, list):
-        return [(str(item.get("name") or ""), item) for item in data if isinstance(item, dict)]
     if isinstance(data, dict):
+        servers = _server_map(data)
+        if servers is not None:
+            return servers
         return [(str(data.get("name") or "mcp-server"), data)]
+    if isinstance(data, list):
+        return _list_items(data)
     raise CapabilityError("capability_link_invalid", "MCP 配置必须是对象或数组")
 
 

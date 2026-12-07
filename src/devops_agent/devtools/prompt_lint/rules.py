@@ -195,6 +195,20 @@ def normalize_prompt(text: str) -> str:
     return " ".join(text.split())
 
 
+def _duplicate_findings(members: list[Case]) -> list[Finding]:
+    ids = sorted(member.id for member in members)
+    return [
+        _finding(
+            "P4",
+            "error",
+            f"case:{case.id}",
+            f"题面与 {', '.join(item for item in ids if item != case.id)} 完全相同",
+            hint="重复题面会虚增通过率；改成不同场景或删掉一条",
+        )
+        for case in members
+    ]
+
+
 def check_duplicate_prompts(cases: Sequence[Case]) -> list[Finding]:
     groups: dict[str, list[Case]] = {}
     for case in cases:
@@ -203,20 +217,8 @@ def check_duplicate_prompts(cases: Sequence[Case]) -> list[Finding]:
             groups.setdefault(key, []).append(case)
     findings: list[Finding] = []
     for members in groups.values():
-        if len(members) < 2:
-            continue
-        ids = sorted(member.id for member in members)
-        for case in members:
-            others = ", ".join(item for item in ids if item != case.id)
-            findings.append(
-                _finding(
-                    "P4",
-                    "error",
-                    f"case:{case.id}",
-                    f"题面与 {others} 完全相同",
-                    hint="重复题面会虚增通过率；改成不同场景或删掉一条",
-                )
-            )
+        if len(members) >= 2:
+            findings.extend(_duplicate_findings(members))
     return findings
 
 

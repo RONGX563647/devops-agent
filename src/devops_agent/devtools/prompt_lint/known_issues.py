@@ -4,8 +4,17 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from devops_agent.devtools.prompt_lint.rules import Finding
+
+
+def _known_row(row: Any) -> tuple[str, str] | None:
+    if not isinstance(row, dict):
+        return None
+    rule = str(row.get("rule") or "").strip()
+    where = str(row.get("where") or "").strip()
+    return (rule, where) if rule and where else None
 
 
 def load_known_issues(path: str | None) -> set[tuple[str, str]]:
@@ -13,15 +22,7 @@ def load_known_issues(path: str | None) -> set[tuple[str, str]]:
         return set()
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     rows = raw.get("accepted", []) if isinstance(raw, dict) else raw
-    known: set[tuple[str, str]] = set()
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        rule = str(row.get("rule") or "").strip()
-        where = str(row.get("where") or "").strip()
-        if rule and where:
-            known.add((rule, where))
-    return known
+    return {entry for entry in (_known_row(row) for row in rows) if entry is not None}
 
 
 def apply_known_issues(

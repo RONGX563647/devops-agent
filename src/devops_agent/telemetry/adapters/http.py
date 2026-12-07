@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, field_validator
@@ -217,6 +218,24 @@ def get_run_health(run_id: int, request: Request) -> dict[str, object]:
     }
 
 
+def _run_report(conn: Any, run: Any, policy: Any, machine: Any) -> Any:
+    if run.id is None:
+        return health_mod.report_run(run, [], [], policy, machine_samples=machine)
+    return health_mod.report_run(
+        run,
+        repo.list_spans(conn, run.id),
+        repo.list_scores(conn, run.id),
+        policy,
+        machine_samples=machine,
+    )
+
+
+def _mean_attr(reports: list[Any], name: str) -> float | None:
+    if not reports:
+        return None
+    return round(sum(float(getattr(report, name)) for report in reports) / len(reports), 3)
+
+
 @router.get("/metrics/health")
 def metrics_health(
     request: Request,
@@ -234,16 +253,7 @@ def metrics_health(
     with repo.connect() as conn:
         repo.init_db(conn)
         runs = repo.list_runs(conn, limit=limit, workspace_id=workspace_id)
-        reports = [
-            health_mod.report_run(
-                run,
-                repo.list_spans(conn, run.id) if run.id is not None else [],
-                repo.list_scores(conn, run.id) if run.id is not None else [],
-                policy,
-                machine_samples=machine,
-            )
-            for run in runs
-        ]
+        reports = [_run_report(conn, run, policy, machine) for run in runs]
     values = [report.score for report in reports]
     averages = health_mod.dimension_averages(reports)
     return {
@@ -258,14 +268,8 @@ def metrics_health(
         "dimensions": averages,
         "deficits": health_mod.deficits(averages, policy),
         "weights": policy.weights.model_dump(),
-        "coverage_avg": (
-            round(sum(report.coverage for report in reports) / len(reports), 3) if reports else None
-        ),
-        "confidence_avg": (
-            round(sum(report.confidence for report in reports) / len(reports), 3)
-            if reports
-            else None
-        ),
+        "coverage_avg": _mean_attr(reports, "coverage"),
+        "confidence_avg": _mean_attr(reports, "confidence"),
     }
 
 

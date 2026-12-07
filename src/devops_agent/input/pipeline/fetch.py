@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from devops_agent.config import InputPolicy, env_str, load_input
 from devops_agent.input.attachments import Attachment
@@ -251,6 +251,28 @@ def _absorb(
     notes.append(f"{ref.value} → {resolution.chars} 字{suspect_note}")
 
 
+def _expand_one(
+    ref: Reference,
+    root: Path | None,
+    remote_fetch: bool,
+    policy: Any,
+    start: float,
+    tally: Any,
+    blocks: list[tuple[Reference, str]],
+    notes: list[str],
+    misses: list[str],
+    thin_refs: list[str],
+) -> None:
+    skip = _budget_skip(policy, _elapsed_ms(start), tally.chars, tally.ok)
+    if skip:
+        tally.skipped += 1
+        tally.skip_reason = tally.skip_reason or skip
+        suffix = f"（累计 {tally.chars} 字）" if skip == "已够用" else ""
+        notes.append(f"{ref.value} → {skip}{suffix}")
+        return
+    _absorb(ref, _resolve_ref(ref, root, remote_fetch), tally, blocks, notes, misses, thin_refs)
+
+
 def _expand(
     refs: list[Reference], root: Path | None, remote_fetch: bool
 ) -> tuple[list[tuple[Reference, str]], list[str], list[str], Stage]:
@@ -263,14 +285,7 @@ def _expand(
     tally = _Tally()
 
     for ref in refs:
-        skip = _budget_skip(policy, _elapsed_ms(start), tally.chars, tally.ok)
-        if skip:
-            tally.skipped += 1
-            tally.skip_reason = tally.skip_reason or skip
-            suffix = f"（累计 {tally.chars} 字）" if skip == "已够用" else ""
-            notes.append(f"{ref.value} → {skip}{suffix}")
-            continue
-        _absorb(ref, _resolve_ref(ref, root, remote_fetch), tally, blocks, notes, misses, thin_refs)
+        _expand_one(ref, root, remote_fetch, policy, start, tally, blocks, notes, misses, thin_refs)
 
     status, summary = _expand_summary(
         len(refs),

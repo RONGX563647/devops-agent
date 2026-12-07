@@ -137,6 +137,55 @@ def test_eviction_prefers_least_recently_used(tmp_path: Path) -> None:
     assert "第二条条目 BB" not in kept
 
 
+def test_eviction_survives_one_clock_tick(tmp_path: Path) -> None:
+    policy = load_memory().long_term.model_copy(update={"max_entries": 40})
+    db_path = tmp_path / "obs.db"
+    with repo.connect(db_path) as conn:
+        repo.init_db(conn)
+        for number in range(40):
+            repo.save_long_term(
+                conn,
+                scope=policy.scope,
+                scope_id="s1",
+                kind="fact",
+                text=f"条目 {number:02d}",
+                ttl_days=policy.ttl_days,
+                max_entries=policy.max_entries,
+                norm_text=f"seed-{number}",
+            )
+        rows = repo.list_long_term(
+            conn, scope=policy.scope, scope_id="s1", all_entries=True, max_entries=40
+        )
+        assert all(row["last_hit_at"] is None for row in rows)
+        oldest = rows[-1]
+        assert oldest["text"] == "条目 00"
+        repo.touch_long_term(conn, [int(oldest["id"])])
+        for number in range(40, 50):
+            repo.save_long_term(
+                conn,
+                scope=policy.scope,
+                scope_id="s1",
+                kind="fact",
+                text=f"条目 {number:02d}",
+                ttl_days=policy.ttl_days,
+                max_entries=policy.max_entries,
+                norm_text=f"seed-{number}",
+            )
+        kept = {
+            str(row["text"])
+            for row in conn.execute(
+                "SELECT text FROM long_term_memories WHERE scope=? AND scope_id=?",
+                (policy.scope, "s1"),
+            )
+        }
+
+    assert len(kept) == 40
+    assert "条目 00" in kept
+    assert "条目 01" not in kept
+    assert "条目 10" not in kept
+    assert "条目 11" in kept
+
+
 def test_model_summarize_mode_reports_degraded(tmp_path: Path) -> None:
     policy = load_memory()
     policy = policy.model_copy(

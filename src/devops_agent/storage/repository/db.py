@@ -372,6 +372,86 @@ CREATE INDEX IF NOT EXISTS idx_capability_audit_cap
 _SCHEMA = _SCHEMA + _CAPABILITY_SQL
 
 
+_WORKFLOW_SQL = """
+CREATE TABLE IF NOT EXISTS workflow_tasks (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL DEFAULT '',
+    project_id   TEXT NOT NULL DEFAULT '',
+    title        TEXT NOT NULL,
+    description  TEXT NOT NULL DEFAULT '',
+    status       TEXT NOT NULL CHECK (status IN ('todo','doing','review','done','blocked')),
+    priority     TEXT NOT NULL CHECK (priority IN ('P0','P1','P2','P3')),
+    source       TEXT NOT NULL DEFAULT 'manual',
+    source_ref   TEXT NOT NULL DEFAULT '',
+    assignee     TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_tasks_status
+    ON workflow_tasks(status, updated_at);
+
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    id         TEXT PRIMARY KEY,
+    task_id    TEXT NOT NULL DEFAULT '',
+    pipeline   TEXT NOT NULL CHECK (pipeline IN ('single','team','goal')),
+    agent_key  TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL
+               CHECK (status IN ('queued','running','parked','succeeded','failed','cancelled')),
+    input      TEXT NOT NULL DEFAULT '',
+    output     TEXT NOT NULL DEFAULT '',
+    error      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    ended_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_runs_task ON workflow_runs(task_id);
+
+CREATE TABLE IF NOT EXISTS workflow_stages (
+    id         TEXT PRIMARY KEY,
+    run_id     TEXT NOT NULL,
+    seq        INTEGER NOT NULL,
+    name       TEXT NOT NULL,
+    agent_key  TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL
+               CHECK (status IN ('queued','running','parked','succeeded','failed','skipped')),
+    attempt    INTEGER NOT NULL DEFAULT 1,
+    input      TEXT NOT NULL DEFAULT '',
+    output     TEXT NOT NULL DEFAULT '',
+    started_at TEXT,
+    ended_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_stages_run ON workflow_stages(run_id, seq);
+
+CREATE TABLE IF NOT EXISTS workflow_artifacts (
+    id         TEXT PRIMARY KEY,
+    run_id     TEXT NOT NULL,
+    stage_id   TEXT NOT NULL DEFAULT '',
+    kind       TEXT NOT NULL
+               CHECK (kind IN ('task','report','diff','deploy','note','evidence')),
+    path       TEXT NOT NULL DEFAULT '',
+    sha256     TEXT NOT NULL DEFAULT '',
+    summary    TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_artifacts_run ON workflow_artifacts(run_id);
+
+CREATE TABLE IF NOT EXISTS workflow_approvals (
+    id           TEXT PRIMARY KEY,
+    run_id       TEXT NOT NULL,
+    stage_id     TEXT NOT NULL DEFAULT '',
+    gate         TEXT NOT NULL CHECK (gate IN ('pr','test','prod')),
+    state        TEXT NOT NULL CHECK (state IN ('pending','approved','rejected')),
+    requested_at TEXT NOT NULL,
+    decided_at   TEXT,
+    decided_by   TEXT NOT NULL DEFAULT '',
+    note         TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_approvals_run
+    ON workflow_approvals(run_id, state);
+"""
+_SCHEMA = _SCHEMA + _WORKFLOW_SQL
+
+
 _RUN_COLUMNS: tuple[tuple[str, str], ...] = (
     ("permission", "TEXT NOT NULL DEFAULT ''"),
     ("parked", "INTEGER NOT NULL DEFAULT 0"),

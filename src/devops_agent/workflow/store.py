@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from devops_agent.storage import repository as repo
+
+
+class WorkflowStore:
+    def __init__(self, db_path: Path | None = None) -> None:
+        self._db_path = db_path
+
+    @contextlib.contextmanager
+    def _conn(self) -> Iterator[Any]:
+        with repo.connect(self._db_path) as conn:
+            repo.init_db(conn)
+            yield conn
+
+    def insert_task(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._conn() as conn:
+            return repo.insert_task(conn, record)
+
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            return repo.get_task(conn, task_id)
+
+    def list_tasks(
+        self, *, status: str | None = None, project_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            return repo.list_tasks(conn, status=status, project_id=project_id)
+
+    def update_task_status(self, task_id: str, status: str, updated_at: str) -> bool:
+        with self._conn() as conn:
+            return repo.update_task_status(conn, task_id, status, updated_at)
+
+    def insert_run(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._conn() as conn:
+            return repo.insert_workflow_run(conn, record)
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            return repo.get_workflow_run(conn, run_id)
+
+    def list_runs(self, task_id: str | None = None) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            return repo.list_workflow_runs(conn, task_id=task_id)
+
+    def insert_stage(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._conn() as conn:
+            if not record.get("seq"):
+                record = {**record, "seq": repo.next_stage_seq(conn, str(record["run_id"]))}
+            return repo.insert_stage(conn, record)
+
+    def get_stage(self, stage_id: str) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            return repo.get_stage(conn, stage_id)
+
+    def list_stages(self, run_id: str) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            return repo.list_stages(conn, run_id)
+
+    def update_stage(
+        self,
+        stage_id: str,
+        *,
+        status: str,
+        output: str,
+        started_at: str | None,
+        ended_at: str | None,
+    ) -> bool:
+        with self._conn() as conn:
+            return repo.update_stage(
+                conn,
+                stage_id,
+                status=status,
+                output=output,
+                started_at=started_at,
+                ended_at=ended_at,
+            )
+
+    def insert_artifact(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._conn() as conn:
+            return repo.insert_artifact(conn, record)
+
+    def list_artifacts(self, run_id: str) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            return repo.list_artifacts(conn, run_id)
+
+    def insert_approval(self, record: dict[str, Any]) -> dict[str, Any]:
+        with self._conn() as conn:
+            return repo.insert_approval(conn, record)
+
+    def get_approval(self, approval_id: str) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            return repo.get_approval(conn, approval_id)
+
+    def list_approvals(self, run_id: str) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            return repo.list_approvals(conn, run_id)
+
+    def decide_approval(
+        self,
+        approval_id: str,
+        *,
+        state: str,
+        decided_at: str,
+        decided_by: str,
+        note: str,
+    ) -> bool:
+        with self._conn() as conn:
+            return repo.decide_approval(
+                conn,
+                approval_id,
+                state=state,
+                decided_at=decided_at,
+                decided_by=decided_by,
+                note=note,
+            )
+
+
+__all__ = ["WorkflowStore"]

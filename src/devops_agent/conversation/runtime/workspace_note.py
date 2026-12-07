@@ -54,17 +54,38 @@ def _line(label: str, value: str) -> str:
     return f"{label}：{value}\n"
 
 
+def _label(workspace: Any) -> str:
+    source = _text(workspace, "source")
+    return _SOURCE_LABEL.get(source) or source or "未登记来源"
+
+
+def _name(workspace: Any) -> str:
+    return _text(workspace, "name") or _text(workspace, "id")
+
+
+def _root(workspace: Any, workdir: str) -> str:
+    return _text(workspace, "root_path") or workdir or "未知"
+
+
+def _sandbox_cwd(execution: Any | None, workdir: str) -> str:
+    tool_workdir = _text(execution, "tool_workdir") if execution is not None else ""
+    return tool_workdir or workdir
+
+
+def _state_line(workspace: Any) -> str:
+    note = _STATE_NOTES.get(_text(workspace, "sandbox_error"), "")
+    return f"注意：{note}\n" if note else ""
+
+
 def workspace_brief(workspace: Any | None, workdir: str = "", execution: Any | None = None) -> str:
     if workspace is None:
         return _UNBOUND.format(workdir=workdir or "未知") if workdir else ""
-    source = _text(workspace, "source")
-    label = _SOURCE_LABEL.get(source) or source or "未登记来源"
     if _in_sandbox(workspace, execution):
-        return _sandbox_brief(workspace, workdir, execution, label)
+        return _sandbox_brief(workspace, workdir, execution, _label(workspace))
     return _BOUND.format(
-        name=_text(workspace, "name") or _text(workspace, "id"),
-        source_label=label,
-        root=_text(workspace, "root_path") or workdir or "未知",
+        name=_name(workspace),
+        source_label=_label(workspace),
+        root=_root(workspace, workdir),
         branch_line=_line("分支", _text(workspace, "branch")),
         remote_line=_line("远端", _text(workspace, "remote_url")),
     )
@@ -80,19 +101,17 @@ def _in_sandbox(workspace: Any, execution: Any | None) -> bool:
 
 def _sandbox_brief(workspace: Any, workdir: str, execution: Any | None, label: str) -> str:
     repo = _text(workspace, "repo_path")
-
-    cwd = (_text(execution, "tool_workdir") if execution is not None else "") or workdir
+    cwd = _sandbox_cwd(execution, workdir)
     tree = cwd if cwd and cwd != repo else ""
-    note = _STATE_NOTES.get(_text(workspace, "sandbox_error"), "")
     return _SANDBOX.format(
-        name=_text(workspace, "name") or _text(workspace, "id"),
+        name=_name(workspace),
         source_label=label,
         repo=repo,
         tree_line=_line("本会话工作树", tree),
-        state_line=f"注意：{note}\n" if note else "",
+        state_line=_state_line(workspace),
         branch_line=_line("分支", _text(workspace, "branch")),
         remote_line=_line("远端", _text(workspace, "remote_url")),
-        root=_text(workspace, "root_path") or "未知",
+        root=_root(workspace, ""),
         exec_line=cwd or repo,
     )
 

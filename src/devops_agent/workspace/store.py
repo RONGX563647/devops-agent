@@ -439,16 +439,24 @@ def summary(workspace: Workspace, repository: Repository | None) -> dict[str, An
     }
 
 
+def _row_text(row: dict[str, Any], key: str) -> str:
+    return str(row.get(key) or "")
+
+
+def _row_int(row: dict[str, Any], key: str) -> int:
+    return int(row.get(key) or 0)
+
+
 def session_item(row: dict[str, Any]) -> dict[str, Any]:
     return {
-        "session_id": str(row.get("session_id") or ""),
-        "title": str(row.get("title") or ""),
-        "last_at": str(row.get("last_run_at") or row.get("bound_at") or ""),
-        "run_count": int(row.get("run_count") or 0),
-        "failed_count": int(row.get("failed_count") or 0),
-        "bound_at": str(row.get("bound_at") or ""),
-        "bound_by": str(row.get("bound_by") or ""),
-        "archived_at": str(row.get("archived_at") or ""),
+        "session_id": _row_text(row, "session_id"),
+        "title": _row_text(row, "title"),
+        "last_at": _row_text(row, "last_run_at") or _row_text(row, "bound_at"),
+        "run_count": _row_int(row, "run_count"),
+        "failed_count": _row_int(row, "failed_count"),
+        "bound_at": _row_text(row, "bound_at"),
+        "bound_by": _row_text(row, "bound_by"),
+        "archived_at": _row_text(row, "archived_at"),
     }
 
 

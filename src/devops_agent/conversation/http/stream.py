@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from devops_agent.config import UnknownAgent, load_agent
 from devops_agent.contract import REQUEST_ID_HEADER, SSE_HEADERS, SSE_MEDIA_TYPE
 from devops_agent.conversation.application.lease import open_lease
 from devops_agent.conversation.application.orchestrate import RunLimits, run_turn
@@ -39,6 +40,16 @@ def _execution_meta(execution: object | None) -> dict[str, object] | None:
     }
 
 
+def _agent_or_4xx(agent_id: str | None) -> str:
+    try:
+        return load_agent(agent_id).key
+    except UnknownAgent as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "agent_not_found", "agent_id": exc.key},
+        ) from None
+
+
 @router.post("/run/stream")
 async def run_stream(
     req: RunRequest,
@@ -55,6 +66,7 @@ async def run_stream(
     sandbox_ready(request)
 
     profile = profile_or_403(req.permission)
+    agent_key = _agent_or_4xx(req.agent_id)
     settings = settings_of(request)
 
     workspace = resolve_workspace(request, req.session_id, req.workspace_id)
@@ -71,6 +83,7 @@ async def run_stream(
         request_id=x_request_id or "",
         workspace=workspace,
         execution=execution,
+        agent_key=agent_key,
     )
 
     frames = with_end_sync(

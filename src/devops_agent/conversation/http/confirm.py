@@ -139,9 +139,25 @@ def _entry_for(
 ) -> SessionEntry:
     if req.permission:
         entry, _applied = registry.switch(
-            req.session_id, profile, workspace=workspace, execution=execution
+            req.session_id,
+            profile,
+            workspace=workspace,
+            execution=execution,
+            agent_key=_live_agent_key(registry, req.session_id),
         )
         if entry.lock.locked():
             raise http_error(ErrorCode.SESSION_BUSY)
         return entry
-    return claim_entry(registry, profile, req.session_id, workspace=workspace, execution=execution)
+    return claim_entry(
+        registry,
+        profile,
+        req.session_id,
+        workspace=workspace,
+        execution=execution,
+        agent_key=_live_agent_key(registry, req.session_id),
+    )
+
+
+def _live_agent_key(registry: SessionRegistry, session_id: str) -> str:
+    entry = registry.peek(session_id)
+    return entry.agent_key if entry is not None else ""

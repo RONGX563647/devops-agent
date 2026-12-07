@@ -5,7 +5,7 @@ from dataclasses import asdict
 from typing import Any
 
 from agentscope.agent import Agent
-from agentscope.event import ConfirmResult, UserConfirmResultEvent
+from agentscope.event import ConfirmResult, UserConfirmResultEvent, UserInterruptEvent
 from agentscope.message import ToolCallBlock
 from agentscope.permission import PermissionBehavior, PermissionRule
 
@@ -18,11 +18,18 @@ from devops_agent.permission import (
 
 
 class ConfirmBridge:
-    def __init__(self, agent: Agent) -> None:
-        self._agent = agent
+    def __init__(self, agents: Sequence[Agent]) -> None:
+        self._agents = list(agents)
+
+    def _blocks(self) -> dict[str, tuple[Agent, ToolCallBlock]]:
+        found: dict[str, tuple[Agent, ToolCallBlock]] = {}
+        for agent in self._agents:
+            for block in agent.state.get_awaiting_tool_calls(agent.name):
+                found[block.id] = (agent, block)
+        return found
 
     def awaiting_blocks(self) -> list[ToolCallBlock]:
-        return list(self._agent.state.get_awaiting_tool_calls(self._agent.name))
+        return [block for _agent, block in self._blocks().values()]
 
     def pending_calls(self) -> list[dict[str, Any]]:
         return [
@@ -46,25 +53,35 @@ class ConfirmBridge:
             )
         ]
 
-    def event(self, decisions: Sequence[ConfirmDecision]) -> UserConfirmResultEvent:
-        blocks = {block.id: block for block in self.awaiting_blocks()}
-        results = [
-            ConfirmResult(
-                confirmed=decision.confirmed,
-                tool_call=blocks[decision.tool_call_id],
-                rules=self._rules_for(decision, blocks[decision.tool_call_id]),
+    def events(self, decisions: Sequence[ConfirmDecision]) -> list[UserConfirmResultEvent]:
+        blocks = self._blocks()
+        grouped: dict[str, list[ConfirmResult]] = {}
+        for decision in decisions:
+            owner = blocks.get(decision.tool_call_id)
+            if owner is None:
+                continue
+            agent, block = owner
+            reply_id = getattr(agent.state, "reply_id", "") or ""
+            grouped.setdefault(reply_id, []).append(
+                ConfirmResult(
+                    confirmed=decision.confirmed,
+                    tool_call=block,
+                    rules=self._rules_for(decision, block),
+                )
             )
-            for decision in decisions
-            if decision.tool_call_id in blocks
-        ]
-        if not results:
+        if not grouped:
             raise ValueError("没有匹配的待确认调用")
+        return [
+            UserConfirmResultEvent(reply_id=reply_id, confirm_results=results)
+            for reply_id, results in grouped.items()
+        ]
 
-        reply_id = getattr(self._agent.state, "reply_id", "") or ""
-        return UserConfirmResultEvent(
-            reply_id=reply_id,
-            confirm_results=results,
-        )
+    def interrupt_events(self) -> list[UserInterruptEvent]:
+        return [
+            UserInterruptEvent(reply_id=agent.state.reply_id)
+            for agent in self._agents
+            if agent.state.has_awaiting_tool_calls(agent.name)
+        ]
 
 
 __all__ = ["ConfirmBridge"]

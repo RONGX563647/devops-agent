@@ -9,7 +9,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from devops_agent.config import GatewayPolicy, GatewayStreamPolicy, env_str, load_gateway
+from devops_agent.config import DEFAULT_AGENT_KEY
+from devops_agent.conversation.gateway_settings import (
+    DEFAULT_DOMAIN,
+    ENV_API_KEY,
+    ENV_DOMAIN,
+    ENV_MODEL,
+    Settings,
+)
 from devops_agent.conversation.ports import (
     AgentRuntime,
     ModelTunable,
@@ -24,6 +31,17 @@ logger = logging.getLogger(__name__)
 
 
 RuntimeFactory = Callable[..., AgentRuntime]
+
+
+__all__ = [
+    "DEFAULT_DOMAIN",
+    "ENV_API_KEY",
+    "ENV_DOMAIN",
+    "ENV_MODEL",
+    "SessionEntry",
+    "SessionRegistry",
+    "Settings",
+]
 
 
 def _now() -> datetime:
@@ -58,6 +76,12 @@ class SessionEntry:
 
     pending_model: bool = False
 
+    agent_key: str = ""
+
+
+def _agent_key_or_default(agent_key: str | None) -> str:
+    return agent_key or DEFAULT_AGENT_KEY
+
 
 class SessionRegistry:
     def __init__(
@@ -90,15 +114,18 @@ class SessionRegistry:
         web_search: bool | None,
         workspace: Any | None = None,
         execution: Any | None = None,
+        agent_key: str = "",
     ) -> SessionEntry:
         state_json, state_version = self._store.load_state(session_id)
         overrides = self._store.load_model_config(session_id)
         extra: dict[str, Any] = {}
+        resolved_key = _agent_key_or_default(agent_key)
 
         if workspace is not None:
             extra["workspace"] = workspace
         if execution is not None:
             extra["execution"] = execution
+        extra["agent_key"] = resolved_key
         runtime = self._factory(
             session_id, profile, state_json, web_search, model_config=overrides, **extra
         )
@@ -113,6 +140,7 @@ class SessionRegistry:
             workspace_id=str(getattr(workspace, "id", "") or "") if workspace is not None else "",
             workspace_ref=workspace,
             execution_host=str(getattr(execution, "host_workdir", "") or ""),
+            agent_key=resolved_key,
         )
         return entry
 
@@ -124,12 +152,16 @@ class SessionRegistry:
         *,
         workspace: Any | None = None,
         execution: Any | None = None,
+        agent_key: str = "",
     ) -> SessionEntry:
         entry = self._entries.get(session_id)
         key = str(getattr(profile, "key", ""))
         requested_id = str(getattr(workspace, "id", "") or "") if workspace is not None else None
         host = str(getattr(execution, "host_workdir", "") or "")
-        if entry is not None and self._reusable(entry, key, web_search, requested_id, host):
+        resolved_key = _agent_key_or_default(agent_key)
+        if entry is not None and self._reusable(
+            entry, key, web_search, requested_id, host, resolved_key
+        ):
             entry.last_used = _now().timestamp()
             self._entries.move_to_end(session_id)
             return entry
@@ -137,7 +169,7 @@ class SessionRegistry:
         if entry is not None:
             self.save(session_id)
             self._entries.pop(session_id, None)
-        fresh = self._build(session_id, profile, web_search, target, execution)
+        fresh = self._build(session_id, profile, web_search, target, execution, resolved_key)
         self._entries[session_id] = fresh
         self._evict()
         return fresh
@@ -149,8 +181,11 @@ class SessionRegistry:
         web_search: bool | None,
         requested_id: str | None,
         execution_host: str = "",
+        agent_key: str = "",
     ) -> bool:
         if entry.profile != key:
+            return False
+        if entry.agent_key != agent_key:
             return False
         if requested_id is not None and entry.workspace_id != requested_id:
             return False
@@ -177,24 +212,19 @@ class SessionRegistry:
         *,
         workspace: Any | None = None,
         execution: Any | None = None,
+        agent_key: str = "",
     ) -> tuple[SessionEntry, bool]:
         entry = self.peek(session_id)
         if entry is None:
-            return (
-                self.acquire(
-                    session_id, profile, web_search, workspace=workspace, execution=execution
-                ),
-                False,
-            )
+            return self._rebuild(session_id, profile, web_search, workspace, execution, agent_key)
+        target = workspace if workspace is not None else entry.workspace_ref
         if not isinstance(entry.runtime, ProfileSwitchable):
-            self._entries.pop(session_id, None)
-            return self.acquire(
-                session_id,
-                profile,
-                web_search,
-                workspace=workspace if workspace is not None else entry.workspace_ref,
-                execution=execution,
-            ), False
+            return self._rebuild(
+                session_id, profile, web_search, target, execution, agent_key or entry.agent_key
+            )
+        requested_key = _agent_key_or_default(agent_key) if agent_key else entry.agent_key
+        if entry.agent_key != requested_key:
+            return self._rebuild(session_id, profile, web_search, target, execution, requested_key)
         entry.runtime.apply_profile(profile, web_search=web_search)
         entry.profile = str(getattr(profile, "key", ""))
         if web_search is not None:
@@ -203,6 +233,26 @@ class SessionRegistry:
         self.save(session_id)
         self._evict()
         return entry, True
+
+    def _rebuild(
+        self,
+        session_id: str,
+        profile: Any,
+        web_search: bool | None,
+        workspace: Any | None,
+        execution: Any | None,
+        agent_key: str,
+    ) -> tuple[SessionEntry, bool]:
+        self._entries.pop(session_id, None)
+        entry = self.acquire(
+            session_id,
+            profile,
+            web_search,
+            workspace=workspace,
+            execution=execution,
+            agent_key=agent_key,
+        )
+        return entry, False
 
     def _apply_entry(self, entry: SessionEntry) -> bool:
         if not isinstance(entry.runtime, ModelTunable):
@@ -279,33 +329,3 @@ class SessionRegistry:
     @property
     def sessions(self) -> list[str]:
         return list(self._entries)
-
-
-ENV_API_KEY = "DEVOPS_AGENT_API_KEY"
-ENV_MODEL = "DEVOPS_AGENT_MODEL"
-ENV_DOMAIN = "DEVOPS_AGENT_DOMAIN"
-DEFAULT_DOMAIN = "debug"
-
-
-@dataclass(frozen=True, slots=True)
-class Settings:
-    policy: GatewayPolicy = field(default_factory=GatewayPolicy)
-
-    @classmethod
-    def load(cls) -> Settings:
-        return cls(policy=load_gateway())
-
-    @property
-    def stream(self) -> GatewayStreamPolicy:
-        return self.policy.stream
-
-    def domain(self) -> str:
-        return env_str(ENV_DOMAIN) or DEFAULT_DOMAIN
-
-    def model(self) -> str:
-        return env_str(ENV_MODEL, "")
-
-    def has_credentials(self) -> bool:
-        if env_str(ENV_API_KEY):
-            return True
-        return any(bool(item.api_key) for item in getattr(self.policy, "providers", ()))

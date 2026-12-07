@@ -43,9 +43,15 @@ def claim_entry(
     web_search: bool | None = None,
     workspace: object | None = None,
     execution: object | None = None,
+    agent_key: str = "",
 ) -> SessionEntry:
     entry = registry.acquire(
-        session_id, profile, web_search, workspace=workspace, execution=execution
+        session_id,
+        profile,
+        web_search,
+        workspace=workspace,
+        execution=execution,
+        agent_key=agent_key,
     )
     if entry.lock.locked():
         raise http_error(ErrorCode.SESSION_BUSY)
@@ -87,8 +93,9 @@ async def open_lease(
     request_id: str = "",
     workspace: object | None = None,
     execution: object | None = None,
+    agent_key: str = "",
 ) -> SessionLease:
-    entry = claim_entry(registry, profile, session_id, web_search, workspace, execution)
+    entry = claim_entry(registry, profile, session_id, web_search, workspace, execution, agent_key)
     return await hold(
         registry,
         entry,

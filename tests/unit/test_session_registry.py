@@ -50,6 +50,7 @@ def _registry(calls: list[tuple[str, str, str | None]], **kwargs: Any) -> Sessio
         state_json: str | None,
         web_search: bool = False,
         model_config: dict[str, Any] | None = None,
+        agent_key: str = "",
     ) -> FakeRuntime:
         calls.append((session_id, profile.key, state_json))
         saved = json.loads(state_json)["state"] if state_json else ""
@@ -95,6 +96,7 @@ def test_switching_web_search_rebuilds_but_confirm_reuses(db: Path) -> None:
         state_json: str | None,
         web_search: bool = False,
         model_config: dict[str, Any] | None = None,
+        agent_key: str = "",
     ) -> FakeRuntime:
         seen.append(web_search)
         return FakeRuntime("")
@@ -124,6 +126,7 @@ def test_omitted_web_search_follows_deployment_default(db: Path) -> None:
         state_json: str | None,
         web_search: bool | None = None,
         model_config: dict[str, Any] | None = None,
+        agent_key: str = "",
     ) -> FakeRuntime:
         built.append(web_search)
         return EnvDefaultRuntime(web_search)

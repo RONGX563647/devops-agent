@@ -6,26 +6,6 @@ from typing import Any
 REASONING_EFFORTS: tuple[str, ...] = ("none", "minimal", "low", "medium", "high", "xhigh")
 
 
-EDITABLE: tuple[str, ...] = (
-    "provider",
-    "model",
-    "context_size",
-    "context_auto",
-    "temperature",
-    "max_tokens",
-    "top_p",
-    "reasoning_effort",
-    "thinking_enable",
-    "parallel_tool_calls",
-    "max_iters",
-    "model_max_retries",
-    "agent_max_retries",
-    "trigger_ratio",
-    "reserve_ratio",
-    "context_buffer_ratio",
-)
-
-
 READONLY: dict[str, str] = {
     "api_key": "环境变量 DEVOPS_AGENT_API_KEY（重启生效）；凭据不经 HTTP 往返",
     "base_url": "注册表 config/providers.yaml（多网关），或匿名 provider 的 DEVOPS_AGENT_BASE_URL",
@@ -83,6 +63,9 @@ BOUNDS: dict[str, Bound] = {
     "reserve_ratio": Bound("float", min=0.01, max=0.89, step=0.01),
     "context_buffer_ratio": Bound("float", min=0, max=1, step=0.05),
 }
+
+
+EDITABLE: tuple[str, ...] = tuple(BOUNDS)
 
 
 def _check_bool(field: str, _bound: Bound, value: Any) -> None:

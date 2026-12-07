@@ -7,15 +7,11 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from devops_agent.config import environment
-from devops_agent.config import schema as config_schema
 from devops_agent.config.environment import ENV_SPECS
 from devops_agent.config.registry import DOMAIN_META, ConfigClass
 from devops_agent.config.store.errors import UnknownDomain
 
 Hot = Literal["immediate", "next_turn", "restart"]
-
-
-ENV_BACKENDS = ("auto", "mem0", "agentic", "local", "off")
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,20 +67,15 @@ ENV_OVERLAY: dict[str, tuple[tuple[str, str, str, tuple[str, ...]], ...]] = {
 
 
 MODELS: dict[str, type[BaseModel]] = {
-    "HealthPolicy": config_schema.HealthPolicy,
-    "InputPolicy": config_schema.InputPolicy,
-    "MemoryPolicy": config_schema.MemoryPolicy,
-    "GatewayPolicy": config_schema.GatewayPolicy,
-    "RuntimePolicy": config_schema.RuntimePolicy,
-    "ModelSettings": config_schema.ModelSettings,
-    "SandboxPolicy": config_schema.SandboxPolicy,
-    "WorkspacePolicy": config_schema.WorkspacePolicy,
-    "CapabilityPolicy": config_schema.CapabilityPolicy,
+    meta.key: meta.model_cls for meta in DOMAIN_META if meta.model_cls is not None
 }
 
 
 def model_for(spec: DomainSpec) -> type[BaseModel]:
-    return MODELS[spec.model]
+    model = MODELS.get(spec.key)
+    if model is None:
+        raise UnknownDomain(spec.key)
+    return model
 
 
 def yaml_segment(spec: DomainSpec) -> str | None:

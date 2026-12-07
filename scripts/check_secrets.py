@@ -1,26 +1,4 @@
 #!/usr/bin/env python3
-"""已提交内容里的凭据形状扫描 —— 复用仓库自己的脱敏规则。
-
-为什么不引第三方密钥扫描器：本仓库已经有 `devops_agent.security.redaction`
-（输入侧脱敏用的同一套规则：已知前缀、赋值式、Bearer、私钥、JWT）。用它扫描
-提交内容的好处是**规则只有一份** —— 运行时认为「这是凭据」的东西，提交时也会
-被拦下；第三方扫描器用另一套规则，会出现「CI 说没事、运行时却脱敏了」的
-分家。
-
-三个刻意的取舍：
-
-1. **只扫已跟踪文件**：未跟踪的本地文件（`workspace/`、`.env`）不在版本
-   控制里，不该由这条门禁管。
-2. **熵兜底不算凭据**：`PROFILE_INPUT` 的熵启发式会把 `vault.PLACEHOLDER`
-   这类标识符当凭据（全仓扫出 78 处噪声）。凭据的形状特征才是硬证据。
-3. **测试夹具与题库放行**：`tests/`、`eval/` 里本来就有 CANARY / EXAMPLE
-   形态的假凭据 —— 它们是脱敏规则的测试用例，不是泄漏。
-
-用法：
-
-    python scripts/check_secrets.py             # 扫已跟踪文件（CI 用）
-    python scripts/check_secrets.py --staged    # 只扫已暂存的新增行（pre-commit 用）
-"""
 
 from __future__ import annotations
 
@@ -36,10 +14,8 @@ if str(SRC) not in sys.path:
 
 from devops_agent.security import redaction as rules  # noqa: E402
 
-#: 这些目录里的假凭据是测试用例本身（脱敏规则的输入）。
 ALLOWED_DIRS = ("tests/", "eval/", "docs/", "skills/", ".github/")
 
-#: 明显的占位符形态：出现在文档与夹具里，不该被当成真凭据。
 PLACEHOLDER_MARKERS = (
     "CANARY",
     "EXAMPLE",
@@ -58,7 +34,7 @@ PLACEHOLDER_MARKERS = (
     "not-a-real",
 )
 
-#: 只扫这些后缀；二进制与构建产物跳过。
+
 SCANNED_SUFFIXES = (
     ".py",
     ".ts",
@@ -98,11 +74,6 @@ def _tracked_files(root: Path) -> list[str]:
 
 
 def _staged_lines(root: Path) -> list[tuple[str, int, str]]:
-    """已暂存的新增行：`(文件, 行号, 内容)`。
-
-    只看新增行（`--unified=0` 的 `+` 行）：存量行在它进入版本控制时已经被
-    上一次提交检查过，重复报只会让门禁变成噪音。
-    """
     result = subprocess.run(
         ["git", "diff", "--cached", "--unified=0", "--no-color", "-z"],
         capture_output=True,
@@ -124,7 +95,6 @@ def _staged_lines(root: Path) -> list[tuple[str, int, str]]:
                 current = current[2:]
             continue
         if chunk.startswith("@@"):
-            # @@ -a,b +c,d @@：新侧的起始行号
             new_part = chunk.split("+", 1)[1].split("@@")[0].strip()
             line_no = int(new_part.split(",")[0] or 0)
             continue
@@ -143,10 +113,8 @@ def _is_placeholder(value: str) -> bool:
 
 
 def _hits_in_text(text: str) -> list[tuple[str, int, str]]:
-    """文本里的凭据形状：`(规则, 行号, 命中的值片段)`。"""
     hits: list[tuple[str, int, str]] = []
     for candidate in rules.find_candidates(text, profile=rules.PROFILE_INPUT):
-        # 熵兜底不是硬证据（标识符也会命中），只认形状明确的规则。
         if candidate.confidence == rules.CONFIDENCE_ENTROPY:
             continue
         if _is_placeholder(candidate.value):
@@ -157,7 +125,6 @@ def _hits_in_text(text: str) -> list[tuple[str, int, str]]:
 
 
 def scan_tree(root: Path) -> list[str]:
-    """扫全部已跟踪文件，返回可读的问题列表。"""
     problems: list[str] = []
     for name in _tracked_files(root):
         if _is_allowed(name):
@@ -175,7 +142,6 @@ def scan_tree(root: Path) -> list[str]:
 
 
 def scan_staged(root: Path) -> list[str]:
-    """只扫已暂存的新增行。"""
     problems: list[str] = []
     for name, line, text in _staged_lines(root):
         if _is_allowed(name):

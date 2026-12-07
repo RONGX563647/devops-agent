@@ -1,6 +1,6 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：Phase A + B1 + C + E 已实施；Phase B2/B3 / D 待做
+- 状态：Phase A + B1 + C + E 已实施，Phase B2 的 `scripts` 一半已实施；Phase B2 `tests` / B3 / D 待做
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
@@ -213,7 +213,7 @@ B2（`tests` + `scripts`）：
 | `tests` 函数 docstring | 870 | 删除；>150 字符的 22 个先迁到 `docs/wiki/Testing.md` 的「失败矩阵」 |
 | `tests` 模块 docstring | 146 | 删除；37 个长模块说明迁到 wiki 对应页 |
 | `tests` 类 docstring（helper） | 39 | 删除 |
-| `scripts` 注释 + docstring | 229 | 删除；门禁口径说明进 `docs/wiki/Quality-Gates.md` |
+| `scripts` 注释 + docstring | 229 | **已删除**（22 个脚本，`-650` 行）；门禁口径说明已落位 `docs/wiki/Quality-Gates.md` |
 
 > 这里最容易踩坑：测试 docstring 往往是**唯一**记录「这个用例为什么存在」的地方。
 > 迁移规则：docstring 第一句若已是函数名能表达的，直接删；否则先把该句写成
@@ -388,6 +388,11 @@ B2 / B3 还没删完，若第一天就「任何注释即失败」，CI 从接入
 接入时的存量（`main@d71db27`）：Python 168 个文件 1,699 处
 （`tests` 146 个、`scripts` 22 个；`src` 已为 0），`web/src` 219 个文件 885 处。
 B2 / B3 每删一批都要跑 `--write-baseline` 把基线压下去，最终 Goal 是基线清空。
+
+B2 的 `scripts` 一半已落地：22 个脚本的 229 处注释与 docstring 全部删除（净 `-650` 行），
+`config/comment-baseline.json` 的 `scripts/*` 条目清空（Python 侧 168 文件 → 146 文件、
+1,699 → 1,484 处），剩余存量只有 `tests` 与 `web/src`。门禁口径的「为什么」已迁到
+[Quality-Gates.md](../wiki/Quality-Gates.md)，按门禁分节；改线索请同时更新该页。
 
 ---
 

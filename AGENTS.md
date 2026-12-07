@@ -140,7 +140,7 @@ git fetch origin && git checkout main && git pull
    - **例外仅三类**：`# noqa` / `# type: ignore` 等机器指令；FastAPI 路由函数 docstring
      （会进入 OpenAPI）；SQL / YAML 模板等运行时字符串内容（不是源码注释）。
      `# noqa` 仍不得用于规避门禁。
-   - **存量例外**：6 个 <60 行的模块暂时保留原文以维持内聚棘轮，清单与退出条件见
+   - **存量例外**：4 个 <60 行的模块暂时保留原文以维持内聚棘轮，清单与退出条件见
      SPEC-0028 §3；合并后删除。新增代码不得再引入解释性注释。
 8. **前端改动必用 modern-web-guidance skill**：凡修改 `web/**`（TS / TSX / CSS / HTML，
    含 `web/src/pages/**`、`web/src/styles.css` 等），开始前必须先读取

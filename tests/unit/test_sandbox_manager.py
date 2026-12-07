@@ -444,6 +444,30 @@ def test_opensandbox_unreachable_server_classified(tmp_path: Path) -> None:
     assert retryable is True
 
 
+def test_opensandbox_port_taken_by_another_service_classified(tmp_path: Path) -> None:
+    """端口被别的服务占着时要说「端口冲突」，而不是笼统的「启动失败」。
+
+    典型现场：domain 指向 8080，上面跑着别的 Web 服务，SDK 拿到 404 与一张
+    HTML 页面。真正要做的是换端口或改 domain，不是「检查镜像入口」。
+    """
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="opensandbox", required=True),
+        workspace_factory=_Factory(
+            fail=(
+                "List sandboxes failed: HTTP 404: <html><head>"
+                '<meta name="viewport" content="width=device-width"></head></html>'
+            )
+        ),
+        opensandbox_probe=_osb_probe(True),
+    )
+    with pytest.raises(SandboxUnavailable) as info:
+        _run(sandbox.ensure(tmp_path))
+    assert info.value.code == "sandbox_endpoint_conflict"
+    hint, retryable = manager_mod._FAILURE_HINTS["sandbox_endpoint_conflict"]
+    assert "占用" in hint
+    assert retryable is True
+
+
 def test_opensandbox_bootstrap_failure_falls_back(tmp_path: Path) -> None:
     factory = _Factory(fail="bootstrap failed")
     sandbox = SandboxManager(

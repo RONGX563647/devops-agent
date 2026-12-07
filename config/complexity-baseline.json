@@ -1,63 +1,85 @@
 {
-  "backend": {},
-  "description": "复杂度存量基线：只记录**超过新代码上限**的函数（文件 → 函数名 → 复杂度）。只允许下降 —— 分数上升、新增超标函数，或本次改动把函数推到上限之上，都会让门禁失败。",
-  "frontend": {
-    "web/src/pages/Cost.tsx": {
-      "line 39": 15
+  "backend": {
+    "src/devops_agent/capability/links.py": {
+      "_config_items": 9
     },
-    "web/src/pages/Dashboard.tsx": {
-      "line 29": 15
+    "src/devops_agent/config/registry.py": {
+      "_build_registry": 10
     },
-    "web/src/pages/Workspaces.tsx": {
-      "line 34": 13
+    "src/devops_agent/devtools/prompt_lint/known_issues.py": {
+      "load_known_issues": 9
     },
-    "web/src/pages/delivery/components/DeployDetailPanel.tsx": {
-      "line 35": 13
+    "src/devops_agent/devtools/prompt_lint/rules.py": {
+      "check_duplicate_prompts": 9
     },
-    "web/src/pages/workspaces/NewWorkspaceDialog.tsx": {
-      "line 34": 29
+    "src/devops_agent/evaluation/grade.py": {
+      "grade_traces": 9
     },
-    "web/src/pages/workspaces/WorkspaceDetail.tsx": {
-      "line 93": 41
+    "src/devops_agent/execution/adapters/capability_runner.py": {
+      "LocalCapabilityRunner.probe_mcp": 10
     },
-    "web/src/pages/workspaces/WorkspaceList.tsx": {
-      "line 63": 14
+    "src/devops_agent/execution/manager.py": {
+      "_classify_opensandbox": 10
     },
-    "web/src/workspace/CapabilityTab.tsx": {
-      "line 145": 18
+    "src/devops_agent/input/pipeline/fetch.py": {
+      "_expand": 9
     },
-    "web/src/workspace/ExecutionStatus.tsx": {
-      "line 45": 23
+    "src/devops_agent/input/pipeline/prepare.py": {
+      "_normalize": 9
     },
-    "web/src/workspace/SessionSidebar.tsx": {
-      "line 58": 24
+    "src/devops_agent/memory/candidate.py": {
+      "_drop_line": 9
     },
-    "web/src/workspace/SidebarSessionRow.tsx": {
-      "line 56": 15
+    "src/devops_agent/memory/short_term.py": {
+      "_superseded_reads": 9,
+      "trim_messages": 10
     },
-    "web/src/workspace/TraceInspector.tsx": {
-      "line 344": 14
+    "src/devops_agent/permission/paths.py": {
+      "check": 9
     },
-    "web/src/workspace/TraceTab.tsx": {
-      "line 127": 14
+    "src/devops_agent/permission/shell.py": {
+      "is_compound": 10
     },
-    "web/src/workspace/Workspace.tsx": {
-      "line 88": 27
+    "src/devops_agent/ports/capability_runner.py": {
+      "tools_from_schemas": 9
     },
-    "web/src/workspace/capabilities/CapabilityCard.tsx": {
-      "line 57": 27
+    "src/devops_agent/security/middleware.py": {
+      "_is_source_read": 10,
+      "_mask_chunk": 9
     },
-    "web/src/workspace/settings/model/FieldRow.tsx": {
-      "line 49": 15
+    "src/devops_agent/telemetry/adapters/http.py": {
+      "metrics_health": 9
     },
-    "web/src/workspace/settings/model/ModelPanel.tsx": {
-      "line 50": 22
+    "src/devops_agent/tooling/catalog.py": {
+      "_server_spec": 10
     },
-    "web/src/workspace/settings/providers/ProviderForm.tsx": {
-      "line 103": 18
+    "src/devops_agent/tooling/guard.py": {
+      "SensitivePathGuard.on_tool_call": 9
     },
-    "web/src/workspace/traceViews/StepRow.tsx": {
-      "line 38": 17
+    "src/devops_agent/tooling/web_search.py": {
+      "_hit_from": 10
     }
+  },
+  "description": "复杂度存量基线：后端按函数记（文件 → 函数名 → 复杂度），前端按文件记（文件 → 最高认知复杂度）。只允许下降 —— 分数上升、新增超标函数，或本次改动把函数推到上限之上，都会让门禁失败。",
+  "frontend": {
+    "web/src/pages/Cost.tsx": 15,
+    "web/src/pages/Dashboard.tsx": 15,
+    "web/src/pages/Workspaces.tsx": 13,
+    "web/src/pages/delivery/components/DeployDetailPanel.tsx": 13,
+    "web/src/pages/workspaces/NewWorkspaceDialog.tsx": 29,
+    "web/src/pages/workspaces/WorkspaceDetail.tsx": 41,
+    "web/src/pages/workspaces/WorkspaceList.tsx": 14,
+    "web/src/workspace/CapabilityTab.tsx": 18,
+    "web/src/workspace/ExecutionStatus.tsx": 23,
+    "web/src/workspace/SessionSidebar.tsx": 24,
+    "web/src/workspace/SidebarSessionRow.tsx": 15,
+    "web/src/workspace/TraceInspector.tsx": 14,
+    "web/src/workspace/TraceTab.tsx": 14,
+    "web/src/workspace/Workspace.tsx": 27,
+    "web/src/workspace/capabilities/CapabilityCard.tsx": 27,
+    "web/src/workspace/settings/model/FieldRow.tsx": 15,
+    "web/src/workspace/settings/model/ModelPanel.tsx": 22,
+    "web/src/workspace/settings/providers/ProviderForm.tsx": 18,
+    "web/src/workspace/traceViews/StepRow.tsx": 17
   }
 }

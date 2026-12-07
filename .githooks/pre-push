@@ -1,0 +1,51 @@
+#!/bin/sh
+# pre-push —— 完整层门禁（清单里的 local: full 项）。
+#
+# 定位：把 CI 的检查在 push 前跑一遍。实测本仓库的 CI `quality` job 要 2~3
+# 分钟，而本地这层只要几十秒 —— 在 push 前暴露问题，比在 CI 上等一轮便宜得多。
+#
+# 为什么不放 pytest：全量测试带覆盖率要两分半（本地实测），放进 push 路径
+# 会让「改一行代码」也付两分半，提交体验会被毁掉，最终必然被人 `--no-verify`
+# 绕过 —— 而 AGENTS.md §1 恰恰禁止 `--no-verify`。覆盖率门禁留在 CI。
+#
+# 退出码：
+#   0  通过
+#   1  有门禁未通过 —— push 被拦下
+#   3  找不到解释器 —— 明确提示后跳过（不等于通过）
+#
+# 逃生阀：SKIP_HOOKS=1 跳过本层。这是最后一道本地闸，用它就等于放弃本地
+# 验证 —— CI 仍然会拦。
+
+if [ "${SKIP_HOOKS:-0}" = "1" ]; then
+    echo "pre-push: SKIP_HOOKS=1，跳过 full 层门禁"
+    exit 0
+fi
+
+root=$(git rev-parse --show-toplevel)
+if [ -z "$root" ]; then
+    echo "pre-push: 找不到仓库根，跳过" >&2
+    exit 0
+fi
+
+runner="$root/scripts/local_gate.py"
+if [ ! -f "$runner" ]; then
+    echo "pre-push: 找不到 $runner，跳过" >&2
+    exit 0
+fi
+
+python=$(command -v python3 || command -v python || true)
+if [ -z "$python" ]; then
+    for candidate in "$root/../.venv/Scripts/python.exe" "$root/../.venv/bin/python"; do
+        if [ -x "$candidate" ]; then
+            python="$candidate"
+            break
+        fi
+    done
+fi
+if [ -z "$python" ]; then
+    echo "pre-push: 找不到 Python 解释器，full 层门禁未运行（不等于通过）" >&2
+    exit 3
+fi
+
+"$python" "$runner" full --root "$root"
+exit $?

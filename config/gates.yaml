@@ -5,7 +5,12 @@ quality_gates:
   # 新增 / 本次改动函数的圈复杂度上限：比绝对上限更严，只对「新写的代码」生效。
   # 存量函数按 config/complexity-baseline.json 逐文件棘轮豁免（只能下降）。
   new_code_complexity_threshold: 8
-  mutation_score: 70               # % 变异测试得分
+  # 变异测试得分。**只在手动跑 `check_gates.py --with-mutation` 时生效**，
+  # 不在 CI / nightly 里：实测全量变异在容器里光「收集 stats」就要 7~8 分钟
+  # （一个文件），整个 src 跑完以小时计，超出夜间 90 分钟的预算。
+  # mutmut 3.x 删掉了 `--paths-to-mutate`，路径配置改从 pyproject.toml 的
+  # [tool.mutmut] 段读 —— 旧写法在 3.x 上直接报 "No such option"。
+  mutation_score: 70               # % 变异测试得分（手动门禁，不自动跑）
   dead_code_min_confidence: 80     # vulture 置信度
   # 后端单文件行数：软线只提示，硬线失败；存量豁免见 config/size-baseline.json。
   # 允许 800–1200 行的内聚文件，质量由公开符号 / 导入边门禁把关（ADR-0007）。

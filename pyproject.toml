@@ -90,3 +90,29 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 # 阈值唯一来源是 config/gates.yaml（由 scripts/check_gates.py 读取并注入 --cov-fail-under）
+
+# 变异测试配置（mutmut 3.x）。
+#
+# 为什么用配置文件而不是命令行参数：mutmut 3.x 删掉了 `--paths-to-mutate`，
+# 路径配置改从 pyproject.toml / setup.cfg 的 [mutmut] 段读。旧写法在 3.x 上
+# 直接报 "No such option"，也就是说这条门禁此前**根本跑不起来**。
+#
+# `also_copy` 是关键：mutmut 把源码复制到 `mutants/` 再跑测试，那份副本里
+# 没有 `config/`、`skills/`、`eval/`，依赖它们的测试会在收集阶段就
+# FileNotFoundError（config_api / capability_builtin / memory_eval / redaction 等）。
+[tool.mutmut]
+source_paths = ["src"]
+also_copy = ["config", "skills", "scripts", "docker", "eval", "web/src"]
+# 只变异真正有断言覆盖的代码：没被测到的行变了也没人发现，计入得分只会
+# 让分数看起来比实际低。
+mutate_only_covered_lines = true
+do_not_mutate_patterns = ["*/__init__.py", "*/version.py"]
+# 这些用例断言的是**仓库布局**（源码树不被脱敏改写），而 mutmut 跑的是
+# mutants/ 里的副本：副本里被变异出来的字符串常量恰好长得像凭据，脱敏用例
+# 会把「变异体」当成「误伤」报出来。它们校验的是变异机制之外的东西，
+# 变异测试里跳过。
+pytest_add_cli_args = [
+  "--ignore=tests/unit/test_redaction_repo_scan.py",
+  "--ignore=tests/unit/test_sandbox_assets.py",
+]
+

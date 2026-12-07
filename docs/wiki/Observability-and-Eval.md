@@ -338,3 +338,5 @@ POST  /api/openjudge/cases/from-batch/{batch_id}/{row_id}  失败用例回流成
 | 审核债务仍是 90 条 | `review-baseline.json` 只防新增，逐条复核那 90 条 `legacy-import` 仍是人工任务 |
 | rubric 仍未接入判分 | `plan.yaml` 没有声明 `rubric:`，`repo_qa_quality` 仍是 `draft`；冻结需要人工 reviewer，代码不做自动批准 |
 | 校准仍缺人工标注 | `calibration import` 只接受已有标注结论；仓库没有 `n≥30` 的样本，`soft` 档要等人工标注后才能生效 |
+| 依赖漏洞基线有 4 条 | `react-router` 的 4 个 GHSA：修复需 `react-router-dom` 6 → 7（semver major），单独排期；基线外的新增漏洞会阻断 `dependencies` job |
+| 变异测试未纳入门禁 | `mutation_score` 阈值配在 `config/gates.yaml` 但不在任何 CI 里跑：mutmut 3.x 删掉了 `--paths-to-mutate`（旧写法报 "No such option"），且 mutants/ 副本布局需要额外配置。`check_gates.py --with-mutation` 已修好调用方式，但全量变异耗时以小时计，不适合放进 PR 路径 |

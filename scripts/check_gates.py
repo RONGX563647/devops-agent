@@ -174,9 +174,15 @@ def parse_mutation_score(output: str) -> int | None:
 
 
 def check_mutation(threshold: int) -> bool:
-    """跑 mutmut 并用 yaml 阈值判定变异得分（慢，默认跳过）。"""
+    """跑 mutmut 并用 yaml 阈值判定变异得分（慢，默认跳过）。
+
+    变异范围由 `pyproject.toml` 的 `[tool.mutmut]` 决定：`source_paths` 与
+    `also_copy`。mutmut 3.x 删掉了 `--paths-to-mutate` 命令行参数（路径配置
+    改从配置文件读），旧写法在 3.x 上直接报 "No such option" —— 也就是说这条
+    门禁此前**根本跑不起来**，配置里的阈值只是个摆设。
+    """
     run_proc = run(
-        [sys.executable, "-m", "mutmut", "run", "--paths-to-mutate", "src"],
+        [sys.executable, "-m", "mutmut", "run"],
         label="mutation",
         timeout=_SLOW_TIMEOUT_SECONDS,
     )

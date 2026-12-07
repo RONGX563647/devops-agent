@@ -54,7 +54,7 @@
 | TeamPipeline 未接线 | 生产代码没有引用，只有工厂与测试 | `conversation/runtime/supervisor.py`、`README.md:599` |
 | 确认桥只支持单 agent | `ConfirmBridge` 持有单个 `agent`，`event()` 只填 `self._agent.state.reply_id` | `conversation/runtime/confirm_bridge.py:20-67` |
 | 会话锁是进程内的 | `SessionEntry.lock: asyncio.Lock`；启动告警明确要求单 worker | `conversation/sessions.py:33-59`、`conversation/runtime/bootstrap.py:28-32` |
-| 交付页是示例数据 | `/projects`、`/deployments` 等 9 个页面读 `demoData.ts`，后端无 `/api/delivery/*` | `web/src/pages/delivery/types.ts:1-5`、`web/src/App.tsx:44-52` |
+| 交付页是示例数据 | `/projects`、`/deployments` 等 8 个页面经 `demoStore` 读 `demoData.ts`；Notifications 用页面内状态；后端无 `/api/delivery/*` | `web/src/pages/delivery/useDeliveryContext.ts:3-17`、`web/src/pages/delivery/types.ts:1-5`、`web/src/App.tsx:44-52` |
 
 结论：不是「缺一个页面」，而是缺**工作流实体 + Agent 身份 + 多参与者运行时**这三层事实。
 
@@ -347,7 +347,7 @@ Agent 名是 `TeamMember` 的唯一键，也是 `TeamAssign.member` 的枚举值
 | 多租户 / RBAC | 当前单用户本地部署；租户隔离会改会话、工作区、密钥三套模型 |
 | 任务队列（Celery / Redis / Temporal） | 单 worker + SQLite 足够；引入外部队列会拆散进程内 Agent 状态 |
 | MCP 市场 / 技能市场 | 能力中心已支持导入；市场涉及分发、签名、计费，单独立项 |
-| 把 `web/src/pages/delivery/*` 的 9 个页面接真数据 | 后端接口未稳定；先让 `/api/workflow/*` 成型，再替换 `demoData.ts` |
+| 把 `web/src/pages/delivery/*` 的页面接真数据 | 后端接口未稳定；先让 `/api/workflow/*` 成型，再替换 `demoData.ts` |
 | 多 worker 横向扩展 | 需要 DB 会话租约与跨进程任务领取；本 SPEC 只写边界 |
 | 自动修复线上事故 | 运维角色只产出诊断与建议，执行动作必须过 `deploy_gate` |
 

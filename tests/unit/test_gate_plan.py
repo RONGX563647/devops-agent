@@ -79,6 +79,21 @@ def test_missing_command_is_rejected() -> None:
         gate_plan._gate({"id": "x"})
 
 
+def test_find_python_falls_back_to_ancestor_venv_in_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    venv_python = repo / ".venv" / "Scripts" / "python.exe"
+    venv_python.parent.mkdir(parents=True)
+    venv_python.write_text("", encoding="utf-8")
+    worktree = repo / "workspace" / "worktrees" / "x"
+    worktree.mkdir(parents=True)
+
+    monkeypatch.setattr(local_gate, "ROOT", worktree)
+    assert local_gate.find_python() == str(venv_python)
+
+
 def test_find_python_prefers_repo_venv(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(local_gate, "_main_repo_venv", lambda: None)
     monkeypatch.setattr(local_gate.shutil, "which", lambda name: "/usr/bin/python3")

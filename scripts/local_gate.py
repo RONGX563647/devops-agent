@@ -19,6 +19,10 @@ def _main_repo_venv() -> Path | None:
     for candidate in (ROOT.parent / ".venv", ROOT / ".venv"):
         if candidate.is_dir():
             return candidate
+    for ancestor in ROOT.parents:
+        venv = ancestor / ".venv"
+        if venv.is_dir() and (ancestor / ".git").exists():
+            return venv
     return None
 
 

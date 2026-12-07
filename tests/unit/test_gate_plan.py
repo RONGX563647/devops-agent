@@ -74,7 +74,8 @@ def test_tier_filtering_selects_the_right_gates() -> None:
     assert {gate.id for gate in fast}.isdisjoint({gate.id for gate in full})
     # 覆盖率与前端构建太慢，只能在 CI 跑
     slow = {gate.id for gate in gates if gate.local is None}
-    assert "quality gates" in slow
+    assert "quality gates (config/gates.yaml)" in slow
+    assert "web build" in slow
 
 
 def test_unknown_tier_is_rejected() -> None:

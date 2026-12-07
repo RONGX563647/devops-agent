@@ -91,11 +91,35 @@ gates:
     local: full
     description: 运行期基线不得复制代码默认值
 
-  - id: quality gates
+  - id: config metadata gate
+    argv: [python, scripts/check_config_metadata.py]
+    ci: true
+    local: full
+    description: 域模型 / 可编辑字段 / env 取值各只有一份出处
+
+  - id: python standards gate
+    argv: [python, scripts/check_python_standards.py, --strict]
+    ci: true
+    local: full
+    description: 按 python-architect 的硬规则检查业务源码
+
+  - id: complexity gate
+    argv: [python, scripts/check_complexity.py]
+    ci: true
+    local: full
+    description: 圈复杂度（后端）+ 认知复杂度（前端）：绝对上限与逐文件棘轮
+
+  - id: complexity gate (PR diff)
+    argv: [python, scripts/check_complexity.py, --base, "origin/${{ github.base_ref }}"]
+    ci: true
+    local: null
+    description: PR 级判定：本次改动触及的函数须低于新代码上限
+
+  - id: quality gates (config/gates.yaml)
     argv: [python, scripts/check_gates.py]
     ci: true
     local: null
-    description: 覆盖率 / 复杂度 / 死代码（覆盖率要两分半，只在 CI 跑）
+    description: 覆盖率 / 死代码（覆盖率要两分半，只在 CI 跑）
 
   - id: openjudge suite validate
     argv: [python, -m, devops_agent.evaluation, validate, --strict]

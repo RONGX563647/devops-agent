@@ -77,6 +77,9 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 | `cohesion ratchet` | `python scripts/check_cohesion.py` | 公开符号 / 导入边 / 碎片文件（ADR-0007） |
 | `env read gate` | `python scripts/check_env_reads.py` | 业务模块直读 `os.environ` |
 | `baseline duplicate gate` | `python scripts/check_baseline_duplicates.py` | 运行期基线复制代码默认值 |
+| `config metadata gate` | `python scripts/check_config_metadata.py` | 域模型 / 可编辑字段 / env 取值各只有一份出处 |
+| `python standards gate` | `python scripts/check_python_standards.py --strict` | python-architect 硬规则 |
+| `complexity gate` | `python scripts/check_complexity.py` | 圈复杂度（后端）+ 认知复杂度（前端） |
 | `line endings` | `python scripts/check_line_endings.py` | 全仓库 LF 行尾 |
 | `secret scan` | `python scripts/check_secrets.py` | 提交内容里的凭据形状 |
 | `gate plan consistency` | `python scripts/check_gate_plan.py` | 门禁清单三处一致 |
@@ -88,9 +91,10 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 | `web lint` | `cd web && npm run lint` | ESLint |
 | `web typecheck` | `cd web && npm run typecheck` | `tsc --noEmit` |
 
-**只在 CI 跑**（本地跑不划算，别在本地补）：`quality gates`（覆盖率 / 复杂度 /
-死代码，全量 pytest 带覆盖率要两分半）、`web test`、`web build`、
-`dependency scan`（要联网查公告库，pip-audit 解析依赖树要 40 秒）。
+**只在 CI 跑**（本地跑不划算，别在本地补）：`quality gates (config/gates.yaml)`
+（覆盖率 / 死代码，全量 pytest 带覆盖率要两分半）、`complexity gate (PR diff)`
+（PR 级判定，要 merge-base 历史）、`web test`、`web build`、`dependency scan`
+（要联网查公告库，pip-audit 解析依赖树要 40 秒）。
 
 > 注 1：worktree 目录没有自己的 `.venv`，请用主仓库的 `E:/code/devops-agent/.venv` 绝对路径。
 >

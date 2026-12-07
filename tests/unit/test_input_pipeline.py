@@ -57,6 +57,13 @@ def test_bare_filename_requires_existing_file(tmp_path: Path) -> None:
     assert _stage(prepared, "detect").status == "skip"
 
 
+def test_detect_still_finds_paths_in_long_cjk_text() -> None:
+    """提速不能牺牲识别：长中文里夹一个真实路径仍要被发现。"""
+    text = "内容" * 5_000 + " 打开 ./notes.md 看看"
+    prepared = pipe.prepare(text, workspace_root=None)
+    assert [ref.value for ref in prepared.references] == ["./notes.md"]
+
+
 def test_expand_reads_local_file_into_appendix(tmp_path: Path) -> None:
     (tmp_path / "notes.md").write_text("# 标题\n正文", encoding="utf-8")
     prepared = pipe.prepare("看 ./notes.md", workspace_root=tmp_path)

@@ -132,7 +132,7 @@ def clone(
     if result.returncode != 0:
         shutil.rmtree(dest, ignore_errors=True)
         raise errors.WorkspaceError(errors.GIT_FAILED, f"git clone 失败: {_tail(result.stderr)}")
-    _run(["git", "-C", str(dest), "config", "core.hooksPath", "/dev/null"], timeout=timeout)
+    _disable_hooks(dest, worktree_scoped=False, timeout=timeout)
     info = detect(dest)
     if not info.detected_git:
         shutil.rmtree(dest, ignore_errors=True)
@@ -169,6 +169,35 @@ def main_root(root: Path, *, timeout: int = 10) -> Path | None:
     return common.parent if common.name == ".git" else None
 
 
+def _disable_hooks(dest: Path, *, worktree_scoped: bool, timeout: int) -> None:
+    """关掉目标目录的 git 钩子。
+
+    `worktree_scoped=True` 时写**工作树自己的**配置（`config.worktree`），
+    不写仓库的共享配置 —— 后者会连带关掉源仓库的钩子。
+
+    为什么会有这个区别：`git worktree add` 建出来的是**链接工作树**，
+    `git -C <dest> config ...` 写的是源仓库的 `.git/config`（所有工作树共享）。
+    于是「给工作区禁钩子」变成了「给用户的仓库禁钩子」—— 用户在自己仓库里
+    装了 `core.hooksPath = .githooks`，一次建工作区就把它的钩子全关了，
+    而且现象是「提交时钩子突然不跑了」，极难联想到工作区功能。
+
+    前置条件是 `extensions.worktreeConfig`：没有它 git 不读 `config.worktree`，
+    `--worktree` 也会直接报错。这个开关只影响「是否读每个工作树自己的配置」，
+    本身无害。
+    """
+    if worktree_scoped:
+        _run(
+            ["git", "-C", str(dest), "config", "extensions.worktreeConfig", "true"],
+            timeout=timeout,
+        )
+        _run(
+            ["git", "-C", str(dest), "config", "--worktree", "core.hooksPath", "/dev/null"],
+            timeout=timeout,
+        )
+        return
+    _run(["git", "-C", str(dest), "config", "core.hooksPath", "/dev/null"], timeout=timeout)
+
+
 def worktree_add(
     repo_root: Path,
     dest: Path,
@@ -194,7 +223,7 @@ def worktree_add(
         raise errors.WorkspaceError(
             errors.GIT_FAILED, f"git worktree add 失败: {_tail(result.stderr)}"
         )
-    _run(["git", "-C", str(dest), "config", "core.hooksPath", "/dev/null"], timeout=timeout)
+    _disable_hooks(dest, worktree_scoped=True, timeout=timeout)
     info = detect(dest)
     return RepoInfo(detected_git=True, branch=info.branch or branch, commit=info.commit)
 

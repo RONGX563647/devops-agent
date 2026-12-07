@@ -1,18 +1,3 @@
-"""架构度量的共享实现：AST 解析、模块图与内聚统计。
-
-`check_architecture.py` 与 `check_cohesion.py` 都从这里取数，保证同一指标只有
-一份算法。模块只读源码，不 import、不执行任何业务代码，因此可以在任意阶段运行。
-
-口径固定（与 spec 第 2 节一致）：
-
-- 顶级模块 = `src/devops_agent/<name>`（包或单文件模块），根模块不含 `__init__.py`；
-- 深导入 = 跨顶级模块且路径深度 ≥3 的绝对 import（`from devops_agent.pkg.sub import x`）；
-  组合根（`gateway` / `app`）需要挂载各模块适配器，不计入本身；
-- 公共符号 = 文件顶层不以 `_` 开头的 def / class / 赋值目标；
-- 碎片文件 = 物理行数 <60 的非 `__init__` `.py`（`__init__.py` 是包结构，另行看公共面）；
-- 模块直接依赖数统计排除组合根（`gateway` / `app`），它们本就依赖全部模块。
-"""
-
 from __future__ import annotations
 
 import ast
@@ -25,8 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "devops_agent"
 
 FRAGMENT_LINES = 60
-# 组合根（`gateway` 迁移期 / `app` 最终形态）的职责就是装配全部模块，
-# 直接依赖数不纳入 `max_module_deps`（否则永远无法满足 ≤8 的目标）。
+
 COMPOSITION_ROOTS = frozenset({"gateway", "app"})
 GENERIC_NAME_RE = re.compile(
     r"^(api|api_edit|view|views|schemas|deps|utils|base|common|helper)\.py$"
@@ -36,7 +20,7 @@ SQL_RE = re.compile(
     r"from|join)\s+([a-zA-Z_][a-zA-Z0-9_]*)",
     re.IGNORECASE,
 )
-# 只认写语句：表归属门禁关心「谁改这张表」，读没有归属问题。
+
 WRITE_SQL_RE = re.compile(
     r"\b(?:insert\s+into|update|delete\s+from)\s+([a-zA-Z_][a-zA-Z0-9_]*)",
     re.IGNORECASE,
@@ -47,8 +31,6 @@ REPOSITORY_PACKAGE = "devops_agent.storage.repository"
 
 @dataclass(frozen=True)
 class ImportRef:
-    """一条绝对 import 语句解析出的目标模块与导入符号。"""
-
     module: str
     lineno: int
     names: tuple[str, ...] = ()
@@ -60,17 +42,14 @@ class ImportRef:
 
 
 def py_files(src: Path = SRC) -> list[Path]:
-    """返回全部源码文件，排除缓存目录，按路径排序保证输出稳定。"""
     return sorted(path for path in src.rglob("*.py") if "__pycache__" not in path.parts)
 
 
 def parse(path: Path) -> ast.Module:
-    """解析单个文件；语法错误直接上抛，架构门禁不应吞掉坏源码。"""
     return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
 def top_module(path: Path, src: Path = SRC) -> str:
-    """文件所属的顶级模块名：包取目录名，根文件取去后缀的文件名。"""
     rel = path.relative_to(src)
     return rel.parts[0] if len(rel.parts) > 1 else rel.stem
 
@@ -85,7 +64,6 @@ def count_lines(path: Path) -> int:
 
 
 def absolute_imports(tree: ast.Module) -> list[ImportRef]:
-    """收集全部绝对 import（含函数体内），相对 import 不跨顶级模块，忽略。"""
     refs: list[ImportRef] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -102,7 +80,6 @@ def absolute_imports(tree: ast.Module) -> list[ImportRef]:
 
 
 def collect_imports() -> list[tuple[str, ImportRef]]:
-    """返回（源顶级模块, import）明细，供模块规则与公共面校验使用。"""
     result: list[tuple[str, ImportRef]] = []
     for path in py_files():
         source = top_module(path)
@@ -111,7 +88,6 @@ def collect_imports() -> list[tuple[str, ImportRef]]:
 
 
 def public_api(package: Path) -> set[str] | None:
-    """读取包 `__init__.py` 的字面量 `__all__`；未声明返回 None。"""
     init = package / "__init__.py"
     if not init.exists():
         return None
@@ -129,7 +105,6 @@ def public_api(package: Path) -> set[str] | None:
 
 
 def public_symbols(tree: ast.Module) -> list[str]:
-    """文件顶层的公开符号：def / class / 简单赋值目标，跳过 `__all__` 与私有名。"""
     names: list[str] = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -146,7 +121,6 @@ def public_symbols(tree: ast.Module) -> list[str]:
 
 
 def import_edges(tree: ast.Module) -> set[str]:
-    """单文件依赖面的去重键：内部按 `devops_agent.<pkg>`，外部按顶层包名。"""
     edges: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -167,7 +141,6 @@ def _edge_key(module: str) -> str:
 
 
 def has_all(tree: ast.Module) -> bool:
-    """`__init__.py` 是否声明了 `__all__`（公共面的唯一凭证）。"""
     for node in tree.body:
         if isinstance(node, ast.Assign):
             if any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets):
@@ -176,7 +149,6 @@ def has_all(tree: ast.Module) -> bool:
 
 
 def sql_tables(tree: ast.Module) -> set[str]:
-    """从字符串常量里提取 SQL 表名，用于表归属校验的启发式扫描。"""
     tables: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -186,7 +158,6 @@ def sql_tables(tree: ast.Module) -> set[str]:
 
 
 def _tarjan(nodes: list[str], edges: dict[str, set[str]]) -> list[list[str]]:
-    """迭代版 Tarjan，返回所有强连通分量；避免深目录触发递归上限。"""
     index: dict[str, int] = {}
     low: dict[str, int] = {}
     on_stack: set[str] = set()
@@ -235,7 +206,6 @@ def _tarjan(nodes: list[str], edges: dict[str, set[str]]) -> list[list[str]]:
 
 
 def _agentscope_refs(tree: ast.Module) -> list[tuple[str, tuple[str, ...]]]:
-    """收集一个文件里对 `agentscope` 的绝对 import（模块名, 导入符号）。"""
     refs: list[tuple[str, tuple[str, ...]]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -251,11 +221,6 @@ def _agentscope_refs(tree: ast.Module) -> list[tuple[str, tuple[str, ...]]]:
 
 
 def framework_surface(src: Path = SRC) -> dict[str, int]:
-    """框架表面：多少文件、多少 import 点、多少私有路径。
-
-    私有判定是「模块路径含 `._`」或「导入符号以下划线开头」；后者能抓到
-    `from agentscope.tool import _backend` 这种把私有类从公开包名里再导出的写法。
-    """
     files = 0
     sites = 0
     private = 0
@@ -278,11 +243,6 @@ def framework_surface(src: Path = SRC) -> dict[str, int]:
 
 
 def repository_import_files(src: Path = SRC) -> dict[str, int]:
-    """按顶级模块统计「有多少文件直接 import storage.repository」。
-
-    这是 Store 收口的棘轮：每个模块最多一个持久化入口文件。数字下降只能
-    靠把散落的 repo 调用的收进 `store.py` / `SessionStore` 这类门面。
-    """
     per_module: dict[str, int] = {}
     for path in py_files(src):
         hit = False
@@ -298,7 +258,6 @@ def repository_import_files(src: Path = SRC) -> dict[str, int]:
 
 
 def repository_write_tables(src: Path = SRC) -> dict[str, set[str]]:
-    """从 `storage/repository/*.py` 的函数体里解析「函数名 → 写入的表」。"""
     package = src / "storage" / "repository"
     result: dict[str, set[str]] = {}
     if not package.exists():
@@ -320,7 +279,6 @@ def repository_write_tables(src: Path = SRC) -> dict[str, set[str]]:
 
 
 def _table_write_pairs(config: dict, src: Path = SRC) -> list[tuple[str, str, str, str, str, int]]:
-    """实际发生的跨模块写表：(源模块, 表, 归属模块, 函数, 文件, 行号)。"""
     owners: dict[str, str] = {}
     for module, tables in config.get("tables", {}).items():
         for table in tables:
@@ -330,7 +288,6 @@ def _table_write_pairs(config: dict, src: Path = SRC) -> list[tuple[str, str, st
     for path in py_files(src):
         source = top_module(path, src)
         if source == "storage":
-            # 仓储自身是表的实现方，不是业务写方。
             continue
         for node in ast.walk(parse(path)):
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
@@ -357,7 +314,6 @@ def _table_write_pairs(config: dict, src: Path = SRC) -> list[tuple[str, str, st
 
 
 def table_write_violations(config: dict, src: Path = SRC) -> list[str]:
-    """跨模块写表且未登记例外的调用；例外必须写原因。"""
     exceptions = {
         (str(item.get("source", "")), str(item.get("table", "")).lower())
         for item in config.get("table_write_exceptions", [])
@@ -370,7 +326,6 @@ def table_write_violations(config: dict, src: Path = SRC) -> list[str]:
 
 
 def stale_table_exceptions(config: dict, src: Path = SRC) -> list[str]:
-    """已经不再命中的例外：必须删掉，否则例外清单会永久漂移。"""
     exceptions = {
         (str(item.get("source", "")), str(item.get("table", "")).lower())
         for item in config.get("table_write_exceptions", [])
@@ -382,11 +337,6 @@ def stale_table_exceptions(config: dict, src: Path = SRC) -> list[str]:
 
 
 def subpackage_fanout(spec: dict[str, object], src: Path = SRC) -> dict[str, int]:
-    """按子包统计「依赖了多少个其他顶级模块」。
-
-    模块级 `max_module_deps` 会把 adapters 的合法组合算到 `conversation` 头上；
-    这里按层度量：application 应只依赖端口与共享内核，runtime/http 单独看。
-    """
     result: dict[str, int] = {}
     for rel in spec:
         base = src / rel
@@ -412,7 +362,6 @@ def measure_architecture(
     ),
     config: dict | None = None,
 ) -> dict:
-    """计算 spec 第 2 节的模块级指标。"""
     files = py_files()
     package_dirs = sorted({path.parent for path in files if is_package(path)})
     packages = {path.name for path in package_dirs if path.parent == SRC}
@@ -455,7 +404,7 @@ def measure_architecture(
         if _apirouter_calls(tree) and not any(part in posix for part in apirouter_globs):
             apirouter_outside += 1
         lines = count_lines(path)
-        # `__init__.py` / `__main__.py` 是包结构与进程入口，不是可合并的碎片。
+
         if path.name not in ("__init__.py", "__main__.py"):
             if lines < FRAGMENT_LINES:
                 fragment_files += 1
@@ -497,8 +446,7 @@ def measure_architecture(
     }
     metrics.update(framework_surface())
     repository_files = repository_import_files()
-    # 拥有持久化适配器的模块（storage / telemetry）本身就是 Store，
-    # 不纳入「一个模块一个入口」的棘轮，否则指标只会惩罚适配器层。
+
     for module in (config or {}).get("repository_import_exempt", []):
         repository_files.pop(str(module), None)
     metrics["max_repository_files"] = max(repository_files.values(), default=0)
@@ -509,7 +457,6 @@ def measure_architecture(
 
 
 def measure_cohesion(soft: int = 800, hard: int = 1200) -> dict:
-    """计算单文件内聚指标，并返回明细供报告使用。"""
     per_file: list[dict] = []
     for path in py_files():
         tree = parse(path)
@@ -551,7 +498,6 @@ def _apirouter_calls(tree: ast.Module) -> int:
 
 
 def _is_forwarder(tree: ast.Module) -> bool:
-    """只有 import / `__all__` / 空 docstring 的文件视为纯转发，建议合并。"""
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             continue

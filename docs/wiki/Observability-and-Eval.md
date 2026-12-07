@@ -97,7 +97,7 @@ python -m devops_agent.evaluation rubric   generate --name repo_qa_quality --ver
 
 | 子命令 | 做什么 |
 |---|---|
-| `validate` | 校验用例 schema、fixture、`expected` 断言与 `file_state` 路径，**再比对覆盖率基线与审核债务基线** |
+| `validate` | 校验用例 schema、fixture、`expected` 断言、`file_state` 路径与 `must_cite` 引用目标，**再比对覆盖率基线与审核债务基线** |
 | `run` | 每例起临时工作区真跑 → 规则门禁 → 语义裁判 → 落 `summary.json` / `report.md` / `traces.jsonl` → 入库 |
 | `grade` | 只重判：轨迹落盘一次后可换 plan / rubric 反复打分，不用重跑模型 |
 | `compare` | 两批对比；`suite_sha` / `fixtures_sha` / `plan_sha` / `rubric_sha` / `refs_sha` / `prompt_sha` / `params_sha` / `model` / `judge_model` / `oj_version` / `trials` 任一变化即 `not_comparable` |

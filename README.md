@@ -493,6 +493,8 @@ python -m devops_agent.devtools.prompt_lint [--json] [--known-issues eval/lint-b
 | `file size ratchet` | full | 后端软 800 / 硬 1200；前端 500 |
 | `architecture ratchet` | full | 模块图 / 深导入 / HTTP 归属 |
 | `cohesion ratchet` | full | 公开符号 / 导入边 / 碎片 / 泛化命名 |
+| `maintainability gate` | full | 结构 MI（注释不计分）+ 单类方法数，只允许上升 |
+| `comment gate` | fast | 非契约注释棘轮（`--staged` 只查已暂存；CI 全仓） |
 | `env read gate` | full | 业务模块直读 `os.environ` |
 | `baseline duplicate gate` | full | 运行期基线复制代码默认值 |
 | `config metadata gate` | full | 域模型 / 可编辑字段 / env 取值各只有一份出处 |
@@ -568,7 +570,7 @@ devops-agent/
 ├── docs/
 │   ├── adr/                       # 0001–0011 架构决策
 │   ├── specs/                     # 0001–0028 规格
-│   └── wiki/                      # 分层讲解：Architecture / Permissions / Observability-and-Eval / Development-Workflow / Python-Standards
+│   └── wiki/                      # 分层讲解：Architecture / Permissions / Observability-and-Eval / Development-Workflow / Quality-Gates / Python-Standards
 ├── docker/
 │   ├── sandbox.Dockerfile         # 预配置沙箱黄金镜像
 │   ├── export_gateway_assets.py    # 构建期导出 gateway 脚本

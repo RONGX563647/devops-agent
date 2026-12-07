@@ -46,7 +46,7 @@ python scripts/install_hooks.py
 
 | 钩子 | 档位 | 跑什么 | 耗时 |
 |---|---|---|---|
-| `pre-commit` | `fast` | `ruff check`、`ruff format --check`、凭据形状扫描 —— **只查已暂存的文件** | 秒级 |
+| `pre-commit` | `fast` | `ruff check`、`ruff format --check`、非契约注释棘轮、凭据形状扫描 —— **只查已暂存的文件** | 秒级 |
 | `pre-push` | `full` | 下表全部（除 `quality gates` / `web test` / `web build`） | 几十秒 |
 
 没装钩子时手动跑同一份清单：
@@ -90,6 +90,8 @@ PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=dev
 | lint | `ruff check .` | |
 | format | `ruff format --check .` | |
 | type check | `mypy src` | |
+| maintainability gate | `python scripts/check_maintainability.py` | 结构 MI（注释=0 口径）与单类方法数棘轮，只允许上升（SPEC-0029） |
+| comment gate | `python scripts/check_comments.py` | 非契约注释棘轮：新增文件必须零注释，存量只能下降（SPEC-0028） |
 | 质量门禁 | `python scripts/check_gates.py` | 读 [config/gates.yaml](../../config/gates.yaml)，执行覆盖率 / 死代码 / 复杂度 |
 | secret scan | `python scripts/check_secrets.py` | 复用仓库自己的脱敏规则扫已跟踪文件 |
 | 题库校验 | `python -m devops_agent.evaluation validate --strict` | 校验用例结构，并比对 `coverage.json` 覆盖率基线（只许涨） |

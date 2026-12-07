@@ -1,16 +1,3 @@
-"""架构棘轮：模块图、跨模块深导入、HTTP 归属与公共面覆盖率。
-
-阈值来源有两份，职责不同：
-
-- `config/architecture.yaml` 的 `limits` 是**最终目标**，在迁移阶段可能尚未达到；
-- `config/arch-baseline.json` 是**当前基线**，只允许向目标方向变化（棘轮）。
-
-因此本脚本在 Phase 0 及之后的每个迁移 PR 中都能通过，但任何让指标变差的改动都会
-失败。`--write-baseline` 用于迁移完成后把基线手动下调（只能下降）。
-
-失败信息直接给 `指标 当前 > 基线`，并在 `--verbose` 时附上 SCC 成员与超限文件。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -24,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE = ROOT / "config" / "architecture.yaml"
 BASELINE = ROOT / "config" / "arch-baseline.json"
 
-# 越低越好的指标：当前值大于基线即失败。
 _LOWER_IS_BETTER = (
     "root_modules",
     "module_scc_count_gt1",
@@ -37,14 +23,12 @@ _LOWER_IS_BETTER = (
     "fragment_non_init",
     "generic_names",
     "files_over_hard",
-    # 框架表面：文件数 / import 点 / 私有路径，只能向 0 收敛。
     "framework_files",
     "framework_import_sites",
     "framework_private_refs",
-    # Store 收口：单模块直接 import repository 的文件数。
     "max_repository_files",
 )
-# 越高越好的指标：当前值小于基线即失败（公共面只能扩大）。
+
 _HIGHER_IS_BETTER = ("packages_with_all",)
 
 
@@ -61,7 +45,6 @@ def _load_baseline() -> dict:
 
 
 def _module_rule_failures(config: dict) -> list[str]:
-    """校验 `architecture.yaml` 的模块依赖方向；迁移期由开关控制。"""
     if not config.get("migration", {}).get("enforce_module_rules"):
         return []
     modules: dict[str, dict] = config.get("modules", {})
@@ -86,7 +69,6 @@ def _module_rule_failures(config: dict) -> list[str]:
 
 
 def _public_api_failures(config: dict) -> list[str]:
-    """跨模块 import 必须命中目标 `__all__`；迁移期由开关控制。"""
     if not config.get("migration", {}).get("enforce_public_api"):
         return []
     modules: set[str] = set(config.get("modules", {}))
@@ -99,7 +81,7 @@ def _public_api_failures(config: dict) -> list[str]:
         target = parts[1]
         if target == source or source not in modules or target not in modules:
             continue
-        # 组合根需要 import 各模块的内部适配器来装配，D3 只约束业务模块之间。
+
         if source in arch_metrics.COMPOSITION_ROOTS:
             continue
         if target not in cache:
@@ -115,7 +97,6 @@ def _public_api_failures(config: dict) -> list[str]:
 
 
 def _head_sha() -> str:
-    """基线记录的 commit：手写 SHA 会过期，从 git 取当次真实值。"""
     import subprocess
 
     try:
@@ -148,7 +129,7 @@ def _compare(current: dict, baseline: dict) -> list[str]:
         value = int(current[key])
         if value < required:
             failures.append(f"{key}: {value} < 基线 {required}")
-    # 子包扇出是可配置键集，不能写死在 _LOWER_IS_BETTER 里。
+
     for key, value in current.items():
         if not key.startswith("fanout_"):
             continue

@@ -768,5 +768,10 @@
   "shape_total_tolerance": 0.05,
   "shape_segment_tolerance": 0.25,
   "prefix_tolerance": 0.02,
-  "measured_note": "shapes[] 每条的 tokens 是 tiktoken cl100k_base / o200k_base 的实测值；qwen 与 generic 没有独立真值，只有 expected_tokens 这一个线上锚点。"
+  "measured_note": "shapes[] 每条的 tokens 是 tiktoken cl100k_base / o200k_base 的实测值；qwen 与 generic 没有独立真值，只有 expected_tokens 这一个线上锚点。",
+  "anchor_platform": "linux",
+  "system_chars_by_platform": {
+    "linux": 452,
+    "windows": 638
+  }
 }

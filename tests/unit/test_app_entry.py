@@ -22,37 +22,20 @@ def _run(code: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_import_does_not_build_the_app() -> None:
-    """只 import 包不应读 .env / 建 FastAPI：CLI 与测试导入它时零副作用。"""
+def test_entry_points_behave_as_specified() -> None:
+    """三条入口契约在**同一个**解释器里验证：起一次子进程即可。
+
+    合并成一个进程不是为了少写几行：每个子进程要重新 import 整个应用
+    （约 4 秒），三个测试就是 12 秒 —— 而它们验的是同一份「入口语义」。
+    """
     result = _run(
         "import devops_agent.app as m; "
         "assert 'app' not in vars(m), 'app 在 import 期就被构造了'; "
-        "print('lazy')"
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "lazy"
-
-
-def test_app_attribute_is_a_singleton() -> None:
-    """`app` 属性两次访问必须是同一个实例；uvicorn 与测试共用这一份。"""
-    result = _run(
-        "import devops_agent.app as m; a = m.app; b = m.app; assert a is b; print(type(a).__name__)"
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "FastAPI"
-
-
-def test_legacy_main_module_entry_still_resolves() -> None:
-    """旧 ASGI 目标 `devops_agent.app.main:app`（IDE 配置常见）必须继续可用。
-
-    回归：入口收敛后 `main.py` 不再有模块级 `app`，uvicorn 报
-    `Attribute "app" not found in module "devops_agent.app.main"`。
-    """
-    result = _run(
-        "from devops_agent.app import app as canonical; "
+        "a = m.app; b = m.app; "
+        "assert a is b, 'app 属性不是单例'; "
         "from devops_agent.app.main import app as legacy; "
-        "assert legacy is canonical; "
-        "print(type(legacy).__name__)"
+        "assert legacy is a, '旧入口 main:app 不是同一个实例'; "
+        "print(type(a).__name__)"
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "FastAPI"

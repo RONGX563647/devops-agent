@@ -2,8 +2,9 @@
 
 - 依据：`skills/.seed/python-architect/SKILL.md`（ralvaskills `python-architect` v1.5.1）
 - 检测工具：`scripts/check_python_standards.py`（AST 静态检查）
-- 范围：`src/devops_agent/**`，288 个文件
-- 本机：Python 3.13；CI：Python 3.11（skill 面向 3.14，版本差异见 §4）
+- 范围：`src/devops_agent/**`，**285 个文件**
+- 本机：`E:/CODE/Agent/devops-agent/.venv` 为 Python 3.12（`python -V` 自查）；
+  CI：Python 3.11（`requires-python = ">=3.11"`）；skill 面向 3.14，版本差异见 §4
 
 ## 1. 结论
 
@@ -30,9 +31,9 @@ python scripts/check_python_standards.py --rule PY006 --json
 
 | 位置 | 判定 |
 |---|---|
-| `evaluation/grade.py:420` | **真实问题**：4 个分组并发判分，首个异常抛出后其余 3 个任务既不被取消也不被等待 → 协程泄漏，且部分判分结果被丢弃 |
+| `evaluation/grade.py:441` | **真实问题**：4 个分组并发判分，首个异常抛出后其余 3 个任务既不被取消也不被等待 → 协程泄漏，且部分判分结果被丢弃 |
 | `evaluation/run.py:91` | **真实问题**：并发 worker 池同理；一个 case 失败后其余 worker 继续跑并写 trace |
-| `model/catalog/discover.py:222` | **真实问题**：多网关并发发现，一个网关抛异常会让其余发现任务悬空 |
+| `model/catalog/discover.py:227` | **真实问题**：多网关并发发现，一个网关抛异常会让其余发现任务悬空 |
 
 改法：`asyncio.TaskGroup`（3.11+）会在首个异常时取消同组任务并抛
 `ExceptionGroup`。注意**异常形状会变**（`ExceptionGroup` 而不是原始异常），
@@ -42,17 +43,19 @@ python scripts/check_python_standards.py --rule PY006 --json
 
 | 位置 | 判定 |
 |---|---|
-| `workspace/git.py:239,241` | **真实问题**：`os.walk` 产出字符串路径，`os.path.join` 再拼一次；改成 `Path(dirpath) / name` 即可 |
-| `tooling/guard.py:41` | **可改**：`os.path.realpath` 换成 `Path(...).resolve()`（注意 `resolve()` 对不存在路径的语义与 `realpath` 相同） |
-| `permission/paths.py:71,82,112` | **有意偏离**：该模块刻意在**字符串层**做归一化（手动把 `\` 换成 `/`，让 Windows 路径与容器内 POSIX 路径同一套逻辑）。换成 `Path` 会丢掉这层手工归一化 |
-| `workspace/paths.py:111` | **有意偏离**：容器内路径是 POSIX 形态，`os.path.normpath` 在 Windows 上会按 `\` 分隔，恰恰不能用 `Path` |
+| `workspace/git.py:259,261` | **真实问题**：`os.walk` 产出字符串路径，`os.path.join` 再拼一次；改成 `Path(dirpath) / name` 即可 |
+| `tooling/guard.py:49` | **可改**：`os.path.realpath` 换成 `Path(...).resolve()`（注意 `resolve()` 对不存在路径的语义与 `realpath` 相同） |
+| `permission/paths.py:71` | **有意偏离**：`os.path.expanduser` 展开用户传入的 `~`；该模块刻意在**字符串层**做归一化（手动把 `\` 换成 `/`，让 Windows 路径与容器内 POSIX 路径同一套逻辑），换成 `Path` 会丢掉这层手工归一化 |
+| `permission/paths.py:82,112` | **有意偏离**：同上，`os.path.realpath` 之后继续走字符串归一化 |
+| `workspace/paths.py:120` | **有意偏离**：容器内路径是 POSIX 形态，`os.path.normpath` 在 Windows 上会按 `\` 分隔，恰恰不能用 `Path` |
 
 ### 2.3 不再报的：PY006 的 `return_exceptions=True`
 
-`asyncio.gather(..., return_exceptions=True)` 有两处（`conversation/application/sse.py`、
-`model/catalog/aggregate.py`），是**刻意的「收集全部失败」语义**——TaskGroup 故意
-不支持它（永远抛 `ExceptionGroup`）。因此检测规则已收紧为「只报不带
-`return_exceptions=True` 的 gather」，避免把正确写法判成违规。
+`asyncio.gather(..., return_exceptions=True)` 有两处
+（`conversation/application/sse.py`、`model/catalog/aggregate.py`），是**刻意的
+「收集全部失败」语义** —— TaskGroup 故意不支持它（永远抛 `ExceptionGroup`）。
+因此检测规则已收紧为「只报不带 `return_exceptions=True` 的 gather」，
+避免把正确写法判成违规。
 
 ## 3. info：41 处，绝大多数是有意偏离
 
@@ -60,7 +63,7 @@ python scripts/check_python_standards.py --rule PY006 --json
 
 本仓库的 dataclass 多数是**有状态的可变容器**（`AppState`、`SessionRegistry`、
 `Snapshot`、`DbLayer`、能力模型…），`frozen=True` 会直接破坏它们。skill 的建议
-针对的是「DTO 与值对象」，不是所有 dataclass——这是**规则适用范围**的差异，
+针对的是「DTO 与值对象」，不是所有 dataclass —— 这是**规则适用范围**的差异，
 不是代码缺陷。
 
 真正值得看的只有「本该是值对象却没 frozen」的那几处（例如
@@ -69,7 +72,7 @@ python scripts/check_python_standards.py --rule PY006 --json
 
 ### 3.2 PY016 `type: ignore[override]`（2 处）
 
-`security/middleware.py:156`、`tooling/guard.py:48` 覆盖了框架基类方法。skill
+`security/middleware.py:173`、`tooling/guard.py:61` 覆盖了框架基类方法。skill
 要求用 `@override`（`typing.override`，**3.12+**），而本仓库 CI 跑 3.11，该装饰器
 尚不可用。升级到 3.12+ 后可替换，现阶段保持 info。
 
@@ -94,5 +97,5 @@ skill 面向 **Python 3.14**，本仓库 CI 跑 **3.11**。因此：
 - 规则集是 skill 里**可机械判定**的子集，不是全部 16 节。
 
 检测器自身有 22 条自检（`tests/unit/test_python_standards_checker.py`）：每条规则
-至少一个「应该命中」的样例，外加一个「合规写法不命中」的样例——否则它会变成
+至少一个「应该命中」的样例，外加一个「合规写法不命中」的样例 —— 否则它会变成
 噪音源，久了没人看。

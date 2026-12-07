@@ -43,6 +43,29 @@ def judge_dims(result: dict[str, Any]) -> list[str]:
     return dims
 
 
+def _count_into(pareto: dict[str, int], names: list[str]) -> None:
+    for name in names:
+        pareto[name] = pareto.get(name, 0) + 1
+
+
+def _pareto_rows(counts: dict[str, int]) -> list[dict[str, Any]]:
+    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    return [{"check": name, "count": count} for name, count in ordered]
+
+
+def _failure_row(result: dict[str, Any], names: list[str], dims: list[str]) -> dict[str, Any]:
+    case_id = result.get("case_id", "")
+    return {
+        "case_id": case_id,
+        "track": result.get("track", ""),
+        "status": result.get("status", ""),
+        "failed_checks": names,
+        "judge_dims": dims,
+        "failure_type": failure_type(result, dims),
+        "repro": f"python -m devops_agent.evaluation run --case {case_id}",
+    }
+
+
 def failures_of(
     results: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], int]:
@@ -55,33 +78,10 @@ def failures_of(
         checks = result.get("checks") or []
         names = [str(check["name"]) for check in checks if not check.get("passed")]
         dims = judge_dims(result)
-        for name in names:
-            rule_pareto[name] = rule_pareto.get(name, 0) + 1
-        for key in dims:
-            judge_pareto[key] = judge_pareto.get(key, 0) + 1
-        failures.append(
-            {
-                "case_id": result.get("case_id", ""),
-                "track": result.get("track", ""),
-                "status": result.get("status", ""),
-                "failed_checks": names,
-                "judge_dims": dims,
-                "failure_type": failure_type(result, dims),
-                "repro": (
-                    f"python -m devops_agent.evaluation run --case {result.get('case_id', '')}"
-                ),
-            }
-        )
-    pareto = {
-        "rule": [
-            {"check": name, "count": count}
-            for name, count in sorted(rule_pareto.items(), key=lambda item: (-item[1], item[0]))
-        ],
-        "judge": [
-            {"check": name, "count": count}
-            for name, count in sorted(judge_pareto.items(), key=lambda item: (-item[1], item[0]))
-        ],
-    }
+        _count_into(rule_pareto, names)
+        _count_into(judge_pareto, dims)
+        failures.append(_failure_row(result, names, dims))
+    pareto = {"rule": _pareto_rows(rule_pareto), "judge": _pareto_rows(judge_pareto)}
     return failures, pareto, len(failures)
 
 

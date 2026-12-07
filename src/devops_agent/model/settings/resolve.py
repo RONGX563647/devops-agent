@@ -99,22 +99,31 @@ def _source_or_default(name: str) -> Source:
         return Source.FRAMEWORK
 
 
-def _apply_capability(values: dict[str, Resolved], capability: CapabilityLookup | None) -> None:
+def _ensure_context_auto(values: dict[str, Resolved], capability: CapabilityLookup | None) -> bool:
     auto = values["context_auto"].value
-    if auto is None:
-        auto = capability.default_context_auto() if capability is not None else False
-        values["context_auto"] = Resolved(auto, Source.FRAMEWORK)
-    if not auto or capability is None:
+    if auto is not None:
+        return bool(auto)
+    auto = capability.default_context_auto() if capability is not None else False
+    values["context_auto"] = Resolved(auto, Source.FRAMEWORK)
+    return bool(auto)
+
+
+def _capability_view(capability: CapabilityLookup, provider: str, model: str) -> Any | None:
+    try:
+        return capability.capability(provider, model)
+    except Exception:  # noqa: BLE001 - 查不到能力不该挡住一次参数解析
+        logger.warning("能力卡查询失败，窗口回落到静态值", exc_info=True)
+        return None
+
+
+def _apply_capability(values: dict[str, Resolved], capability: CapabilityLookup | None) -> None:
+    if not _ensure_context_auto(values, capability) or capability is None:
         return
     provider = str(values["provider"].value or "")
     model = str(values["model"].value or "")
     if not model:
         return
-    try:
-        view = capability.capability(provider, model)
-    except Exception:  # noqa: BLE001 - 查不到能力不该挡住一次参数解析
-        logger.warning("能力卡查询失败，窗口回落到静态值", exc_info=True)
-        return
+    view = _capability_view(capability, provider, model)
     if view is None:
         return
     values["context_size"] = Resolved(

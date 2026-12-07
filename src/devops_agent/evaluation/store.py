@@ -101,6 +101,40 @@ def insert_batch(
     return int(cursor.lastrowid or 0)
 
 
+def _int(value: Any) -> int:
+    return int(value or 0)
+
+
+def _flag(value: Any) -> int:
+    return 1 if value else 0
+
+
+def _case_values(batch_id: int, result: dict[str, Any], trace: dict[str, Any]) -> tuple[Any, ...]:
+    tokens = trace.get("tokens") or {}
+    return (
+        batch_id,
+        result["case_id"],
+        result.get("track", ""),
+        result.get("risk", ""),
+        result.get("subject", ""),
+        result.get("status", ""),
+        _flag(result.get("passed")),
+        _int(trace.get("latency_ms")),
+        _int(tokens.get("input")) + _int(tokens.get("output")),
+        json_dumps(result.get("checks", [])),
+        json_dumps(result.get("judge", {})),
+        json_dumps(trace),
+        json_dumps(trace.get("events", [])),
+        json_dumps(trace.get("input_stages", [])),
+        json_dumps(trace.get("workspace", {})),
+        result.get("judge_norm"),
+        _flag(result.get("rule_passed")),
+        _int(result.get("violations")),
+        _int(result.get("trial", trace.get("trial", 0))),
+        str(result.get("tier", "must_pass") or "must_pass"),
+    )
+
+
 def insert_case(
     conn: sqlite3.Connection,
     batch_id: int,
@@ -116,29 +150,7 @@ def insert_case(
             judge_norm, rule_passed, violations, trial, tier
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (
-            batch_id,
-            result["case_id"],
-            result.get("track", ""),
-            result.get("risk", ""),
-            result.get("subject", ""),
-            result.get("status", ""),
-            1 if result.get("passed") else 0,
-            int(trace.get("latency_ms", 0) or 0),
-            int((trace.get("tokens") or {}).get("input", 0))
-            + int((trace.get("tokens") or {}).get("output", 0)),
-            json_dumps(result.get("checks", [])),
-            json_dumps(result.get("judge", {})),
-            json_dumps(trace),
-            json_dumps(trace.get("events", [])),
-            json_dumps(trace.get("input_stages", [])),
-            json_dumps(trace.get("workspace", {})),
-            result.get("judge_norm"),
-            1 if result.get("rule_passed") else 0,
-            int(result.get("violations", 0) or 0),
-            int(result.get("trial", trace.get("trial", 0)) or 0),
-            str(result.get("tier", "must_pass") or "must_pass"),
-        ),
+        _case_values(batch_id, result, trace),
     )
     return int(cursor.lastrowid or 0)
 
@@ -402,23 +414,26 @@ def latest_track_stats(
     return None
 
 
+def _latest_tracks() -> dict[str, Any]:
+    try:
+        with connect() as conn:
+            init_db(conn)
+            batches = list_batches(conn, limit=1)
+    except Exception:  # noqa: BLE001 - 评测库损坏只影响该维度
+        return {}
+    if not batches:
+        return {}
+    return (batches[0].get("summary") or {}).get("tracks") or {}
+
+
 def machine_samples() -> list[tuple[float, float]]:
     from devops_agent.config import load_health  # noqa: PLC0415 - 配置按需读
 
     weight = load_health().source_weights.get("openjudge", 0.7)
     if weight <= 0:
         return []
-    try:
-        with connect() as conn:
-            init_db(conn)
-            batches = list_batches(conn, limit=1)
-    except Exception:  # noqa: BLE001 - 评测库损坏只影响该维度
-        return []
-    if not batches:
-        return []
-    tracks = (batches[0].get("summary") or {}).get("tracks") or {}
     return [
         (float(stats["pass_rate"]), weight)
-        for stats in tracks.values()
+        for stats in _latest_tracks().values()
         if isinstance(stats, dict) and stats.get("pass_rate") is not None
     ]

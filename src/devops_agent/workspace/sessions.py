@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from devops_agent.workspace import errors, queries, sandbox, store
+from devops_agent.workspace import errors, sandbox, store
 from devops_agent.workspace.models import WorkspaceRef, WorkspaceSession, now_iso
 
 if TYPE_CHECKING:
@@ -129,7 +129,7 @@ def for_workspace(
         total = store.count_sessions(conn, workspace_id, include_archived=include_archived)
     return {
         "workspace_id": workspace_id,
-        "items": [queries.session_item(row) for row in rows],
+        "items": [store.session_item(row) for row in rows],
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -143,7 +143,7 @@ def board(
         groups: list[dict[str, Any]] = []
         for workspace in store.list_workspaces(conn):
             repository = store.get_repository(conn, workspace.id)
-            payload = queries.summary(workspace, repository)
+            payload = store.summary(workspace, repository)
             payload["session_count"] = store.count_sessions(
                 conn, workspace.id, include_archived=include_archived
             )
@@ -153,10 +153,10 @@ def board(
                 limit=limit_per_workspace,
                 include_archived=include_archived,
             )
-            payload["sessions"] = [queries.session_item(row) for row in rows]
+            payload["sessions"] = [store.session_item(row) for row in rows]
             groups.append(payload)
         unbound = [
-            queries.session_item(row)
+            store.session_item(row)
             for row in store.unbound_session_stats(conn, limit=limit_per_workspace)
         ]
     return {"items": _ordered(groups), "unbound": unbound}
@@ -191,7 +191,7 @@ def detail(service: WorkspaceService, session_id: str) -> dict[str, Any]:
         if row is None:
             raise errors.WorkspaceError(errors.NOT_FOUND, "会话不存在")
         ref = _ref(conn, workspace) if workspace is not None else None
-    payload = queries.session_item(row)
+    payload = store.session_item(row)
     payload.update(
         {
             "workspace_id": ref.id if ref is not None else "",

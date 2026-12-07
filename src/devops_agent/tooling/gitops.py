@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import os
 import re
 import shutil
 import subprocess
+import uuid
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from agentscope.message import TextBlock
-from agentscope.tool import FunctionTool, ToolBase, ToolChunk
+from agentscope.tool import BackendBase, FunctionTool, ToolBase, ToolChunk, ToolMiddlewareBase
 
 _BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]+")
 _REMOTE_RE = re.compile(r"[A-Za-z0-9._-]+")
@@ -33,6 +38,8 @@ _PUSH_SCHEMA = {
         "remote": {"type": "string", "description": "远端名，默认 origin"},
         "set_upstream": {"type": "boolean", "description": "是否用 -u 设置上游"},
     },
+    "required": ["branch"],
+    "additionalProperties": False,
 }
 _PR_SCHEMA = {
     "type": "object",
@@ -42,7 +49,17 @@ _PR_SCHEMA = {
         "base": {"type": "string", "description": "目标分支，默认 main"},
         "draft": {"type": "boolean", "description": "是否创建草稿 PR"},
     },
+    "required": ["title", "body"],
+    "additionalProperties": False,
 }
+
+_LOCAL_BINARIES: tuple[str, ...] = ("git", "gh")
+
+
+def _probe_binaries(backend_factory: Callable[[], BackendBase] | None) -> tuple[str, ...]:
+    if backend_factory is not None:
+        return ()
+    return tuple(name for name in _LOCAL_BINARIES if shutil.which(name) is None)
 
 
 def validate_branch(branch: str) -> str | None:
@@ -121,23 +138,31 @@ def _tail(text: str | None, limit: int = _MAX_OUTPUT) -> str:
     return raw if len(raw) <= limit else raw[-limit:]
 
 
-def _describe(argv: list[str], proc: subprocess.CompletedProcess[str]) -> ToolChunk:
-    label = argv[0]
-    status = "成功" if proc.returncode == 0 else "失败"
-    lines = [f"[{label}] {status} exit={proc.returncode}"]
-    stderr = _tail(proc.stderr)
-    stdout = _tail(proc.stdout)
-    if stderr:
-        lines.append(f"stderr:\n{stderr}")
-    if stdout:
-        lines.append(f"stdout:\n{stdout}")
+def _describe(label: str, code: int, stdout: str, stderr: str) -> ToolChunk:
+    status = "成功" if code == 0 else "失败"
+    lines = [f"[{label}] {status} exit={code}"]
+    tail_err = _tail(stderr)
+    tail_out = _tail(stdout)
+    if tail_err:
+        lines.append(f"stderr:\n{tail_err}")
+    if tail_out:
+        lines.append(f"stdout:\n{tail_out}")
     return _text("\n".join(lines))
 
 
-def _run(argv: list[str], cwd: Path, input_text: str | None = None) -> ToolChunk:
-    label = argv[0]
-    if shutil.which(label) is None:
-        return _text(f"[{label}] 未找到命令 {label}，请确认已安装且在 PATH 中。")
+Runner = Callable[[list[str], str | None], Awaitable[tuple[int, str, str]]]
+
+BranchProbe = Callable[[], Awaitable[str | None]]
+
+
+@dataclass(frozen=True, slots=True)
+class GitopsTarget:
+    run: Runner
+    branch: BranchProbe
+    missing: tuple[str, ...] = ()
+
+
+def _local_run(argv: list[str], cwd: Path, stdin: str | None) -> tuple[int, str, str]:
     try:
         proc = subprocess.run(
             argv,
@@ -146,39 +171,82 @@ def _run(argv: list[str], cwd: Path, input_text: str | None = None) -> ToolChunk
             text=True,
             timeout=_TIMEOUT,
             check=False,
-            input=input_text,
+            input=stdin,
         )
     except subprocess.TimeoutExpired:
-        return _text(f"[{label}] 命令超时（{_TIMEOUT} 秒）：{' '.join(argv)}")
+        return -1, "", f"命令超时（{_TIMEOUT} 秒）：{' '.join(argv)}"
     except OSError as exc:
-        return _text(f"[{label}] 命令执行失败：{exc}")
-    return _describe(argv, proc)
+        return 127, "", f"命令执行失败：{exc}"
+    return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
 def _current_branch(cwd: Path) -> str | None:
+    code, stdout, _ = _local_run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd, None)
+    return (stdout.strip() or None) if code == 0 else None
+
+
+def _decode(raw: bytes) -> str:
+    return raw.decode("utf-8", errors="replace")
+
+
+async def _backend_run(
+    backend: BackendBase, cwd: str, argv: list[str], stdin: str | None
+) -> tuple[int, str, str]:
+    args = list(argv)
+    body_path = ""
+    if stdin is not None and args and args[-1] == "-":
+        body_path = f"{cwd.rstrip('/')}/.devops-agent-body-{uuid.uuid4().hex}.txt"
+        await backend.write_file(body_path, stdin.encode("utf-8"))
+        args[-1] = body_path
     try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=_TIMEOUT,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if proc.returncode != 0:
-        return None
-    name = proc.stdout.strip()
-    return name or None
+        result = await backend.exec_shell(args, cwd=cwd, timeout=_TIMEOUT)
+    finally:
+        if body_path:
+            with contextlib.suppress(Exception):
+                await backend.delete_path(body_path)
+    return result.exit_code, _decode(result.stdout), _decode(result.stderr)
 
 
-def _missing_command(*names: str) -> str | None:
-    return next((name for name in names if shutil.which(name) is None), None)
+async def _backend_branch(backend: BackendBase, cwd: str) -> str | None:
+    code, stdout, _ = await _backend_run(
+        backend, cwd, ["git", "rev-parse", "--abbrev-ref", "HEAD"], None
+    )
+    return (stdout.strip() or None) if code == 0 else None
 
 
-def build_gitops_tools(workdir: str | os.PathLike[str]) -> list[ToolBase]:
-    root = Path(workdir)
+def _target_for(
+    cwd: str,
+    backend_factory: Callable[[], BackendBase] | None,
+    missing: tuple[str, ...],
+) -> GitopsTarget:
+    if backend_factory is not None:
+
+        async def run(argv: list[str], stdin: str | None) -> tuple[int, str, str]:
+            return await _backend_run(backend_factory(), cwd, argv, stdin)
+
+        async def branch() -> str | None:
+            return await _backend_branch(backend_factory(), cwd)
+
+    else:
+        root = Path(cwd)
+
+        async def run(argv: list[str], stdin: str | None) -> tuple[int, str, str]:
+            return await asyncio.to_thread(_local_run, argv, root, stdin)
+
+        async def branch() -> str | None:
+            return await asyncio.to_thread(_current_branch, root)
+
+    return GitopsTarget(run=run, branch=branch, missing=missing)
+
+
+def build_gitops_tools(
+    workdir: str | os.PathLike[str],
+    middlewares: Sequence[ToolMiddlewareBase] | None = None,
+    *,
+    backend_factory: Callable[[], BackendBase] | None = None,
+) -> list[ToolBase]:
+    target = _target_for(str(workdir), backend_factory, _probe_binaries(backend_factory))
+    mws = list(middlewares or [])
 
     async def git_push(
         branch: str = "",
@@ -188,7 +256,10 @@ def build_gitops_tools(workdir: str | os.PathLike[str]) -> list[ToolBase]:
         reason = validate_branch(branch) or validate_remote(remote)
         if reason:
             return _text(f"[git_push] 拒绝执行：{reason}")
-        return _run(push_argv(branch.strip(), remote.strip(), set_upstream), root)
+        if "git" in target.missing:
+            return _text("[git_push] 未找到命令 git，请确认已安装且在 PATH 中。")
+        argv = push_argv(branch.strip(), remote.strip(), set_upstream)
+        return _describe("git", *await target.run(argv, None))
 
     async def gh_pr_create(
         title: str = "",
@@ -199,10 +270,11 @@ def build_gitops_tools(workdir: str | os.PathLike[str]) -> list[ToolBase]:
         reason = _validate_pr(title, body, base)
         if reason:
             return _text(f"[gh_pr_create] 拒绝执行：{reason}")
-        missing = _missing_command("git", "gh")
-        if missing:
-            return _text(f"[gh_pr_create] 未找到命令 {missing}，请确认已安装且在 PATH 中。")
-        head = _current_branch(root)
+        if target.missing:
+            return _text(
+                f"[gh_pr_create] 未找到命令 {target.missing[0]}，请确认已安装且在 PATH 中。"
+            )
+        head = await target.branch()
         if head is None:
             return _text("[gh_pr_create] 无法确定当前分支，请在 git 仓库内执行。")
         reason = validate_branch(head)
@@ -211,7 +283,7 @@ def build_gitops_tools(workdir: str | os.PathLike[str]) -> list[ToolBase]:
         if head == base.strip():
             return _text("[gh_pr_create] 拒绝执行：base 与 head 不能相同。")
         argv = pr_argv(title, base=base.strip(), head=head, draft=draft)
-        return _run(argv, root, body)
+        return _describe("gh", *await target.run(argv, body))
 
     return [
         FunctionTool(
@@ -219,18 +291,23 @@ def build_gitops_tools(workdir: str | os.PathLike[str]) -> list[ToolBase]:
             name="git_push",
             description=_PUSH_DESCRIPTION,
             input_schema=_PUSH_SCHEMA,
+            is_concurrency_safe=False,
+            middlewares=mws,
         ),
         FunctionTool(
             gh_pr_create,
             name="gh_pr_create",
             description=_PR_DESCRIPTION,
             input_schema=_PR_SCHEMA,
+            is_concurrency_safe=False,
+            middlewares=mws,
         ),
     ]
 
 
 __all__ = [
     "build_gitops_tools",
+    "GitopsTarget",
     "pr_argv",
     "push_argv",
     "validate_branch",

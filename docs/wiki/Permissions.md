@@ -39,9 +39,9 @@ decision.py   ALLOW/ASK/DENY、LAYER_ENGINE/LAYER_GUARD/LAYER_PROFILE、Decision
 | key | label | mode | tools | fallback | scope | 写工具 |
 |---|---|---|---|---|---|---|
 | `readonly` | 只读 | `explore` | bash/read/glob/grep | `deny` | readonly | ✗ |
-| `workspace` | 工作区可写 | `accept_edits` | 只读 + write/edit | `ask` | workspace | ✓ |
-| `execute` | 可执行 | `accept_edits` | 只读 + write/edit | `ask` | workspace | ✓ |
-| `unrestricted` | 全放开 | `bypass` | 只读 + write/edit | `hard_deny` | container | ✓ |
+| `workspace` | 工作区可写 | `accept_edits` | 只读 + write/edit + git_push/gh_pr_create | `ask` | workspace | ✓ |
+| `execute` | 可执行 | `accept_edits` | 只读 + write/edit + git_push/gh_pr_create | `ask` | workspace | ✓ |
+| `unrestricted` | 全放开 | `bypass` | 只读 + write/edit + git_push/gh_pr_create | `hard_deny` | container | ✓ |
 | `auto` | 无人值守 | `dont_ask` | 只读 + write/edit | `deny` | workspace | ✓ |
 
 - `DEFAULT_AVAILABLE = ("readonly", "workspace", "execute", "auto", "unrestricted")`
@@ -69,6 +69,14 @@ decision.py   ALLOW/ASK/DENY、LAYER_ENGINE/LAYER_GUARD/LAYER_PROFILE、Decision
 转成 DENY，所以 `pytest` / `make` / `npm` 在这档直接拒绝 —— 这是 SPEC-0010 §9 的
 判定矩阵，不是缺陷。档位说明必须照实写「只能跑只读命令」，否则模型会照着
 「可执行命令」的旧文案反复重试，把 tool budget 烧穿（nightly 的 C 赛道事故）。
+
+### 为什么发布工具只挂在能确认的档位
+
+`GitPush` / `PRCreate` 会写远端，属于对外可见的副作用，默认 `check_permissions`
+返回 ASK。所以它们只挂 `workspace` / `execute` / `unrestricted`：前两档有人点确认，
+`unrestricted` 本来就不问。`readonly` 没有写权限；`auto` 的 `dont_ask` 会把 ASK
+转成 DENY —— 挂上去只会得到「提示词说有、调用必被拒」的死工具，模型会反复重试。
+两者都不挂。
 
 ## 4. 权限不读 yaml：`permission/model.py` 是唯一事实来源
 
@@ -164,7 +172,11 @@ SEARCH_TOOL_NAME = "web_search"
 - shell 统一用内置 `Bash`：它按命令判定只读（`ls`/`cat`/`git status` 直接放行）；
   `PowerShell` **每条命令都返回 ASK**，服务端没有确认通道时 ASK 会退化成
   「发个确认事件后静默结束」。`Bash` 在 Windows 走 `cmd /c`，POSIX 走 `/bin/sh -c`。
-- `Grep` 依赖外部 `rg`，缺失时 `exit 127`；`tooling/preflight.py` 用 `shutil.which` 探测。
+- `Grep` 依赖外部 `rg`，缺失时 `exit 127`；`tooling/preflight.py` 用 `shutil.which`
+  探测 `rg` / `git` / `gh`，缺失项从工具清单剔除并在档位说明里标「不可用」。
+- `GitPush` / `PRCreate` 由 `tooling/gitops.py` 提供，只挂 `workspace` / `execute` /
+  `unrestricted`（见下节）。本地执行走 `asyncio.to_thread`，容器内走
+  `backend.exec_shell`（PR 正文先写成容器内临时文件，再以 `--body-file` 传入）。
 
 ## 6. 确认挂起与续跑
 

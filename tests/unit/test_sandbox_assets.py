@@ -71,6 +71,7 @@ def test_dockerfile_ships_repo_dev_toolchain() -> None:
         "jq",
         "make",
         "fd-find",
+        "ripgrep git gh",
     ):
         assert needle in text
 

@@ -4,12 +4,14 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from devops_agent.config import env_str
-from devops_agent.contract import READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
+from devops_agent.contract import GITOPS_TOOL_NAMES, READONLY_TOOL_NAMES, WRITE_TOOL_NAMES
 from devops_agent.permission import paths
 
 READONLY_TOOLS: tuple[str, ...] = READONLY_TOOL_NAMES
 
 WRITE_TOOLS: tuple[str, ...] = WRITE_TOOL_NAMES
+
+GITOPS_TOOLS: tuple[str, ...] = GITOPS_TOOL_NAMES
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,23 +48,24 @@ PROFILES: dict[str, PermissionProfile] = {
         key="workspace",
         label="工作区可写",
         mode="accept_edits",
-        tools=READONLY_TOOLS + WRITE_TOOLS,
+        tools=READONLY_TOOLS + WRITE_TOOLS + GITOPS_TOOLS,
         fallback="ask",
-        note="可在工作区内建/删/改文件；越界操作会先弹卡片问你。",
+        note="可在工作区内建/删/改文件，也能推送功能分支、创建 PR（每次都会先问你）；"
+        "越界操作会先弹卡片问你。",
     ),
     "execute": PermissionProfile(
         key="execute",
         label="可执行",
         mode="accept_edits",
-        tools=READONLY_TOOLS + WRITE_TOOLS,
+        tools=READONLY_TOOLS + WRITE_TOOLS + GITOPS_TOOLS,
         fallback="ask",
-        note="工作区权限 + 白名单命令（pytest / npm run 等）；越界仍会先问。",
+        note="工作区权限 + 白名单命令（pytest / npm run 等）与推送 / 建 PR；越界仍会先问。",
     ),
     "unrestricted": PermissionProfile(
         key="unrestricted",
         label="全放开",
         mode="bypass",
-        tools=READONLY_TOOLS + WRITE_TOOLS,
+        tools=READONLY_TOOLS + WRITE_TOOLS + GITOPS_TOOLS,
         fallback="hard_deny",
         note="不再逐次询问，只剩 deny_rules 兜底：挡不住脚本级破坏，别在生产用。",
         scope="container",

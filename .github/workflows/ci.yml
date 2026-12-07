@@ -60,6 +60,9 @@ jobs:
       - name: baseline duplicate gate
         # 运行期基线不得复制代码默认值：同一件事只留一处出处（SPEC-0027）。
         run: python scripts/check_baseline_duplicates.py
+      - name: config metadata gate
+        # 域模型 / 可编辑字段 / env 取值各只有一份出处，不许有第二份副本。
+        run: python scripts/check_config_metadata.py
       - name: type check
         run: mypy src
       - name: quality gates (config/gates.yaml)

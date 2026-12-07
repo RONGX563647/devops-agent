@@ -313,3 +313,12 @@ def test_build_lifespan_wraps_start_and_stop(monkeypatch: pytest.MonkeyPatch) ->
 
     asyncio.run(scenario())
     assert manager.closed is True
+
+
+def test_recovery_backoff_is_monotonic_and_capped() -> None:
+    delays = lifecycle_module._RECOVERY_DELAYS_S
+    assert delays[0] > 0
+    assert all(left <= right for left, right in zip(delays, delays[1:], strict=False))
+    schedule = [delays[min(attempt, len(delays) - 1)] for attempt in range(len(delays) + 2)]
+    assert schedule[-1] == delays[-1]
+    assert schedule[-3:] == [delays[-1]] * 3

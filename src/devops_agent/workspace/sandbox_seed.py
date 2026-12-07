@@ -180,13 +180,6 @@ async def _repo_exists(backend: object, repo_path: str) -> bool:
 
 
 async def _repo_ready(backend: object, repo_path: str) -> bool:
-    """仓库是否已经 seed 过：有 `.git` 且 HEAD 指向一个提交。
-
-    只看 `.git` 存在不够：上一次 seed 中途失败会留下一个**空仓**（`.git` 在、
-    HEAD 未出生）。那种仓库走 fetch 路径只会拿到「远程 HEAD 不存在」的警告，
-    最后在 checkout 时以「HEAD is not a commit」炸掉 —— 现场难懂。空仓应当
-    当作「没 seed 过」重新 clone。
-    """
     result = await transfer.run(
         backend,
         [
@@ -251,15 +244,6 @@ def _upstream(root: Path) -> str:
 
 
 async def _clone(backend: object, repo_path: str, *, branch: str) -> None:
-    """从 bundle 克隆；`-b` 必须显式给分支。
-
-    bundle 只含 `refs/heads/<branch>`、**没有 HEAD 条目**（只推当前分支是为了
-    不把无关分支与潜在密钥送进沙箱）。此时 `git clone` 无法确定默认分支：
-    git ≥ 2.5 会自己挑唯一那条分支，较老的 git（如沙箱镜像里的 2.47）会退回
-    `master` 并给出「remote HEAD refers to nonexistent ref」，建出一个**空仓**，
-    紧接着的 `checkout -B agent/workspace HEAD` 就以「HEAD is not a commit」失败。
-    `-b` 把分支说清楚，两种 git 都稳。
-    """
     await transfer.run(backend, ["/bin/sh", "-c", f"rm -rf {repo_path}"])
     await transfer.run(
         backend,

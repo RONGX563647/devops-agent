@@ -1,5 +1,3 @@
-"""sandbox 配置域：默认值、校验、环境变量覆盖与注册表。"""
-
 from __future__ import annotations
 
 import pytest
@@ -16,7 +14,6 @@ from devops_agent.config.store.registry import BY_KEY, DOMAINS, defaults_of, env
 
 
 def test_defaults_keep_local_mode() -> None:
-    """默认 local：不改变现有开发/CI 行为，切容器必须显式部署。"""
     policy = SandboxPolicy()
     assert policy.mode == "local"
     assert policy.required is False
@@ -91,7 +88,6 @@ def test_env_overlay_reads_mode_and_required(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_env_overlay_ignores_unknown_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    """非法 env 值沿用旧语义：视为未设置，不把整份配置拦在门外。"""
     monkeypatch.setenv("DEVOPS_AGENT_SANDBOX_MODE", "k8s")
     assert env_overlay("sandbox") == {}
 

@@ -1,12 +1,3 @@
-"""`scripts/check_python_standards.py` 的自检 —— 检查器自己也必须被验证。
-
-没有测试的规范检查器等于没检查：它可能一条违规都报不出来（规则写错），
-或者对正常代码误报（规则过宽）。这里用最小样例逐条钉住：
-
-- 每条硬规则至少有一个**应该命中**的样例；
-- 合规写法**不命中**（否则检查器会变成噪音源，久了没人看）。
-"""
-
 from __future__ import annotations
 
 import sys
@@ -78,7 +69,6 @@ def test_asyncio_gather_is_reported(tmp_path: Path) -> None:
 
 
 def test_gather_with_return_exceptions_is_not_reported(tmp_path: Path) -> None:
-    """`return_exceptions=True` 是刻意的「收集全部失败」语义，TaskGroup 不支持。"""
     source = (
         "import asyncio\n\n\n"
         "async def f():\n"

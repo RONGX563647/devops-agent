@@ -1,13 +1,3 @@
-"""工作区沙箱端点契约（SPEC-0026 §10）。
-
-端点本身只做三件事：鉴权（`_service`）、委托（`sandbox_runtime`）、错误翻译
-（`_fail`）。这里钉的是「翻译」与「顺序」—— 尤其是删除：回灌失败必须 409，
-而不是先删了再说。
-
-执行面用替身：`app.state.sandbox_manager` 缺席时 `prepare` 返回 None，正好走
-「这个部署没有沙箱」那条真实分支。
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -48,21 +38,18 @@ def _workspace(service: WorkspaceService, tmp_path: Path, name: str = "demo") ->
 
 
 def test_detail_exposes_sandbox_block(tmp_path: Path) -> None:
-    """详情页靠这个块决定「显不显示执行沙箱卡片」。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
     body = client.get(f"/api/workspaces/{workspace_id}").json()
     assert body["sandbox"]["state"] == sandbox.STATE_NONE
     assert body["sandbox"]["bound"] is False
     assert body["sandbox"]["repo_path"] == ""
-    # 前端靠 `execution` 决定「代码位置」怎么说、要不要显示沙箱卡片。
-    # 本地来源固定 local，不参与沙箱绑定。
+
     assert body["execution"]["mode"] == "local"
     assert body["execution"]["binding"] is False
 
 
 def test_detail_execution_is_per_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一部署里：本地目录 → local，Git 来源 → 部署的沙箱模式。"""
     from devops_agent.config import SandboxPolicy
 
     client, service = _client(tmp_path)
@@ -85,7 +72,6 @@ def test_detail_execution_is_per_workspace(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_sync_endpoint_is_noop_without_sandbox(tmp_path: Path) -> None:
-    """没有执行面时返回空结果而不是 500：本地部署也会点这个按钮。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
     resp = client.post(f"/api/workspaces/{workspace_id}/sandbox/sync", json={})
@@ -94,7 +80,6 @@ def test_sync_endpoint_is_noop_without_sandbox(tmp_path: Path) -> None:
 
 
 def test_suspend_endpoint_records_paused(tmp_path: Path) -> None:
-    """suspend 只记状态：诊断用，下一次对话会 resume 回来。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
     with store.connect(service.db_path) as conn:
@@ -107,7 +92,6 @@ def test_suspend_endpoint_records_paused(tmp_path: Path) -> None:
 
 
 def test_rebuild_endpoint_marks_lost(tmp_path: Path) -> None:
-    """rebuild 之后绑定行必须进 `lost`：下一次对话据此重播 seed。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
     with store.connect(service.db_path) as conn:
@@ -124,7 +108,6 @@ def test_rebuild_endpoint_marks_lost(tmp_path: Path) -> None:
 
 
 def test_delete_runs_pre_delete_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """删除必须走 `pre_delete`：先把改动取回来，再删登记与宿主目录。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
     called: list[str] = []
@@ -143,11 +126,6 @@ def test_delete_runs_pre_delete_first(tmp_path: Path, monkeypatch: pytest.Monkey
 def test_delete_preflight_blocks_before_touching_remote(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """仍有会话绑定时，先 409，绝不先销毁沙箱。
-
-    这是「先销毁再校验」的直接回归：旧顺序下 pre_delete 已经跑了，用户拿到的
-    却是一个沙箱没了、工作区还在的半成品。
-    """
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
     service.bind_session("s1", workspace_id)
@@ -168,7 +146,6 @@ def test_delete_preflight_blocks_before_touching_remote(
 def test_archive_session_runs_finish_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """归档前必须走 `finish_session`：先回灌 patch 再移除工作树。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
     service.bind_session("s1", workspace_id)
@@ -185,7 +162,6 @@ def test_archive_session_runs_finish_session(
 
 
 def test_sync_conflict_is_409(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """回灌失败 → 409 `sandbox_sync_conflict`，宿主目录原封不动。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
 
@@ -199,7 +175,6 @@ def test_sync_conflict_is_409(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_seed_secret_detail_is_structured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`paths` 必须到前端：只给一句错误码，用户不知道该删哪个文件。"""
     client, service = _client(tmp_path)
     workspace_id = _workspace(service, tmp_path)
 

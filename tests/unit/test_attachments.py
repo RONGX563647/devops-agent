@@ -1,9 +1,3 @@
-"""附件：文件名归一、正文抽取、落盘与过期清理。
-
-覆盖重点是「不可信输入」这条线——上传文件名和内容都是外部给的，
-拼路径前必须归一，读不出来必须降级而不是抛异常。
-"""
-
 from __future__ import annotations
 
 import io
@@ -23,7 +17,6 @@ client = TestClient(app)
 
 
 def _docx(body: str) -> bytes:
-    """最小可用的 docx：只要 word/document.xml 就能验证抽取链路。"""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
         archive.writestr(
@@ -45,7 +38,6 @@ def _pptx(*slides: str) -> bytes:
 
 
 def test_sanitize_name_strips_path_and_controls() -> None:
-    """上传名完全不可信：路径分隔符与控制字符都不能进文件名。"""
     assert sanitize_name("../../etc/passwd") == "passwd"
     assert sanitize_name(r"C:\tmp\a b.log") == "a b.log"
     assert sanitize_name("a\x00b.txt") == "a_b.txt"
@@ -84,10 +76,6 @@ def test_extract_text_reports_broken_office_package() -> None:
 
 
 def test_ooxml_rejects_unpacked_bomb(monkeypatch: pytest.MonkeyPatch) -> None:
-    """压缩包很小但解压后超限：明确报超限，不抛异常也不返回正文。
-
-    用高度可压缩的重复字节模拟 zip bomb，解压上限调小以把内存控制在 KB 级。
-    """
     monkeypatch.setattr(att, "_MAX_UNPACKED_BYTES", 4096)
     text, problem = extract_text("bomb.docx", _docx("A" * 200_000))
     assert text == ""
@@ -97,7 +85,6 @@ def test_ooxml_rejects_unpacked_bomb(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_extract_text_without_pypdf_degrades(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """pypdf 是可选依赖：没装时要明确说缺什么，而不是返回空正文。"""
 
     def boom(name: str) -> object:
         raise ImportError(name)
@@ -116,7 +103,7 @@ def test_store_roundtrip(tmp_path: Path) -> None:
     assert loaded[0].text == "内容"
     assert loaded[0].name == "readme.md"
     assert loaded[0].ok
-    # 原始字节也留一份，便于以后换抽取器重跑
+
     assert (tmp_path / saved.id / "raw.bin").is_file()
 
 
@@ -134,7 +121,6 @@ def test_store_rejects_oversized_upload(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_load_reports_missing_attachment(tmp_path: Path) -> None:
-    """取不到的附件补一条带原因的占位：轨迹里要能看出「这里少了一份」。"""
     loaded = AttachmentStore(tmp_path).load(["0123456789abcdef", "../../etc/passwd"])
     assert len(loaded) == 2
     assert all(not item.ok for item in loaded)

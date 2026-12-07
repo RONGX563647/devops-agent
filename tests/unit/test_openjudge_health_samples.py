@@ -1,5 +1,3 @@
-"""评测健康样本：批次通过率 × 权重，读不到就空（不能拖垮探针）。"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -50,7 +48,6 @@ def test_missing_batches_returns_empty(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_zero_weight_skips_the_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """权重为 0 表示该维度关闭：连库都不应该打开。"""
     _use_db(monkeypatch, tmp_path / "never-created.db")
     _weight(monkeypatch, 0.0)
     assert store.machine_samples() == []

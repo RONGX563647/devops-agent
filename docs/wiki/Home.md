@@ -13,6 +13,7 @@
 | [Observability-and-Eval.md](Observability-and-Eval.md) | SQLite 表结构、健康分口径、评测五子命令、7 类硬失败、S1–S8 lint |
 | [Development-Workflow.md](Development-Workflow.md) | worktree + PR 流程、五道本地门禁、CI 三段、nightly 评测 |
 | [Quality-Gates.md](Quality-Gates.md) | 各门禁脚本的口径与取舍（代码里读不出的「为什么」）、阈值唯一来源 |
+| [Testing.md](Testing.md) | 每个测试文件钉住的不变量、失败矩阵（现象→根因→用例）、SPEC 锚点 |
 
 设计决策另见 [ADR](../adr) 与 [SPEC](../specs)：
 - [ADR-0001 可观测性前端](../adr/0001-agent-observability-frontend.md)

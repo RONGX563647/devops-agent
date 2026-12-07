@@ -1,5 +1,3 @@
-"""确定性执行器：变体差异、会话隔离与隐私脱敏（SPEC-0014 §6/§10）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -58,7 +56,7 @@ def test_case_uses_isolated_db(tmp_path: Path) -> None:
     first = asyncio.run(run_case(cases["mt-001"], "full", 0, tmp_path))
     second = asyncio.run(run_case(cases["mt-002"], "full", 0, tmp_path))
     assert first.passed and second.passed
-    # 两条用例的事实不同：第一条的答案里不应该出现第二条的事实。
+
     assert "db.internal" not in first.probes[0].answer
     assert "周四" not in second.probes[0].answer
 
@@ -72,9 +70,8 @@ def test_eval_min_score_filters_distractors(tmp_path: Path) -> None:
 
 
 def test_tool_loop_reply_keeps_conclusion_drops_machine_noise(tmp_path: Path) -> None:
-    """真实工具循环：过程话术/工具 JSON 不落库，结论仍能被召回。"""
     case = _cases()["mt-007"]
-    assert "command" in case.sessions[0].turns[0].assistant  # 用例确实带了工具噪音
+    assert "command" in case.sessions[0].turns[0].assistant
     full = asyncio.run(run_case(case, "full", 0, tmp_path))
     assert full.passed is True
     assert full.metrics["writes_total"] == 1
@@ -84,7 +81,6 @@ def test_tool_loop_reply_keeps_conclusion_drops_machine_noise(tmp_path: Path) ->
 
 
 def test_meta_only_reply_is_not_written(tmp_path: Path) -> None:
-    """回复只有「我先看一下…」时，即使 remember=true 也不写长期层。"""
     case = _cases()["nb-005"]
     full = asyncio.run(run_case(case, "full", 0, tmp_path))
     assert full.passed is True

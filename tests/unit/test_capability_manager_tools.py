@@ -1,5 +1,3 @@
-"""会话能力管理工具：按档位装配、列表、会话启停与链接安装（SPEC-0025）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -43,14 +41,12 @@ async def _call(tool: object, **kwargs: object) -> dict:
 
 
 def test_only_readonly_gets_list(tmp_path: Path) -> None:
-    """只读档不注册写工具。"""
 
     tools = build_capability_manager_tools(_service(tmp_path), "sess-1", "readonly")
     assert [tool.name for tool in tools] == ["capability_list"]
 
 
 def test_list_and_session_toggle(tmp_path: Path) -> None:
-    """列表可见；toggle 只写会话绑定，不改全局 enabled。"""
 
     service = _service(tmp_path)
     asyncio.run(
@@ -79,7 +75,6 @@ def test_list_and_session_toggle(tmp_path: Path) -> None:
 
 
 def test_install_link_tool_uses_session_scope(tmp_path: Path, monkeypatch: object) -> None:
-    """安装工具固定会话范围，并把 service 的结果原样交给模型。"""
 
     service = _service(tmp_path)
     seen: dict[str, object] = {}

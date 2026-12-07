@@ -1,5 +1,3 @@
-"""内置能力：默认登记、默认开启、可停用但不可删除（SPEC-0025）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -21,7 +19,6 @@ def _service(tmp_path: Path, **policy: object) -> CapabilityService:
 
 
 def test_builtin_manager_seeded_and_effective(tmp_path: Path) -> None:
-    """首次创建服务就登记并开启；技能目录进入本轮 skill_paths。"""
 
     service = _service(tmp_path)
     items = service.list_capabilities()["items"]
@@ -36,7 +33,6 @@ def test_builtin_manager_seeded_and_effective(tmp_path: Path) -> None:
 
 
 def test_builtin_disable_survives_restart(tmp_path: Path) -> None:
-    """用户停用后，新服务不会把内置技能重新打开。"""
 
     service = _service(tmp_path)
     item = next(
@@ -53,7 +49,6 @@ def test_builtin_disable_survives_restart(tmp_path: Path) -> None:
 
 
 def test_builtin_cannot_be_deleted(tmp_path: Path) -> None:
-    """内置能力只能停用，不能软删除。"""
 
     service = _service(tmp_path)
     item = next(
@@ -67,7 +62,6 @@ def test_builtin_cannot_be_deleted(tmp_path: Path) -> None:
 
 
 def test_seed_can_be_disabled_for_isolated_tests(tmp_path: Path) -> None:
-    """`seed_builtins=false` 时不落任何内置行。"""
 
     service = _service(tmp_path, seed_builtins=False)
     assert service.list_capabilities()["items"] == []

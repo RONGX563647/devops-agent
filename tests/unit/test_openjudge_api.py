@@ -1,5 +1,3 @@
-"""OpenJudge 只读 API 的单测：空库、批次/用例、对比、rubric 与覆盖。"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -22,7 +20,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def seed_batch(*, verdict: str = "pass", tracks: dict[str, Any] | None = None) -> int:
-    """写入一个批次并返回 id；用例由调用方补。"""
     summary = {
         "verdict": verdict,
         "kpi": {"cases": 2, "passed": 2, "judge_n": 1, "violations": 0},
@@ -140,7 +137,7 @@ def test_rubrics_list(client: TestClient) -> None:
 
 def test_coverage_reads_repo_cases(client: TestClient) -> None:
     payload = client.get("/api/openjudge/coverage").json()
-    # 仓库自带题库：A28/B24/C14/D12/E12
+
     assert payload["cases"] == 90
     assert payload["suite_sha"]
     assert payload["coverage"]["tracks"]["A"] == 28
@@ -159,7 +156,7 @@ def test_scoring_config_matches_single_source(client: TestClient) -> None:
     assert judges["correctness"]["grader"] == spec.grader
     assert judges["correctness"]["weight"] == spec.weight
     assert judges["correctness"]["scale"] == [spec.low, spec.high]
-    # 前端改返回值不能污染服务端规则
+
     payload["track_rules"]["A"]["pass_rate"] = 0.0
     assert report.TRACK_RULES["A"]["pass_rate"] == 0.6
 
@@ -171,7 +168,7 @@ def test_scoring_config_exposes_credibility_gates(client: TestClient) -> None:
     assert review["pending"] == 0
     assert review["approved"] == 90
     assert review["legacy"] == 90
-    # plan 尚未声明 rubric，状态机如实显示「未声明」，不假装已经冻结。
+
     assert payload["gates"]["rubric"]["status"] == "none"
 
 

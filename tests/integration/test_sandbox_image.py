@@ -1,11 +1,3 @@
-"""黄金镜像 smoke：需要 Docker daemon 与显式指定的镜像，否则 skip。
-
-CI 无 daemon 时自动跳过；本地构建完 `docker/sandbox.Dockerfile` 后：
-
-    DEVOPS_AGENT_SANDBOX_IMAGE=devops-agent-sandbox:2.0.10 \
-      PYTHONPATH=src .venv/bin/python -m pytest tests/integration/test_sandbox_image.py
-"""
-
 from __future__ import annotations
 
 import os
@@ -49,7 +41,6 @@ def _image() -> str:
 
 
 def test_prebuilt_image_has_gateway_fast_path() -> None:
-    """镜像里已存在脚本与 venv 时，运行时 bootstrap 会被整体跳过。"""
     result = subprocess.run(
         ["docker", "run", "--rm", _image(), "sh", "-c", _FAST_PATH_SCRIPT],
         capture_output=True,
@@ -62,7 +53,6 @@ def test_prebuilt_image_has_gateway_fast_path() -> None:
 
 
 def test_prebuilt_image_has_repo_dev_toolchain() -> None:
-    """沙箱内能直接跑 pytest/ruff/mypy/vulture/lint-imports 与前端工具。"""
     result = subprocess.run(
         ["docker", "run", "--rm", _image(), "sh", "-c", _TOOLCHAIN_SCRIPT],
         capture_output=True,

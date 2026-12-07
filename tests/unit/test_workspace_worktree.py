@@ -1,12 +1,3 @@
-"""本地工作区 = 工作树（`source=worktree`）。
-
-用户要的语义：选一个本地仓库，不要动他的检出 —— 在它上面开一个工作树，Agent 在里面跑。
-因此这里钉住三件事：
-1. 落盘位置在受管目录，主仓库一个字节没变；
-2. 分支是新开的 `agent/*`，不占用用户当前分支（git 也不允许两个工作树同分支）；
-3. 删除只注销工作树，主仓库与它的分支都还在。
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -62,7 +53,6 @@ def _service(tmp_path: Path, **policy: object) -> WorkspaceService:
 
 
 def test_git_repo_gets_a_worktree_instead_of_being_used_in_place(tmp_path: Path) -> None:
-    """默认 `auto`：git 仓库开工作树，root_path 指向工作树而不是用户目录。"""
     repo = _seed_repo(tmp_path)
     user_branch = _git("branch", "--show-current", cwd=repo)
     service = _service(tmp_path)
@@ -77,22 +67,15 @@ def test_git_repo_gets_a_worktree_instead_of_being_used_in_place(tmp_path: Path)
     assert root != repo.resolve()
     assert root.is_relative_to(tmp_path / "managed")
     assert (root / "README.md").read_text(encoding="utf-8") == "hello\n"
-    # 新分支：不抢占用户当前分支（同一分支无法被两个工作树同时检出）
+
     assert detail["branch"].startswith("agent/demo-")
     assert detail["branch"] != user_branch
-    # 主仓库原地未动
+
     assert _git("branch", "--show-current", cwd=repo) == user_branch
     assert _git("status", "--porcelain", cwd=repo) == ""
 
 
 def test_worktree_does_not_disable_hooks_in_the_source_repo(tmp_path: Path) -> None:
-    """开工作树不得改掉用户仓库的 `core.hooksPath`。
-
-    回归：`git worktree add` 建出来的是**链接工作树**，`git -C <dest> config ...`
-    写的是源仓库的 `.git/config`（所有工作树共享）。于是「给工作区禁钩子」变成
-    「给用户的仓库禁钩子」—— 用户装了 `core.hooksPath = .githooks`，建一次工作区
-    钩子就全关了，现象是「提交时钩子突然不跑」，极难联想到工作区功能。
-    """
     repo = _seed_repo(tmp_path)
     _git("config", "core.hooksPath", ".githooks", cwd=repo)
     service = _service(tmp_path)
@@ -101,12 +84,11 @@ def test_worktree_does_not_disable_hooks_in_the_source_repo(tmp_path: Path) -> N
     root = Path(service.detail(workspace.id)["root_path"])
 
     assert _git("config", "--get", "core.hooksPath", cwd=repo) == ".githooks"
-    # 工作树自己仍然要禁钩子（否则 Agent 的提交会触发用户仓库的钩子）
+
     assert _git("config", "--get", "core.hooksPath", cwd=root) in ("/dev/null", "nul")
 
 
 def test_two_workspaces_from_same_repo_do_not_collide(tmp_path: Path) -> None:
-    """同一个仓库可以开多个工作区：各自独立分支与目录。"""
     repo = _seed_repo(tmp_path)
     service = _service(tmp_path)
     first = service.create_local("one", str(repo))
@@ -117,7 +99,6 @@ def test_two_workspaces_from_same_repo_do_not_collide(tmp_path: Path) -> None:
 
 
 def test_delete_worktree_keeps_the_user_repo(tmp_path: Path) -> None:
-    """删除工作区只注销工作树：主仓库、分支与提交都还在。"""
     repo = _seed_repo(tmp_path)
     service = _service(tmp_path)
     workspace = service.create_local("demo", str(repo))
@@ -133,7 +114,6 @@ def test_delete_worktree_keeps_the_user_repo(tmp_path: Path) -> None:
 
 
 def test_non_git_dir_falls_back_to_in_place(tmp_path: Path) -> None:
-    """`auto` 对非 git 目录原地引用：没有仓库可开工作树，不该报错。"""
     plain = tmp_path / "plain"
     plain.mkdir()
     service = _service(tmp_path)
@@ -144,7 +124,6 @@ def test_non_git_dir_falls_back_to_in_place(tmp_path: Path) -> None:
 
 
 def test_worktree_mode_requires_a_repository(tmp_path: Path) -> None:
-    """显式要求工作树但目录不是仓库：400 说清楚，不静默降级。"""
     plain = tmp_path / "plain"
     plain.mkdir()
     service = _service(tmp_path)
@@ -154,7 +133,6 @@ def test_worktree_mode_requires_a_repository(tmp_path: Path) -> None:
 
 
 def test_in_place_mode_opts_out_of_worktree(tmp_path: Path) -> None:
-    """显式 `in_place`：即使用户选的是 git 仓库，也直接在原地跑。"""
     repo = _seed_repo(tmp_path)
     service = _service(tmp_path)
     detail = service.detail(service.create_local("demo", str(repo), mode="in_place").id)
@@ -163,11 +141,6 @@ def test_in_place_mode_opts_out_of_worktree(tmp_path: Path) -> None:
 
 
 def test_old_database_accepts_worktree_source_after_migration(tmp_path: Path) -> None:
-    """老库的 CHECK 只有 local/git：迁移后要能写 worktree，且旧行不丢。
-
-    真实升级路径就是这条 —— 老库不重建的话，`create_local` 会在 INSERT 时撞
-    CHECK constraint，表现为「新建工作区失败」，而不是一句能看懂的报错。
-    """
     import sqlite3
 
     from devops_agent.storage.repository import db

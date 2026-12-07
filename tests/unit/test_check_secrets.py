@@ -1,10 +1,3 @@
-"""凭据形状扫描的单测：真凭据被抓、占位形态放行、暂存态只看新增行。
-
-这条门禁的价值全在「不误杀」上：它用的是运行时同一套脱敏规则，所以规则放宽
-一下这里就会漏；反过来，它也必须放过测试夹具与文档里的假凭据，否则没人愿意
-提交。两条都钉住。
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -38,7 +31,6 @@ def test_real_credential_shapes_are_found() -> None:
 
 
 def test_placeholder_markers_are_ignored() -> None:
-    """夹具与文档里的假凭据必须放行 —— 否则这条门禁第一次跑就红。"""
     for value in (
         "AKIAIOSFODNN7CANARY",
         "AKIAIOSFODNN7EXAMPLE",
@@ -49,7 +41,6 @@ def test_placeholder_markers_are_ignored() -> None:
 
 
 def test_entropy_only_hits_are_not_credentials() -> None:
-    """熵兜底会把标识符当凭据（全仓扫出 78 处噪声），只认形状明确的规则。"""
     assert check_secrets._hits_in_text("value = vault.PLACEHOLDER_PATTERN\n") == []
 
 

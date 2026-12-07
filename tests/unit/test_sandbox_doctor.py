@@ -1,5 +1,3 @@
-"""执行面诊断：只读检查项的 pass / fail / skip 三态与修复建议。"""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -70,9 +68,9 @@ def test_opensandbox_package_and_domain_states(monkeypatch: pytest.MonkeyPatch) 
     missing = _by_id(run_checks(SandboxPolicy(mode="local")))
     assert missing["osb_package"]["status"] == "fail"
     assert missing["osb_package"]["fix"]
-    # 不使用该模式时，空 domain 是 skip 而不是失败
+
     assert missing["osb_domain"]["status"] == "skip"
-    # 没配 domain 就没有端点可探：skip 而不是 fail
+
     assert missing["osb_endpoint"]["status"] == "skip"
 
     monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
@@ -83,7 +81,6 @@ def test_opensandbox_package_and_domain_states(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_opensandbox_endpoint_reports_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """服务端连不上时，诊断要直说「不可达」并给出可执行的下一步。"""
     monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
     monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
 
@@ -104,7 +101,6 @@ def test_opensandbox_endpoint_reports_unreachable(monkeypatch: pytest.MonkeyPatc
 def test_opensandbox_endpoint_reports_port_taken_by_another_service(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """端口被别的服务占着时不能判「可达」：404 + 网页不是 OpenSandbox。"""
     monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
     monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
 
@@ -138,7 +134,6 @@ def test_opensandbox_endpoint_reports_port_taken_by_another_service(
 
 
 def test_opensandbox_endpoint_reports_healthy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """服务端可达时这一项是 pass，诊断面板才不误报。"""
     monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
     monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
 

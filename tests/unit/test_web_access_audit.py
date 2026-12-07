@@ -1,9 +1,3 @@
-"""网络获取决策的审计（SPEC-0012 §7）。
-
-要回答的问题只有一句：**这一轮到底联网了没有、为什么没抓、缺了什么**。
-所以断言落在 `runs.web_access` 的 JSON 形状上，而不是日志。
-"""
-
 from __future__ import annotations
 
 import json
@@ -20,7 +14,6 @@ client = TestClient(app)
 
 
 def test_recorder_persists_web_access(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """多次 note 合并成一份 JSON；空决策不写库（老记录保持空串 = 未记录）。"""
     db = tmp_path / "audit.db"
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(db))
     recorder = RunRecorder(db)
@@ -42,7 +35,6 @@ def test_recorder_persists_web_access(tmp_path: Path, monkeypatch: pytest.Monkey
 def test_run_without_decision_keeps_empty_string(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """没有决策时留空串：读取方要能区分「未记录」与「没联网」。"""
     db = tmp_path / "audit-empty.db"
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(db))
     recorder = RunRecorder(db)
@@ -56,7 +48,6 @@ def test_run_without_decision_keeps_empty_string(
 
 
 def test_stream_records_net_capability(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """走一遍真实端点：Echo 没有检索能力，`net` 必须如实记成 null 而不是 true。"""
     db = tmp_path / "audit-stream.db"
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(db))
     original = app.state.runtime
@@ -80,13 +71,11 @@ def test_stream_records_net_capability(tmp_path: Path, monkeypatch: pytest.Monke
     assert runs, body
     data = json.loads(runs[0].web_access)
     assert data["net"] is None
-    # 远程抓取默认关闭：预抓取阶段会说「未开启远程抓取」，并带上 fallback
+
     assert "expand" not in data or data["fallback"] == ""
 
 
 class _EchoWithPending:
-    """最小替身：只实现 stream，且没有 web_search 能力（等价于 Echo）。"""
-
     async def stream(self, session_id: str, user_input: str):  # noqa: ANN201
         yield {"type": "REPLY_START", "session_id": session_id}
         yield {"type": "TEXT_BLOCK_DELTA", "delta": "ok"}

@@ -1,5 +1,3 @@
-"""记忆管理 API、上下文分区与 /health 测试（SPEC-0013 §5.9 / §11）。"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -25,7 +23,7 @@ def test_memory_api_crud_and_status(tmp_path, monkeypatch) -> None:  # type: ign
     status = client.get("/api/memory/status").json()
     assert status["short_term"] is True
     assert "backend" in status
-    # 开关与后端名只说明「打算做什么」；条数才说明「真的存下来了没有」
+
     assert status["store"] == {"episodic": 0, "long_term": 0}
 
     card = EpisodicMemory(EpisodicPolicy(), tmp_path / "obs.db").save(
@@ -67,7 +65,6 @@ def test_context_api_exposes_zones_budget_and_snapshot(tmp_path, monkeypatch) ->
 
 
 def test_context_counts_workspace_memory_for_bound_session(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """绑定工作区的会话：上下文统计必须数 `workspace:<id>`，不是 `session:<id>`。"""
     client = _client(tmp_path, monkeypatch)
     now = "2026-01-01T00:00:00+00:00"
     with repo.connect() as conn:
@@ -107,7 +104,7 @@ def test_context_counts_workspace_memory_for_bound_session(tmp_path, monkeypatch
             max_entries=200,
             norm_text="发布窗口是每周四2000",
         )
-        # 会话 scope 的另一条不能算进这个数
+
         repo.save_long_term(
             conn,
             scope="session",
@@ -127,6 +124,6 @@ def test_health_includes_memory_and_context(tmp_path, monkeypatch) -> None:  # t
     client = _client(tmp_path, monkeypatch)
     body = client.get("/health").json()
     assert body["memory"]["backend"] in ("local", "off")
-    # 探针要能回答「表里到底有没有内容」，不只是「开关开没开」
+
     assert body["memory"]["store"] == {"episodic": 0, "long_term": 0}
     assert body["context"]["snapshot_version"] >= 1

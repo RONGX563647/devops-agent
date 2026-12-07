@@ -1,5 +1,3 @@
-"""批次编排、落库与 API（SPEC-0014 §11）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -148,7 +146,7 @@ def test_runner_persists_batches_cases_and_probes(tmp_path: Path) -> None:
         detail = store.get_batch(conn, result.batch_id)
         assert detail is not None and detail["summary"]["verdict"] == "pass"
         rows, total = store.list_cases(conn, result.batch_id)
-        assert total == 8  # 4 cases × 2 variants
+        assert total == 8
         row = store.get_case(conn, rows[0]["id"])
         assert row is not None and row["probes"]
         probes = store.list_probes(conn, rows[0]["id"])

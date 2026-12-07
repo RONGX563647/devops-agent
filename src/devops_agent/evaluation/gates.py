@@ -220,6 +220,21 @@ def scope_of(tracks: dict[str, Any]) -> dict[str, Any]:
     return {"mode": mode, "measured_tracks": measured, "unmeasured_tracks": unmeasured}
 
 
+def _calibration_message(level: str, meta: dict[str, Any] | None) -> str:
+    calibration = (meta or {}).get("calibration") or {}
+    missing = [str(item) for item in calibration.get("missing") or []]
+    detail = f"（缺口指标：{', '.join(missing)}）" if missing else ""
+    return f"裁判校准档位为 {level}，质量分只作参考，不参与否决{detail}"
+
+
+def _append_judge_reason(
+    reasons: dict[str, list[dict[str, Any]]], tracks: dict[str, Any], message: str
+) -> None:
+    for track in tracks:
+        if "judge" in TRACK_RULES.get(track, {}):
+            reasons.setdefault(track, []).append(_reason("judge_uncalibrated", None, None, message))
+
+
 def calibration_reasons(
     tracks: dict[str, Any],
     reasons: dict[str, list[dict[str, Any]]],
@@ -228,13 +243,7 @@ def calibration_reasons(
 ) -> None:
     if level in ("hard", "soft"):
         return
-    calibration = (meta or {}).get("calibration") or {}
-    missing = [str(item) for item in calibration.get("missing") or []]
-    detail = f"（缺口指标：{', '.join(missing)}）" if missing else ""
-    message = f"裁判校准档位为 {level}，质量分只作参考，不参与否决{detail}"
-    for track in tracks:
-        if "judge" in TRACK_RULES.get(track, {}):
-            reasons.setdefault(track, []).append(_reason("judge_uncalibrated", None, None, message))
+    _append_judge_reason(reasons, tracks, _calibration_message(level, meta))
 
 
 def causes_of(reasons: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:

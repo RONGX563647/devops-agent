@@ -79,6 +79,22 @@ def _kpi(runs: list[CaseRun], passed: int) -> dict[str, Any]:
     }
 
 
+def _must_pass(runs: list[CaseRun]) -> list[CaseRun]:
+    return [run for run in runs if run.tier == "must_pass"]
+
+
+def _regression(runs: list[CaseRun]) -> list[CaseRun]:
+    return [run for run in runs if run.tier != "must_pass"]
+
+
+def _failed(runs: list[CaseRun]) -> int:
+    return sum(1 for run in runs if not run.passed)
+
+
+def _passed(runs: list[CaseRun]) -> int:
+    return sum(1 for run in runs if run.passed)
+
+
 def summarize(
     runs: list[CaseRun],
     plan: MemoryPlan,
@@ -87,8 +103,8 @@ def summarize(
     plan_sha: str,
     config_shas: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    must_pass = [run for run in runs if run.tier == "must_pass"]
-    regression = [run for run in runs if run.tier != "must_pass"]
+    must_pass = _must_pass(runs)
+    regression = _regression(runs)
     tracks, gains = _tracks_and_gains(must_pass, plan)
     harm = harm_of(
         _subset(must_pass, variant=plan.primary),
@@ -98,9 +114,9 @@ def summarize(
         _subset(must_pass, variant=plan.primary),
         _subset(must_pass, variant=plan.baseline),
     )
-    regression_failed = sum(1 for run in regression if not run.passed)
+    regression_failed = _failed(regression)
     decision = evaluate(plan, tracks, gains, harm, regression_failed)
-    passed = sum(1 for run in runs if run.passed)
+    passed = _passed(runs)
     return {
         "plan": plan.name,
         "baseline": plan.baseline,

@@ -12,50 +12,8 @@
     "src/devops_agent/devtools/prompt_lint/rules.py": {
       "check_duplicate_prompts": 9
     },
-    "src/devops_agent/evaluation/benchmark.py": {
-      "validate": 9
-    },
-    "src/devops_agent/evaluation/cli.py": {
-      "_run": 10
-    },
-    "src/devops_agent/evaluation/gates.py": {
-      "calibration_reasons": 9
-    },
     "src/devops_agent/evaluation/grade.py": {
-      "_fill_buckets": 10,
-      "_finish": 10,
-      "grade_traces": 10
-    },
-    "src/devops_agent/evaluation/harness.py": {
-      "_absorb_block": 9,
-      "_drive": 9,
-      "_final_text": 9
-    },
-    "src/devops_agent/evaluation/memory/gates.py": {
-      "_gain_reason": 10
-    },
-    "src/devops_agent/evaluation/memory/report.py": {
-      "summarize": 10
-    },
-    "src/devops_agent/evaluation/memory/runner.py": {
-      "_prepare": 10
-    },
-    "src/devops_agent/evaluation/memory/store.py": {
-      "insert_case": 9
-    },
-    "src/devops_agent/evaluation/metrics.py": {
-      "failures_of": 10
-    },
-    "src/devops_agent/evaluation/rulegate.py": {
-      "_file_state_item_checks": 9,
-      "_tool_checks": 10
-    },
-    "src/devops_agent/evaluation/store.py": {
-      "insert_case": 10,
-      "machine_samples": 9
-    },
-    "src/devops_agent/evaluation/trace.py": {
-      "TraceRecord.from_dict": 9
+      "grade_traces": 9
     },
     "src/devops_agent/execution/adapters/capability_runner.py": {
       "LocalCapabilityRunner.probe_mcp": 10

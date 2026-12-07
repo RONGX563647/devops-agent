@@ -1,14 +1,3 @@
-"""配置命令行：`doctor` 与 `export`（只读，不迁移、不写库）。
-
-用法：
-
-    python -m devops_agent.config doctor [--json]
-    python -m devops_agent.config export <domain>
-
-`doctor` 的职责是回答“这个值哪来的”；`export` 把某域的覆盖项导成可评审 yaml。
-两者都不修改任何存储——迁移与写入仍只走 API / 明确的命令。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -58,5 +47,5 @@ def main(argv: list[str] | None = None) -> int:
     return _cmd_export(str(args.domain))
 
 
-if __name__ == "__main__":  # pragma: no cover - 进程入口
+if __name__ == "__main__":
     raise SystemExit(main())

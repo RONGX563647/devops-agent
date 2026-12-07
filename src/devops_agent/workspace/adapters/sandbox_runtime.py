@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from devops_agent.config import env_str, load_sandbox, load_workspace
+from devops_agent.contract import workspace_http
 from devops_agent.ports import AppStatus, container_of
 from devops_agent.workspace import (
     errors,
@@ -106,10 +107,34 @@ def manager_of(request: Any) -> Any | None:
     return container_of(request).resolve(AppStatus).sandbox_manager
 
 
-def _service(request: Any) -> WorkspaceService:
-    from devops_agent.workspace.adapters.bindings import workspace_service_of  # noqa: PLC0415
+def workspace_service_of(request: Any) -> WorkspaceService:
+    return container_of(request).resolve(WorkspaceService)
 
+
+def _service(request: Any) -> WorkspaceService:
     return workspace_service_of(request)
+
+
+def resolve_workspace(
+    request: Any, session_id: str, requested_id: str | None
+) -> WorkspaceRef | None:
+    service = workspace_service_of(request)
+    if not service.policy.enabled:
+        return None
+    try:
+        return service.resolve(session_id, requested_id)
+    except errors.WorkspaceError as exc:
+        raise workspace_http(exc.code) from None
+
+
+async def execution_for(
+    request: Any, workspace: WorkspaceRef | None, session_id: str = ""
+) -> Any | None:
+    if workspace is None:
+        return None
+    if container_of(request).resolve(AppStatus).sandbox_manager is None:
+        return None
+    return await prepare(request, workspace, session_id)
 
 
 def binding_active(service: WorkspaceService, manager: Any | None) -> bool:
@@ -825,6 +850,7 @@ def _api_key() -> str:
 __all__ = [
     "binding_active",
     "binding_of",
+    "execution_for",
     "finish_session",
     "manager_of",
     "pre_delete",
@@ -832,7 +858,9 @@ __all__ = [
     "rebuild",
     "ref_of",
     "repository_of",
+    "resolve_workspace",
     "suspend",
     "sync_workspace",
     "workspace_of",
+    "workspace_service_of",
 ]

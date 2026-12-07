@@ -25,7 +25,7 @@ from devops_agent.conversation.runtime import assembly
 from devops_agent.conversation.runtime.scope_runtime import AgentScopeRuntime
 from devops_agent.conversation.runtime.workspace_note import workspace_brief
 from devops_agent.conversation.sessions import SessionRegistry
-from devops_agent.workspace.adapters.bindings import execution_for
+from devops_agent.workspace.adapters.sandbox_runtime import execution_for
 from devops_agent.workspace.models import WorkspaceRef
 
 _PROFILE = SimpleNamespace(key="workspace")

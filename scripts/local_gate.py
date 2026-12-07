@@ -49,10 +49,18 @@ def find_python() -> str | None:
 
 
 def find_tool(name: str, python: str) -> str | None:
-    """找一个工具：先主仓库 `.venv/Scripts`（Windows）或 `.venv/bin`（POSIX），再 PATH。"""
+    """找一个工具：先主仓库 `.venv/Scripts`（Windows）或 `.venv/bin`（POSIX），再 PATH。
+
+    Windows 上 `npm` / `npx` 是 `.CMD` 后缀，`shutil.which` 能按 PATHEXT 找到
+    `npm.CMD`，但按字面名 `npm` 去找文件会落空 —— 所以 `.exe` / `.cmd` 都试。
+    """
     venv = _main_repo_venv()
     if venv is not None:
-        for relative in (Path("Scripts") / f"{name}.exe", Path("bin") / name):
+        for relative in (
+            Path("Scripts") / f"{name}.exe",
+            Path("Scripts") / f"{name}.cmd",
+            Path("bin") / name,
+        ):
             path = venv / relative
             if path.exists():
                 return str(path)
@@ -60,12 +68,16 @@ def find_tool(name: str, python: str) -> str | None:
 
 
 def resolve_argv(argv: tuple[str, ...], python: str) -> list[str] | None:
-    """把清单里的 argv 解析成可执行命令；解释器/工具找不到时返回 None。"""
+    """把清单里的 argv 解析成可执行命令；解释器/工具找不到时返回 None。
+
+    `npm` / `node` 也要 `which`：Windows 上它们是 `npm.CMD`，`subprocess`
+    不带 `shell=True` 时按字面名 `npm` 找不到（WinError 2）。
+    """
     resolved: list[str] = []
     for index, item in enumerate(argv):
         if item == "python":
             resolved.append(python)
-        elif index == 0 and item not in {"python", "npm", "node"}:
+        elif index == 0 and item not in {"python"}:
             tool = find_tool(item, python)
             if tool is None:
                 return None

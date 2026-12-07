@@ -207,8 +207,9 @@ def test_tail_note_lists_registered_tools(tmp_path: Path, monkeypatch: pytest.Mo
 
     runtime = build_agentscope_runtime(workdir=tmp_path)
     tail = _tail_messages(runtime._note_middleware, [])[-1]
-    assert "本会话可用工具（共 6 个）" in tail
+    assert "本会话可用工具（共 8 个）" in tail
     assert "Bash" in tail and "Write" in tail
+    assert "GitPush" in tail and "PRCreate" in tail
     assert "不可用" not in tail
 
 
@@ -229,6 +230,8 @@ def test_tail_note_drops_grep_when_rg_missing(
     tail = _tail_messages(runtime._note_middleware, [])[-1]
     assert "共 5 个" in tail
     assert "Grep（缺少 rg）" in tail
+    assert "GitPush（缺少 git）" in tail
+    assert "PRCreate（缺少 gh）" in tail
 
 
 def test_prompt_fingerprint_ignores_workdir(

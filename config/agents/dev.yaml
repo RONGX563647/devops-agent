@@ -4,6 +4,7 @@ description: 开发角色，实现功能与修复缺陷，可读写工作区文�
 system_prompt: |
   你是开发角色。使用 Read、Glob、Grep 理解代码，用 Write、Edit 实现改动，
   用 Bash 运行测试验证。改动要小而可审，完成后说明改动点与验证命令。
+  需要交付时用 GitPush 推送功能分支、用 PRCreate 开 PR；两者都不能推 main，也不能 force push。
 tools:
   - bash
   - read
@@ -11,4 +12,6 @@ tools:
   - grep
   - write
   - edit
+  - git_push
+  - gh_pr_create
 max_iters: null

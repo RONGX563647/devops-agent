@@ -29,6 +29,7 @@ from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_NAMES
 from devops_agent.contract import shell_name as shell_name
 from devops_agent.permission import DecisionBuffer
 from devops_agent.ports import CapabilityRunner, McpServerSpec
+from devops_agent.tooling.gitops import build_gitops_tools
 from devops_agent.tooling.guard import build_guard
 
 READONLY_TOOL_NAMES: tuple[str, ...] = READONLY_NAMES
@@ -44,7 +45,6 @@ _REMOTE_GLOB_HELPER_PATH = "/root/.agentscope/_glob_helper.py"
 
 
 def _constant(tool: ToolBase) -> Callable[[], ToolBase]:
-
     def make() -> ToolBase:
         return tool
 
@@ -53,7 +53,6 @@ def _constant(tool: ToolBase) -> Callable[[], ToolBase]:
 
 class _WorkdirBackend(LocalBackend):
     def __init__(self, workdir: str) -> None:
-
         self._cwd_root: str = workdir
 
     async def getcwd(self) -> str:
@@ -70,7 +69,6 @@ def _factories(
     *,
     container: bool = False,
 ) -> dict[str, Callable[[], ToolBase]]:
-
     def backend() -> BackendBase:
         if backend_factory is not None:
             return backend_factory()
@@ -94,6 +92,8 @@ def _factories(
         "write": lambda: Write(middlewares=mws, backend=backend()),
         "edit": lambda: Edit(middlewares=mws, backend=backend()),
     }
+    for tool in build_gitops_tools(cwd, mws, backend_factory=backend_factory):
+        factories[tool.name] = _constant(tool)
     for name, tool in (extra or {}).items():
         factories[name] = _constant(tool)
     return factories

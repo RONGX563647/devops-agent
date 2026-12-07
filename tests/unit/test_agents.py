@@ -16,6 +16,7 @@ from devops_agent.config import (
     load_agent,
 )
 from devops_agent.config import files as config_files
+from devops_agent.contract import GITOPS_TOOL_NAMES
 
 ROLE_KEYS = ("orchestrator", "product", "test", "dev", "review", "ops")
 
@@ -48,8 +49,22 @@ def test_load_agent_reads_role_definition(key: str) -> None:
     assert definition.system_prompt
     assert definition.tools
     assert all(
-        tool in {"bash", "read", "glob", "grep", "write", "edit"} for tool in definition.tools
+        tool in {"bash", "read", "glob", "grep", "write", "edit", "git_push", "gh_pr_create"}
+        for tool in definition.tools
     )
+
+
+def test_dev_role_can_deliver_through_gitops() -> None:
+    definition = load_agent("dev")
+    assert set(GITOPS_TOOL_NAMES) <= set(definition.tools or ())
+    assert "GitPush" in (definition.system_prompt or "")
+    assert "PRCreate" in (definition.system_prompt or "")
+
+
+def test_read_only_roles_never_get_publish_tools() -> None:
+    for key in ("product", "test", "review", "ops"):
+        definition = load_agent(key)
+        assert not set(GITOPS_TOOL_NAMES) & set(definition.tools or ()), key
 
 
 def test_orchestrator_is_leader_without_tools() -> None:

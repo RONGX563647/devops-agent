@@ -45,6 +45,18 @@ def _slug(name: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "_", name)
 
 
+def _spec_text(spec: dict[str, Any], key: str) -> str:
+    return str(spec.get(key) or "")
+
+
+def _spec_args(spec: dict[str, Any]) -> tuple[str, ...]:
+    return tuple(str(item) for item in (spec.get("args") or ()))
+
+
+def _spec_map(spec: dict[str, Any], key: str) -> dict[str, str]:
+    return {str(k): str(v) for k, v in (spec.get(key) or {}).items()}
+
+
 class CapabilityService:
     def __init__(
         self,
@@ -753,11 +765,11 @@ class CapabilityService:
             name=capability.name,
             transport=str(capability.transport or "stdio"),
             placement=capability.placement,
-            command=str(spec.get("command") or ""),
-            args=tuple(str(item) for item in spec.get("args") or ()),
-            env={str(key): str(value) for key, value in (spec.get("env") or {}).items()},
-            url=str(spec.get("url") or ""),
-            headers={str(key): str(value) for key, value in (spec.get("headers") or {}).items()},
+            command=_spec_text(spec, "command"),
+            args=_spec_args(spec),
+            env=_spec_map(spec, "env"),
+            url=_spec_text(spec, "url"),
+            headers=_spec_map(spec, "headers"),
             timeout_seconds=float(self.policy.probe_timeout_seconds),
         )
 

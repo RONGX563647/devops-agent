@@ -85,6 +85,26 @@ def test_git_repo_gets_a_worktree_instead_of_being_used_in_place(tmp_path: Path)
     assert _git("status", "--porcelain", cwd=repo) == ""
 
 
+def test_worktree_does_not_disable_hooks_in_the_source_repo(tmp_path: Path) -> None:
+    """开工作树不得改掉用户仓库的 `core.hooksPath`。
+
+    回归：`git worktree add` 建出来的是**链接工作树**，`git -C <dest> config ...`
+    写的是源仓库的 `.git/config`（所有工作树共享）。于是「给工作区禁钩子」变成
+    「给用户的仓库禁钩子」—— 用户装了 `core.hooksPath = .githooks`，建一次工作区
+    钩子就全关了，现象是「提交时钩子突然不跑」，极难联想到工作区功能。
+    """
+    repo = _seed_repo(tmp_path)
+    _git("config", "core.hooksPath", ".githooks", cwd=repo)
+    service = _service(tmp_path)
+
+    workspace = service.create_local("demo", str(repo))
+    root = Path(service.detail(workspace.id)["root_path"])
+
+    assert _git("config", "--get", "core.hooksPath", cwd=repo) == ".githooks"
+    # 工作树自己仍然要禁钩子（否则 Agent 的提交会触发用户仓库的钩子）
+    assert _git("config", "--get", "core.hooksPath", cwd=root) in ("/dev/null", "nul")
+
+
 def test_two_workspaces_from_same_repo_do_not_collide(tmp_path: Path) -> None:
     """同一个仓库可以开多个工作区：各自独立分支与目录。"""
     repo = _seed_repo(tmp_path)

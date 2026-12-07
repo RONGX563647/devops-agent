@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -55,8 +56,15 @@ def load_gates() -> dict[str, int]:
 def run(cmd: list[str], *, label: str, timeout: int) -> subprocess.CompletedProcess[str]:
     """执行命令并回显，返回完整结果；超时抛 `_GateTimeout`。"""
     print(f"$ {' '.join(cmd)}", flush=True)
+    # worktree 里 `pip install -e` 的 .pth 指向主仓库的 src/：不加 PYTHONPATH
+    # 的话，测的是主仓库的源码而不是本次改动的（AGENTS.md 注 2）。
+    env = dict(os.environ)
+    src = str(ROOT / "src")
+    env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     try:
-        return subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, timeout=timeout)
+        return subprocess.run(
+            cmd, cwd=ROOT, env=env, text=True, capture_output=True, timeout=timeout
+        )
     except subprocess.TimeoutExpired:
         # TimeoutExpired 自带的信息只有命令行，看不出是哪个门禁；转成带 label 的
         # 异常交给 main 打印，避免整段栈把真正的诊断信息淹掉。
@@ -90,6 +98,24 @@ def _pct(value: float) -> str:
     return f"{math.floor(value * 10) / 10:.1f}%"
 
 
+def _pytest_workers() -> list[str]:
+    """pytest 的并行参数：默认按 CPU 数分进程（xdist），可用环境变量关掉。
+
+    全量套件 1500+ 个用例，串行要两分半；`pytest-xdist` 按进程分发后墙钟降到
+    1/3 以内（本地 4 进程 45 秒，含覆盖率）。用例之间只共享 tmp_path 级别的
+    隔离（`tests/conftest.py` 把配置库与评测库指到 tmp），没有写仓库固定路径的
+    用例，所以按进程分发是安全的。
+
+    `DEVOPS_GATE_PYTEST_WORKERS` 可以指定进程数（"0" = 串行，便于排查并行问题）。
+    """
+    raw = os.environ.get("DEVOPS_GATE_PYTEST_WORKERS", "").strip()
+    if raw == "0":
+        return []
+    if raw:
+        return ["-n", raw]
+    return ["-n", str(min(8, os.cpu_count() or 1))]
+
+
 def check_coverage(threshold: int) -> bool:
     """跑 pytest-cov，用 yaml 阈值判定覆盖率。"""
     xml_path = ROOT / "coverage.xml"
@@ -104,6 +130,7 @@ def check_coverage(threshold: int) -> bool:
             "--cov-report=term",
             "--cov-report=xml",
             f"--cov-fail-under={threshold}",
+            *_pytest_workers(),
         ],
         label="coverage",
         timeout=_SLOW_TIMEOUT_SECONDS,
@@ -205,8 +232,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="从 config/gates.yaml 执行质量门禁")
     parser.add_argument(
         "--only",
+        action="append",
         choices=["coverage", "dead_code", "complexity", "mutation"],
-        help="只跑指定门禁",
+        help="只跑指定门禁（可重复）",
     )
     parser.add_argument("--with-mutation", action="store_true", help="追加变异测试（慢）")
     args = parser.parse_args()
@@ -223,7 +251,7 @@ def main() -> int:
         "mutation": lambda: check_mutation(gates["mutation_score"]),
     }
 
-    selected = [args.only] if args.only else ["complexity", "dead_code", "coverage"]
+    selected = list(args.only) if args.only else ["complexity", "dead_code", "coverage"]
     if args.with_mutation and "mutation" not in selected:
         selected.append("mutation")
 

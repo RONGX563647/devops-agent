@@ -36,6 +36,8 @@ _NON_GATE_MARKERS = (
     "actions/setup-python",
     "actions/setup-node",
     "actions/upload-artifact",
+    # 汇总 job 的 step 不是门禁：它只把子 job 的结论合并，没有独立检查。
+    "汇总子门禁",
 )
 
 

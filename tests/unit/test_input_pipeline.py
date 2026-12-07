@@ -1,5 +1,6 @@
 """输入解析管线单元测试：每个阶段的判定、计量与降级行为。"""
 
+import time
 import urllib.error
 from pathlib import Path
 
@@ -279,6 +280,28 @@ def test_budget_trims_long_input_and_drops_noise() -> None:
     assert "base64" in stage.summary
     assert "重复行" in stage.summary
     assert "已截断" in prepared.text
+
+
+def test_detect_on_long_chinese_input_is_linear() -> None:
+    """长中文段落必须线性时间：旧实现是 O(n²)，40KB 要 20 秒（ADR-0011）。
+
+    用 **CPU 时间**（`process_time`）而不是墙钟：并行跑测试时 worker 会被调度
+    出去，墙钟被拉长而 CPU 时间不变 —— 用墙钟做阈值会在满负载时随机翻车。
+    阈值 5 秒：线性实现约 0.07 秒（余量 70 倍），O(n²) 实现约 20 秒。
+    """
+    text = "\n".join(["同一行日志"] * 50) + "\n" + ("内容" * 20_000)
+    best = float("inf")
+    for _ in range(2):
+        started = time.process_time()
+        pipe.prepare(text, workspace_root=None)
+        best = min(best, time.process_time() - started)
+    assert best < 5.0, f"detect 阶段退化：{best:.1f}s CPU（O(n²) 实现约 20s）"
+
+
+def test_detect_still_finds_path_next_to_chinese_text() -> None:
+    """中文紧邻路径仍要能识别：这是「不能把 lookbehind 改成 \\w」的原因。"""
+    prepared = pipe.prepare("请查看 README.md 里的说明", workspace_root=None)
+    assert [ref.value for ref in prepared.references] == ["README.md"]
 
 
 def test_budget_skips_short_input() -> None:

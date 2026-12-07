@@ -11,112 +11,150 @@ permissions:
   contents: read
 
 jobs:
-  quality:
+  # 静态门禁：ruff / 分层契约 / 棘轮 / 复杂度。
+  # 单独一个 job 是因为它需要 web/node_modules（复杂度门禁调 ESLint 探前端认知复杂度），
+  # 而其余 job 不需要装前端依赖。
+  lint:
     runs-on: ubuntu-latest
-    # 装依赖 + ruff/mypy + 覆盖率门禁 + 静态契约检查；无模型调用，20 分钟足够。
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         # 取完整历史：PR 级复杂度门禁要靠 merge-base 找出「本次改动触及的函数」。
         # 浅克隆拿不到 merge-base，diff 判定会静默退化成「只看全局最大值」。
         with:
           fetch-depth: 0
-      # 门禁清单一致性：清单在 config/gate-plan.yaml（唯一事实来源），
-      # 本 job 的 step 名必须与清单里的 id 逐字一致，AGENTS.md §2.2 也要提到。
-      # 这条门禁的作用：把「CI 加了检查但文档没跟上」变成 CI 可执行的事实 ——
-      # 漂移过一次（CI 加了三个 check_*.py，AGENTS.md 没同步，本地全绿、CI 才红）。
-      - name: gate plan consistency
-        run: python scripts/check_gate_plan.py
-      # 行尾门禁：.gitattributes 规定全仓库 LF；二进制文件放行。
-      # 判据与原来的 bash+awk 版本一致（i/none 与 i/-text 都放行，否则提交一张
-      # png 就会被当成「行尾不是 LF」拦下）；搬成 Python 是为了本地也能跑。
-      - name: line endings
-        run: python scripts/check_line_endings.py
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: pip install -e ".[dev,openjudge]"
+          # pip 缓存：editable 安装要解析整棵依赖树，每次重装是纯浪费。
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: install frontend deps
-        # 复杂度门禁要调 ESLint 探前端认知复杂度：quality job 也要有 web/node_modules。
-        # 只装前端 lint 链，不跑前端构建（构建在 frontend job 里）。
         working-directory: web
         run: npm ci
+      - name: gate plan consistency
+        run: python scripts/check_gate_plan.py
+      - name: line endings
+        run: python scripts/check_line_endings.py
       - name: lint
         run: ruff check .
       - name: format
         run: ruff format --check .
       - name: architecture contracts
-        # 把 AGENTS.md 的框架边界与分层约束变成可执行检查。
         run: lint-imports
       - name: legacy import guard
-        # 已删除的兼容门面（main / runtime.agent / 前端 barrel）不得复活。
         run: python scripts/check_legacy_imports.py
       - name: file size ratchet
-        # 后端软 800 / 硬 1200，前端 500；存量基线只能下降（ADR-0007）。
         run: python scripts/check_file_size.py
       - name: architecture ratchet
-        # 模块图 / 跨模块深导入 / HTTP 归属 / 公共面覆盖率；基线只能向目标收敛（ADR-0006）。
         run: python scripts/check_architecture.py
       - name: cohesion ratchet
-        # 单文件公开符号 / 导入边 / 碎片文件 / 泛化命名；只允许指标下降（ADR-0007）。
         run: python scripts/check_cohesion.py
       - name: env read gate
-        # 业务模块不得直读 os.environ；统一走 config.environment（SPEC-0027）。
         run: python scripts/check_env_reads.py
       - name: baseline duplicate gate
-        # 运行期基线不得复制代码默认值：同一件事只留一处出处（SPEC-0027）。
         run: python scripts/check_baseline_duplicates.py
       - name: config metadata gate
-        # 域模型 / 可编辑字段 / env 取值各只有一份出处，不许有第二份副本。
         run: python scripts/check_config_metadata.py
       - name: python standards gate
-        # 按 skills/.seed/python-architect 的硬规则检查业务源码（--strict 只拦 error）。
         run: python scripts/check_python_standards.py --strict
-      - name: type check
-        run: mypy src
       - name: complexity gate
-        # 圈复杂度（后端）+ 认知复杂度（前端）：绝对上限、逐文件棘轮、新代码上限。
-        # 存量超标记在 config/complexity-baseline.json，只允许下降。
         run: python scripts/check_complexity.py
       - name: complexity gate (PR diff)
-        # PR 级判定：本次改动触及的函数必须低于新代码上限。存量函数不追责 ——
-        # 改一行注释不该逼人重构整个函数。
         if: github.event_name == 'pull_request'
         run: python scripts/check_complexity.py --base "origin/${{ github.base_ref }}"
-      - name: quality gates (config/gates.yaml)
-        run: python scripts/check_gates.py
       - name: secret scan
-        # 复用仓库自己的脱敏规则（devops_agent.security.redaction）扫已跟踪文件：
-        # 运行时认为「这是凭据」的东西，提交时也被拦下。
         run: python scripts/check_secrets.py
+
+  # 类型检查单独成 job：mypy 独占 CPU，与其它门禁并行时墙钟由最慢的那个决定。
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: type check
+        run: mypy src
+
+  # 全量测试 + 覆盖率：仓库里最慢的一步（本地约 2.5 分钟），必须独占一个 job。
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev,openjudge]"
+      - name: quality gates (config/gates.yaml)
+        # 只跑覆盖率与死代码：圈复杂度由 lint job 的 check_complexity.py 负责，
+        # 两处各跑一次 radon 是纯重复。
+        run: python scripts/check_gates.py --only coverage --only dead_code
+
+  # 评测侧门禁：题库结构、离线 D 赛道真跑、确定性记忆评测、提示词契约。
+  # 需要 openjudge 依赖，与其它 job 的依赖集不同，所以单独装。
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev,openjudge]"
       - name: openjudge suite validate
-        # --strict：题量已达门禁，「样本不足」这类 warning 也该阻断 —— 否则题库会安静地
-        # 停在 insufficient，评测一直跑但从不给结论。
-        # 同时比对 eval/openjudge/coverage.json：validate 只管「每条用例是否合法」，
-        # 删掉半个题库它依然全绿；基线把覆盖钉成可 diff 的事实，回退必须先改基线。
-        # review-baseline.json 是审核债务棘轮：legacy-import 只能下降。
         run: python -m devops_agent.evaluation validate --strict
       - name: openjudge D-track smoke
-        # 真跑离线输入管线用例：不调模型，但能拦住「redact 阶段悄悄失效」这类
-        # 规则断言抓不到、必须执行才能发现的问题。单赛道整体是 partial，
-        # 所以用 --gate-track D 做组件门禁。
         run: |
           python -m devops_agent.evaluation run \
             --track D --no-judge --gate-track D \
             --out-dir workspace/evals/pr-d
       - name: memory eval
-        # SPEC-0014 的确定性切片：不依赖模型 Key，直接驱动 MemoryRuntime。
         run: |
           python -m devops_agent.evaluation memory run \
             --plan eval/memory/plan.yaml \
             --db workspace/evals/memory-ci.db
-      # 静态契约检查：工具名闭包 / 占位符机器无关 / 文案承诺=能力矩阵 / 题库提示词重复。
-      # 不跑模型，纯静态，几毫秒。
-      # `--known-issues` 列出已接受的存量违规（eval/lint-baseline.json）：
-      # 规则对新增用例立刻生效，存量问题显式记账而不是关掉规则。
-      # 清单项若已修好却未删除，命令会以 stale 失败，避免豁免长期滞留。
       - name: prompt contract lint
         run: python -m devops_agent.devtools.prompt_lint --known-issues eval/lint-baseline.json
+
+  # 汇总 job：分支保护要求的必需检查名是 `quality`，四个子 job 并行跑完后在这里汇合。
+  # 子 job 的日志各自可查；这里只保证「有一个红了，quality 就红」。
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [lint, types, test, eval]
+    if: always()
+    steps:
+      - name: 汇总子门禁
+        env:
+          LINT: ${{ needs.lint.result }}
+          TYPES: ${{ needs.types.result }}
+          TEST: ${{ needs.test.result }}
+          EVAL: ${{ needs.eval.result }}
+        run: |
+          # 汇总子门禁：这里没有独立检查，只把子 job 的结论合并成一个结论。
+          failed=0
+          for job in LINT TYPES TEST EVAL; do
+            result="${!job}"
+            echo "  $job: $result"
+            [ "$result" = "success" ] || failed=1
+          done
+          exit $failed
 
   dependencies:
     runs-on: ubuntu-latest

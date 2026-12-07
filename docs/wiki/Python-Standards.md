@@ -2,7 +2,7 @@
 
 - 依据：`skills/.seed/python-architect/SKILL.md`（ralvaskills `python-architect` v1.5.1）
 - 检测工具：`scripts/check_python_standards.py`（AST 静态检查）
-- 范围：`src/devops_agent/**`，292 个文件
+- 范围：`src/devops_agent/**`，288 个文件
 - 本机：Python 3.13；CI：Python 3.11（skill 面向 3.14，版本差异见 §4）
 
 ## 1. 结论

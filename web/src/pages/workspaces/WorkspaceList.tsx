@@ -60,6 +60,21 @@ function Row({
   );
 }
 
+function emptyNote(
+  loading: boolean,
+  failed: boolean,
+  hasItems: boolean,
+  query: string,
+  filter: WorkspaceStatus,
+  archivedCount: number,
+): string | null {
+  if (loading || failed || hasItems) return null;
+  if (query.trim()) return `没有匹配「${query.trim()}」的工作区`;
+  if (filter === 'archived') return '还没有归档的工作区';
+  if (archivedCount > 0) return `没有活跃的工作区，「已归档」里还有 ${archivedCount} 个`;
+  return '还没有工作区，点右上角 + 新建';
+}
+
 export function WorkspaceList({
   items,
   activeId,
@@ -122,17 +137,10 @@ export function WorkspaceList({
       <div className="wsp-list">
         {loading ? <p className="wsp-rail-note">加载中…</p> : null}
         {failed ? <p className="wsp-rail-note is-error">加载失败：确认后端已重启并开启工作区</p> : null}
-        {!loading && !failed && items.length === 0 ? (
-          <p className="wsp-rail-note">
-            {query.trim()
-              ? `没有匹配「${query.trim()}」的工作区`
-              : filter === 'archived'
-                ? '还没有归档的工作区'
-                : counts.archived > 0
-                  ? `没有活跃的工作区，「已归档」里还有 ${counts.archived} 个`
-                  : '还没有工作区，点右上角 + 新建'}
-          </p>
-        ) : null}
+        {(() => {
+          const note = emptyNote(loading, failed, items.length > 0, query, filter, counts.archived);
+          return note ? <p className="wsp-rail-note">{note}</p> : null;
+        })()}
         {items.map((item) => (
           <Row key={item.id} item={item} active={item.id === activeId} onSelect={onSelect} />
         ))}

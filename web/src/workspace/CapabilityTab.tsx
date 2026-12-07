@@ -43,6 +43,58 @@ type Selection =
   | { kind: 'tool'; name: string }
   | { kind: 'skill' | 'mcp'; id: string };
 
+type CapabilityEntry =
+  | { kind: 'tool'; key: string; schema: ToolSchema }
+  | { kind: 'skill' | 'mcp'; key: string; item: CapabilityItem };
+
+function selectionKey(selected: Selection | null): string {
+  if (selected === null) return '';
+  return selected.kind === 'tool' ? `tool:${selected.name}` : `${selected.kind}:${selected.id}`;
+}
+
+function entryTitle(active: CapabilityEntry | null): string {
+  if (active === null) return '能力详情';
+  return active.kind === 'tool' ? active.schema.function.name : active.item.name;
+}
+
+function toolEmptyText(loading: boolean, error: boolean): string {
+  if (loading) return '正在读取…';
+  if (error) return '工具清单读取失败。';
+  return '这个档位下没有可用工具。';
+}
+
+function DetailPane({
+  active,
+  ready,
+  mcpToolNames,
+  session,
+}: {
+  active: CapabilityEntry | null;
+  ready: Map<string, ToolReadiness>;
+  mcpToolNames: Set<string>;
+  session: string | null;
+}) {
+  if (active === null) return <p className="muted">没有可展示的能力。</p>;
+  if (active.kind === 'tool') {
+    return (
+      <ToolDetail
+        schema={active.schema}
+        ready={ready.get(active.schema.function.name.toLowerCase())}
+        fromMcp={mcpToolNames.has(active.schema.function.name)}
+      />
+    );
+  }
+  return (
+    <CapabilityCard
+      key={active.item.id}
+      item={active.item}
+      effective={active.item.effective}
+      session={session}
+      variant="pane"
+    />
+  );
+}
+
 function toolKey(schema: ToolSchema): string {
   return `tool:${schema.function.name}`;
 }
@@ -200,20 +252,9 @@ export function CapabilityTab({ session }: { session: string | null }) {
     key: capabilityKey(item),
     item,
   }));
-  const entries = [...toolEntries, ...skillEntries, ...mcpEntries];
-  const selectedKey =
-    selected === null
-      ? ''
-      : selected.kind === 'tool'
-        ? `tool:${selected.name}`
-        : `${selected.kind}:${selected.id}`;
-  const active = entries.find((entry) => entry.key === selectedKey) ?? entries[0] ?? null;
-  const activeTitle =
-    active === null
-      ? '能力详情'
-      : active.kind === 'tool'
-        ? active.schema.function.name
-        : active.item.name;
+  const entries: CapabilityEntry[] = [...toolEntries, ...skillEntries, ...mcpEntries];
+  const active = entries.find((entry) => entry.key === selectionKey(selected)) ?? entries[0] ?? null;
+  const activeTitle = entryTitle(active);
 
   const toolNav = toolEntries.map((entry) => {
     const readiness = ready.get(entry.schema.function.name.toLowerCase());
@@ -286,13 +327,7 @@ export function CapabilityTab({ session }: { session: string | null }) {
               id="cap-group-tools"
               title="工具"
               count={toolList.length}
-              empty={
-                schemas.isLoading
-                  ? '正在读取…'
-                  : schemas.isError
-                    ? '工具清单读取失败。'
-                    : '这个档位下没有可用工具。'
-              }
+              empty={toolEmptyText(schemas.isLoading, schemas.isError)}
             >
               {toolNav}
             </NavGroup>
@@ -346,23 +381,12 @@ export function CapabilityTab({ session }: { session: string | null }) {
           <p className="sr-only" aria-live="polite">
             当前详情：{activeTitle}
           </p>
-          {active === null ? (
-            <p className="muted">没有可展示的能力。</p>
-          ) : active.kind === 'tool' ? (
-            <ToolDetail
-              schema={active.schema}
-              ready={ready.get(active.schema.function.name.toLowerCase())}
-              fromMcp={mcpToolNames.has(active.schema.function.name)}
-            />
-          ) : (
-            <CapabilityCard
-              key={active.item.id}
-              item={active.item}
-              effective={active.item.effective}
-              session={session}
-              variant="pane"
-            />
-          )}
+          <DetailPane
+            active={active}
+            ready={ready}
+            mcpToolNames={mcpToolNames}
+            session={session}
+          />
         </section>
       </div>
     </div>

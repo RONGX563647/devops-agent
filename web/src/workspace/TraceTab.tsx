@@ -23,6 +23,12 @@ import { TraceList, type TraceMode } from './traceViews/TraceList';
 import { TraceToolbar } from './traceViews/TraceToolbar';
 import { TraceStatusBar } from './traceViews/TraceStatusBar';
 import { formatClock, formatDateTime, formatDuration } from './time';
+import {
+  buildCollapsed,
+  handleTraceKey,
+  resolveActiveStepId,
+  resolveActiveTurn,
+} from './traceNavigation';
 
 interface Props {
   session: string | null;
@@ -180,29 +186,24 @@ function SessionTrace({
 
   /** 默认只展开最后一轮：长会话全展开等于没有折叠。 */
   const lastIndex = shownTurns[shownTurns.length - 1]?.index;
-  const collapsed = useMemo(() => {
-    const map: Record<string, boolean> = {};
-    for (const turn of shownTurns) {
-      map[turn.id] = overrides[turn.id] ?? turn.index !== lastIndex;
-    }
-    return map;
-  }, [shownTurns, overrides, lastIndex]);
+  const collapsed = useMemo(
+    () => buildCollapsed(shownTurns, overrides, lastIndex),
+    [shownTurns, overrides, lastIndex],
+  );
 
   // 选中态只在「当前显示出来的步骤」里找：仅看异常时被筛掉的那一步不该继续占着右侧
   const flat = useMemo(() => shownTurns.flatMap((turn) => turn.items), [shownTurns]);
   // 手选了轮次/调用组就不再回落到「最慢一步」：否则点哪轮，右侧都被默认步骤牵着走
-  const activeStepId =
-    selectedStepId ??
-    (selectedTurnId === null && selectedGroupKey === null ? initial?.step.id ?? null : null);
+  const activeStepId = resolveActiveStepId(selectedStepId, selectedTurnId, selectedGroupKey, initial);
   const activeStep = flat.find((step) => step.id === activeStepId) ?? null;
   const fallbackTurn = shownTurns.find((turn) => turn.id === initial?.turn.id) ?? null;
-  const activeTurn =
-    (activeStep
-      ? shownTurns.find((turn) => turn.items.some((step) => step.id === activeStep.id))
-      : null) ??
-    shownTurns.find((turn) => turn.id === selectedTurnId) ??
-    (activeGroup ? null : fallbackTurn) ??
-    null;
+  const activeTurn = resolveActiveTurn(
+    activeStep,
+    shownTurns,
+    selectedTurnId,
+    activeGroup !== null,
+    fallbackTurn,
+  );
 
   function toggleTurn(id: string) {
     setOverrides((prev) => ({ ...prev, [id]: !(prev[id] ?? collapsed[id] ?? false) }));
@@ -249,47 +250,6 @@ function SessionTrace({
     setSelectedStepId(null);
   }
 
-  /** j/k 或上下键在步骤间移动；/ 聚焦搜索；[ ] 切轮；Enter 折叠当前轮；Esc 清手选。 */
-  function handleKey(event: React.KeyboardEvent<HTMLDivElement>) {
-    const target = event.target;
-    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-    const index = flat.findIndex((step) => step.id === activeStepId);
-    if (event.key === 'j' || event.key === 'ArrowDown') {
-      event.preventDefault();
-      setSelectedTurnId(null);
-      setSelectedGroupKey(null);
-      setSelectedStepId(flat[Math.min(flat.length - 1, index + 1)]?.id ?? null);
-    } else if (event.key === 'k' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      setSelectedTurnId(null);
-      setSelectedGroupKey(null);
-      setSelectedStepId(flat[Math.max(0, index - 1)]?.id ?? null);
-    } else if (event.key === '/') {
-      event.preventDefault();
-      searchRef.current?.focus();
-    } else if (event.key === '[' || event.key === ']') {
-      // 切换轮次：清掉步骤手选，否则 activeTurn 永远被选中步骤牵着走
-      event.preventDefault();
-      const current = Math.max(
-        0,
-        shownTurns.findIndex((turn) => turn.id === activeTurn?.id),
-      );
-      const next = event.key === ']'
-        ? Math.min(shownTurns.length - 1, current + 1)
-        : Math.max(0, current - 1);
-      const turn = shownTurns[next];
-      if (turn) selectTurn(turn);
-    } else if (event.key === 'Enter' && !(target instanceof HTMLButtonElement) && activeTurn) {
-      // 按钮上的 Enter 交给按钮自己（否则会既触发点击又折叠一次）
-      event.preventDefault();
-      toggleTurn(activeTurn.id);
-    } else if (event.key === 'Escape') {
-      setSelectedStepId(null);
-      setSelectedTurnId(null);
-      setSelectedGroupKey(null);
-    }
-  }
-
   function submitAsk() {
     const text = ask.trim();
     if (!text || !onAsk) return;
@@ -298,7 +258,30 @@ function SessionTrace({
   }
 
   return (
-    <div className="ws-trace" onKeyDown={handleKey}>
+    <div
+      className="ws-trace"
+      onKeyDown={(event) =>
+        handleTraceKey(event, {
+          flat,
+          activeStepId,
+          activeTurn,
+          shownTurns,
+          focusSearch: () => searchRef.current?.focus(),
+          pickStep: (id) => {
+            setSelectedTurnId(null);
+            setSelectedGroupKey(null);
+            setSelectedStepId(id);
+          },
+          selectTurn,
+          toggleTurn,
+          clearSelection: () => {
+            setSelectedStepId(null);
+            setSelectedTurnId(null);
+            setSelectedGroupKey(null);
+          },
+        })
+      }
+    >
       <div className="ws-trace-head">
         <div>
           <h2 className="ws-trace-title">会话轨迹</h2>

@@ -100,6 +100,35 @@ function sourceOf(draft: ProviderDraft, isNew: boolean): KeySource {
   return isNew ? 'secret' : 'env';
 }
 
+function keyProblemOf(untouched: boolean, source: KeySource, keyText: string): string {
+  if (untouched || source === 'none') return '';
+  const text = keyText.trim();
+  if (source === 'env') {
+    if (!text) return '填变量名；手里是密钥就切到「直接填密钥」。';
+    if (!ENV_NAME.test(text)) return '变量名只能是字母、数字、下划线，且不以数字开头。';
+    return '';
+  }
+  if (text.length < MIN_SECRET) return `密钥太短（至少 ${MIN_SECRET} 个字符）。`;
+  if (/\s/.test(text)) return '密钥里不能有空格或换行：粘贴时多带了字符。';
+  return '';
+}
+
+function hintOf(source: KeySource, providerId: string): string {
+  if (source === 'none') {
+    return '不需要认证的网关（例如本机 Ollama）。与「忘了填」区分开：这个会照样去打上游。';
+  }
+  if (source === 'env') {
+    return '只填变量名（服务端拼成 env:NAME）。部署环境里要有这个变量，值由运维注入。';
+  }
+  return `保存时写进本地 .env（不会进 git），变量名 ${envNameFor(providerId)}；providers.yaml 只留变量名。`;
+}
+
+function keyPlaceholder(source: KeySource, untouched: boolean): string {
+  if (source === 'env') return '例如 DASHSCOPE_API_KEY';
+  if (untouched) return '已保存一把密钥；要换就粘贴新的';
+  return '粘贴密钥，例如 sk-… 或 wbk_…';
+}
+
 export function ProviderForm({ initial, isNew, version, kinds, onCancel, onSaved }: Props) {
   const [draft, setDraft] = useState<ProviderDraft>(initial);
   const [keySource, setKeySource] = useState<KeySource>(() => sourceOf(initial, isNew));
@@ -122,18 +151,8 @@ export function ProviderForm({ initial, isNew, version, kinds, onCancel, onSaved
     return { api_key_ref: keyText.trim(), api_key_source: keySource };
   }
 
-  /** 提交前的一次形状检查；返回空串表示放行。 */
   function keyProblem(): string {
-    if (untouched || keySource === 'none') return '';
-    const text = keyText.trim();
-    if (keySource === 'env') {
-      if (!text) return '填变量名；手里是密钥就切到「直接填密钥」。';
-      if (!ENV_NAME.test(text)) return '变量名只能是字母、数字、下划线，且不以数字开头。';
-      return '';
-    }
-    if (text.length < MIN_SECRET) return `密钥太短（至少 ${MIN_SECRET} 个字符）。`;
-    if (/\s/.test(text)) return '密钥里不能有空格或换行：粘贴时多带了字符。';
-    return '';
+    return keyProblemOf(untouched, keySource, keyText);
   }
 
   function pickSource(next: KeySource) {
@@ -198,12 +217,7 @@ export function ProviderForm({ initial, isNew, version, kinds, onCancel, onSaved
   }
 
   const keyError = error?.field === 'key' ? error.text : '';
-  const hint =
-    keySource === 'none'
-      ? '不需要认证的网关（例如本机 Ollama）。与「忘了填」区分开：这个会照样去打上游。'
-      : keySource === 'env'
-        ? '只填变量名（服务端拼成 env:NAME）。部署环境里要有这个变量，值由运维注入。'
-        : `保存时写进本地 .env（不会进 git），变量名 ${envNameFor(draft.id)}；providers.yaml 只留变量名。`;
+  const hint = hintOf(keySource, draft.id);
 
   return (
     <form
@@ -321,13 +335,7 @@ export function ProviderForm({ initial, isNew, version, kinds, onCancel, onSaved
                 spellCheck={false}
                 aria-invalid={Boolean(keyError)}
                 aria-describedby={keyError ? 'prov-key-hint prov-key-error' : 'prov-key-hint'}
-                placeholder={
-                  keySource === 'env'
-                    ? '例如 DASHSCOPE_API_KEY'
-                    : untouched
-                      ? '已保存一把密钥；要换就粘贴新的'
-                      : '粘贴密钥，例如 sk-… 或 wbk_…'
-                }
+                placeholder={keyPlaceholder(keySource, untouched)}
                 onChange={(event) => changeKey(event.target.value)}
               />
             </>

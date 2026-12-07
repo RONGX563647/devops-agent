@@ -16,6 +16,15 @@ import { CallSummary } from './traceViews/CallSummary';
 import { ContextTab } from './TraceContext';
 import { stageMetric } from './StepRow';
 import { formatDateTime, formatDuration } from './time';
+import {
+  KIND_TEXT,
+  LAYER_TEXT,
+  TIMING_TEXT,
+  TURN_TABS,
+  isThinking,
+  tabsFor,
+  type Tab,
+} from './traceInspectorMeta';
 
 interface Props {
   step: TraceStep | null;
@@ -32,69 +41,6 @@ interface Props {
   /** 组内点「查看」直接跳到失败/最慢的那一步。 */
   onSelectStep?: (step: TraceStep) => void;
 }
-
-type Tab = 'summary' | 'context' | 'args' | 'result' | 'text' | 'schema' | 'timing';
-
-interface TabSpec {
-  key: Tab;
-  label: string;
-}
-
-/** 思考与模型输出在数据里都是 text 类步骤，靠标题区分。 */
-function isThinking(step: TraceStep): boolean {
-  return step.kind === 'text' && step.title === '思考';
-}
-
-/** 面板按这一步「真的有什么」出页签：思考没有入参，输出没有 Schema，工具没有正文。
- *
- * 「上下文」常驻在概述之后：它说的是模型这一轮手里有什么，与选中哪一步无关。
- */
-function tabsFor(step: TraceStep): TabSpec[] {
-  const tabs: TabSpec[] = [
-    { key: 'summary', label: '概述' },
-    { key: 'context', label: '上下文' },
-  ];
-  if (step.args) tabs.push({ key: 'args', label: '参数' });
-  if (step.result || step.diff || (step.stages?.length ?? 0) > 0) {
-    const label = step.diff ? '改动' : (step.stages?.length ?? 0) > 0 ? '阶段' : '结果';
-    tabs.push({ key: 'result', label });
-  }
-  if (step.text) tabs.push({ key: 'text', label: isThinking(step) ? '思考' : '正文' });
-  if (step.toolName) tabs.push({ key: 'schema', label: 'Schema' });
-  tabs.push({ key: 'timing', label: '计时' });
-  return tabs;
-}
-
-/** 轮次粒度只有三个页签：概要说这一轮干了什么，上下文说它手里有什么。 */
-const TURN_TABS: TabSpec[] = [
-  { key: 'summary', label: '概述' },
-  { key: 'context', label: '上下文' },
-  { key: 'timing', label: '计时' },
-];
-
-const LAYER_TEXT: Record<TraceStep['layer'], string> = {
-  model: '模型',
-  tool: '工具',
-  input: '输入解析',
-  control: '控制',
-  memory: '记忆',
-};
-
-const KIND_TEXT: Record<TraceStep['kind'], string> = {
-  tool: '工具调用',
-  text: '思考',
-  model: '模型',
-  error: '异常',
-  parse: '解析',
-  memory: '记忆',
-};
-
-/** 计时来源的读法：这三档的可信度完全不同，必须写清楚。 */
-const TIMING_TEXT: Record<TraceStep['timing']['source'], string> = {
-  measured: '事件时间戳',
-  derived: '阶段自报',
-  estimated: '相邻步骤估算',
-};
 
 function pretty(text?: string): string {
   const raw = (text ?? '').trim();
@@ -341,73 +287,98 @@ function SchemaTab({ step, profile }: { step: TraceStep; profile?: string }) {
   );
 }
 
-export function TraceInspector({ step, turn, group, totalMs, profile, context, turns, onSelectStep }: Props) {
-  const [tab, setTab] = useState<Tab>('summary');
+function GroupInspector({
+  group,
+  onSelectStep,
+}: {
+  group: CallGroup;
+  onSelectStep?: (step: TraceStep) => void;
+}) {
+  return (
+    <aside className="inspector" aria-label="调用统计">
+      <div className="inspector-head mono">
+        <span>{group.type === 'model' ? '模型调用组' : '工具调用组'}</span>
+        <span className="inspector-kind" data-kind={group.type}>
+          {group.name}
+        </span>
+      </div>
+      <div className="inspector-body" role="tabpanel">
+        <CallSummary group={group} onSelect={onSelectStep ?? (() => undefined)} />
+      </div>
+    </aside>
+  );
+}
 
-  // 调用组优先：它是「点了一级节点」的显式意图，此时没有单步可选
-  if (group && !step) {
-    return (
-      <aside className="inspector" aria-label="调用统计">
-        <div className="inspector-head mono">
-          <span>{group.type === 'model' ? '模型调用组' : '工具调用组'}</span>
-          <span className="inspector-kind" data-kind={group.type}>
-            {group.name}
-          </span>
-        </div>
-        <div className="inspector-body" role="tabpanel">
-          <CallSummary group={group} onSelect={onSelectStep ?? (() => undefined)} />
-        </div>
-      </aside>
-    );
-  }
+function TurnInspector({
+  turn,
+  totalMs,
+  context,
+  turns,
+  tab,
+  setTab,
+}: {
+  turn: TraceTurn;
+  totalMs: number;
+  context?: AgentContext | null;
+  turns?: TraceTurn[];
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+}) {
+  const turnTab: Tab = TURN_TABS.some((item) => item.key === tab) ? tab : 'summary';
+  return (
+    <aside className="inspector" aria-label="轮次详情">
+      <div className="inspector-head mono">
+        <span>第 {turn.index} 轮 · {turn.steps} 步</span>
+        <span className="inspector-kind" data-kind="context">整轮</span>
+      </div>
+      <div className="inspector-tabs" role="tablist">
+        {TURN_TABS.map((item) => (
+          <button
+            key={item.key}
+            role="tab"
+            aria-selected={turnTab === item.key}
+            className={turnTab === item.key ? 'active' : ''}
+            onClick={() => setTab(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="inspector-body" role="tabpanel">
+        {turnTab === 'summary' && <TurnSummary turn={turn} />}
+        {turnTab === 'context' && (
+          <ContextTab context={context ?? null} turn={turn} turns={turns ?? [turn]} />
+        )}
+        {turnTab === 'timing' && <TurnTiming turn={turn} totalMs={totalMs} />}
+      </div>
+    </aside>
+  );
+}
 
-  if (!step) {
-    if (!turn) {
-      return (
-        <aside className="inspector inspector-empty-state">
-          <strong>选中一轮或一条步骤</strong>
-          <p>左侧点轮次标题看整轮概要，点任一步骤看参数、返回原文、工具 Schema 与计时来源。</p>
-        </aside>
-      );
-    }
-    // 只选中轮次：没有「这一步的参数」，给整轮概要与完整上下文
-    const turnTab: Tab = TURN_TABS.some((item) => item.key === tab) ? tab : 'summary';
-    return (
-      <aside className="inspector" aria-label="轮次详情">
-        <div className="inspector-head mono">
-          <span>第 {turn.index} 轮 · {turn.steps} 步</span>
-          <span className="inspector-kind" data-kind="context">整轮</span>
-        </div>
-        <div className="inspector-tabs" role="tablist">
-          {TURN_TABS.map((item) => (
-            <button
-              key={item.key}
-              role="tab"
-              aria-selected={turnTab === item.key}
-              className={turnTab === item.key ? 'active' : ''}
-              onClick={() => setTab(item.key)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="inspector-body" role="tabpanel">
-          {turnTab === 'summary' && <TurnSummary turn={turn} />}
-          {turnTab === 'context' && (
-            <ContextTab context={context ?? null} turn={turn} turns={turns ?? [turn]} />
-          )}
-          {turnTab === 'timing' && <TurnTiming turn={turn} totalMs={totalMs} />}
-        </div>
-      </aside>
-    );
-  }
-
+function StepInspector({
+  step,
+  turn,
+  totalMs,
+  profile,
+  context,
+  turns,
+  tab,
+  setTab,
+}: {
+  step: TraceStep;
+  turn: TraceTurn | null;
+  totalMs: number;
+  profile?: string;
+  context?: AgentContext | null;
+  turns?: TraceTurn[];
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+}) {
   const turnMs = turn ? turn.measuredMs : 0;
   const argsText = step.args ?? '';
   const resultText = step.result ?? '';
   const tabs = tabsFor(step);
   const current: Tab = tabs.some((item) => item.key === tab) ? tab : 'summary';
-
   return (
     <aside className="inspector" aria-label="步骤详情">
       <div className="inspector-head mono">
@@ -483,3 +454,39 @@ export function TraceInspector({ step, turn, group, totalMs, profile, context, t
   );
 }
 
+export function TraceInspector({ step, turn, group, totalMs, profile, context, turns, onSelectStep }: Props) {
+  const [tab, setTab] = useState<Tab>('summary');
+  if (group && !step) return <GroupInspector group={group} onSelectStep={onSelectStep} />;
+  if (!step) {
+    if (!turn) {
+      return (
+        <aside className="inspector inspector-empty-state">
+          <strong>选中一轮或一条步骤</strong>
+          <p>左侧点轮次标题看整轮概要，点任一步骤看参数、返回原文、工具 Schema 与计时来源。</p>
+        </aside>
+      );
+    }
+    return (
+      <TurnInspector
+        turn={turn}
+        totalMs={totalMs}
+        context={context}
+        turns={turns}
+        tab={tab}
+        setTab={setTab}
+      />
+    );
+  }
+  return (
+    <StepInspector
+      step={step}
+      turn={turn}
+      totalMs={totalMs}
+      profile={profile}
+      context={context}
+      turns={turns}
+      tab={tab}
+      setTab={setTab}
+    />
+  );
+}

@@ -28,14 +28,20 @@ import type {
   SessionModelConfig,
 } from '../../../types';
 import { docFor } from '../docs';
-import { PRESETS } from '../Tour';
 import { DocPanel } from './DocPanel';
 import { ModelForm } from './ModelForm';
 import { GROUPS, groupOf, labelOf } from './groups';
+import {
+  DocToggle,
+  GroupNav,
+  PanelFooter,
+  Presets,
+  ScopeBanner,
+  ScopeSwitch,
+  type Scope,
+} from './modelPanelParts';
 import { useCatalog } from './useCatalog';
 import { boundError, dangersOf, errorText } from './validation';
-
-type Scope = 'global' | 'session';
 
 interface Props {
   session: string;
@@ -45,6 +51,34 @@ interface Props {
 
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function providerIdOf(
+  draft: ModelPatch,
+  config: SessionModelConfig | undefined,
+  base: ModelValues | undefined,
+  defaultProvider: string | undefined,
+): string {
+  return (
+    (draft.provider as string | undefined) ||
+    config?.catalog?.provider ||
+    base?.provider ||
+    defaultProvider ||
+    ''
+  );
+}
+
+function isBlocked(localError: unknown, dangerCount: number, acknowledged: boolean, busy: boolean): boolean {
+  return Boolean(localError) || (dangerCount > 0 && !acknowledged) || busy;
+}
+
+function changedByGroupOf(dirtyKeys: string[]): Map<string, number> {
+  const changed = new Map<string, number>();
+  for (const key of dirtyKeys) {
+    const group = GROUPS.find((item) => item.items.some((spec) => spec.key === key));
+    if (group) changed.set(group.id, (changed.get(group.id) ?? 0) + 1);
+  }
+  return changed;
 }
 
 export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
@@ -63,15 +97,17 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
   const activeGroup = groupOf(activeField);
   const catalog = useCatalog();
   const pendingField = useRef<string | null>(initialField ?? null);
+  const scopeKey = scope === 'session' ? session : '';
+  const scopeArg = scope === 'session' ? session : undefined;
 
   const config = useQuery({
-    queryKey: ['model-config', scope, scope === 'session' ? session : ''],
-    queryFn: () => fetchModelConfig(scope === 'session' ? session : undefined),
+    queryKey: ['model-config', scope, scopeKey],
+    queryFn: () => fetchModelConfig(scopeArg),
   });
   const providers = useQuery({ queryKey: ['providers'], queryFn: fetchProviders });
   const layers = useQuery({
-    queryKey: ['model-layers', scope, scope === 'session' ? session : ''],
-    queryFn: () => fetchModelLayers(scope === 'session' ? session : undefined),
+    queryKey: ['model-layers', scope, scopeKey],
+    queryFn: () => fetchModelLayers(scopeArg),
     enabled: Boolean(config.data),
   });
 
@@ -102,14 +138,13 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
   // 草稿清空会多一轮渲染（React 也不允许在 effect 里同步 setState）。
   useEffect(() => {
     if (!config.data || dirtyKeys.length === 0) return undefined;
-    const sessionArg = scope === 'session' ? session : undefined;
     const timer = window.setTimeout(() => {
-      previewModelConfig(draft, sessionArg)
+      previewModelConfig(draft, scopeArg)
         .then(setPreview)
         .catch(() => setPreview(null));
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [draft, dirtyKeys.length, scope, session, config.data]);
+  }, [draft, dirtyKeys.length, scopeArg, config.data]);
 
   // 深链定位：`field` 参数只消费一次，之后滚动跟随用户点击
   useEffect(() => {
@@ -121,12 +156,12 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
     setActiveField(key);
   }, [config.data]);
 
-  const providerId =
-    (draft.provider as string | undefined) ||
-    config.data?.catalog?.provider ||
-    base?.provider ||
-    providers.data?.default ||
-    '';
+  const providerId = providerIdOf(
+    draft,
+    config.data as SessionModelConfig | undefined,
+    base,
+    providers.data?.default,
+  );
 
   function patch(change: ModelPatch) {
     setDraft((prev) => ({ ...prev, ...change }));
@@ -216,13 +251,8 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
   const activeDoc = docFor(activeField, labelOf(activeField));
   const dangers = base ? dangersOf(draft, base) : [];
   const localError = boundError(draft, config.data?.bounds ?? {});
-  // 三种情况不许点保存：本地越界、危险项未确认、正在写
-  const blocked = Boolean(localError) || (dangers.length > 0 && !ack) || busy;
-  const changedByGroup = new Map<string, number>();
-  for (const key of dirtyKeys) {
-    const group = GROUPS.find((item) => item.items.some((spec) => spec.key === key));
-    if (group) changedByGroup.set(group.id, (changedByGroup.get(group.id) ?? 0) + 1);
-  }
+  const blocked = isBlocked(localError, dangers.length, ack, busy);
+  const changedByGroup = changedByGroupOf(dirtyKeys);
 
   return (
     <section className="mp">
@@ -234,81 +264,23 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
           </p>
         </div>
         <div className="mp-actions">
-          <div className="mp-scope" role="group" aria-label="保存范围">
-            <button
-              type="button"
-              className={`mp-scope-btn${scope === 'session' ? ' is-active' : ''}`}
-              aria-pressed={scope === 'session'}
-              disabled={!session}
-              onClick={() => switchScope('session')}
-            >
-              本次会话
-            </button>
-            <button
-              type="button"
-              className={`mp-scope-btn${scope === 'global' ? ' is-active' : ''}`}
-              aria-pressed={scope === 'global'}
-              onClick={() => switchScope('global')}
-            >
-              全局默认
-            </button>
-          </div>
-          <button
-            type="button"
-            className="ghost-btn mp-doc-toggle"
-            aria-expanded={showDoc}
-            aria-controls="mp-doc-panel"
-            onClick={() => setShowDoc((value) => !value)}
-          >
-            {showDoc ? '收起说明' : '展开说明'}
-          </button>
+          <ScopeSwitch scope={scope} session={session} onChange={switchScope} />
+          <DocToggle open={showDoc} onToggle={() => setShowDoc((value) => !value)} />
         </div>
       </header>
 
-      {scope === 'session' && (
-        <p className="mp-banner">
-          仅当前会话生效，换会话即回到全局默认。
-          {session ? `会话 ${session.slice(0, 12)}…` : '（还没有会话 id）'}
-        </p>
-      )}
+      <ScopeBanner scope={scope} session={session} />
 
-      <div className="mp-presets" role="group" aria-label="场景预设">
-        <span className="mp-presets-label">场景预设</span>
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className="mp-preset"
-            title={preset.summary}
-            onClick={() => patch(preset.patch)}
-          >
-            {preset.label}
-          </button>
-        ))}
-        <span className="mp-presets-note">只填草稿，仍需保存</span>
-      </div>
+      <Presets onPatch={patch} />
 
-      <nav className="mp-groups" aria-label="参数分组">
-        {GROUPS.map((group) => (
-          <button
-            key={group.id}
-            type="button"
-            className={`mp-group-chip${activeGroup === group.id ? ' is-active' : ''}`}
-            aria-current={activeGroup === group.id ? 'true' : undefined}
-            onClick={() => {
-              document
-                .getElementById(`mp-group-${group.id}`)
-                ?.scrollIntoView?.({ block: 'start' });
-              setActiveField(group.items[0]?.key ?? activeField);
-            }}
-          >
-            {group.label}
-            {changedByGroup.get(group.id) ? (
-              <span className="mp-group-count">{changedByGroup.get(group.id)}</span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
+      <GroupNav
+        activeGroup={activeGroup}
+        changedByGroup={changedByGroup}
+        onPick={(group) => {
+          document.getElementById(`mp-group-${group.id}`)?.scrollIntoView?.({ block: 'start' });
+          setActiveField(group.items[0]?.key ?? activeField);
+        }}
+      />
 
       {config.isError ? (
         <div className="cfg-error" role="alert">
@@ -365,63 +337,21 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
         </div>
       )}
 
-      <footer className="mp-foot">
-        {(dangers.length > 0 || localError) && (
-          <div className="mp-danger">
-            {localError ? (
-              <p className="mp-danger-line">{localError}（服务端还会再校验一次）</p>
-            ) : (
-              <>
-                {dangers.map((line) => (
-                  <p className="mp-danger-line" key={line}>
-                    {line}
-                  </p>
-                ))}
-                <label className="mp-danger-ack">
-                  <input
-                    type="checkbox"
-                    checked={ack}
-                    onChange={(event) => setAck(event.target.checked)}
-                  />
-                  <span>我了解上面的影响</span>
-                </label>
-              </>
-            )}
-          </div>
-        )}
-        {notice && <p className="cfg-notice">{notice}</p>}
-        <div className="cfg-actions">
-          <span className="cfg-count">
-            {dirtyKeys.length > 0 ? `未保存 ${dirtyKeys.length} 项` : '没有改动'}
-          </span>
-          {scope === 'session' && (
-            <button
-              type="button"
-              className="ghost-btn"
-              disabled={busy || !session}
-              onClick={() => void clearSession()}
-            >
-              清空本会话覆盖
-            </button>
-          )}
-          <button
-            type="button"
-            className="ghost-btn"
-            disabled={!dirtyKeys.length}
-            onClick={() => setDraft({})}
-          >
-            放弃
-          </button>
-          <button
-            type="button"
-            className="primary-btn"
-            disabled={!dirtyKeys.length || blocked}
-            onClick={() => void save()}
-          >
-            {scope === 'session' ? '保存到本次会话' : '保存为全局默认'}
-          </button>
-        </div>
-      </footer>
+      <PanelFooter
+        dangers={dangers}
+        localError={localError}
+        ack={ack}
+        notice={notice}
+        dirtyCount={dirtyKeys.length}
+        scope={scope}
+        session={session}
+        busy={busy}
+        blocked={blocked}
+        onAck={setAck}
+        onClearSession={() => void clearSession()}
+        onDiscard={() => setDraft({})}
+        onSave={() => void save()}
+      />
     </section>
   );
 }

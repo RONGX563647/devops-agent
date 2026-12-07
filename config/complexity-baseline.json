@@ -1,25 +1,5 @@
 {
   "backend": {},
   "description": "复杂度存量基线：后端按函数记（文件 → 函数名 → 复杂度），前端按文件记（文件 → 最高认知复杂度）。只允许下降 —— 分数上升、新增超标函数，或本次改动把函数推到上限之上，都会让门禁失败。",
-  "frontend": {
-    "web/src/pages/Cost.tsx": 15,
-    "web/src/pages/Dashboard.tsx": 15,
-    "web/src/pages/Workspaces.tsx": 13,
-    "web/src/pages/delivery/components/DeployDetailPanel.tsx": 13,
-    "web/src/pages/workspaces/NewWorkspaceDialog.tsx": 29,
-    "web/src/pages/workspaces/WorkspaceDetail.tsx": 41,
-    "web/src/pages/workspaces/WorkspaceList.tsx": 14,
-    "web/src/workspace/CapabilityTab.tsx": 18,
-    "web/src/workspace/ExecutionStatus.tsx": 23,
-    "web/src/workspace/SessionSidebar.tsx": 24,
-    "web/src/workspace/SidebarSessionRow.tsx": 15,
-    "web/src/workspace/TraceInspector.tsx": 14,
-    "web/src/workspace/TraceTab.tsx": 14,
-    "web/src/workspace/Workspace.tsx": 27,
-    "web/src/workspace/capabilities/CapabilityCard.tsx": 27,
-    "web/src/workspace/settings/model/FieldRow.tsx": 15,
-    "web/src/workspace/settings/model/ModelPanel.tsx": 22,
-    "web/src/workspace/settings/providers/ProviderForm.tsx": 18,
-    "web/src/workspace/traceViews/StepRow.tsx": 17
-  }
+  "frontend": {}
 }

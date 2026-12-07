@@ -31,6 +31,66 @@ function matches(item: WorkspaceSummary, query: string): boolean {
   );
 }
 
+function UnavailableWorkspace({ error }: { error: unknown }) {
+  return (
+    <div className="wsp-offline">
+      <h1>工作区功能不可用</h1>
+      <p>
+        {errorText(error)}。确认部署已开启工作区（<code>workspaces.enabled</code>），并且后端进程是包含
+        <code>/api/workspaces/control</code> 的新版本。
+      </p>
+    </div>
+  );
+}
+
+function EmptyWorkspace({
+  localBlocked,
+  gitBlocked,
+  onCreate,
+}: {
+  localBlocked: boolean;
+  gitBlocked: boolean;
+  onCreate: (kind: SourceKind) => void;
+}) {
+  return (
+    <div className="wsp-empty">
+      <span className="wsp-empty-mark">
+        <WorkspaceMark size={22} />
+      </span>
+      <h1>让 Agent 有个固定的代码库</h1>
+      <p className="wsp-empty-lede">
+        一个工作区 = 一个代码库 + 一份长期记忆：同一工作区的会话共享记忆，会话上下文仍各自隔离。
+      </p>
+      <p className="wsp-empty-sub">选一个本地目录，或者给它一个 Git 地址。</p>
+      <div className="wsp-empty-options">
+        <button type="button" className="wsp-option" disabled={localBlocked} onClick={() => onCreate('local')}>
+          <span className="wsp-option-icon">
+            <FolderIcon size={18} />
+          </span>
+          <span className="wsp-option-title">本地目录</span>
+          <span className="wsp-option-desc">引用白名单内已有目录，不复制、不搬动</span>
+          <span className="wsp-option-foot">
+            {localBlocked ? '需要先在设置里配置白名单' : '逐级浏览后选用'}
+          </span>
+        </button>
+        <button type="button" className="wsp-option" disabled={gitBlocked} onClick={() => onCreate('git')}>
+          <span className="wsp-option-icon is-git">
+            <GitIcon size={18} />
+          </span>
+          <span className="wsp-option-title">Git 地址</span>
+          <span className="wsp-option-desc">克隆到受管目录，支持分支与凭据名</span>
+          <span className="wsp-option-foot">{gitBlocked ? '本机 git 不可用或部署已关闭' : 'https / ssh / git@'}</span>
+        </button>
+      </div>
+      <p className="wsp-empty-foot">
+        本地目录白名单在
+        <Link to="/?tab=settings&domain=workspace">「设置 · 工作区」</Link>
+        维护；白名单为空时本地导入整体不可用，这是刻意的安全默认。
+      </p>
+    </div>
+  );
+}
+
 export function Workspaces() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<WorkspaceStatus>('active');
@@ -124,14 +184,7 @@ export function Workspaces() {
 
         <main className="wsp-main">
           {featureOff ? (
-            <div className="wsp-offline">
-              <h1>工作区功能不可用</h1>
-              <p>
-                {errorText(control.error ?? list.error)}。确认部署已开启工作区（
-                <code>workspaces.enabled</code>），并且后端进程是包含
-                <code>/api/workspaces/control</code> 的新版本。
-              </p>
-            </div>
+            <UnavailableWorkspace error={control.error ?? list.error} />
           ) : activeId ? (
             <WorkspacePane
               workspaceId={activeId}
@@ -141,53 +194,7 @@ export function Workspaces() {
               }}
             />
           ) : (
-            <div className="wsp-empty">
-              <span className="wsp-empty-mark">
-                <WorkspaceMark size={22} />
-              </span>
-              <h1>让 Agent 有个固定的代码库</h1>
-              <p className="wsp-empty-lede">
-                一个工作区 = 一个代码库 + 一份长期记忆：同一工作区的会话共享记忆，会话上下文仍各自隔离。
-              </p>
-              <p className="wsp-empty-sub">选一个本地目录，或者给它一个 Git 地址。</p>
-              <div className="wsp-empty-options">
-                <button
-                  type="button"
-                  className="wsp-option"
-                  disabled={localBlocked}
-                  onClick={() => openCreate('local')}
-                >
-                  <span className="wsp-option-icon">
-                    <FolderIcon size={18} />
-                  </span>
-                  <span className="wsp-option-title">本地目录</span>
-                  <span className="wsp-option-desc">引用白名单内已有目录，不复制、不搬动</span>
-                  <span className="wsp-option-foot">
-                    {localBlocked ? '需要先在设置里配置白名单' : '逐级浏览后选用'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="wsp-option"
-                  disabled={gitBlocked}
-                  onClick={() => openCreate('git')}
-                >
-                  <span className="wsp-option-icon is-git">
-                    <GitIcon size={18} />
-                  </span>
-                  <span className="wsp-option-title">Git 地址</span>
-                  <span className="wsp-option-desc">克隆到受管目录，支持分支与凭据名</span>
-                  <span className="wsp-option-foot">
-                    {gitBlocked ? '本机 git 不可用或部署已关闭' : 'https / ssh / git@'}
-                  </span>
-                </button>
-              </div>
-              <p className="wsp-empty-foot">
-                本地目录白名单在
-                <Link to="/?tab=settings&domain=workspace">「设置 · 工作区」</Link>
-                维护；白名单为空时本地导入整体不可用，这是刻意的安全默认。
-              </p>
-            </div>
+            <EmptyWorkspace localBlocked={localBlocked} gitBlocked={gitBlocked} onCreate={openCreate} />
           )}
         </main>
       </div>

@@ -12,11 +12,10 @@ from agentscope.middleware import MiddlewareBase
 
 from devops_agent.memory import calibration, events, health
 from devops_agent.memory.runtime import MemoryRuntime, estimate_prefix_tokens
-from devops_agent.memory.short_term import STAGE_REASON, trim_messages
+from devops_agent.memory.short_term import STAGE_REASON, attach_note, is_user_turn, trim_messages
 from devops_agent.memory.summarize import normalize
 from devops_agent.memory.tokens import count_messages, estimate_tokens, message_prose, message_text
 from devops_agent.memory.tokens import default as tokenizer
-from devops_agent.memory.turns import attach_note, is_user_turn
 
 
 def _text_of(msg: Any) -> str:

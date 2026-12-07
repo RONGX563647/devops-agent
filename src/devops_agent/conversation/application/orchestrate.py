@@ -3,8 +3,11 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from typing import Any, Literal
 
+from devops_agent.config import GatewayStreamPolicy
 from devops_agent.contract import (
     FRAME_RUN_META,
     PING_FRAME,
@@ -16,7 +19,6 @@ from devops_agent.contract import (
     parked_frame,
     sse_frame,
 )
-from devops_agent.conversation.application.ending import Ending, RunLimits, decide_ending
 from devops_agent.conversation.application.input_prep import (
     load_attachments,
     prepare_input,
@@ -225,3 +227,45 @@ def _rejections(pending: Sequence[Mapping[str, Any]]) -> list[ConfirmDecision]:
         ConfirmDecision(tool_call_id=str(item.get("tool_call_id", "")), confirmed=False)
         for item in pending
     ]
+
+
+class Ending(StrEnum):
+    DONE = "done"
+    PARKED = "parked"
+    OVER_ASK_LIMIT = "over_ask_limit"
+
+
+@dataclass(frozen=True, slots=True)
+class RunLimits:
+    ask_limit: int = 3
+    park_ttl_seconds: int = 600
+    settle_rounds: int = 2
+    heartbeat_seconds: float = 15.0
+    on_counter_unavailable: Literal["reject", "park"] = "reject"
+
+    @classmethod
+    def from_policy(cls, policy: GatewayStreamPolicy) -> RunLimits:
+        return cls(
+            ask_limit=policy.ask_limit,
+            park_ttl_seconds=policy.park_ttl_seconds,
+            settle_rounds=policy.settle_rounds,
+            heartbeat_seconds=policy.heartbeat_seconds,
+            on_counter_unavailable=policy.on_counter_unavailable,
+        )
+
+    def expires_at(self, now: datetime | None = None) -> str:
+        moment = now or datetime.now(UTC)
+        return (moment + timedelta(seconds=self.park_ttl_seconds)).isoformat()
+
+
+def decide_ending(
+    *,
+    pending: Sequence[Mapping[str, Any]],
+    asks: int | None,
+    limits: RunLimits,
+) -> Ending:
+    if not pending:
+        return Ending.DONE
+    if asks is None:
+        return Ending.OVER_ASK_LIMIT if limits.on_counter_unavailable == "reject" else Ending.PARKED
+    return Ending.OVER_ASK_LIMIT if asks > limits.ask_limit else Ending.PARKED

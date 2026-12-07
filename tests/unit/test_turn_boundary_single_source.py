@@ -11,12 +11,12 @@ from pathlib import Path
 from agentscope.message import Msg, TextBlock, UserMsg
 
 from devops_agent.config.memory_policy import ShortTermPolicy
-from devops_agent.memory.short_term import trim_messages
-from devops_agent.memory.turns import (
+from devops_agent.memory.short_term import (
     INJECTED_METADATA_KEY,
     injected_note,
     is_injected,
     is_user_turn,
+    trim_messages,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +31,8 @@ def test_no_module_but_turns_constructs_injected_user_messages() -> None:
     offenders = [
         path.relative_to(ROOT).as_posix()
         for path in (ROOT / "src").rglob("*.py")
-        if path.name != "turns.py" and 'UserMsg(name="system"' in path.read_text(encoding="utf-8")
+        if path.name != "short_term.py"
+        and 'UserMsg(name="system"' in path.read_text(encoding="utf-8")
     ]
     assert offenders == []
 

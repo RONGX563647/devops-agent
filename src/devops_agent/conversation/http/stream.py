@@ -4,9 +4,8 @@ from fastapi import APIRouter, Header, Request
 from fastapi.responses import StreamingResponse
 
 from devops_agent.contract import REQUEST_ID_HEADER, SSE_HEADERS, SSE_MEDIA_TYPE
-from devops_agent.conversation.application.ending import RunLimits
 from devops_agent.conversation.application.lease import open_lease
-from devops_agent.conversation.application.orchestrate import run_turn
+from devops_agent.conversation.application.orchestrate import RunLimits, run_turn
 from devops_agent.conversation.application.ports import RuntimePort
 from devops_agent.conversation.http.payloads import RunRequest
 from devops_agent.conversation.http.request_context import (

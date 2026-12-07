@@ -85,6 +85,14 @@ gates:
     local: full
     description: 结构可维护性指数（注释不参与评分）与单类方法数，只允许上升（SPEC-0029）
 
+  - id: comment gate
+    argv: [python, scripts/check_comments.py]
+    ci: true
+    local: fast
+    staged: true
+    staged_argv: [python, scripts/check_comments.py, --staged]
+    description: 非契约注释（docstring / 行内注释）棘轮，新文件必须零注释（SPEC-0028 / SPEC-0029）
+
   - id: env read gate
     argv: [python, scripts/check_env_reads.py]
     ci: true

@@ -1,3 +1,5 @@
+"""中期（会话情景）记忆卡：版本化写入、active 读取与删除。"""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,6 +11,8 @@ from devops_agent.memory.store import MemoryStore
 
 
 class EpisodicMemory:
+    """会话中期卡片的仓储门面；版本切换的原子性由 repository 保证。"""
+
     def __init__(self, policy: EpisodicPolicy, db_path: Path | None) -> None:
         self._policy = policy
         self._store = MemoryStore(db_path)
@@ -32,6 +36,11 @@ class EpisodicMemory:
         errors: list[str] | None = None,
         source_run_ids: list[int] | None = None,
     ) -> dict[str, Any]:
+        """写一版新卡片；version 由库里已有的最大值 +1 决定。
+
+        `max_chars` 在这里生效：卡片的正文上限属于「写库前」的约束，
+        不截断的话每次注入都要为一个超长摘要重新分配预算（SPEC-0013 §18.2 M3）。
+        """
         if not text.strip():
             raise ValueError("中期卡片 text 不能为空")
         text = clip(text, self._policy.max_chars)

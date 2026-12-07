@@ -29,6 +29,7 @@ from pydantic import BaseModel
 
 from devops_agent.config import memory_policy, schema
 from devops_agent.config.environment import ENV_SPECS, EnvSpec
+from devops_agent.config.store.structure import flatten
 
 
 class ConfigClass(StrEnum):
@@ -218,7 +219,19 @@ def _walk(
     meta: DomainMeta,
     env_by_key: dict[str, EnvSpec],
 ) -> list[ConfigSpec]:
-    """把一个 pydantic 模型展开成叶子键；嵌套模型递归，其余按标量处理。"""
+    """把一个 pydantic 模型展开成叶子键。
+
+    展开规则必须与存储层**逐字一致**，否则注册表列出的键不是真正能写的键：
+
+    - 嵌套模型 → 递归（`sandbox.opensandbox.domain`）；
+    - dict 字段 → 按默认值展开成点号子键（`model.max_iters.default`），
+      与 `store.structure.flatten` 的规则相同；空 dict 不产生叶子（那是动态映射，
+      键由使用者给，无法枚举）；
+    - 列表与标量 → 一个叶子（`allowed_ports` 是一个值，不拆成 `allowed_ports.0`）。
+
+    旧实现把 dict 字段整体当一个叶子，于是注册表说 `model.max_iters`，
+    存储层却只认 `max_iters.default` —— 「哪个键能改」有两份答案。
+    """
     specs: list[ConfigSpec] = []
     for name, info in model.model_fields.items():
         key = f"{prefix}{name}"
@@ -235,23 +248,37 @@ def _walk(
                 )
             )
             continue
-        full_key = f"{domain}.{key}"
-        env = env_by_key.get(full_key)
-        specs.append(
-            ConfigSpec(
-                key=full_key,
-                cls=meta.cls,
-                domain=domain,
-                type_name=_type_name(default),
-                default=default,
-                env=env.name if env else "",
-                hot=meta.hot,
-                owner=meta.owner,
-                writable_via=meta.writable_via,
-                choices=env.choices if env else (),
-            )
-        )
+        if isinstance(default, dict):
+            # 与 flatten 同规则展开；空 dict（动态映射）不产生叶子
+            for leaf, value in flatten(default).items():
+                specs.append(_spec_for(f"{key}.{leaf}", domain, value, meta, env_by_key))
+            continue
+        specs.append(_spec_for(key, domain, default, meta, env_by_key))
     return specs
+
+
+def _spec_for(
+    key: str,
+    domain: str,
+    default: Any,
+    meta: DomainMeta,
+    env_by_key: dict[str, EnvSpec],
+) -> ConfigSpec:
+    """造一个叶子键的声明；env 关联按「域.叶子路径」查。"""
+    full_key = f"{domain}.{key}"
+    env = env_by_key.get(full_key)
+    return ConfigSpec(
+        key=full_key,
+        cls=meta.cls,
+        domain=domain,
+        type_name=_type_name(default),
+        default=default,
+        env=env.name if env else "",
+        hot=meta.hot,
+        owner=meta.owner,
+        writable_via=meta.writable_via,
+        choices=env.choices if env else (),
+    )
 
 
 def _build_registry() -> tuple[dict[str, ConfigSpec], dict[str, tuple[ConfigSpec, ...]]]:

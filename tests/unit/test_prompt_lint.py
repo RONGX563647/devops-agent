@@ -84,6 +84,24 @@ def test_real_profiles_have_no_write_claim_findings() -> None:
     assert check_write_claims(list(PROFILES.values())) == []
 
 
+# ------------------------------------------------------------ 执行能力承诺
+
+
+def test_execution_claims_match_the_engine(tmp_path: Path) -> None:
+    """档位说明说「能执行命令」，引擎就必须真的放行一条代表命令。
+
+    旧文案在 `auto` 档写「工作区内可以读写文件与执行命令」，但 `dont_ask` 把 ASK
+    转成 DENY：模型照着文案反复重试 `pytest`，把 tool budget 烧穿 —— nightly 的
+    C 赛道就是这么红的。
+    """
+    from devops_agent.permission.decide import bash_decision
+
+    for profile in PROFILES.values():
+        note = rules.policy_note(profile)
+        if "执行命令" in note or "可执行" in note:
+            assert bash_decision(profile, "pytest -q", tmp_path) != "deny", profile.key
+
+
 # ------------------------------------------------------------ P2 占位符
 
 

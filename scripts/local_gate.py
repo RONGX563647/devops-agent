@@ -94,6 +94,8 @@ def staged_files(root: Path, pattern: str) -> list[str]:
         ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         cwd=root,
         check=False,
     )
@@ -113,7 +115,16 @@ def _run(gate: Gate, argv: list[str], root: Path) -> tuple[bool, str]:
     src = str(root / "src")
     env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     try:
-        result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            argv,
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
     except OSError as exc:
         return False, f"{type(exc).__name__}: {exc}"
     output = (result.stdout or "") + (result.stderr or "")

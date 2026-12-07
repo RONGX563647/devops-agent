@@ -90,6 +90,7 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 | `dependency scan` | `python scripts/check_dependencies.py` | 依赖漏洞（基线外的新增阻断；要联网查公告库） |
 | `web lint` | `cd web && npm run lint` | ESLint |
 | `web typecheck` | `cd web && npm run typecheck` | `tsc --noEmit` |
+| `affected tests` | `python scripts/run_affected_tests.py` | 按导入图挑出受改动影响的测试并跑（挑不出就全量） |
 
 **只在 CI 跑**（本地跑不划算，别在本地补）：`quality gates (config/gates.yaml)`
 （覆盖率 / 死代码，全量 pytest 带覆盖率约 35 秒）、`complexity gate (PR diff)`
@@ -115,6 +116,17 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 > seed bundle，不是真实远端，**不要 push**；改动通过回灌 patch 交付。
 
 覆盖率门槛：任何新增源码分支都要有测试，`--cov-fail-under=80` 不得放宽。
+
+全量 pytest 要两分半，所以它不在本地门禁里（CI 才是权威）。想在 push 前就知道
+测试结果，用**按改动挑子集**：
+
+```bash
+python scripts/run_affected_tests.py            # 对比 origin/main
+python scripts/run_affected_tests.py --base HEAD  # 只看未提交改动
+```
+
+它按导入图挑出受影响的测试文件（挑不出就全量，基准分支不存在也全量 ——
+挑不出范围不等于不用跑）。改动只碰 `web/` / `docs/` 时直接跳过 Python 测试。
 
 后端行数棘轮（软 800 / 硬 1200，存量基线只能下降）与架构 / 内聚棘轮：
 

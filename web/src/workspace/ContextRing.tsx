@@ -1,16 +1,3 @@
-/** 输入框侧的上下文占用圆环 + 压缩过程时间线。
- *
- * 数据来源只有三类帧（见 api/stream）：
- *   CONTEXT_BUDGET            → 阈值与模型窗口，流开始时一次
- *   CONTEXT_COMPRESSION_START → 压缩开始，带检查前 token
- *   CONTEXT_COMPRESSION_END   → 压缩结束，带前后 token / 是否真压了 / 摘要长度
- * 另外 MODEL_CALL_END 的 input_tokens 与系统提醒里的精确 token 数也会刷新占用。
- *
- * 两个刻意的取舍：
- * 1. 没有用量数据时不画圆环 —— 画个 0% 会让人误以为上下文是空的；
- * 2. 未触发压缩的检查（compressed=false）不进时间线 —— 每次推理前都会检查一次，
- *    全画出来就是刷屏；只在「最近一次检查被跳过」时用一行小字说明。
- */
 import type { CompressionRecord } from '../types';
 import { formatClock } from './time';
 
@@ -53,9 +40,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 interface RingProps {
   tokens: number | null;
   threshold: number | null;
-  /** 模型窗口，只用于 tooltip 说明阈值是怎么来的。 */
   contextSize?: number | null;
-  /** 有压缩正在进行：环体呼吸，表示此刻数据还会变。 */
   busy?: boolean;
 }
 
@@ -64,7 +49,6 @@ export function ContextRing({ tokens, threshold, contextSize, busy = false }: Ri
   const ratio = contextRatio(tokens, threshold);
   if (ratio === null) return null;
   const tone = toneFor(ratio);
-  // 视觉上最多画满一圈，但文案与外圈颜色仍按真实比例走。
   const filled = Math.min(ratio, 1);
   const label = `上下文占用 ${formatRatio(ratio)}，${formatTokens(tokens ?? 0)} / ${formatTokens(
     threshold ?? 0,
@@ -112,7 +96,6 @@ export function visibleCompressions(records: CompressionRecord[]): CompressionRe
   return records.filter((item) => item.state !== 'skipped');
 }
 
-/** 压缩比例：压前压后都有值才给，用于「−60%」这种结论。 */
 function shrinkText(item: CompressionRecord): string {
   if (item.after === null || item.before <= 0) return '';
   const saved = 1 - item.after / item.before;
@@ -122,7 +105,6 @@ function shrinkText(item: CompressionRecord): string {
 
 interface TimelineProps {
   records: CompressionRecord[];
-  /** 折叠阈值：超过这个条数只显示最近几次，避免长会话把输入区顶走。 */
   limit?: number;
 }
 

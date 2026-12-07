@@ -1,11 +1,3 @@
-/**
- * 结论面板：把「结论 / 范围 / 原因 / 证据」四件事分开说。
- *
- * 原来一个 `insufficient` 徽标同时背了三种事实（样本不够、裁判没跑、没校准），
- * 用户只能自己猜下一步该做什么。现在逐项列出来，并且每条原因都写明它是
- * 阻断（挡住发布）还是提示（只影响可信度），点击可跳到对应赛道的失败。
- */
-
 import type { OjBatchSummary, OjCause } from '../../../types';
 import { formatCost, formatPercent, formatScore } from '../format';
 import {
@@ -19,9 +11,7 @@ import {
 
 interface Props {
   summary: OjBatchSummary;
-  /** 点原因时跳到该赛道的失败用例。 */
   onTrack?: (track: string) => void;
-  /** 点「看证据」时下钻到规则/裁判证据页签。 */
   onInspect?: (kind: 'rule' | 'judge') => void;
 }
 
@@ -58,7 +48,6 @@ function CauseList({
   );
 }
 
-/** 多次试验才显示 pass@k / pass^k：k=1 时两列恒等，摆出来只是噪音。 */
 function TrialLine({ summary }: { summary: OjBatchSummary }) {
   const kpi = summary.kpi;
   const trials = kpi.trials ?? 1;

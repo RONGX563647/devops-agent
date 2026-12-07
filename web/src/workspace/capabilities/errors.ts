@@ -1,8 +1,3 @@
-/** 能力域错误翻译：后端给 `{code, message}`，这里翻成「用户下一步该做什么」。
- *
- * 只做映射，不判断错误类型以外的业务：调用方统一 `reasonOf(err)`。
- */
-
 import { ApiError } from '../../api/http';
 
 const CODE_HINT: Record<string, string> = {
@@ -21,7 +16,6 @@ const CODE_HINT: Record<string, string> = {
   capability_invalid: '参数不合法',
 };
 
-/** 结构化 detail（`{code,message}`）翻成人话；没有命中码时回落后端 message。 */
 function describe(detail: { code?: string; message?: string } | null, status: number): string {
   const hint = CODE_HINT[detail?.code ?? ''];
   if (hint) return detail?.message ? `${hint}：${detail.message}` : hint;

@@ -1,10 +1,3 @@
-/** 左侧工作区面板：工作区 → 会话两级，会话只能挂在工作区下。
- *
- * 三条产品约束（都落在这一层，别处不再重复判断）：
- * - 新会话必须挂在工作区下：这里提供每个工作区的 +，顶栏另有全局入口；
- * - 工作区与会话都可重命名 / 归档，归档只是从默认视图收起，数据不动；
- * - 工作区接口不可用（未开启 / 老后端）时整体回落到「按时间分组」的只读列表。
- */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -51,14 +44,10 @@ export type { SessionGroup, SessionItem };
 
 interface Props {
   selected: string | null;
-  /** 正在查看的工作区本身（不是它下面的会话）；用于高亮工作区名。 */
   selectedWorkspace: string | null;
-  /** 当前未发送的草稿：只会挂在它选中的工作区底下。 */
   draft: DraftSession | null;
   onSelect: (id: string | null) => void;
-  /** 点工作区名：切到工作区视图（详情/观测/配置）。 */
   onSelectWorkspace: (workspaceId: string) => void;
-  /** 在指定工作区开新会话：归属由首轮请求携带的 workspace_id 落地。 */
   onNewInWorkspace: (workspaceId: string) => void;
 }
 
@@ -83,7 +72,6 @@ export function SessionSidebar({
   const [creating, setCreating] = useState<SourceKind | null>(null);
   const [createSeq, setCreateSeq] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  // 未归属是历史数据：默认收起，不让它把「工作区 → 会话」的层级冲掉
   const [showUnbound, setShowUnbound] = useState(false);
 
   const {
@@ -100,15 +88,12 @@ export function SessionSidebar({
     resetWidth,
   } = useSidebarWidth();
 
-  // 搜索时把每个工作区的窗口开大：只拿最近 8 条的话，早期会话搜不到等于丢了。
   const fetchLimit = query.trim() ? 50 : 8;
   const board = useQuery({
     queryKey: ['workspace-sessions', fetchLimit, showArchived],
     queryFn: () => fetchSessionBoard(fetchLimit, showArchived),
-    // 与另外两条同步：都重试一次，失败时才会在同一帧里一起报，不先闪一句「分组失败」。
     retry: (count, error) => count < 1 && isTransient(failureOf(error)),
     refetchInterval: 15_000,
-    // 搜索会换窗口大小 → 换 queryKey；沿用上一份数据，列表不在输入时闪空
     placeholderData: (previous) => previous,
   });
   const control = useQuery({
@@ -116,13 +101,9 @@ export function SessionSidebar({
     queryFn: fetchWorkspaceControl,
     retry: (count, error) => count < 1 && isTransient(failureOf(error)),
     staleTime: 30_000,
-    // 全局默认关掉了 refetchOnWindowFocus，这里又只取一次 —— 不加这一行，
-    // 一次瞬时故障就会把控制面永久判死（新建工作区按钮消失、只读提示常驻），
-    // 而且除了刷新整页没有别的恢复路径。失败态每 5s 自己回来一次。
     refetchInterval: (query) => (query.state.status === 'error' ? 5_000 : false),
   });
 
-  // 三条数据源的失败分开归因：会话列表 / 会话分组 / 工作区控制面。
   const runsFailure = runs.isError ? failureOf(runs.error) : null;
   const boardFailure = board.isError ? failureOf(board.error) : null;
   const controlFailure = control.isError ? failureOf(control.error) : null;
@@ -145,7 +126,6 @@ export function SessionSidebar({
     groups.find((group) => group.sessions.some((item) => item.id === selected))?.id ??
     null;
 
-  // 菜单与改名都是「一次只服务一行」的瞬态状态：切走就关掉，避免两行同时展开。
   useEffect(() => {
     if (!menu) return;
     function close(event: MouseEvent) {
@@ -191,7 +171,6 @@ export function SessionSidebar({
     });
   }
 
-  /** 手动重试：把几条查询一起踢一脚，别让用户去猜「刷新整页能不能好」。 */
   function retryNow() {
     void queryClient.invalidateQueries({ queryKey: ['runs'] });
     void queryClient.invalidateQueries({ queryKey: ['workspace-control'] });
@@ -233,8 +212,6 @@ export function SessionSidebar({
         />
 
         <nav className="session-nav" aria-label="工作区与会话">
-          {/* 取不到分组时不能说「还没有工作区」：那是「确实一个都没有」的结论，
-              和「这次没取到」是两件事。 */}
           <EmptyGroups
             show={groups.length === 0 && !board.isLoading && !board.isError && !workspacesOff}
             query={query}
@@ -291,7 +268,6 @@ export function SessionSidebar({
 
           {unbound.length > 0 && (
             <>
-              {/* 工作区接口不可用时这就是唯一的列表：不需要再套一层开关 */}
               {!workspacesOff && (
                 <button
                   className="session-unbound-toggle"
@@ -327,8 +303,6 @@ export function SessionSidebar({
           {!draft && selected === null && !selectedWorkspace && groups.length > 0 && !query && (
             <p className="session-hint">点工作区右侧的 + 开始新会话。</p>
           )}
-          {/* 失败原因必须写出来：只说「加载失败」，用户只能猜是后端没起、代理断了还是接口坏了。
-              几条放进同一个 alert 容器，避免多个 live region 抢着播报。 */}
           {alerts.length > 0 && (
             <div className="session-hint is-error" role="alert">
               {alerts.map((text) => (
@@ -351,7 +325,6 @@ export function SessionSidebar({
           )}
         </nav>
 
-        {/* 工作台里的全局出口：鼠标用户不必先回工作区再找这些页面 */}
         <nav className="session-global-nav" aria-label="全局导航">
           <Link to="/workspaces">工作区管理</Link>
           <Link to="/runs">运行记录</Link>
@@ -369,7 +342,6 @@ export function SessionSidebar({
             onDismiss={() => setCreating(null)}
             onCreated={(item) => {
               setCreating(null);
-              // 新建后立刻进左栏：分组与工作区列表一起失效重取。
               void queryClient.invalidateQueries({ queryKey: ['workspace-sessions'] });
               void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
               toast('工作区已创建，开始新会话');
@@ -378,7 +350,6 @@ export function SessionSidebar({
           />
         ) : null}
       </aside>
-      {/* 分隔条跨在边框上：命中区 8px，视觉只留一条 1px 线，不占主区宽度 */}
       <div
         className={`sidebar-resizer${resizing ? ' is-dragging' : ''}`}
         role="separator"

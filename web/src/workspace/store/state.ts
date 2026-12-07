@@ -1,14 +1,8 @@
-/** 会话工作台的状态中枢：模块级 Map 持有每个会话的消息与流，组件通过 useSyncExternalStore 订阅。
- *
- * 放在 React 组件之外，切换 tab / 会话 / 重挂载都不会丢消息，流也能在后台继续跑。
- */
-
 import { useCallback, useSyncExternalStore } from 'react';
 import { INITIAL_STATE, type StreamState } from '../../api/stream';
 import type { AwaitingState, ChatMessage, CompressionRecord, PermissionKey } from '../../types';
 import { loadMessages, loadPermission, saveMessages } from '../history';
 
-/** 流式过程中写盘节流，避免逐 token 打满 localStorage。 */
 const PERSIST_MS = 500;
 /** 新会话的默认档位；服务端会用 /api/permissions 的真实默认覆盖它。 */
 export const DEFAULT_PERMISSION: PermissionKey = 'workspace';
@@ -36,17 +30,11 @@ export interface SessionSnapshot {
   runId: number | null;
   error: string | null;
   modelName: string;
-  /** 本会话生效的权限档位。 */
   permission: PermissionKey;
-  /** 等待确认的挂起态；非空时发送按钮应禁用。 */
   awaiting: AwaitingState | null;
-  /** 当前上下文占用（token）；没拿到任何用量时为 null，圆环不画。 */
   contextTokens: number | null;
-  /** 触发压缩的阈值，来自 CONTEXT_BUDGET 或上下文提示。 */
   contextThreshold: number | null;
-  /** 模型窗口大小，用于把阈值换算成占用比例。 */
   contextSize: number | null;
-  /** 本会话发生过的压缩检查（含未真正压缩的 skipped 记录）。 */
   compressions: CompressionRecord[];
 }
 
@@ -57,11 +45,9 @@ export interface Entry {
   running: boolean;
   loading: boolean;
   hydrated: boolean;
-  /** 上次重建历史失败：置位后仍允许重试，避免一次抖动永久空白。 */
   hydrateFailed: boolean;
   abort: AbortController | null;
   permission: PermissionKey;
-  /** 代次：每次发起/停止 +1，旧流的回调据此丢弃，避免污染新会话。 */
   generation: number;
   persistTimer: ReturnType<typeof setTimeout> | null;
   snapshot: SessionSnapshot;
@@ -186,7 +172,6 @@ export function syncAssistant(entry: Entry): void {
 
 export type FinalizeMode = 'done' | 'error' | 'stopped';
 
-/** 结束态文案：无正文且无步骤时给一句可见占位，避免留下空气泡。 */
 function placeholderText(
   mode: FinalizeMode,
   text: string,
@@ -226,7 +211,6 @@ export function finalize(entry: Entry, mode: FinalizeMode): void {
   emit(entry);
 }
 
-/** 挂起收尾：这一轮没结束，只是停住等确认，所以不写 endedAt、不写占位文本。 */
 function finalizeParked(entry: Entry): void {
   entry.running = false;
   entry.stream = { ...entry.stream, running: false };

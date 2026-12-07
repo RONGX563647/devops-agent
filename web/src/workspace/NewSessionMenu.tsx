@@ -1,4 +1,3 @@
-/** 新建会话的工作区选择菜单：从顶栏直接选一个工作区开始，不必先去左栏找 +。 */
 import { Link } from 'react-router-dom';
 import type { WorkspaceSummary } from '../types';
 import { FolderIcon } from './SidebarIcons';

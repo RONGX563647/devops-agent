@@ -1,15 +1,3 @@
-/**
- * 网关管理（SPEC-0022 §6）：列表 + 增删改 + 探活。
- *
- * 为什么仍写 `providers.yaml` 而不是 `config.db`：里面存的是凭据**引用**，
- * 这份文件要能进 code review、要在没有数据库的环境独立工作。界面只提供
- * 「带校验的写入口」，不改变真相归属。
- *
- * 三个刻意的取舍：
- * 1. 删除默认网关时要求选接任者 —— 否则会话会指向一个不存在的家。
- * 2. 探活只读不写：拉一次上游 `/models`，回状态与耗时。
- * 3. 保存后重排文件（注释按模板重建），页面明确告知 —— 不假装能保留手写注释。
- */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {

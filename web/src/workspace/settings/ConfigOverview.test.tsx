@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 配置总览（SPEC-0027）：一张表回答「这个值哪来的、写在哪、谁能改」。
- *
- * 断言的是**契约**而不是像素：语义化表格（有 caption / scope）、来源列、
- * 密钥脱敏、筛选与搜索真的过滤了行。
- */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

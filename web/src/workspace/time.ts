@@ -32,7 +32,6 @@ export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
   if (ms < HOUR) return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
-  // 超过一小时后不再堆分钟：5471m52s 读不出「到底是几小时」。
   if (ms < DAY) {
     const hours = Math.floor(ms / HOUR);
     const minutes = Math.round((ms % HOUR) / 60_000);
@@ -46,11 +45,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** ISO → 相对时间（刚刚 / 12 分钟前 / 3 小时前 / 5 天前 / 2 个月前）。
- *
- * 超过一年的旧记录直接给日期：`400 天前` 这种读数对判断「这工作区还活着吗」没有帮助。
- * 未来时间（时钟偏差）按「刚刚」处理，不出现负数。
- */
+/** ISO → 相对时间（刚刚 / 12 分钟前 / 3 小时前 / 5 天前 / 2 个月前）。 */
 export function formatAgo(value?: string | number | null, now: Date = new Date()): string {
   const date = toDate(value);
   if (!date) return '—';
@@ -64,11 +59,7 @@ export function formatAgo(value?: string | number | null, now: Date = new Date()
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** ISO → 侧栏用的极简相对时间：刚刚 / 3分 / 5时 / 2天 / 4月 / 2025-01-02。
- *
- * 侧栏每行右侧只留 5~6 个字符，`5 天前` 这种带空格的说法会把标题挤窄；
- * 精度只到「帮助判断新近」，不是精确时长。
- */
+/** ISO → 侧栏用的极简相对时间：刚刚 / 3分 / 5时 / 2天 / 4月 / 2025-01-02。 */
 export function formatAgoShort(value?: string | number | null, now: Date = new Date()): string {
   const date = toDate(value);
   if (!date) return '';

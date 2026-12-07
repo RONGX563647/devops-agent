@@ -165,6 +165,25 @@ def test_web_export_jsdoc_exempts_block_form_only(tmp_path: Path) -> None:
     assert list(found.values()) == [[(2, "// 解释")]]
 
 
+@pytest.mark.skipif(not WEB_PROBE_READY, reason="需要 node 与 web/node_modules/typescript")
+def test_web_comment_marker_inside_template_literal_is_ignored(tmp_path: Path) -> None:
+    source = _write(
+        tmp_path / "links.ts",
+        (
+            "export function join(scheme: string, host: string): string {\n"
+            "  const base = `${scheme}//${host}`;\n"
+            "  const filled = `${base}/* ${scheme} */`;\n"
+            "  return filled;\n"
+            "}\n"
+            "// 解释\n"
+            "export const one = 1;\n"
+        ),
+    )
+    found = comments.web_hits([source], required=True)
+    assert found is not None
+    assert list(found.values()) == [[(6, "// 解释")]]
+
+
 def test_web_scan_without_typescript_is_optional(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

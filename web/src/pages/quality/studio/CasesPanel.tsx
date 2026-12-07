@@ -1,9 +1,3 @@
-/**
- * 题库面板：列出「仓库 + 本地覆盖层」合并后的用例，点开即可改。
- *
- * 列表里一定要标来源：分不清「这条是我改过的」和「这条是原版」时，用户会反复
- * 改同一条用例并怀疑没生效。`overlay` 徽标 + 顶部计数就是为此。
- */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchOpenJudgeLibrary } from '../../../api/client';

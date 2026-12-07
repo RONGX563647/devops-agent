@@ -8,7 +8,6 @@ function user(id: string, text: string, at: string): ChatMessage {
   return { id, role: 'user', text, at, steps: [] };
 }
 
-/** 一份已解析完成的附件：轨迹只关心名字与体积，正文留在服务端。 */
 const uploaded: Attachment = {
   id: 'a1b2c3d4e5f60718',
   name: 'run.log',
@@ -66,7 +65,6 @@ describe('turnsFromMessages', () => {
     expect(turns[0].index).toBe(1);
     expect(turns[0].question).toBe('为什么部署失败？');
     expect(turns[0].tools).toBe(1);
-    // lifecycle 不作为轨迹条目；工具 + 正文
     expect(turns[0].items.map((item) => item.kind)).toEqual(['tool', 'text']);
     expect(turns[0].items[0]).toMatchObject({
       title: 'bash',
@@ -75,7 +73,6 @@ describe('turnsFromMessages', () => {
       result: 'timeout',
     });
     expect(turns[0].endedAt).toBe(new Date('2026-11-23T10:00:05.000Z').getTime());
-    // 第一步耗时 = 下一步时间 - 当前时间（工具 1s 后是正文）
     expect(turns[0].items[0].durationMs).toBe(4000);
     expect(turns[1].steps).toBe(1);
   });
@@ -133,7 +130,6 @@ describe('turnsFromMessages', () => {
         ],
       },
     ]);
-    // 解析不是异常：引用取不到只降级，不把整轮判失败
     expect(turns[0].failed).toBe(false);
     expect(turns[0].items.map((item) => item.kind)).toEqual(['parse', 'text']);
     expect(turns[0].items[0].stages).toHaveLength(3);
@@ -234,7 +230,6 @@ describe('记忆泳道', () => {
   });
 
   it('两轮出现同名记忆步骤时，步骤 id 与泳道 id 都不重复', () => {
-    /** 真实流里记忆步骤按「单轮内帧序号」编号，两轮撞出同一个 id 是常态。 */
     const memoryStep = (at: string, endedAt: string) => ({
       id: 'memory:MEMORY_RETRIEVE_END:7',
       kind: 'memory' as const,
@@ -269,7 +264,6 @@ describe('记忆泳道', () => {
     const lanes = buildLanes(turns);
     expect(lanes.memory).toHaveLength(2);
     expect(new Set(lanes.memory.map((span) => span.id)).size).toBe(2);
-    // 点泳道块要选中自己那一轮：stepId 必须指回本轮的步骤 id
     expect(lanes.memory.map((span) => span.stepId)).toEqual(
       turns.map((turn) => turn.items[0].id),
     );
@@ -298,7 +292,6 @@ describe('记忆泳道', () => {
         endedAt: '2026-11-23T10:00:03.000Z',
         steps: [call('t1', '2026-11-23T10:00:01.000Z', '2026-11-23T10:00:03.000Z')],
       },
-      // 用户一小时后才回话：这一段空档不该出现在泳道上
       user('u2', '第二问', '2026-11-23T11:00:00.000Z'),
       {
         id: 'a2',
@@ -311,14 +304,12 @@ describe('记忆泳道', () => {
     ]);
     const lanes = buildLanes(turns);
     expect(lanes.tool).toHaveLength(2);
-    // 第一段 2s + 第二段 4s 紧挨着：起点接在前一段的结束上
     expect(lanes.tool[1].start - lanes.tool[0].end).toBe(0);
     expect(lanes.tool[1].end).toBe(6_000);
   });
 });
 
 describe('traceStats 缓存口径', () => {
-  /** cache 省略 = 模型没回传这个字段，与「回传了 0」必须区分开。 */
   const modelStep = (id: string, at: string, tokensIn: number, cache?: number) => ({
     id,
     kind: 'model' as const,
@@ -351,7 +342,6 @@ describe('traceStats 缓存口径', () => {
     ]);
     const stats = traceStats(turns, buildLanes(turns));
     expect(stats.cacheRate).toBeCloseTo(9216 / 12705, 3);
-    // 首枪必然是冷读：单独给数，才不会被当成「缓存失效」
     expect(stats.firstCallRate).toBe(0);
   });
 
@@ -375,7 +365,6 @@ describe('traceStats 缓存口径', () => {
 });
 
 describe('计时口径与三个视图的数据', () => {
-  /** 一轮：10s 模型 + 2s 工具 + 最终正文。 */
   const timedTurn = () =>
     turnsFromMessages([
       user('u1', '为什么部署失败？', '2026-11-23T10:00:00.000Z'),
@@ -420,7 +409,6 @@ describe('计时口径与三个视图的数据', () => {
       durationMs: 10_000,
       source: 'measured',
     });
-    // 最终正文是合成行：读答案用，不参与耗时排名
     expect(turn.items.find((item) => item.title === '模型输出')?.synthetic).toBe(true);
   });
 
@@ -454,7 +442,6 @@ describe('计时口径与三个视图的数据', () => {
           },
         ],
       },
-      // 用户隔了 1 分钟才发下一条：墙钟要涨，实测不该涨
       user('u2', 'q2', '2026-11-23T10:01:03.000Z'),
     ]);
     const stats = traceStats(turns, buildLanes(turns));

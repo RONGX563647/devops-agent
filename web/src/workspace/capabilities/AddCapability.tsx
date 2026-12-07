@@ -1,10 +1,3 @@
-/** 「添加能力」面板：MCP 表单 / 技能 zip 或路径 / 链接一键装。
- *
- * 三条路对应三个后端入口（`POST /capabilities`、`/skills/import`、`/links/import`），
- * 不合成一个万能表单：三者字段几乎不重叠，合成只会靠 `if` 拼出一堆互斥输入。
- * 默认 mode 选 MCP，因为这是唯一必须手填的一项；技能与链接都是给个地址就行。
- */
-
 import { useState, type FormEvent } from 'react';
 import {
   createMcp,
@@ -47,7 +40,6 @@ const EMPTY_MCP: McpForm = {
   env: '',
 };
 
-/** `KEY=VALUE` 一行一个；值里可以有 `=`（比如 base64），只按第一个切。 */
 function parsePairs(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of text.split('\n')) {
@@ -77,7 +69,6 @@ function toDraft(form: McpForm): McpDraft {
   };
 }
 
-/** 表单级预校验：只挡「必然失败」的提交，配置对不对交给后端探测。 */
 function invalidOf(form: McpForm): string {
   if (!form.name.trim()) return '先给这个 MCP 起个名字';
   if (form.transport === 'stdio' && !form.command.trim()) return 'stdio 传输必须填启动命令';

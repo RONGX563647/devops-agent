@@ -1,7 +1,3 @@
-/** 交付控制台的原生 <dialog>：焦点、Esc、顶层与背景 inert 交给浏览器。
- *
- * jsdom / 老浏览器没有 showModal 时退回 open 属性，样式仍可按 [open] 显示。
- */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 interface Props {
@@ -9,7 +5,6 @@ interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  /** 固定在弹窗底部、不随正文滚动的操作区。 */
   footer?: ReactNode;
   wide?: boolean;
 }

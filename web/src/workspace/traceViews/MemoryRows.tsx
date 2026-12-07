@@ -1,9 +1,3 @@
-/** 记忆视图：把检索 / 裁剪 / 压缩 / 写入摊成一条独立轨迹。
- *
- * 记忆动作混在轮次里时最容易被忽略（几毫秒一条，夹在几十条工具调用中间），
- * 但它们决定了「模型这一轮到底看见了什么」，所以单独成页。
- */
-
 import type { TraceStep, TraceTurn } from '../../types';
 import { formatDuration } from '../time';
 import { Highlight, matchesStep } from './Highlight';
@@ -13,7 +7,6 @@ interface Row {
   turnIndex: number;
 }
 
-/** 记忆动作按标签归类：检索 / 裁剪 / 压缩 / 写入 / 装配。 */
 function kindOf(step: TraceStep): string {
   const [head] = step.title.split(' · ');
   return head || '记忆';

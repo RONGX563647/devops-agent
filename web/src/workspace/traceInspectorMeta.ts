@@ -12,10 +12,6 @@ export function isThinking(step: TraceStep): boolean {
   return step.kind === 'text' && step.title === '思考';
 }
 
-/** 面板按这一步「真的有什么」出页签：思考没有入参，输出没有 Schema，工具没有正文。
- *
- * 「上下文」常驻在概述之后：它说的是模型这一轮手里有什么，与选中哪一步无关。
- */
 function resultLabel(step: TraceStep): string | null {
   if (step.diff) return '改动';
   if ((step.stages?.length ?? 0) > 0) return '阶段';

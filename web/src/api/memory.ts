@@ -1,5 +1,3 @@
-/** 记忆效果评测接口：批次列表、批次内的用例。只读，触发批次仍走 CLI。 */
-
 import type { MemoryBatch, MemoryBatchList, MemoryCaseList } from '../types';
 import { getJson } from './http';
 

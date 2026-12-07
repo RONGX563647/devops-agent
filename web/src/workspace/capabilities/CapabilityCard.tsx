@@ -1,10 +1,3 @@
-/** 单条能力的卡片：开关、探测、会话覆盖与删除都在这里。
- *
- * 折叠不用 `<details>`：`<summary>` 里塞开关/按钮会让焦点与朗读都乱掉
- * （accordion 指南明确反对），所以改成「展开按钮 + aria-controls 区域」。
- * 开关是悲观更新：`enable` 先探测，成功才翻转；失败写回错误并提示。
- */
-
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -47,10 +40,8 @@ export function healthTone(health: string): string {
 
 interface CardProps {
   item: CapabilityItem;
-  /** 本会话是否生效（三重闸门之后的结果）。 */
   effective: boolean;
   session: string | null;
-  /** `pane` 用于右侧详情：常开、不渲染折叠按钮；默认是列表里的折叠卡。 */
   variant?: 'card' | 'pane';
 }
 
@@ -167,7 +158,6 @@ export function CapabilityCard({ item, effective, session, variant = 'card' }: C
   const override = session
     ? item.bindings.find((entry) => entry.scope === 'session' && entry.scope_id === session)
     : undefined;
-  // 详情要读磁盘（SKILL.md 正文、文件大小），只在展开时才拉。
   const detail = useQuery({
     queryKey: ['capability-detail', item.id],
     queryFn: () => fetchCapabilityDetail(item.id),
@@ -191,7 +181,6 @@ export function CapabilityCard({ item, effective, session, variant = 'card' }: C
     () => clearCapabilityBinding(item.id, 'session', session ?? ''),
     (next) => `${next.name} 已恢复跟随全局`,
   );
-  // 删除前先停用：后端只在「还在用」时 409，用户不必自己记得这个顺序。
   const remove = useCapabilityWrite(
     async () => {
       if (item.enabled) await setCapabilityEnabled(item.id, false);

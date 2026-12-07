@@ -1,4 +1,3 @@
-/** 设置页测试共用的数据形状。只有构造器，没有断言。 */
 import type {
   ConfigDomain,
   ConfigIndex,

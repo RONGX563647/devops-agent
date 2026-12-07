@@ -1,12 +1,9 @@
-/** 助手消息：已完成的过程在正文上方，仍在进行的步骤在正文下方。 */
-
 import type { ChatMessage } from '../../types';
 import { toast } from '../../components/Toast';
 import { Markdown } from '../Markdown';
 import { StepList } from '../StepRow';
 import { formatClock } from '../time';
 
-/** 复制正文；返回是否成功，交给调用方给反馈。 */
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard?.writeText(text);
@@ -27,9 +24,6 @@ export function AssistantMessage({
   onRetry: (message: ChatMessage) => void;
 }) {
   const hasAnswer = Boolean(message.text) || Boolean(message.error);
-  // 按每条步骤自己的状态分栏，而不是整段跟着 live 一起搬：
-  // 已完成的思考/调用归档到正文上方，仍在进行中的留在正文下方贴着输入区。
-  // 运行结束时 finishRunningSteps 会把 running 收尾，整段自然回到上方。
   const settled = message.steps.filter((step) => step.state !== 'running');
   const active = message.steps.filter((step) => step.state === 'running');
   const settledSteps = settled.length > 0 ? <StepList steps={settled} label="已完成过程" /> : null;

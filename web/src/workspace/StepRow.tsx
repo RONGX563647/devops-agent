@@ -1,9 +1,7 @@
-/** 过程时间线：每种事件一行，工具/异常可点开看完整入参与返回。 */
 import { useState } from 'react';
 import type { ParseStage, ProcessEntry } from '../types';
 import { formatClock } from './time';
 
-/** 状态文案：一行右侧只留最短的一个词。 */
 const STATE_TEXT: Record<ProcessEntry['state'], string> = {
   running: '执行中',
   success: '完成',
@@ -16,13 +14,11 @@ export function summarize(detail: string, max: number = 64): string {
   return line.length > max ? `${line.slice(0, max)}…` : line;
 }
 
-/** 工具 / 控制 / 异常：› 类型 · 摘要 …… 状态，点开在下方贴返回。 */
 function ExpandableStep({ step }: { step: ProcessEntry }) {
   const [open, setOpen] = useState(step.kind === 'error');
   const args = (step.args ?? '').trim();
   const result = (step.result ?? '').trim();
   const legacy = step.detail.trim();
-  // 入参与返回分字段存放；旧数据只有 detail，保持原样兼容。
   const summarySource = args || legacy || result;
   const hasDetail = Boolean(args || result || legacy);
   const clock = formatClock(step.at);
@@ -81,7 +77,6 @@ function ExpandableStep({ step }: { step: ProcessEntry }) {
   );
 }
 
-/** 思考：左侧竖线 + 小圆点 + 字数，默认收起；正文到达后不再占位。 */
 function ThinkingStep({ step }: { step: ProcessEntry }) {
   const live = step.state === 'running';
   return (
@@ -105,10 +100,8 @@ export function stageMetric(stage: ParseStage): string {
   return `${stage.ms}ms`;
 }
 
-/** 输入解析：一行总账 + 折叠的阶段明细，只列真正生效的处理。 */
 function ParseStep({ step }: { step: ProcessEntry }) {
   const stages = step.parseStages ?? [];
-  // 无改动且没出错的阶段不展示——「没做什么」不该占一行
   const visible = stages.filter(
     (stage) => stage.changed || stage.status === 'error' || stage.failed > 0,
   );
@@ -151,7 +144,6 @@ function ParseStep({ step }: { step: ProcessEntry }) {
   );
 }
 
-/** 正式正文已由 Markdown 渲染，这里只留一个“正文输出”标记，不重复贴全文。 */
 function TextStep({ step }: { step: ProcessEntry }) {
   return (
     <div className="step-row" data-kind="text">
@@ -166,7 +158,6 @@ function TextStep({ step }: { step: ProcessEntry }) {
   );
 }
 
-/** 生命周期与模型调用：读作运行日志，比步骤更弱一档。 */
 function LogStep({ step }: { step: ProcessEntry }) {
   return (
     <div className="step-log" data-kind={step.kind}>
@@ -184,11 +175,7 @@ export function StepRow({ step }: { step: ProcessEntry }) {
   return <ExpandableStep step={step} />;
 }
 
-/** 一组过程行：默认折叠，摘要行仍显示最新一步在干什么。
-
-调用方按步骤状态把一组拆成「已完成」「进行中」两栏——定稿的归档到正文
-上方，还在跑的留在正文下方。两组各自折叠，想看明细点摘要即可。
-*/
+/** 一组过程行：默认折叠，摘要行仍显示最新一步在干什么。 */
 export function StepList({
   steps,
   live = false,
@@ -200,8 +187,6 @@ export function StepList({
 }) {
   if (steps.length === 0) return null;
   const last = steps[steps.length - 1];
-  // 折叠行只放「人能读的一句」：工具返回的 JSON 摘要铺在这里会变成一串引号大括号，
-  // 结构化结果点开再看，别占着摘要位置。
   const detail = last.detail?.trim() ?? '';
   const readable = detail.length > 0 && !/^[[{]/.test(detail);
   const latest = readable ? `${last.label} · ${detail}` : last.label;

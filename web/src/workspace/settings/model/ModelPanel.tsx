@@ -1,14 +1,3 @@
-/**
- * 模型参数页（SPEC-0022 §7）：三栏 + 保存范围 + 预设。
- *
- * 与旧抽屉的四处变化：
- * 1. 从 `<dialog>` 搬进设置页：可以深链（`?tab=settings&section=model&field=top_p`）、
- *    可以边看右栏说明边改，不再遮住对话。
- * 2. 保存范围做成显式分段控件。「本次会话 / 全局默认」原来藏在两个按钮的主次里，
- *    实测 30 个会话只有 2 条会话覆盖 —— 说明主次被读反了。
- * 3. 右栏常驻说明 + 实时影响：数字来自 `POST /api/model-config/preview`（300ms 防抖）。
- * 4. 预设把参数组合翻译成意图，只填草稿、仍需手动保存。
- */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -88,11 +77,8 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<ModelPreview | null>(null);
-  // 危险改动（换模型 / 改窗口 / 放大重试）要人先看清后果再落盘。抽屉版有这个闸，
-  // 迁移时不能顺手丢掉：它挡的不是误触，而是「不知道自己在改什么」。
   const [ack, setAck] = useState(false);
   const [activeField, setActiveField] = useState(initialField || 'context_size');
-  // 右栏说明可以收起：三栏在窄屏/专注编辑时是噪声，按钮常驻、鼠标可点。
   const [showDoc, setShowDoc] = useState(true);
   const activeGroup = groupOf(activeField);
   const catalog = useCatalog();
@@ -133,9 +119,6 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
 
   useEffect(() => onDirtyChange(dirtyKeys.length > 0), [dirtyKeys.length, onDirtyChange]);
 
-  // 预览：草稿变了才发，300ms 防抖；失败静默（右栏退回已保存的口径）。
-  // 清空草稿时不在这里 setState —— 用下面的 `shownPreview` 派生，否则一次
-  // 草稿清空会多一轮渲染（React 也不允许在 effect 里同步 setState）。
   useEffect(() => {
     if (!config.data || dirtyKeys.length === 0) return undefined;
     const timer = window.setTimeout(() => {
@@ -146,7 +129,6 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
     return () => window.clearTimeout(timer);
   }, [draft, dirtyKeys.length, scopeArg, config.data]);
 
-  // 深链定位：`field` 参数只消费一次，之后滚动跟随用户点击
   useEffect(() => {
     const key = pendingField.current;
     if (!key || !config.data) return;
@@ -165,7 +147,6 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
 
   function patch(change: ModelPatch) {
     setDraft((prev) => ({ ...prev, ...change }));
-    // 草稿又变了：上一次的「我了解了」不再覆盖新的改动
     setAck(false);
     setNotice('');
   }
@@ -174,7 +155,6 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
     setAck(false);
     const overrides = (config.data as SessionModelConfig | undefined)?.overrides ?? {};
     if (scope === 'session' && overrides[key as keyof ModelValues] !== undefined) {
-      // 会话覆盖：发 null 才是「删掉这条覆盖」，不是写回继承值
       setDraft((prev) => ({ ...prev, [key]: null }));
       return;
     }
@@ -188,7 +168,6 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
   async function save() {
     if (!config.data) return;
     if (blocked) {
-      // 按钮已经是 disabled，这里只兜住键盘回车/程序化点击
       if (localError) setNotice(`先修正取值：${localError}`);
       return;
     }
@@ -245,7 +224,6 @@ export function ModelPanel({ session, initialField, onDirtyChange }: Props) {
   }
 
   const sources = (config.data?.sources ?? {}) as Record<string, ModelSource>;
-  // 没有草稿就没有「预览值」：上一次的预览结果留着也不能用
   const shownPreview = dirtyKeys.length > 0 ? preview : null;
   const fieldError = shownPreview?.errors.find((item) => item.field === activeField)?.reason;
   const activeDoc = docFor(activeField, labelOf(activeField));

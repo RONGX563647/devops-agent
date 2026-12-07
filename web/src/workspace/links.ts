@@ -1,9 +1,7 @@
 /** 输入框里的链接识别：纯前端实时解析，不额外请求后端。 */
 
 export interface ExtractedLink {
-  /** 规范化后的可打开地址（已去掉 git 后缀与句末标点）。 */
   url: string;
-  /** 芯片上展示的短文本：GitHub 显示 owner/repo，其余显示域名 + 路径。 */
   label: string;
   kind: 'github' | 'web';
 }
@@ -11,11 +9,8 @@ export interface ExtractedLink {
 /** 一次最多展示几条：再多就把输入区挤成链接列表了。 */
 export const MAX_LINKS = 5;
 
-/** git 引用（git@host:owner/repo.git）先于普通 URL 匹配，去重时优先级更高。 */
 const GIT_REF = /\bgit@([\w.-]+):([\w./~-]+)/g;
-/** 带协议的链接；排除空白、引号与尖括号等明显不属于 URL 的字符。 */
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi;
-/** 省略协议的 GitHub 仓库地址（github.com/owner/repo）。 */
 const BARE_GITHUB = /\bgithub\.com\/[\w.-]+\/[\w.-]+/gi;
 
 const TRAILING_PUNCT = /[.,;:!?，。；：！？、"'”’）》】]+$/;
@@ -68,12 +63,7 @@ function labelFor(link: Normalized): string {
   return `${link.host}${parsed.pathname === '/' ? '' : parsed.pathname}`;
 }
 
-/**
- * 从输入文本里抽取链接。
- *
- * 顺序即优先级：git 引用 → 带协议 URL → 省略协议的 GitHub 地址；
- * 同一个目标只保留第一次出现的那条，因此 git 引用会压过等价 URL。
- */
+/** 从输入文本里抽取链接。 */
 export function extractLinks(text: string, max: number = MAX_LINKS): ExtractedLink[] {
   const found: ExtractedLink[] = [];
   const seen = new Set<string>();

@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 健康分面板单测：分数必须配「为什么」与「值不值得信」。
- *
- * 覆盖三种真实情况：证据齐全、某维度缺证据（显示 —）、严重超预算。
- */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HealthPanel } from './HealthPanel';
@@ -58,11 +53,9 @@ function makeHealth(overrides: Partial<RunHealth> = {}): RunHealth {
 }
 
 describe('HealthPanel', () => {
-  // 没开 globals，RTL 不会自动清理：不清就会读到上一个用例残留的 DOM
   afterEach(cleanup);
 
   beforeEach(() => {
-    // recharts 的 ResponsiveContainer 需要 ResizeObserver，jsdom 没有
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
@@ -74,7 +67,6 @@ describe('HealthPanel', () => {
     render(<HealthPanel health={makeHealth()} />);
     expect(screen.getByText('总分 66.7')).toBeTruthy();
     expect(screen.getByText('D')).toBeTruthy();
-    // 覆盖度 75%、置信度 78% 都要露出来，否则读者会以为这是全量信号
     expect(screen.getByText('75%')).toBeTruthy();
     expect(screen.getByText('78%')).toBeTruthy();
     expect(screen.getByText('v2')).toBeTruthy();
@@ -82,10 +74,8 @@ describe('HealthPanel', () => {
 
   it('缺证据的维度显示 — 而不是 0 分', () => {
     render(<HealthPanel health={makeHealth()} />);
-    // 雷达轴的标签与明细列表同名，这里只在明细列表里查
     const list = within(screen.getByRole('list', { name: '维度明细' }));
     expect(list.getByText('效果质量')).toBeTruthy();
-    // 「—」出现两次：维度值 + 扣分项的 delta 为 0；关键是**没有**变成 0 分
     expect(list.getAllByText('—').length).toBeGreaterThan(0);
     expect(list.queryByText('0')).toBeNull();
     expect(

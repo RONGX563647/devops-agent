@@ -1,5 +1,3 @@
-/** 流式状态与步骤折叠的公共原子操作。 */
-
 import type {
   AwaitingState,
   CompressionRecord,
@@ -13,27 +11,17 @@ export interface StreamState {
   steps: ProcessEntry[];
   inputTokens: number;
   outputTokens: number;
-  /** 命中前缀缓存的输入 token，用于底部遥测栏的缓存命中率。 */
   cacheInputTokens: number;
-  /**
-   * 当前上下文占用（token）：取最近一次模型调用回传的 prompt 大小。
-   * 这是「窗口里现在有多少」的实测值，不是本轮累计消耗 —— 两者差一个数量级。
-   */
   contextTokens: number | null;
-  /** 触发压缩的阈值（默认 0.8 × 窗口 = 102400），由 CONTEXT_BUDGET 下发。 */
   contextThreshold: number | null;
-  /** 模型窗口大小，用于显示「103k / 128k 窗口」。 */
   contextSize: number | null;
-  /** 已发生的上下文压缩记录，按时间正序；只保留真正压过的。 */
   compressions: CompressionRecord[];
   runId: number | null;
   error: string | null;
   modelName: string;
   startedAt: string | null;
   endedAt: string | null;
-  /** 已接收事件数（只计数，不再累积整个事件数组，避免逐 token O(n²) 复制）。 */
   eventCount: number;
-  /** 等待确认的挂起态；非空表示这一轮还没结束，只是停住了。 */
   awaiting: AwaitingState | null;
 }
 

@@ -1,4 +1,3 @@
-/** 成本 / 性能：token 按模型分账，首 token 与工具耗时单独看，单价可配。 */
 import { useQuery } from '@tanstack/react-query';
 import {
   Bar,
@@ -14,17 +13,14 @@ import { MetricCard } from '../components/MetricCard';
 import { Skeleton } from '../components/Skeleton';
 import { formatDuration } from '../workspace/time';
 
-/** 毫秒 → 可读；没有样本时给「—」，不把缺失显示成 0。 */
 function ms(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : formatDuration(value);
 }
 
-/** 千分位：token 动辄七位数，不分隔根本数不清。 */
 function num(value: number): string {
   return value.toLocaleString('zh-CN');
 }
 
-/** 成本：未配置单价时返回 null，由调用方显示「未配置」而不是 ¥0.00。 */
 function money(cost: number | null | undefined, currency: string): string | null {
   if (cost === null || cost === undefined) return null;
   const symbol = currency === 'CNY' ? '¥' : `${currency} `;
@@ -100,7 +96,6 @@ function ModelCostTable({ models, currency }: { models: ModelCostRow[]; currency
 }
 
 interface Props {
-  /** 工作区视图传入：成本只统计该工作区；Standalone 路由不传，保持全局口径。 */
   workspaceId?: string | null;
 }
 

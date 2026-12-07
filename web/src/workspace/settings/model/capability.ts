@@ -1,11 +1,3 @@
-/** 能力来源、匹配方式、模型规模的文案与纯函数。
- *
- * 单独成文件的两个理由：
- * 1. 「这个数字从哪来」要能被单测直接断言，不该埋在组件里；
- * 2. 后端将来新增来源时，界面必须降级成「未知来源」而不是白屏或 `undefined`
- *    ——正是 A44 要守的那条线。
- */
-
 import type { MatchKind, ModelCapability, ModelValues, ProviderModel } from '../../../types';
 import { formatTokens } from '../../ContextRing';
 
@@ -16,7 +8,6 @@ export const SOURCE_LABEL: Record<string, string> = {
   yaml: '配置文件',
   env: '环境变量',
   'framework-default': '未配置',
-  // 能力合并没有「人填过」这回事：来源说的是「这个数字怎么查出来的」
   calibrated: '校准表',
   discovered: '网关声明',
   card: '内置卡',
@@ -25,7 +16,6 @@ export const SOURCE_LABEL: Record<string, string> = {
 /** 认不出来的来源。刻意不是空串：空串看起来像「没有来源」，而这里是有来源但看不懂。 */
 export const UNKNOWN_SOURCE = '未知来源';
 
-/** 来源的一句话解释：徽标只有两个字，悬停时才说得清它意味着什么。 */
 const SOURCE_HINT: Record<string, string> = {
   session: '只影响本次会话，换会话失效',
   stored: '写在部署默认里，所有会话共享',
@@ -47,7 +37,6 @@ export function sourceHint(source: string | undefined | null): string {
   return SOURCE_HINT[source] ?? `这个来源本界面还不认识（${source}），值仍按后端给的显示`;
 }
 
-/** 来源是否可信到「不用提示校准」：与后端 `_CONTEXT_TRUSTED` 同一套判断。 */
 const TRUSTED = new Set(['session', 'stored', 'calibrated', 'discovered', 'card']);
 
 export function sourceNeedsCalibration(source: string | undefined | null): boolean {
@@ -67,7 +56,6 @@ export function matchLabel(matchedBy: string | undefined | null): string {
   return MATCH_LABEL[matchedBy] ?? matchedBy;
 }
 
-/** 卡里的模型状态：`active` 之外的值都在提示「这个模型该换了」。 */
 const STATUS_LABEL: Record<string, string> = {
   active: '可用',
   deprecated: '已弃用',
@@ -104,8 +92,6 @@ export function activeProvider(values: Pick<ModelValues, 'provider'> | null, fal
   return values?.provider || fallback;
 }
 
-/** 七种失败各给一句人话 + 下一步做什么。表驱动是为了让「加一种状态」只改一处，
- * 也免得一个 switch 把圈复杂度顶到上限。 */
 const DISCOVERY_FAILURE: Record<string, string> = {
   not_configured: '这个网关没配 key，取不到模型列表',
   unauthorized: 'key 被网关拒绝（401/403）：检查环境变量里的 key 是否过期',
@@ -116,11 +102,7 @@ const DISCOVERY_FAILURE: Record<string, string> = {
   malformed: '返回内容不是预期的模型列表格式',
 };
 
-/** 发现结果状态码 → 一句人话，并给出「下一步做什么」。
- *
- * 七码与后端一致。失败不弹窗、不拦保存：面板能打开就意味着「现在这个模型仍可用」，
- * 只是列表没刷新。
- */
+/** 发现结果状态码 → 一句人话，并给出「下一步做什么」。 */
 export function discoveryText(code: string, total: number, stale: boolean): string {
   const suffix = stale ? '（显示的是上次成功的结果）' : '';
   if (code === '' || code === 'ok') {

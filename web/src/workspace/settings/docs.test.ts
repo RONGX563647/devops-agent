@@ -1,11 +1,3 @@
-/**
- * 参数文案的覆盖棘轮（SPEC-0022 §8.1 / A-14）。
- *
- * 两个方向都要管：
- * - 模型参数页展示的 16 个键**必须**有四段式文案 —— 少一个就会出现「读列名」；
- * - 运行策略里还没写的键登记在 `fallback-allowlist.json`，`budget` 与条目数
- *   必须严格相等：补了文案就得删条目并减 budget，只减不增才叫棘轮。
- */
 import { describe, expect, it } from 'vitest';
 import allowlist from './fallback-allowlist.json';
 import { PARAM_DOCS, docFor } from './docs';
@@ -55,7 +47,6 @@ describe('兜底与棘轮', () => {
     expect(doc.title).toBe('brand new knob');
     expect(doc.what).toContain('memory.brand_new_knob');
     expect(doc.impact.length).toBeGreaterThan(0);
-    // 调用方可以指定更好的标题（模型页用分组里的 label）
     expect(docFor('memory.brand_new_knob', '新开关').title).toBe('新开关');
   });
 

@@ -1,5 +1,3 @@
-/** 工作区页内联图标：统一 16 视窗、1.4 描边、currentColor，不引图标库。 */
-
 type IconProps = { size?: number };
 
 function base(size: number) {

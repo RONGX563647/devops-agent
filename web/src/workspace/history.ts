@@ -1,4 +1,3 @@
-/** 会话历史本地持久化：消息按会话存 localStorage，另维护一份会话索引供侧栏使用。 */
 import type { ChatMessage } from '../types';
 import { toSessionTitle } from './sidebar-utils';
 
@@ -6,14 +5,12 @@ const MESSAGE_PREFIX = 'da.chat.';
 const INDEX_KEY = 'da.sessions';
 const PERMISSION_PREFIX = 'da.permission.';
 const MAX_MESSAGES = 200;
-/** 单条工具返回最长保留字符数，避免日志把 localStorage 撑爆。 */
 const MAX_TEXT = 20_000;
 
 export interface StoredSession {
   id: string;
   title: string;
   lastAt: string;
-  /** 用户消息数，用于本地新会话在侧栏的计数。 */
   messageCount: number;
 }
 
@@ -37,7 +34,6 @@ export function trimMessages(messages: ChatMessage[]): ChatMessage[] {
       ...step,
       result: step.result ? clip(step.result) : step.result,
       args: step.args ? clip(step.args) : step.args,
-      // 解析阶段的 detail 可能是整份引用清单，同样要压住体积
       parseStages: step.parseStages?.map((stage) => ({
         ...stage,
         detail: clip(stage.detail),
@@ -56,8 +52,6 @@ function parseMessages(raw: string | null): ChatMessage[] | null {
         (item): item is ChatMessage =>
           Boolean(item) && typeof item === 'object' && 'role' in item && 'text' in item,
       )
-      // 老版本把档位写进了每条用户气泡；那是会话标记不是审计记录，读时丢掉，
-      // 历史消息本身照常保留（不清理用户已经存下来的对话）。
       .map((item) => {
         const clean = { ...item } as Record<string, unknown>;
         delete clean.permission;
@@ -97,7 +91,6 @@ function writeIndex(items: StoredSession[]): void {
   try {
     storage()?.setItem(INDEX_KEY, JSON.stringify(items.slice(-500)));
   } catch {
-    // 隐私模式 / 配额满：忽略
   }
 }
 
@@ -115,7 +108,6 @@ export function saveMessages(sessionId: string, messages: ChatMessage[]): void {
   try {
     store.setItem(MESSAGE_PREFIX + sessionId, JSON.stringify(trimmed));
   } catch {
-    // 配额满：本次跳过，索引仍保留，界面上还有内存态
   }
   upsertIndex(sessionMeta(sessionId, trimmed));
 }
@@ -129,7 +121,6 @@ export function removeSession(sessionId: string): void {
   try {
     storage()?.removeItem(MESSAGE_PREFIX + sessionId);
   } catch {
-    // 忽略
   }
   writeIndex(readIndex().filter((item) => item.id !== sessionId));
 }
@@ -163,6 +154,5 @@ export function savePermission(sessionId: string, key: string): void {
   try {
     storage()?.setItem(PERMISSION_PREFIX + sessionId, key);
   } catch {
-    // 隐私模式 / 配额满：只影响下次默认值，不该阻断对话
   }
 }

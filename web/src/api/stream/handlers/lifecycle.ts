@@ -1,5 +1,3 @@
-/** 回复/运行生命周期、人机确认与异常收尾事件。 */
-
 import type { EventHandler } from '../state';
 import { blockStepId, eventAt, finishRunningSteps, patchStep, upsertStep } from '../state';
 import { parseContextHint } from '../parse';
@@ -20,13 +18,10 @@ export const LIFECYCLE_HANDLERS: Record<string, EventHandler> = {
   }),
   REPLY_END: (s, e) => ({ ...s, endedAt: e.created_at ?? s.endedAt }),
   HINT_BLOCK: (s, e) => {
-    // 上下文长度提示同样裹在 <system-reminder> 里，但它带精确 token 数：
-    // 先抓数（圆环据此提前点亮），再决定要不要作为步骤展示。
     const context = parseContextHint(e.hint ?? '');
     const base = context
       ? { ...s, contextTokens: context.tokens, contextThreshold: context.threshold }
       : s;
-    // AgentScope 会把系统提醒（如当前时间）也作为 HINT_BLOCK 发出，与执行过程无关。
     if (!e.hint || e.hint.includes('<system-reminder>')) return base;
     return {
       ...base,
@@ -41,9 +36,6 @@ export const LIFECYCLE_HANDLERS: Record<string, EventHandler> = {
     };
   },
 
-  // 控制：需要人介入
-  // 确认请求不再等于「这轮结束」——服务端会把 run 挂起（parked），
-  // 用户答完继续跑同一条 run。所以这里标 running 而不是 error。
   REQUIRE_USER_CONFIRM: (s, e) => ({
     ...s,
     steps: upsertStep(s.steps, {
@@ -68,8 +60,6 @@ export const LIFECYCLE_HANDLERS: Record<string, EventHandler> = {
       at: eventAt(e),
     }),
   }),
-  // 挂起帧：流到此正常结束（不是 done），run 停在等确认。
-  // 收尾要打在「刚才那条等待确认」上，不能再造一行——否则同一件事出现两行。
   RUN_PARKED: (s, e) => {
     const open = [...s.steps]
       .reverse()
@@ -147,7 +137,6 @@ export const LIFECYCLE_HANDLERS: Record<string, EventHandler> = {
     outputTokens: e.output_tokens ?? s.outputTokens,
     cacheInputTokens: e.cache_input_tokens ?? s.cacheInputTokens,
     running: false,
-    // 正常收尾必须清掉挂起态：否则确认完仍有残留卡片
     awaiting: null,
     steps: finishRunningSteps(s.steps),
     endedAt: s.endedAt ?? e.created_at ?? null,
@@ -156,7 +145,6 @@ export const LIFECYCLE_HANDLERS: Record<string, EventHandler> = {
     ...s,
     error: e.error ?? '未知错误',
     running: false,
-    // 与 RUN_DONE 一样收尾：失败后不该留着转圈的步骤、挂起卡片或没有终点的耗时
     awaiting: null,
     steps: finishRunningSteps(
       upsertStep(s.steps, {

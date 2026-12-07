@@ -1,14 +1,3 @@
-/**
- * 质量页外壳：四个视图，全部由 URL 决定。
- *
- * 视图切换用导航链接而不是 `role="tab"`：这是在换页面内容（各自有独立的
- * 查询与地址栏状态），不是同一份数据的分页签。ARIA tabs 模式明确不适用于
- * 页面导航；用 `<a>` + `aria-current` 才能让「复制链接 / 前进后退 / 新标签」都正常。
- *
- * 旧地址 `?focus=scoreflow` 仍然有效：按评分流程渲染，切换视图时由 `view`
- * 取代（见 `quality/view.ts` 的 `viewHref`），已分享出去的链接不会失效。
- */
-
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { OpenJudge } from './quality/OpenJudge';

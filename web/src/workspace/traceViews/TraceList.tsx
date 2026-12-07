@@ -1,13 +1,3 @@
-/** 轨迹步骤列表：轮次为分隔节点，步骤一行一条，异常与 diff 就地展开。
- *
- * 四种排布共用同一份 TraceStep 与同一份计时：
- * - 轮次：按轮分组，折叠/展开只到「一级节点」（轮次与步骤行），步骤详情默认收起；
- * - 时长：全局降序，估算值沉底，行尾给占比条与帕累托合计；
- * - 调用：按 model/tool 聚合，点一行就地展开每一次调用，右侧同步给这组统计；
- * - 记忆：检索 / 裁剪 / 压缩 / 写入单独成一条轨迹。
- *
- * 视图组件按职责拆到 ./traceViews/ 下，本文件保留容器与原有公开导出。
- */
 import { useState } from 'react';
 import type { AgentContext } from '../../api/client';
 import type { TraceStep, TraceTurn } from '../../types';
@@ -31,16 +21,13 @@ interface Props {
   query: string;
   activeStepId: string | null;
   activeTurnId: string | null;
-  /** 「调用」视图里右侧正在展示统计的那一组。 */
   activeGroupKey?: string | null;
   context: AgentContext | null;
-  /** 轮次折叠态（上层已算好默认值与持久化）：true = 收起。 */
   collapsed: Record<string, boolean>;
   onToggleTurn: (turnId: string) => void;
   onSelectStep: (step: TraceStep) => void;
   onSelectTurn: (turn: TraceTurn) => void;
   onSelectGroup?: (group: CallGroup) => void;
-  /** 只渲染失败步骤时为真：空态要说「没有异常」，而不是「去发一条消息」。 */
   onlyErrors?: boolean;
 }
 
@@ -66,7 +53,6 @@ export function TraceList({
   onSelectGroup,
   onlyErrors = false,
 }: Props) {
-  // 步骤详情默认收起：轨迹先给「做了哪些步」，原文要点开才看，长会话才不会一屏塞满参数
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const isOpen = (id: string) => expanded[id] ?? false;
@@ -74,7 +60,6 @@ export function TraceList({
     setExpanded((prev) => ({ ...prev, [id]: !(prev[id] ?? false) }));
 
   if (turns.length === 0) {
-    // 「仅看异常」下没有轮 = 这段会话本来就没失败步骤，不能说成「还没发过消息」
     return (
       <p className="trace-empty">
         {onlyErrors
@@ -115,7 +100,6 @@ export function TraceList({
     );
   }
 
-  // 时长视图：全局按耗时降序，回答「最慢的是哪一步」，不再按轮分组
   if (mode === 'time') {
     const rows = durationRows(turns, (step) => matchesStep(step, query));
     const measured = rows.filter((row) => row.step.timing.source !== 'estimated');

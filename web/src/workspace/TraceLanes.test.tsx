@@ -28,16 +28,13 @@ describe('TraceLanes', () => {
     const { container } = render(
       <TraceLanes lanes={LANES} activeStepId={null} onSelect={() => {}} />,
     );
-    // 5 条真实区间（模型 2 + 工具 2 + 记忆 1）→ 5 个块；空隙不出现占位块
     expect(container.querySelectorAll('.lane-bar')).toHaveLength(5);
     expect(screen.queryByLabelText(/泳道 等待/)).toBeNull();
   });
 
   it('行尾给出占用率，空泳道写明空闲', () => {
     render(<TraceLanes lanes={LANES} activeStepId={null} onSelect={() => {}} />);
-    // 模型 8s + 30s = 38s / 64s
     expect(screen.getByText('59%')).toBeTruthy();
-    // 工具 2s + 2s = 4s / 64s → 6%
     expect(screen.getByText('6%')).toBeTruthy();
 
     cleanup();
@@ -53,10 +50,8 @@ describe('TraceLanes', () => {
 
   it('刻度和总长按窗口末位对齐', () => {
     render(<TraceLanes lanes={LANES} activeStepId={null} onSelect={() => {}} />);
-    // 横轴已经把空档剪掉，图例说明口径，避免被误读成「墙钟总长」
     expect(screen.getByText(/实测 1m4s/)).toBeTruthy();
     expect(screen.getByText(/空档已合并/)).toBeTruthy();
-    // 0 / 16s / 32s / 48s / 1m4s
     expect(screen.getAllByText('16s').length).toBeGreaterThan(0);
   });
 

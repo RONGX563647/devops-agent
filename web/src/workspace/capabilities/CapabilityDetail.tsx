@@ -1,9 +1,3 @@
-/** 能力详情面板：技能看「装在哪、有哪些文件、说明书写了什么」，MCP 看「怎么起来的、要什么凭据、工具收什么参数」。
- *
- * 这几块数据要读磁盘（SKILL.md 正文、文件真实大小），所以只在卡片展开时按需拉，
- * 列表端点不带这些——否则每次启停都要把正文塞进响应。
- */
-
 import type {
   CapabilityFile,
   CapabilityToolDetail,
@@ -20,7 +14,6 @@ export function formatBytes(size: number | null): string {
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** 导入方式的原始值是英文枚举，界面上说人话。 */
 const SOURCE_LABEL: Record<string, string> = {
   builtin: '随项目发布',
   upload: '上传技能包',
@@ -37,7 +30,6 @@ async function copyPath(path: string): Promise<void> {
   }
 }
 
-/** 工具入参摊平成一行：名字 + 类型 + 是否必填。 */
 function paramsOf(tool: CapabilityToolDetail) {
   const properties = tool.input_schema?.properties ?? {};
   const required = new Set(tool.input_schema?.required ?? []);
@@ -88,8 +80,6 @@ function FileRow({ file }: { file: CapabilityFile }) {
 }
 
 export function SkillPanel({ detail }: { detail: SkillDetail | null | undefined }) {
-  // 旧后端 / 缓存响应可能没有 `detail` 块：这里不能直接读 `detail.local_path`，
-  // 否则一个字段缺失会把整页打成错误边界。
   if (!detail) {
     return <p className="cap-hint">详情暂不可用：请重试，或确认后端已更新到最新版本。</p>;
   }

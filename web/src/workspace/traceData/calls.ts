@@ -1,9 +1,3 @@
-/** 调用视图的数据层：按 model/tool 聚合，列表与右侧统计面板共用同一份分组。
- *
- * 拆出来是因为「点一级节点看统计」需要和列表拿到完全相同的组——
- * 两边各算一次，失败率与均值迟早会对不上。
- */
-
 import type { TraceStep, TraceTurn } from '../../types';
 
 /** 一次调用：步骤本身 + 它属于第几轮（平铺列表里必须标出来）。 */
@@ -47,18 +41,15 @@ export function reasonOf(step: TraceStep): string {
   return line.length > 120 ? `${line.slice(0, 120)}…` : line;
 }
 
-/** 进调用视图的步骤：合成的补位行与其它 kind 都不是真实调用。 */
 function isCallStep(step: TraceStep): boolean {
   if (step.synthetic) return false;
   return step.kind === 'tool' || step.kind === 'model';
 }
 
-/** 组名：优先工具名，其次标题，最后退回 kind 的中文兜底。 */
 function stepName(step: TraceStep): string {
   return step.toolName || step.title || (step.kind === 'model' ? '模型' : '工具');
 }
 
-/** 把一次调用并进已有的组：次数、合计、失败数、最慢一个。 */
 function accumulate(group: CallGroup, row: CallRow): void {
   group.calls.push(row);
   group.total += row.step.durationMs;

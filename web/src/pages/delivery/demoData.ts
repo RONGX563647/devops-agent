@@ -1,8 +1,3 @@
-/** 交付控制台的示例数据：字段与 PRD v4.2 的四级模型 / 状态机一致。
- *
- * 后端 `/api/delivery/*` 尚未实现；这里的记录用于把前端流程跑通，
- * 页面顶部统一标注「接口未接入 · 示例数据」，接入后替换 store 的初始值即可。
- */
 import type { DeliveryState, EnvVar, Service } from './types';
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();

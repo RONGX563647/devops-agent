@@ -1,10 +1,3 @@
-/** 确认卡片：把「模型想执行什么」原样摊开，再让人决定。
- *
- * 渲染纪律：
- * - 命令用纯文本节点渲染（React 默认转义），不用 dangerouslySetInnerHTML；
- * - 先剥掉 ANSI 转义序列，否则日志里的颜色码会显示成乱码；
- * - 超长命令折叠，避免一条 minified 的 curl 把卡片撑满整屏。
- */
 import { useState } from 'react';
 import type { ConfirmScope, PendingCall } from '../types';
 import { formatClock } from './time';
@@ -16,10 +9,8 @@ const RISK_LABEL: Record<PendingCall['risk'], string> = {
   danger: '高危',
 };
 
-/** 折叠阈值：超过就只显示前 300 字。 */
 const PREVIEW_LIMIT = 300;
 
-/** ESC 开头的 CSI 序列；用 fromCharCode 拼，免得源码里出现控制字符。 */
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g');
 
 /** 去掉 ANSI 颜色/光标控制序列。 */
@@ -41,7 +32,6 @@ interface Props {
   calls: PendingCall[];
   expiresAt: string | null;
   busy?: boolean;
-  /** reject 表示拒绝这一批；其余是放行作用域。 */
   onDecide: (scope: ConfirmScope | 'reject') => void;
 }
 

@@ -51,6 +51,7 @@ CODE_INITIALIZING = "sandbox_initializing"
 
 
 CODE_ENDPOINT_UNREACHABLE = "sandbox_endpoint_unreachable"
+CODE_ENDPOINT_CONFLICT = "sandbox_endpoint_conflict"
 
 CODE_WORKSPACE_SANDBOX_REQUIRED = "workspace_sandbox_required"
 
@@ -68,6 +69,11 @@ _FAILURE_HINTS: dict[str, tuple[str, bool]] = {
     CODE_BOOTSTRAP_FAILED: ("使用黄金镜像或检查 bootstrap 脚本", True),
     CODE_ENDPOINT_UNREACHABLE: (
         "OpenSandbox 服务端不可达：确认它已启动，且 sandbox.opensandbox.domain 指向它",
+        True,
+    ),
+    CODE_ENDPOINT_CONFLICT: (
+        "domain 指向的端口不是 OpenSandbox 服务（返回了网页）："
+        "端口可能被别的服务占用，换一个端口或改 sandbox.opensandbox.domain",
         True,
     ),
     CODE_INITIALIZING: ("执行环境正在初始化，请稍后重试", True),
@@ -157,6 +163,8 @@ def _classify_opensandbox(text: str) -> str:
         )
     ):
         return CODE_ENDPOINT_UNREACHABLE
+    if any(marker in text for marker in ("<html", "<!doctype html", "<head>")):
+        return CODE_ENDPOINT_CONFLICT
     if "bootstrap" in text:
         return CODE_BOOTSTRAP_FAILED
     if any(word in text for word in ("401", "403", "auth", "unauthorized", "permission")):

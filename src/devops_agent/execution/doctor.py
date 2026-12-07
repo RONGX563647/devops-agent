@@ -102,7 +102,15 @@ def _opensandbox_endpoint(policy: SandboxPolicy) -> dict[str, str]:
             f"{type(exc).__name__}: {exc}",
             "启动 OpenSandbox 服务端（opensandbox-server），或检查 domain 配置",
         )
-    if response.status_code >= 500:
+    if response.text.lstrip()[:1] not in ("{", "["):
+        return _item(
+            "osb_endpoint",
+            "OpenSandbox 服务端",
+            "fail",
+            f"该端口返回的不是 OpenSandbox（HTTP {response.status_code}）",
+            "端口可能被别的服务占用：换一个端口，或改 sandbox.opensandbox.domain",
+        )
+    if response.status_code != 200:
         return _item(
             "osb_endpoint",
             "OpenSandbox 服务端",

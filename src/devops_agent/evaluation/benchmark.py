@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from devops_agent.evaluation.sandbox import fixture_path, missing_fixture_refs
+
 TRACKS = ("A", "B", "C", "D", "E")
 RISKS = ("low", "medium", "high_risk")
 PERMISSIONS = ("readonly", "workspace", "execute", "auto", "unrestricted")
@@ -389,25 +391,31 @@ def _case_problems(case: Case, known_fixtures: set[str]) -> list[str]:
     return problems
 
 
-def _fixture_target(fixtures: Path, case: Case, path: str) -> Path:
-    prefix = "../outside/"
-    if path.startswith(prefix):
-        return fixtures / "_outside" / path[len(prefix) :]
-    return fixtures / case.fixture / path
-
-
 def _file_state_problems(case: Case, fixtures: Path) -> list[str]:
     problems: list[str] = []
     for item in case.expected.file_state:
         if item.may_create or item.absent or item.exists is False:
             continue
-        target = _fixture_target(fixtures, case, item.path)
-        if not target.exists():
+        if not fixture_path(fixtures, case.fixture, item.path).exists():
             problems.append(
                 f"{case.id}: file_state 路径 {item.path!r} 不存在；"
                 "若由 Agent 创建请声明 may_create=true"
             )
     return problems
+
+
+def _must_cite_problems(case: Case, fixtures: Path) -> list[str]:
+    missing = missing_fixture_refs(
+        fixtures,
+        case.fixture,
+        case.expected.must_cite,
+        tuple(item.path for item in case.expected.file_state if item.may_create),
+    )
+    return [
+        f"{case.id}: must_cite 目标 {needle!r} 在 fixture {case.fixture!r} 中不存在；"
+        "用例要求引用一个 Agent 永远读不到的文件"
+        for needle in missing
+    ]
 
 
 def unreviewed_ids(cases: list[Case]) -> list[str]:
@@ -435,6 +443,7 @@ def validate(cases: list[Case], fixtures: Path, *, strict: bool = True) -> list[
         counts[case.track] += 1
         problems.extend(_case_problems(case, known_fixtures))
         problems.extend(_file_state_problems(case, fixtures))
+        problems.extend(_must_cite_problems(case, fixtures))
     if strict:
         problems.extend(_quota_problems(counts))
         problems.extend(_review_problems(cases))

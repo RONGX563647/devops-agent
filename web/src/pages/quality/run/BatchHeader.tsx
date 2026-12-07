@@ -1,10 +1,3 @@
-/**
- * 批次身份卡：这批到底是谁跑的、用什么题库、什么判分方案、跑了多久。
- *
- * 原来这些字段散在「对比下拉的文案」和几个徽标里，用户想复现一次评测
- * 得自己拼。这里一次性摆齐，时间统一换算成本地时区。
- */
-
 import type { ReactNode } from 'react';
 import type { OjBatch } from '../../../types';
 import { formatCost, formatDuration, formatTime } from '../format';

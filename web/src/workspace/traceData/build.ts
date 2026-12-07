@@ -1,5 +1,3 @@
-/** 把会话消息派生为轨迹视图：轮次 + 步骤 + 真实耗时 + 三条资源泳道。 */
-
 import type {
   ChatMessage,
   ParseStage,
@@ -12,7 +10,6 @@ import type {
 } from '../../types';
 import { buildDiff, shortQuestion, summarizeArgs, summarizeResult, toMs, unionLength } from './format';
 
-/** 步骤耗时上限：一轮卡住时不要把整段等待算进最后一步。 */
 const MAX_STEP_MS = 10 * 60_000;
 
 function layerOf(step: ProcessEntry): TraceStep['layer'] {
@@ -33,7 +30,6 @@ function kindOf(step: ProcessEntry): TraceStep['kind'] {
   return 'text';
 }
 
-/** 行首标题只留「是谁」：徽标已经说明了类别，标题里不再重复「模型调用 ·」这类前缀。 */
 function stepTitle(step: ProcessEntry): string {
   if (step.kind === 'thinking') return '思考';
   if (step.kind === 'model') return step.label.replace(/^模型调用\s*·\s*/, '') || '模型';
@@ -41,7 +37,6 @@ function stepTitle(step: ProcessEntry): string {
   return step.label;
 }
 
-/** 唯一的计时口径：有起止事件就是 measured，只有阶段自报就是 derived，都没有先留空。 */
 function timingOf(at: number, ended: number, selfMs: number): TraceTiming {
   if (ended > at) {
     const durationMs = Math.min(MAX_STEP_MS, ended - at);
@@ -54,17 +49,11 @@ function timingOf(at: number, ended: number, selfMs: number): TraceTiming {
   return { start: at, end: at, durationMs: 0, source: 'estimated' };
 }
 
-/** 过程步骤 → 轨迹步骤；只有 lifecycle（运行日志）不是耗时步骤。
- *
- * 模型调用必须留在列表里：泳道里画着它占用的长条，列表里却没有对应行，
- * 「时长」页就永远答不了「这轮到底慢在哪」。
- */
 function stepToTrace(turn: TraceTurn, step: ProcessEntry, index: number): TraceStep | null {
   if (step.kind === 'lifecycle') return null;
   const toolName = step.toolName;
   const at = toMs(step.at);
   const ended = toMs(step.endedAt);
-  // 解析阶段没有配对的起止事件，耗时取各阶段自报的 ms（derived）
   const stagesMs = (step.parseStages ?? []).reduce((sum, stage) => sum + stage.ms, 0);
   const timing = timingOf(at, ended, stagesMs);
   return {
@@ -94,7 +83,6 @@ function stepToTrace(turn: TraceTurn, step: ProcessEntry, index: number): TraceS
   };
 }
 
-/** 把解析阶段折成轮级计数：附件数、引用条数、脱敏处数、降级处数。 */
 function accumulateParse(turn: TraceTurn, stages: ParseStage[]): void {
   if (stages.length === 0) return;
   const items = (name: string): number =>
@@ -116,17 +104,10 @@ function spanStatus(step: ProcessEntry): TraceSpan['status'] {
   return step.state === 'running' ? 'running' : 'ok';
 }
 
-/** 轨迹内唯一 id：步骤 id 只在单条消息内唯一（记忆步骤按帧序号编号），
- * 而泳道与选中态都跨轮聚合 —— 不加消息命名空间就会撞 React key、点选落到错的轮。
- */
 function traceId(turn: TraceTurn, stepId: string): string {
   return `${turn.id}:${stepId}`;
 }
 
-/** 模型调用进入泳道：同一 reply 的 START/END 已在事件折叠时配对。
- *
- * `id` 是已带轮次前缀的轨迹 id，泳道 key 与步骤行共用同一份，选中才不会串轮。
- */
 function modelSpan(step: ProcessEntry, at: number, id: string): TraceSpan | null {
   const end = toMs(step.endedAt);
   if (!at || !end || end < at) return null;
@@ -141,7 +122,6 @@ function modelSpan(step: ProcessEntry, at: number, id: string): TraceSpan | null
   };
 }
 
-/** 工具调用进入泳道；缺结束事件时画成 1ms 的点，仍在跑的用 running 态。 */
 function toolSpan(step: ProcessEntry, at: number, id: string): TraceSpan {
   return {
     id: `span:${id}`,
@@ -154,7 +134,6 @@ function toolSpan(step: ProcessEntry, at: number, id: string): TraceSpan {
   };
 }
 
-/** 记忆动作通常只有几毫秒：缺结束时间时画成 1ms 的点，仍能被选中。 */
 function memorySpan(step: ProcessEntry, at: number, id: string): TraceSpan {
   return {
     id: `span:${id}`,
@@ -185,7 +164,6 @@ function pushFailure(turn: TraceTurn, message: ChatMessage, at: number): void {
   });
 }
 
-/** 步骤 → 泳道区间：模型（含思考）走模型泳道，工具走工具泳道，其余不画。 */
 function spanFor(turn: TraceTurn, step: ProcessEntry, at: number): TraceSpan | null {
   const id = traceId(turn, step.id);
   if (step.kind === 'model' || step.kind === 'thinking') return modelSpan(step, at, id);
@@ -194,7 +172,6 @@ function spanFor(turn: TraceTurn, step: ProcessEntry, at: number): TraceSpan | n
   return null;
 }
 
-/** 记下本轮第一次模型调用的输入与命中：它等于「前缀 + 历史 + 输入」。 */
 function noteFirstCall(turn: TraceTurn, step: ProcessEntry): void {
   if (step.kind !== 'model' || (step.tokensIn ?? 0) <= 0 || turn.firstCall) return;
   turn.firstCall = { in: step.tokensIn ?? 0, cache: step.cacheTokens };
@@ -207,12 +184,10 @@ function absorbStep(turn: TraceTurn, step: ProcessEntry): void {
   if (step.kind === 'parse' && step.parseStages) accumulateParse(turn, step.parseStages);
   const trace = stepToTrace(turn, step, 0);
   if (!trace) return;
-  // 解析阶段自己出错不把整轮判失败：材料取不到只降级，不中断对话
   if (trace.kind === 'error') turn.failed = true;
   turn.items.push(trace);
 }
 
-/** 把一条助手消息并入当前轮：泳道区间、异常、过程步骤与正文。 */
 function appendAssistant(turn: TraceTurn, message: ChatMessage): void {
   const at = toMs(message.at);
   const endedAt = toMs(message.endedAt) || at;
@@ -233,7 +208,6 @@ function appendAssistant(turn: TraceTurn, message: ChatMessage): void {
       title: '模型输出',
       text: message.text,
       at: endedAt,
-      // 最终正文是在最后一次模型调用里产出的，再记一次时长就把模型时间算了两遍
       timing: { start: endedAt, end: endedAt, durationMs: 0, source: 'derived' },
       durationMs: 0,
       measured: true,
@@ -244,7 +218,6 @@ function appendAssistant(turn: TraceTurn, message: ChatMessage): void {
   if (message.stopped) turn.failed = true;
 }
 
-/** 排序、编序号、给缺真实计时的步骤补一个估算值（并标记 source=estimated）。 */
 function finalizeTurn(turn: TraceTurn): void {
   turn.items.sort((a, b) => a.at - b.at);
   turn.items.forEach((item, i) => {
@@ -252,7 +225,6 @@ function finalizeTurn(turn: TraceTurn): void {
   });
   for (let i = 0; i < turn.items.length; i += 1) {
     const item = turn.items[i];
-    // 正文/异常这类合成行本来就没有耗时，插值只会造出一条假的「最慢」
     if (item.synthetic || item.timing.source !== 'estimated' || item.timing.durationMs > 0) continue;
     const nextAt = turn.items[i + 1]?.at ?? turn.endedAt;
     const durationMs = Math.min(MAX_STEP_MS, Math.max(0, nextAt - item.at));
@@ -268,10 +240,6 @@ function finalizeTurn(turn: TraceTurn): void {
   turn.measuredMs = unionLength(turn.spans.map((span) => [span.start, span.end]));
 }
 
-/** 占比分母：全会话非估算、非合成步骤的耗时之和。
- *
- * 估算值不进分母，否则「插值出来的 30 秒」会把真实步骤的占比压小。
- */
 function applyShares(turns: TraceTurn[]): void {
   const total = turns.reduce(
     (sum, turn) =>
@@ -292,11 +260,7 @@ function applyShares(turns: TraceTurn[]): void {
   }
 }
 
-/**
- * 一轮 = 一条 user 消息 → 下一条 user 消息之前的全部内容。
- *
- * 返回的每个步骤都带轮内序号；耗时优先取真实结束事件，缺失才按相邻步骤估算。
- */
+/** 一轮 = 一条 user 消息 → 下一条 user 消息之前的全部内容。 */
 export function turnsFromMessages(messages: ChatMessage[]): TraceTurn[] {
   const turns: TraceTurn[] = [];
   let current: TraceTurn | null = null;
@@ -336,7 +300,6 @@ export function turnsFromMessages(messages: ChatMessage[]): TraceTurn[] {
   return turns;
 }
 
-/** 同一泳道内重叠的区间合并成一段：思考通常发生在模型调用内部，不该叠两层。 */
 function mergeSpans(spans: TraceSpan[]): TraceSpan[] {
   const merged: TraceSpan[] = [];
   for (const span of spans) {
@@ -350,11 +313,6 @@ function mergeSpans(spans: TraceSpan[]): TraceSpan[] {
   return merged;
 }
 
-/** 泳道 id 必须互不相同：React key 与选中态都靠它，重复 key 的渲染行为是未定义的。
- *
- * 上游已按轮次加过命名空间，这里再兜一层 —— 历史缓存或将来新增的事件族若又造出
- * 重复 id，加后缀至少不会让泳道静默丢块。
- */
 function uniqueSpans(spans: TraceSpan[]): TraceSpan[] {
   const seen = new Map<string, number>();
   return spans.map((span) => {
@@ -364,12 +322,6 @@ function uniqueSpans(spans: TraceSpan[]): TraceSpan[] {
   });
 }
 
-/** 把「空档」从时间轴上剪掉：t → 落在 t 之前的所有占用长度之和。
- *
- * 轮次之间用户读消息/走开的空闲可以长达几十分钟，画进泳道会把真正干活的
- * 那几十秒压成一根针。这里按占用区间的并集做分段线性映射，轮与轮首尾相接，
- * 空闲不占横轴——横轴长度等于实测耗时（union），与顶部「实测」同一口径。
- */
 function squashIntervals(spans: TraceSpan[]): (t: number) => number {
   const merged: Array<[number, number]> = [];
   for (const span of [...spans].sort((a, b) => a.start - b.start)) {
@@ -390,11 +342,7 @@ function squashIntervals(spans: TraceSpan[]): (t: number) => number {
   };
 }
 
-/** 泳道只画真实占用：模型一支、工具一支、记忆一支，空闲不补任何块。
- *
- * 空闲区间会被剪掉（见 squashIntervals），所以横轴是「干了多久」而不是
- * 「从几点到几点」；块与块之间的贴合就是真实的连续工作。
- */
+/** 泳道只画真实占用：模型一支、工具一支、记忆一支，空闲不补任何块。 */
 export function buildLanes(turns: TraceTurn[]): TraceLanes {
   const model: TraceSpan[] = [];
   const tool: TraceSpan[] = [];
@@ -409,13 +357,11 @@ export function buildLanes(turns: TraceTurn[]): TraceLanes {
     }
   }
   const squash = squashIntervals(raw);
-  /** 压缩后仍保证宽度 ≥1ms：0 宽的时间点会被画丢，点选也就点不到。 */
   const squeeze = (span: TraceSpan): TraceSpan => {
     const start = squash(span.start);
     return { ...span, start, end: Math.max(start + 1, squash(span.end)) };
   };
   return {
-    // 思考发生在模型调用内部，合并成一段；工具之间的重叠保留原样，免得把红色的失败块吞进前一段
     model: uniqueSpans(mergeSpans(model.map(squeeze).sort((a, b) => a.start - b.start))),
     tool: uniqueSpans(tool.map(squeeze).sort((a, b) => a.start - b.start)),
     memory: uniqueSpans(memory.map(squeeze).sort((a, b) => a.start - b.start)),

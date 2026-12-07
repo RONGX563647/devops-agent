@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""安装本地 git 钩子（`core.hooksPath = .githooks`）。
-
-为什么需要这个脚本：钩子放在仓库内的 `.githooks/`，但 git 默认只看
-`.git/hooks/`。改 `core.hooksPath` 是**仓库级**设置（不是全局），所以每个
-克隆都要执行一次 —— 让每个 Agent / 每个开发者手敲一遍 `git config` 是漏装
-的最好方法。
-
-它做两件事：
-1. 设 `core.hooksPath` 指向仓库内的 `.githooks/`；
-2. 检查钩子脚本可执行（Windows 检出常常不带可执行位）。
-
-用法：
-
-    python scripts/install_hooks.py          # 安装
-    python scripts/install_hooks.py --check  # 只看状态，不改
-"""
 
 from __future__ import annotations
 
@@ -41,14 +25,11 @@ def current_hooks_path() -> str:
 
 def _is_executable(path: Path) -> bool:
     if os.name == "nt":
-        # Windows 上 git 按内容判断可执行位缺失（Git for Windows 会报
-        # "permission denied"），这里不做 chmod 判断，交给钩子里的 `sh` 调用。
         return True
     return bool(path.stat().st_mode & stat.S_IXUSR)
 
 
 def check() -> list[str]:
-    """返回问题列表；空列表表示状态正常。"""
     problems: list[str] = []
     if not HOOKS_DIR.is_dir():
         return [f"缺少钩子目录 {HOOKS_DIR.relative_to(ROOT)}"]

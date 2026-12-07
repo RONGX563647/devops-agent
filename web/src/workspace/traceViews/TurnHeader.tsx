@@ -1,11 +1,8 @@
-/** 轮次标题：折叠、选中与轮级摘要。 */
-
 import type { TraceStep, TraceTurn } from '../../types';
 import { formatDuration } from '../time';
 import { webAccessLabel } from '../web-access';
 import { Highlight } from './Highlight';
 
-/** 折叠态也要能判断「值不值得展开」：步数、工具数、耗时、最慢一步、异常、缓存。 */
 function turnSlowest(turn: TraceTurn): TraceStep | null {
   let best: TraceStep | null = null;
   for (const step of turn.items) {
@@ -28,9 +25,7 @@ export function TurnHeader({
   onToggle: () => void;
   onSelect: () => void;
 }) {
-  // 附件数取用户实际挂上的文件数；历史回放没有消息级附件时回落到解析阶段读到的份数
   const files = turn.attachments ?? turn.parse?.attachments ?? 0;
-  // 这一轮模型的缓存命中率：缓存令牌 ÷ 入参令牌，没有字段就不显示
   const cachePct =
     turn.tokens.in > 0 && turn.tokens.cache > 0
       ? Math.round((turn.tokens.cache / turn.tokens.in) * 100)
@@ -38,7 +33,6 @@ export function TurnHeader({
   const slowest = turnSlowest(turn);
   return (
     <div className={`trace-turn-head${active ? ' active' : ''}`}>
-      {/* 折叠是独立动作：点标题是「选中这一轮」，点箭头才是收起，两件事不抢一次点击 */}
       <button
         type="button"
         className="trace-caret-btn"
@@ -57,7 +51,6 @@ export function TurnHeader({
         title="选中这一轮：右侧显示本轮概要、完整上下文与计时"
         onClick={() => {
           onSelect();
-          // 收起的轮次点标题就顺手展开，否则右侧有内容、左边看不到步骤
           if (collapsed) onToggle();
         }}
       >

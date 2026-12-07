@@ -1,15 +1,3 @@
-"""单文件内聚棘轮：公开符号、导入边、碎片文件与泛化命名。
-
-与 `check_architecture.py` 共用 `arch_metrics` 的算法，读同一份基线
-（`config/arch-baseline.json` 的 `cohesion` 段）。迁移期只允许指标下降：
-
-- 单文件公开顶层符号数与导入边数不得超过基线；
-- <60 行的非 `__init__` 碎片文件、`api.py` 类泛化命名不得增加；
-- 超过软线 / 硬线的文件数不得增加（软线同时作为「建议关注」输出）。
-
-`--show-suggestions` 额外打印建议合并的纯转发文件清单。
-"""
-
 from __future__ import annotations
 
 import argparse

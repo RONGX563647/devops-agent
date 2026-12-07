@@ -1,5 +1,3 @@
-"""执行面生命周期：三态迁移、后台异常归一、关闭顺序。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -17,8 +15,6 @@ from devops_agent.ports import Readiness
 
 
 class _Manager:
-    """够用的 SandboxManager 替身：只记调用与返回/抛出行为。"""
-
     def __init__(self, outcome: Any = None) -> None:
         self.outcome = outcome
         self.primary = ""
@@ -43,7 +39,6 @@ class _Manager:
         return self.outcome
 
     async def retry(self) -> dict[str, object]:
-        """清缓存重试；替身只记录调用，真实重探由随后的 ensure 体现。"""
         self.retried = True
         return {}
 
@@ -52,8 +47,6 @@ class _Manager:
 
 
 class _BlockingManager(_Manager):
-    """ensure 永不返回：用来验证关闭阶段能取消后台 task。"""
-
     def __init__(self) -> None:
         super().__init__()
         self.cancelled = asyncio.Event()
@@ -72,7 +65,6 @@ def _install_fakes(
     *,
     mode: str = "local",
 ) -> dict[str, Any]:
-    """替换生命周期模块的外部依赖，返回记录用的容器。"""
     seen: dict[str, Any] = {"warned": [], "compat": 0}
 
     def fake_manager(_policy: Any) -> _Manager:
@@ -134,8 +126,59 @@ def test_sandbox_unavailable_becomes_failed(monkeypatch: pytest.MonkeyPatch) -> 
     assert state.execution is None
 
 
+class _FlakyManager(_Manager):
+    def __init__(self, fail_times: int) -> None:
+        super().__init__()
+        self.fail_times = fail_times
+        self.attempts = 0
+
+    async def ensure(self, primary: Any) -> Any:
+        self.attempts += 1
+        if self.attempts <= self.fail_times:
+            raise SandboxUnavailable("sandbox_endpoint_unreachable", "服务端不可达")
+        return _target()
+
+
+def test_remote_failure_recovers_in_background(monkeypatch: pytest.MonkeyPatch) -> None:
+    manager = _FlakyManager(fail_times=1)
+    _install_fakes(monkeypatch, manager, mode="docker")
+    state = AppState()
+    lifecycle = ExecutionLifecycle(state, recovery_delays=(0.01, 0.01))
+
+    async def scenario() -> None:
+        await lifecycle.start()
+        await lifecycle.wait()
+        assert state.readiness is Readiness.FAILED
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if state.readiness is Readiness.READY:
+                break
+        assert state.readiness is Readiness.READY
+        assert state.sandbox_error is None
+        assert state.execution is not None
+        await lifecycle.stop()
+
+    asyncio.run(scenario())
+
+
+def test_recovery_stops_when_already_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    manager = _FlakyManager(fail_times=1)
+    _install_fakes(monkeypatch, manager, mode="docker")
+    state = AppState()
+    lifecycle = ExecutionLifecycle(state, recovery_delays=(0.01, 0.01))
+
+    async def scenario() -> None:
+        await lifecycle.start()
+        await lifecycle.wait()
+        await lifecycle.recover()
+        assert state.readiness is Readiness.READY
+        await asyncio.sleep(0.05)
+        await lifecycle.stop()
+
+    asyncio.run(scenario())
+
+
 def test_unexpected_error_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """编程错误也必须落成 FAILED：否则后台 task 会被关闭阶段静默吞掉。"""
     manager = _Manager(RuntimeError("bug"))
     _install_fakes(monkeypatch, manager)
     state = AppState()
@@ -147,11 +190,6 @@ def test_unexpected_error_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_recover_clears_error_and_rebuilds_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
-    """重试必须把应用状态一起翻新，而不只是清 manager 缓存。
-
-    启动失败留下的 `sandbox_error` 会让每个对话端点继续 503 —— 沙箱后来自己
-    好了也没用，除非重试把错误标记与 runtime 一起换掉。
-    """
     exc = SandboxUnavailable("sandbox_endpoint_unreachable", "服务端不可达")
     manager = _Manager(exc)
     _install_fakes(monkeypatch, manager, mode="docker")
@@ -162,7 +200,7 @@ def test_recover_clears_error_and_rebuilds_runtime(monkeypatch: pytest.MonkeyPat
         await lifecycle.start()
         await lifecycle.wait()
         assert state.readiness is Readiness.FAILED
-        # 沙箱恢复：manager 这次成功
+
         manager.outcome = _target()
         await lifecycle.recover()
 
@@ -176,7 +214,6 @@ def test_recover_clears_error_and_rebuilds_runtime(monkeypatch: pytest.MonkeyPat
 def test_recover_keeps_failed_state_when_still_broken(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """重试仍失败：错误标记与 FAILED 都要留着，不能假装恢复。"""
     exc = SandboxUnavailable("sandbox_endpoint_unreachable", "服务端不可达")
     manager = _Manager(exc)
     _install_fakes(monkeypatch, manager, mode="docker")
@@ -232,7 +269,7 @@ def test_stop_cancels_background_task(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def scenario() -> None:
         await lifecycle.start()
-        await asyncio.sleep(0)  # 让后台 task 真正跑起来
+        await asyncio.sleep(0)
         await lifecycle.stop()
 
     asyncio.run(scenario())
@@ -253,3 +290,12 @@ def test_build_lifespan_wraps_start_and_stop(monkeypatch: pytest.MonkeyPatch) ->
 
     asyncio.run(scenario())
     assert manager.closed is True
+
+
+def test_recovery_backoff_is_monotonic_and_capped() -> None:
+    delays = lifecycle_module._RECOVERY_DELAYS_S
+    assert delays[0] > 0
+    assert all(left <= right for left, right in zip(delays, delays[1:], strict=False))
+    schedule = [delays[min(attempt, len(delays) - 1)] for attempt in range(len(delays) + 2)]
+    assert schedule[-1] == delays[-1]
+    assert schedule[-3:] == [delays[-1]] * 3

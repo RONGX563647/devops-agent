@@ -1,13 +1,3 @@
-/**
- * 配置中心的一行（SPEC-0022 §9）：中文名 + 原键名 + 控件 + 文字来源徽标。
- *
- * 三个刻意的细节：
- * 1. **标签是中文名**，键名降为 12px mono 次要色。原来的 `latency_baseline_ms`
- *    直接当标签，等于让用户读数据库列名。
- * 2. **来源用文字而不是 4 色小方块**：颜色要记，文字不用。「代码默认 / 配置库 /
- *    环境变量 / yaml 基线」直接写在行上，点开还能看链路。
- * 3. **只读用无边框文本 + 徽标**，而不是灰掉的输入框 —— 灰框看起来像坏了。
- */
 import type { ConfigBound, ConfigSource } from '../../types';
 import { docFor } from './docs';
 
@@ -31,7 +21,6 @@ export function boundHint(bound: ConfigBound | undefined): string {
 
 interface Props {
   path: string;
-  /** 文案查表用的键：运行策略是 `域.路径`，模型页就是字段名。 */
   docKey?: string;
   value: unknown;
   source: ConfigSource;
@@ -43,7 +32,6 @@ interface Props {
   onReset: (path: string) => void;
 }
 
-/** 控件按值类型选：布尔用开关，枚举用下拉，数组用逗号分隔文本。 */
 function controlOf(
   path: string,
   value: unknown,

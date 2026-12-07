@@ -1,5 +1,3 @@
-/** 语义裁判 Tab：判分方案里的每个 Grader 一行，含归一与贡献。 */
-
 import type { JudgeEntry, OjCaseDetail, OjScoringConfig } from '../../../types';
 import { formatScore } from '../format';
 import { skipReasonText } from './diagnosis';

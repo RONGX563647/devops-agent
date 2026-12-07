@@ -1,5 +1,3 @@
-"""事件转译与记录器单测（假事件对象，不发真实模型请求）。"""
-
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,7 +50,6 @@ def test_event_to_dict_converts_enum_and_scalars() -> None:
 
 
 def test_event_to_dict_keeps_annotation_fields() -> None:
-    """hint/source/block_id 必须透传，否则前端拿到的 HINT_BLOCK 是空壳、无法区分同类块。"""
     from dataclasses import dataclass as dc
 
     @dc
@@ -87,7 +84,6 @@ def test_event_to_dict_tolerates_missing_fields() -> None:
 
 
 def test_event_to_dict_uses_native_pydantic_serialization() -> None:
-    """真实 AgentScope 事件走 model_dump(mode=json)，输出仍稳定投影。"""
     from agentscope.event import ModelCallEndEvent
 
     event = ModelCallEndEvent(
@@ -107,14 +103,13 @@ def test_event_to_dict_uses_native_pydantic_serialization() -> None:
     assert data["reply_id"] == "r1"
     assert data["input_tokens"] == 100
     assert data["output_tokens"] == 50
-    assert data["finished_reason"] == "completed"  # 枚举已被原生转成字符串
-    assert "id" not in data  # 内部字段被投影层丢弃
+    assert data["finished_reason"] == "completed"
+    assert "id" not in data
     assert "metadata" not in data
-    assert data["session_id"] == ""  # 该事件无此字段，稳定补空串
+    assert data["session_id"] == ""
 
 
 def test_event_to_dict_native_error_flattens_to_type() -> None:
-    """原生序列化里 error 是嵌套 dict，投影后仍取 type 字符串，契约不变。"""
     from agentscope.event import ReplyEndEvent
     from agentscope.types._reply import ErrorInfo
 
@@ -134,7 +129,6 @@ def test_event_to_dict_native_error_flattens_to_type() -> None:
 
 
 def test_event_to_dict_projects_confirm_tool_names() -> None:
-    """确认事件只带 tool_calls 数组，工具名必须投影出来，否则前端只能显示「需要确认」。"""
     from agentscope.event import RequireUserConfirmEvent
     from agentscope.message import ToolCallBlock
 
@@ -156,7 +150,7 @@ def test_event_to_dict_projects_confirm_tool_names() -> None:
 def test_elapsed_ms_handles_bad_dates() -> None:
     assert _elapsed_ms("bad", "also-bad") == 0
     assert _elapsed_ms("2026-11-23T14:00:00+00:00", "2026-11-23T14:00:01+00:00") == 1000
-    # 混合带时区与不带时区：TypeError 也要吞掉（真实事件流踩过的坑）
+
     assert _elapsed_ms("2026-11-23T14:00:00", "2026-11-23T14:00:01+00:00") == 0
 
 
@@ -222,7 +216,6 @@ def test_recorder_full_lifecycle(tmp_path: Path) -> None:
 
 
 def test_recorder_accumulates_cache_across_calls(tmp_path: Path) -> None:
-    """缓存量必须逐调用累加：只留最后一次会让命中率被低估「调用次数」倍。"""
     rec = RunRecorder(tmp_path / "c.db", model="qwen")
     rec.start("s-cache", "看下代码")
     for i, (in_tok, cache, write) in enumerate([(3060, 0, 3060), (9645, 9216, 0)], start=1):
@@ -249,7 +242,7 @@ def test_recorder_accumulates_cache_across_calls(tmp_path: Path) -> None:
         assert run.cache_input_tokens == 9216
         assert run.cache_creation_input_tokens == 3060
         spans = [s for s in repo.list_spans(conn, run_id) if s.type == "model"]
-        # 逐调用可见：第一枪全冷、第二枪命中，界面才回答得了「哪一步开始全冷」
+
         assert [(s.input_tokens, s.cache_input_tokens) for s in spans] == [
             (3060, 0),
             (9645, 9216),
@@ -257,7 +250,6 @@ def test_recorder_accumulates_cache_across_calls(tmp_path: Path) -> None:
 
 
 def test_migration_adds_cache_columns_to_old_db(tmp_path: Path) -> None:
-    """老库没有缓存列：init_db 必须补上，且旧记录读出来是 0 而不是报错。"""
     import sqlite3
 
     db = tmp_path / "old.db"
@@ -326,14 +318,13 @@ def test_recorder_consume_before_start_is_noop(tmp_path: Path) -> None:
 
 
 def test_recorder_captures_tool_args_and_result(tmp_path: Path) -> None:
-    """工具 span 必须落参数与返回：否则运行记录页点开一个步骤是空的。"""
     rec = RunRecorder(tmp_path / "t.db")
     rec.start("s", "列目录")
     rec.consume(_evt("TOOL_CALL_START", tool_call_id="t1", tool_call_name="Bash"))
     rec.consume(_evt("TOOL_CALL_DELTA", tool_call_id="t1", delta='{"command":'))
     rec.consume(_evt("TOOL_CALL_DELTA", tool_call_id="t1", delta=' "ls"}'))
     rec.consume(_evt("TOOL_RESULT_TEXT_DELTA", delta="a.txt\n"))
-    # 结果 delta 不带 tool_call_id：回落到最近一个工具，不能丢
+
     rec.consume(_evt("TOOL_RESULT_TEXT_DELTA", delta="b.txt"))
     rec.consume(_evt("TOOL_RESULT_END", tool_call_id="t1", state="success"))
     run_id = rec.finish()
@@ -347,7 +338,6 @@ def test_recorder_captures_tool_args_and_result(tmp_path: Path) -> None:
 
 
 def test_recorder_truncates_oversized_tool_output(tmp_path: Path) -> None:
-    """超长返回只保留尾部，避免把整份日志写进 sqlite。"""
     rec = RunRecorder(tmp_path / "t.db")
     rec.start("s", "看日志")
     rec.consume(_evt("TOOL_CALL_START", tool_call_id="t1", tool_call_name="Bash"))
@@ -363,7 +353,6 @@ def test_recorder_truncates_oversized_tool_output(tmp_path: Path) -> None:
 
 
 def test_recorder_ignores_orphan_tool_delta(tmp_path: Path) -> None:
-    """没有对应 TOOL_CALL_START 的增量直接丢弃，不能凭空造 span。"""
     rec = RunRecorder(tmp_path / "t.db")
     rec.start("s", "q")
     rec.consume(_evt("TOOL_CALL_DELTA", tool_call_id="ghost", delta='{"x":1}'))
@@ -375,7 +364,6 @@ def test_recorder_ignores_orphan_tool_delta(tmp_path: Path) -> None:
 
 
 def test_recorder_pairs_every_model_call_in_one_reply(tmp_path: Path) -> None:
-    """一轮 ReAct 里同一 reply 会连续调多次模型：必须落三条，不能只剩最后一条。"""
     rec = RunRecorder(tmp_path / "m.db")
     rec.start("s", "q")
     for i in range(3):
@@ -406,11 +394,10 @@ def test_recorder_pairs_every_model_call_in_one_reply(tmp_path: Path) -> None:
 
 
 def test_span_duration_falls_back_to_monotonic_clock() -> None:
-    """created_at 缺失时用单调时钟兜底，不能因为「起点终点都取 utc_now」算出 0ms。"""
     pending = {"has_time": False, "t0": time.perf_counter_ns() - 5_000_000}
     duration = span_duration(pending, "", "", time.perf_counter_ns())
     assert 4 <= duration < 1_000
-    # 有真实时间戳时仍然以事件时间为准（同一事件由框架补时戳的情况）
+
     timed = {"has_time": True, "t0": time.perf_counter_ns()}
     assert (
         span_duration(
@@ -421,7 +408,6 @@ def test_span_duration_falls_back_to_monotonic_clock() -> None:
 
 
 def test_recorder_numbers_spans_and_links_tool_to_model(tmp_path: Path) -> None:
-    """seq 单调、工具 span 记下发起它的模型 span：泳道与列表共用同一顺序。"""
     rec = RunRecorder(tmp_path / "seq.db")
     rec.start("s", "q")
     rec.consume(_evt("MODEL_CALL_START", reply_id="r1", model_name="qwen"))
@@ -438,7 +424,6 @@ def test_recorder_numbers_spans_and_links_tool_to_model(tmp_path: Path) -> None:
 
 
 def test_recorder_records_work_and_wall_ms(tmp_path: Path) -> None:
-    """双口径耗时：work 是 span 并集，wall 是起止差，两者都要落库。"""
     rec = RunRecorder(tmp_path / "w.db")
     rec.start("s", "q")
     rec.consume(
@@ -465,19 +450,18 @@ def test_recorder_records_work_and_wall_ms(tmp_path: Path) -> None:
         run = repo.get_run(conn, run_id)
         spans = repo.list_spans(conn, run_id)
     assert run is not None
-    # work 是 span 并集（事件时钟可能比 run 起点更早，因此以墙钟封顶）
+
     expected = _union_ms(
         [(span.start_offset_ms, span.start_offset_ms + (span.duration_ms or 0)) for span in spans]
     )
     assert expected > 0
     assert run.work_ms == min(expected, run.wall_ms)
-    # wall 记的是起止差（含用户空闲），因此永远不小于 work
+
     assert run.wall_ms == run.duration_ms
     assert run.wall_ms >= run.work_ms
 
 
 def test_union_ms_merges_overlapping_intervals() -> None:
-    """嵌套/重叠的调用只算一次：求和会把思考时间算两遍。"""
     assert _union_ms([]) == 0
     assert _union_ms([(0, 100), (100, 200)]) == 200
     assert _union_ms([(0, 100), (20, 60)]) == 100
@@ -486,11 +470,6 @@ def test_union_ms_merges_overlapping_intervals() -> None:
 
 
 def test_recorder_records_ttft_and_tool_failure_reason(tmp_path: Path) -> None:
-    """首 token 延迟与工具失败原因都必须逐条落库。
-
-    以前 tool span 只有 status=error、error 恒为 NULL，看板上一片
-    「未记录失败原因」；TTFT 更是完全没记，成本/性能页只能缺一块。
-    """
     from datetime import UTC, datetime, timedelta
 
     rec = RunRecorder(tmp_path / "ttft.db", model="qwen")
@@ -499,7 +478,7 @@ def test_recorder_records_ttft_and_tool_failure_reason(tmp_path: Path) -> None:
     at = lambda ms: (started + timedelta(milliseconds=ms)).isoformat()  # noqa: E731
 
     rec.consume(_evt("MODEL_CALL_START", reply_id="r1", model_name="qwen", created_at=at(0)))
-    # 首个增量在 1.2s 后：这才是 TTFT，事件时间戳与 span 起点同一口径
+
     rec.consume(_evt("TEXT_BLOCK_DELTA", reply_id="r1", created_at=at(1200), delta="我先看日志。"))
     rec.consume(
         _evt(
@@ -528,14 +507,13 @@ def test_recorder_records_ttft_and_tool_failure_reason(tmp_path: Path) -> None:
         spans = repo.list_spans(conn, run_id)
     model, tool = spans[0], spans[1]
     assert model.type == "model"
-    # start() 的起点比 recorded `started` 略早几毫秒，给一个容差
+
     assert 1190 <= model.ttft_ms <= 1210
     assert tool.type == "tool"
     assert tool.status == "error"
-    # 原因取返回原文首行：失败聚类按首行归并，界面也只展示这一行
+
     assert tool.error == "Command failed: npm test"
 
-    # 成本/性能看板读的就是这两列
     with repo.connect(tmp_path / "ttft.db") as conn:
         usage = repo.model_usage(conn)
         assert usage[0]["ttft_samples"] == 1
@@ -545,11 +523,6 @@ def test_recorder_records_ttft_and_tool_failure_reason(tmp_path: Path) -> None:
 
 
 def test_reply_end_error_becomes_run_failure_reason(tmp_path: Path) -> None:
-    """REPLY_END 带来的异常原文要落成 run.error。
-
-    框架内部收口时只发 finished_reason=error，不会把异常抛给调用方；不接住这个
-    字段，落库的就只有一句「未捕获到异常信息」—— 看板上等于没有失败原因。
-    """
     rec = RunRecorder(tmp_path / "reason.db", model="qwen")
     rec.start("s-reason", "跑测试")
     rec.consume(

@@ -1,10 +1,3 @@
-/**
- * OpenJudge 评测接口：批次、用例、题库与在线运行。
- *
- * 与观测接口分开，是因为两者生命周期完全不同：观测只读，评测还带写端点
- * （发起任务、改配置、改题库）。混在一个文件里，改评测不需要读一遍观测代码。
- */
-
 import type {
   OjBatch,
   OjBatchList,
@@ -36,10 +29,7 @@ export function fetchOpenJudgeHealth(): Promise<OjHealth> {
   return getJson<OjHealth>('/api/openjudge/health');
 }
 
-/**
- * OpenJudge：批次列表（按时间倒序）；verdict 非空时按结论过滤。
- * `total` 是库里的真实条数，分页控件据此算页数 —— 不要用 items.length 当总数。
- */
+/** OpenJudge：批次列表（按时间倒序）；verdict 非空时按结论过滤。 */
 export function fetchOpenJudgeBatches(
   limit = 20,
   verdict?: string,
@@ -75,7 +65,6 @@ export interface OjCaseQuery {
   status?: string;
   subject?: string;
   passed?: boolean;
-  /** 每页条数；优先于 limit 映射到服务端的 limit。 */
   pageSize?: number;
   limit?: number;
   offset?: number;
@@ -132,12 +121,7 @@ export function fetchOpenJudgeSeries(days = 30): Promise<OjSeries> {
   return getJson<OjSeries>(`/api/openjudge/series?days=${days}`);
 }
 
-/**
- * 发起一次在线评测。
- *
- * 409 时不弹错：`ApiError.detail` 里带着正在跑的任务 `run_id`，
- * 调用方据此挂到那个任务上继续轮询。
- */
+/** 发起一次在线评测。 */
 export function startOpenJudgeRun(body: OjRunRequest): Promise<OjRunCreated> {
   return sendJson<OjRunCreated>('/api/openjudge/runs', 'POST', body);
 }

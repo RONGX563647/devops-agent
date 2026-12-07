@@ -1,5 +1,3 @@
-/** 判定依据 Tab：五阶段步进器 + 后端给出的合成公式。 */
-
 import type { OjCaseDetail, OjScoringConfig } from '../../../types';
 import { formatScore } from '../format';
 import {

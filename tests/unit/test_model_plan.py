@@ -1,5 +1,3 @@
-"""ModelPlan：参数、压缩比例与迭代/重试上限必须来自同一份 ModelParams。"""
-
 from __future__ import annotations
 
 from devops_agent.conversation.runtime.chat_model import ModelPlan

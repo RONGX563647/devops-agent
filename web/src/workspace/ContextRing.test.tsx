@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 上下文圆环与压缩时间线单测。
- *
- * 这两块 UI 的价值全在「说得准」：没有数据就不画（不能显示成 0%）、
- * 百分比与色调必须对得上阈值、压缩记录不能把「检查过但没压」也画成一次压缩。
- */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {

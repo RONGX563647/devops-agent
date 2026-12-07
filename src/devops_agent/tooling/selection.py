@@ -13,6 +13,8 @@ _DISPLAY_NAMES: dict[str, str] = {
     "grep": "Grep",
     "write": "Write",
     "edit": "Edit",
+    "git_push": "GitPush",
+    "gh_pr_create": "PRCreate",
     SEARCH_TOOL_NAME: SEARCH_TOOL_NAME,
 }
 

@@ -1,5 +1,3 @@
-"""长期记忆清理：默认只读、显式 apply 才写库（历史噪音迁移）。"""
-
 from __future__ import annotations
 
 import json
@@ -69,7 +67,6 @@ def test_plan_and_apply(tmp_path: Path) -> None:
     assert actions[ids["mixed"]] == "rewrite"
     assert actions[ids["clean"]] == "keep"
 
-    # 计划阶段不改库
     assert len(_rows(db)) == 4
 
     result = apply_cleanup(store, plan)
@@ -79,7 +76,7 @@ def test_plan_and_apply(tmp_path: Path) -> None:
     assert set(rows) == {ids["clean"], ids["mixed"]}
     assert rows[ids["mixed"]]["text"] == MIXED_AFTER
     assert rows[ids["clean"]]["text"] == CLEAN
-    # 再跑一次是幂等的
+
     assert {item["action"] for item in plan_cleanup(store)} == {"keep"}
 
 

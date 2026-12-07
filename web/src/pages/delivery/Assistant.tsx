@@ -1,8 +1,3 @@
-/** 助手入口：全局对话 + 当前项目 / 环境上下文。
- *
- * 真实对话仍在工作台（同一套会话与工具链）；这里负责带上上下文、
- * 给出四个只读/动作入口，并把问题预填进输入框。
- */
 import { Link } from 'react-router-dom';
 import { formatAgo } from '../../workspace/time';
 import { DeployBadge, ContainerBadge } from './components/StatusBadge';

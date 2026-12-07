@@ -1,10 +1,3 @@
-/**
- * 设置左树（SPEC-0022 §4.2）：两级，段标题不可点，叶子可点。
- *
- * 为什么分「模型与网关」和「运行策略」两段：前者决定「用什么模型」，
- * 后者决定「怎么跑」；混在一列里时，用户会把 `max_iters` 当成模型参数，
- * 而它其实是会话执行策略。
- */
 import type { ConfigDomainSummary } from '../../types';
 
 export interface SectionLeaf {

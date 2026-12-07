@@ -1,11 +1,3 @@
-"""密钥保险箱：加密落库、按需解密、占位符注入与回抹。
-
-这里最该被钉住的不是「能存能取」，而是三条安全性质：
-1. 库里存的不是明文（sqlite 文件被看到也不等于密钥泄漏）；
-2. 换密钥后解不开时按未命中处理，不把整轮对话带崩；
-3. 列表接口只给元信息；明文读回走单独端点且每次记一次 uses 留痕。
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -34,7 +26,6 @@ SECRET = "sk-abcdefghijklmnopqrstuvwxyz012345"
 
 @pytest.fixture
 def store(tmp_path: Path) -> SecretVault:
-    """每个用例一个独立库 + 独立密钥，互不干扰。"""
     return SecretVault(db_path=tmp_path / "s.db", key=Fernet.generate_key())
 
 
@@ -45,7 +36,6 @@ def test_put_get_roundtrip(store: SecretVault) -> None:
 
 
 def test_database_holds_ciphertext_not_plaintext(tmp_path: Path) -> None:
-    """核心性质：落库的密文里不含明文片段。"""
     db = tmp_path / "s.db"
     SecretVault(db_path=db, key=Fernet.generate_key()).put("openai_key", SECRET)
     with connect(db) as conn:
@@ -77,20 +67,14 @@ def test_put_new_value_replaces_ciphertext(store: SecretVault) -> None:
 
 
 def test_hint_hides_chars_for_short_values() -> None:
-    """≤12 位只报长度：4 位露前 4 位就是整串，12 位也泄了三分之一。"""
     for value in ("abcd", "abcdefghijkl"):
         result = hint(value)
         assert not set(result) & set(value), result
         assert f"{len(value)} 位" in result
-    assert hint("abcdefghijklm").startswith("abcd")  # 13 位才允许露前 4 位
+    assert hint("abcdefghijklm").startswith("abcd")
 
 
 def test_redact_fingerprint_matches_vault_hint_threshold() -> None:
-    """输入管线的阶段明细指纹必须与保险箱同一套阈值，短值不能露字符。
-
-    两条链路曾各自实现：vault 有 ≤12 位守卫，redact 无条件露前 4 位，
-    于是同一把短 key 进保险箱被遮、进 input_stages.detail 却露明文前缀。
-    """
     from devops_agent.input.pipeline.redact import _fingerprint
 
     for value in ("abcd", "sk-abc", "abcdefghijkl", "abcdefghijklm", "sk-" + "x" * 40):
@@ -102,7 +86,6 @@ def test_get_missing_returns_none(store: SecretVault) -> None:
 
 
 def test_wrong_key_degrades_to_none(tmp_path: Path) -> None:
-    """换过密钥就解不开——此时按未命中处理，占位符原样透传。"""
     db = tmp_path / "s.db"
     SecretVault(db_path=db, key=Fernet.generate_key()).put("token", SECRET)
     other = SecretVault(db_path=db, key=Fernet.generate_key())
@@ -169,15 +152,13 @@ def test_vault_singleton_and_reset(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         first = get_vault()
         assert get_vault() is first
         reset_vault()
-        # 用保存下来的引用比对：直接写 get_vault() is not get_vault() 会被
-        # 解释器回收地址后复用同一内存，偶发误判
+
         assert get_vault() is not first
     finally:
         reset_vault()
 
 
 def test_resolver_returns_none_when_vault_broken(monkeypatch: pytest.MonkeyPatch) -> None:
-    """保箱不可用时解析函数必须返回 None，而不是把异常抛给工具调用。"""
 
     def boom() -> object:
         raise RuntimeError("broken")
@@ -187,7 +168,6 @@ def test_resolver_returns_none_when_vault_broken(monkeypatch: pytest.MonkeyPatch
 
 
 def test_api_lists_metadata_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """接口层不给读回明文的通道：返回体里连 ciphertext 字段都没有。"""
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "api.db"))
     monkeypatch.setenv(vault_mod.KEY_ENV, Fernet.generate_key().decode())
     reset_vault()
@@ -215,21 +195,18 @@ def test_api_lists_metadata_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 
 def test_placeholder_syntax_matches_the_parser() -> None:
-    """占位符由解析管线产出、由工具中间件消费：两边语法漂移会静默失效。"""
     from devops_agent.input import pipeline as pipe
 
     assert pipe._PLACEHOLDER_RE.pattern == vault_mod.PLACEHOLDER_PATTERN
 
 
 def test_name_for_value_reuses_existing_entry(store: SecretVault) -> None:
-    """按值反查名字：输出捕获同值时复用已入库记录，不重复登记。"""
     store.put("openai_key", SECRET, source="input")
     assert store.name_for_value(SECRET) == "openai_key"
     assert store.name_for_value("some-other-value") is None
 
 
 def test_api_read_value_records_use(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """受控读回返回明文，但每次都经 get() 记一次 uses。"""
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "api-value.db"))
     monkeypatch.setenv(vault_mod.KEY_ENV, Fernet.generate_key().decode())
     reset_vault()
@@ -243,7 +220,7 @@ def test_api_read_value_records_use(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         assert body == {"name": "captured", "value": SECRET, "found": True}
 
         after = next(m for m in get_vault().list() if m.name == "captured").uses
-        assert after == before + 1  # 读回留痕
+        assert after == before + 1
     finally:
         reset_vault()
 
@@ -251,7 +228,6 @@ def test_api_read_value_records_use(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 def test_api_read_value_missing_is_not_distinguishable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """不存在的名字返回 found=false，不暴露「库里有哪些 key」。"""
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "api-miss.db"))
     monkeypatch.setenv(vault_mod.KEY_ENV, Fernet.generate_key().decode())
     reset_vault()

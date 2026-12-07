@@ -1,5 +1,3 @@
-"""工作区 HTTP 契约（SPEC-0021 A2/A4/A5/A13/A14 的网关侧）。"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -28,13 +26,11 @@ def _client(tmp_path: Path, **policy: object) -> tuple[TestClient, WorkspaceServ
 
 
 def test_disabled_returns_404(tmp_path: Path) -> None:
-    """A13：enabled=false 时新路由 404。"""
     client, _ = _client(tmp_path, enabled=False)
     assert client.get("/api/workspaces").status_code == 404
 
 
 def test_create_local_and_detail(tmp_path: Path) -> None:
-    """A1：本地创建返回 realpath 与 managed=false。"""
     repo = tmp_path / "code"
     repo.mkdir()
     client, _ = _client(tmp_path)
@@ -51,7 +47,6 @@ def test_create_local_and_detail(tmp_path: Path) -> None:
 
 
 def test_invalid_path_is_400(tmp_path: Path) -> None:
-    """A2：白名单外返回 400。"""
     outside = tmp_path.parent / "outside-http"
     outside.mkdir(exist_ok=True)
     client, _ = _client(tmp_path)
@@ -64,7 +59,6 @@ def test_invalid_path_is_400(tmp_path: Path) -> None:
 
 
 def test_local_source_with_opensandbox_is_422(tmp_path: Path) -> None:
-    """本地目录 + OpenSandbox 在创建前就拒绝：远端看不到本地文件。"""
     repo = tmp_path / "code"
     repo.mkdir()
     client, _ = _client(tmp_path)
@@ -83,7 +77,6 @@ def test_local_source_with_opensandbox_is_422(tmp_path: Path) -> None:
 
 
 def test_bind_conflict_409(tmp_path: Path) -> None:
-    """A5：已绑定到 A 的会话再绑 B → 409。"""
     a = tmp_path / "a"
     b = tmp_path / "b"
     a.mkdir()
@@ -99,7 +92,6 @@ def test_bind_conflict_409(tmp_path: Path) -> None:
 
 
 def test_browse_and_memory_endpoints(tmp_path: Path) -> None:
-    """A14：browse 只给目录；长期记忆端点固定 workspace scope。"""
     root = tmp_path / "root"
     (root / "child").mkdir(parents=True)
     client, service = _client(tmp_path)
@@ -113,11 +105,6 @@ def test_browse_and_memory_endpoints(tmp_path: Path) -> None:
 
 
 def test_control_and_browse_navigation(tmp_path: Path) -> None:
-    """能力自述与目录导航：白名单根、上级目录、根处不再上溯。
-
-    `control` 必须走独立路由而不是落到 `/{workspace_id}`，
-    `parent` 由后端判定，到白名单根就返回 null —— 否则界面会给出必然 400 的「上一级」。
-    """
     root = tmp_path / "root"
     child = root / "child"
     child.mkdir(parents=True)
@@ -140,7 +127,6 @@ def test_control_and_browse_navigation(tmp_path: Path) -> None:
 
 
 def test_git_source_requires_kind(tmp_path: Path) -> None:
-    """判别联合：缺 kind 直接 422，不猜来源。"""
     client, _ = _client(tmp_path)
     resp = client.post("/api/workspaces", json={"name": "x", "source": {"url": "https://a"}})
     assert resp.status_code == 422

@@ -1,4 +1,3 @@
-/** 部署单详情（右侧常驻面板）：状态机、操作、日志、配置快照与关联任务。 */
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { formatAgo, formatDateTime } from '../../../workspace/time';
 import { cancelDeployment, confirmDeployment, rollbackDeployment } from '../demoStore';
@@ -292,7 +291,6 @@ export function DeployDetailPanel({
 }: {
   deployment: Deployment;
   tasks: Task[];
-  /** 同项目 / 环境最近的成功版本，供回滚参考（最多 5 个）。 */
   versions: Deployment[];
 }) {
   const [tab, setTab] = useState<TabKey>('overview');

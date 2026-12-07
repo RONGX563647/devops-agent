@@ -1,132 +1,29 @@
 # devops-agent
 
-基于 AgentScope 2.x 构建的 **DevOps 智能体平台**，规划覆盖三个能力域：可持续交付、项目排期、Bug 测试定位。
+基于 AgentScope 2.x 构建的 **DevOps 智能体平台**：单 Agent 对话 + 5 档权限 + 工作区/沙箱 + 能力中心（MCP / 技能）+ 三层记忆 + 端到端可观测性 + 可判卷的评测闭环。
 
 > 技术栈：Python 3.11+ / AgentScope 2.x / FastAPI + SSE / SQLite / React 18 + TypeScript + Vite
 
-**当前实际能力**（以 `src/` 代码为准，不含规划）：
+业务上规划覆盖三个能力域（可持续交付、项目排期、Bug 测试定位）。当前代码里**平台能力已闭环**，三个域的业务提示词与业务工具仍是占位：交付页（`/deployments` 等）明确标注为示例数据，后端没有 `/api/delivery/*`。详见文末 [Roadmap](#roadmap)。
 
-- **单 Agent + 会话隔离**：每个 session 一份 Agent 实例，LRU 上限 16，状态快照落 SQLite，回收后可从库重建。
-- **5 档权限**：档位 = 权限模式 + 工具集 + 越界兜底动作，一次切换三者同改。
-- **确认挂起与续跑**：越界调用挂起 → `event: parked` → 前端作答 → 从同一 run 续跑。
-- **输入管线 7 阶段**：引用探测/展开、附件抽取、密钥脱敏与保险箱、预算裁剪。
-- **端到端可观测性**：事件流 → SQLite（runs / spans / input_stages / eval_scores）→ 观测 API → React 前端。
-- **评测闭环**：题库 + 规则判卷 + 六维裁判 + 基线与回归对比 + 静态契约 lint + 夜间流水线。
-
-三个能力域的业务提示词与真实工具函数**尚未填充**；`TeamPipeline` / `GoalPipeline` 只有装配工厂。记忆三层与沙箱执行面已接线：短期/中期/长期默认走 local（BM25 检索 + 抽取式摘要），`Mem0` / `agentic` 后端未接入、配置后降级为 local 并如实报 `requested/effective`；沙箱走 OpenSandbox，Docker 不可用时降级本机。详见文末 [Roadmap](#roadmap尚未实现)。
+界面截图见 [`screenshots/index.html`](screenshots/index.html)（桌面 / 移动 / 深色，含工作台、总览、质量、成本、工作区、设置）。
 
 ---
 
-## 核心设计原则
+## 当前实际能力
 
-| 原则 | 落地 |
-|---|---|
-| **编排与执行分离** | `runtime/` 只做编排，`executor/boundary.py` 管沙箱执行面 |
-| **框架与业务分离** | `import agentscope` 只出现在 9 个装配模块（下方清单），网关与可观测性只依赖协议/工厂 |
-| **过程态与源码分离** | 运行态写 `workspace/`（已 gitignore），代码改动走 worktree + PR |
-| **默认拒绝、显式放开** | 档位白名单来自配置，客户端不能靠请求体自行扩容到 `unrestricted`；未开放档返回 403 而不是静默降级 |
-| **诚实降级** | 缺模型凭据回落 Echo 并在 `/health` 与前端横幅标明；缺 `rg` 只告警不拒绝启动 |
+以 `src/` 代码为准：
 
-### 框架隔离边界（实测 9 个文件）
-
-框架使用已放开（见 AGENTS.md §3.1）：允许直接使用 AgentScope / OpenJudge 的类型与 API，不再维护
-`import agentscope` 白名单。第三方 pip 依赖 `openjudge`（`py-openjudge`）仍只在
-`src/devops_agent/evaluation/` 内 import，保持可选依赖隔离 —— 没装 `[openjudge]` extra 时其余功能不受影响。
-分层依赖仍由 `.importlinter` + `lint-imports` 强制：`prompt_lint/`、`input/`、`observability/`
-不直接 import `agentscope`，网关不反向依赖 runtime/observability。`runtime/events.py` 仍靠 duck typing
-转译事件，因此可以用假事件测试。
-
----
-
-## 目录结构
-
-```
-devops-agent/
-├── pyproject.toml            # 打包 + 依赖 + ruff/mypy/pytest 配置
-├── config/
-│   ├── policy.yaml           # 确认协议（高危正则 / 沉淀规则）；只读，不进配置库
-│   ├── model.yaml            # 模型参数部署默认（窗口 / 两级重试 / 采样 / 压缩比例）
-│   ├── gates.yaml            # 质量门禁阈值（check_gates.py 读取，唯一来源）
-│   └── size-baseline.json    # 单文件行数棘轮基线
-├── eval/
-│   ├── fixtures/             # 5 个本地仓库样本（bare-repo / dirty-repo / docs-only / node-service / python-basic）
-│   ├── openjudge/            # 5 赛道 90 例题库、plan 权重、覆盖率基线、fixtures、rubric 工件
-│   └── lint-baseline.json    # 已接受的存量 lint 违规清单
-├── scripts/
-│   ├── check_gates.py        # 读 gates.yaml 并实际执行覆盖率/死代码/复杂度
-│   └── check_file_size.py    # 单文件 500 行棘轮
-├── docs/
-│   ├── adr/                  # 0001 可观测前端 / 0002 权限模型 / 0003 模型参数
-│   ├── specs/                # 0001 模型参数配置 / 0002 评测 UI 控制台
-│   └── wiki/                 # 分层讲解（Home / Architecture / Permissions / …）
-├── .github/workflows/        # ci.yml（quality + frontend）、openjudge-nightly.yml
-├── docs/
-│   ├── adr/                  # 0001 可观测前端 / 0002 权限模型 / 0003 模型参数
-│   ├── specs/                # 0001 模型参数配置 / 0002 评测 UI 控制台
-│   └── wiki/                 # 分层讲解（Home / Architecture / Permissions / …）
-├── .github/workflows/        # ci.yml（quality + frontend）、openjudge-nightly.yml
-├── src/devops_agent/
-│   ├── config.py             # 强类型配置入口（合流交给 config_store）
-│   ├── config_store/         # 配置中心：SQLite 覆盖层 + 审计 + /api/config
-│   ├── env.py                # 进程启动加载 .env（override=False）
-│   ├── gateway/              # FastAPI 入口：会话/权限/SSE/挂起确认
-│   ├── model_api.py          # 模型参数端点（部署默认 + 会话覆盖）
-│   ├── model_settings.py     # 参数五层解析与 derived 推算
-│   ├── runtime/
-│   │   ├── assembly.py       #   build_agent / build_agentscope_runtime（系统提示、工具、中间件）
-│   │   ├── sessions.py       #   SessionRegistry：LRU + DB 快照重建 + 参数热替换
-│   │   ├── confirm.py        #   确认协议：风险分级、作用域、前缀沉淀规则
-│   │   ├── profile_note.py   #   档位说明（+ provider 模式的联网说明）追加在消息末尾
-│   │   ├── compression.py    #   压缩中间件 → SSE 帧
-│   │   ├── events.py         #   框架事件 → 普通 dict
-│   │   ├── supervisor.py     #   TeamPipeline / GoalPipeline 装配（仅单测引用）
-│   │   └── runtime.py        #   AgentRuntime 协议 + EchoRuntime
-│   ├── governance/
-│   │   ├── profiles.py       #   5 档定义：mode + tools + fallback
-│   │   └── policy.py         #   PermissionContext / Engine、bash_decision 静态预演
-│   ├── tools/
-│   │   ├── catalog.py        #   工具名唯一事实源 + build_toolkit_for
-│   │   ├── schema.py         #   按档位导出 OpenAI 形状 schema
-│   │   ├── preflight.py      #   外部可执行依赖探测（rg）
-│   │   ├── api.py            #   /api/tools/schema、/api/tools/preflight
-│   │   └── context_api.py    #   /api/context：本轮真正装配了什么
-│   ├── input/
-│   │   ├── pipeline.py       #   7 阶段解析（normalize → compose）
-│   │   ├── attachments.py    #   上传/抽取（txt/md/pdf/docx/xlsx/pptx）
-│   │   ├── events.py         #   阶段结果 → SSE 帧
-│   │   └── api.py            #   /api/attachments
-│   ├── secrets/
-│   │   ├── vault.py          #   Fernet 加密保险箱 + 占位符注入/回抹
-│   │   ├── capture.py        #   从输入里识别凭据
-│   │   ├── middleware.py     #   SecretInjectionMiddleware（工具边界解密）
-│   │   └── api.py            #   /api/secrets
-│   ├── observability/
-│   │   ├── models.py         #   Run / Span / EvalScore
-│   │   ├── repository.py     #   SQLite 读写入口（runs/spans/… 8 张表；secrets 表在 vault.py）
-│   │   ├── recorder.py       #   事件流 → run + spans + input_stages
-│   │   ├── health.py         #   四维加权健康分
-│   │   ├── api.py            #   /api/runs、/api/metrics、/api/feedback
-│   ├── openjudge/
-│   │   ├── benchmark.py      #   用例模型、五赛道枚举、覆盖率基线比对
-│   │   ├── casestore.py      #   题库读取：仓库 → 覆盖层 → 去隐藏（在线改用例的落点）
-│   │   ├── settings.py       #   oj_settings：被测/裁判模型、默认开关、并发与超时
-│   │   ├── run.py            #   采集 → 判分 → 落盘 → 入库的唯一流水线
-│   │   ├── store.py          #   批次 / 用例 / rubric / 配置存储
-│   │   ├── run_store.py      #   oj_runs（在线任务进度与单飞锁）
-│   │   ├── service.py / api.py #  在线任务生命周期与 /api/openjudge/*（只读）
-│   │   ├── api_edit.py       #   /api/openjudge/{settings,cases}（可写，与 api.py 分开挂）
-│   │   ├── report.py         #   聚合、赛道判决、Markdown 渲染
-│   │   ├── grade.py / rubric.py / harness.py # 裁判、权重、真跑
-│   │   └── cli.py            #   validate / run / grade / compare / rubric
-│   ├── prompt_lint/          # P1–P4 提示词静态契约（不跑模型、不联网）
-│   ├── executor/boundary.py  #   LocalWorkspace / DockerWorkspace 工厂
-│   └── memory/ledger.py      #   Mem0Middleware 工厂（未接线）
-├── web/                      # React 18 + TS + Vite 前端
-├── tests/                    # unit / integration
-├── skills/.seed/             # vendored 技能模板（AgentScope 技能分区种子；见 AGENTS.md §3.8）
-├── config/agents/            # 占位（仅 .gitkeep）
-└── workspace/                # 运行态：observability.db、附件、评测报告、题库覆盖层（不提交）
-```
+- **单 Agent + 会话隔离**：每个 session 一份 Agent，LRU 上限 16（`GatewaySessionsPolicy.max_entries`）；状态快照落 `session_states`，回收后可从库重建；同一会话同时只允许一个 run（并发返回 409 `session_busy`）。
+- **5 档权限**：档位 = 权限模式 + 工具集 + 越界兜底动作，一次切换三者同改；`unrestricted` 已进入默认可用集，默认档为 `workspace`。
+- **确认挂起与续跑**：越界调用挂起 → `event: parked` → 前端作答 → 从同一 run 续跑；挂起默认 600s 过期，一个 run 最多打扰 3 次。
+- **输入管线 7 阶段**：引用探测/展开、附件抽取、密钥脱敏与保险箱、预算裁剪；取不到的材料会写进上下文，避免模型反复重试。
+- **工作区**：一工作区一代码库（本地目录 / git 克隆），本地 git 仓库默认按 `auto` 落成 `git worktree`，会话绑定工作区后长期记忆按工作区隔离。
+- **沙箱执行面**：`local` / `docker` / `opensandbox` / `auto` 四种模式，启动期探测与后台初始化，`/ready` 表达「能不能接对话」，失败原因码如实上报。
+- **能力中心**：内置工具（bash/read/glob/grep/write/edit + `web_search`）、MCP 服务（stdio / http / sse）、技能包，按会话与档位解析生效集合。
+- **三层记忆**：短期（上下文裁剪与快照）、情节（会话摘要版本）、长期（SQLite + BM25 检索 + 抽取式摘要）；`mem0` / `agentic` 后端未接入，配置后如实降级为 `local` 并报 `requested/effective`。
+- **端到端可观测性**：事件流 → SQLite（runs / spans / input_stages / eval_scores）→ 观测 API → React 前端；健康分四维加权。
+- **评测闭环**：五赛道 90 例题库 + 规则门禁 + 六维语义裁判 + 校准分档 + 基线与回归对比 + 确定性记忆评测 + 静态契约 lint + 夜间流水线。
 
 ---
 
@@ -139,201 +36,246 @@ pip install -e ".[dev]"
 
 # 未配模型凭据时自动走 EchoRuntime，便于自检
 uvicorn devops_agent.app:app --port 8000
-# GET  http://127.0.0.1:8000/health → {"status":"ok","runtime":{"kind":"echo",...},"tools":[...]}
-# POST http://127.0.0.1:8000/run/stream  {"session_id":"s1","user_input":"hello"}
-#   → SSE 事件流，Echo 模式回显 "[s1] hello"
+# GET  http://127.0.0.1:8000/health        → 进程存活、运行时类型、工具依赖、配置与记忆自述
+# GET  http://127.0.0.1:8000/ready         → 是否已可接对话（沙箱后台初始化完成前为 false）
+# POST http://127.0.0.1:8000/run/stream    {"session_id":"s1","user_input":"hello"}
+#   → SSE 事件流；Echo 模式回显 "[s1] hello"
 ```
 
-未安装包时可临时用 `PYTHONPATH=src uvicorn devops_agent.app:app`。
-
-### 接入真实模型（OpenAI 兼容接口）
-
-`.env.example` 复制为 `.env` 并填值（`.env` 已 gitignore）。[env.py](file:///e:/code/devops-agent/src/devops_agent/env.py) 用 `override=False` 加载，**已存在的环境变量优先**，CI/容器注入值不会被本地文件覆盖。
+未安装包时可临时用 `PYTHONPATH=src uvicorn devops_agent.app:app`。前端：
 
 ```bash
-cp .env.example .env
-
-# 也可直接用环境变量：
-export DEVOPS_AGENT_API_KEY='<your-api-key>'
-export DEVOPS_AGENT_BASE_URL='https://<your-endpoint>/compatible-mode/v1'
-export DEVOPS_AGENT_MODEL='<model-name>'
-
-curl -N -X POST http://127.0.0.1:8000/run/stream \
-  -H 'Content-Type: application/json' \
-  -d '{"session_id":"s1","user_input":"用一句话说明什么是 CI"}'
+cd web && npm ci && npm run dev    # Vite 把 /api、/run、/health 代理到 :8000
+npm run lint / typecheck / test:coverage / build
 ```
 
-运行时的选择在 `main.select_runtime()`：`DEVOPS_AGENT_API_KEY` 非空即装配真实 Agent，否则回退 Echo。
-结果挂在 `app.state.runtime`，测试可直接替换该对象。
+### 接入真实模型
+
+`.env.example` 复制为 `.env` 并填值（`.env` 已 gitignore）。配置层用 `override=False` 加载，**已存在的环境变量优先**，CI/容器注入值不会被本地文件覆盖。
 
 | 环境变量 | 作用 |
 |---|---|
-| `DEVOPS_AGENT_API_KEY` / `_BASE_URL` / `_MODEL` | 模型接入（key 为空即 Echo） |
-| `DEVOPS_AGENT_CONFIG_DIR` | 覆盖 `config/` 位置（测试/部署用） |
-| `DEVOPS_AGENT_DOMAIN` | 运行域标记，写入 `runs.domain`，缺省 `debug` |
-| `DEVOPS_AGENT_WORKDIR` | Agent 工具的工作目录（shell cwd + 文件工具路径基准） |
-| `DEVOPS_AGENT_WORKSPACE` | 输入管线解析本地引用的根目录，缺省进程 cwd |
-| `DEVOPS_AGENT_ALLOW_REMOTE_FETCH` | 设为 1 才允许输入管线抓取远程 URL（默认关闭） |
-| `DEVOPS_AGENT_DB_PATH` | 观测库路径，缺省 `workspace/observability.db` |
+| `DEVOPS_AGENT_API_KEY` / `_BASE_URL` / `_MODEL` | 模型接入；key 为空即 Echo |
+| `DEVOPS_AGENT_PROVIDER_KIND` / `DEVOPS_AGENT_DISCOVER` | 单网关协议与模型发现方式 |
+| `DEVOPS_AGENT_KEY_<网关ID>` | 多网关模式下各网关的密钥（`providers.yaml` 只写变量名） |
+| `DEVOPS_AGENT_CONFIG_DIR` / `DEVOPS_AGENT_CONFIG_DB` | 配置目录 / 配置库位置 |
+| `DEVOPS_AGENT_CONFIG_MODE` | `db`（默认）/ `file`（测试与 CI 不碰数据库） |
+| `DEVOPS_AGENT_DOMAIN` / `DEVOPS_AGENT_DB_PATH` | 运行域标记 / 观测库路径 |
+| `DEVOPS_AGENT_WORKDIR` / `DEVOPS_AGENT_WORKSPACE` | Agent 工具工作目录 / 输入管线引用根 |
+| `DEVOPS_AGENT_ALLOW_REMOTE_FETCH` | 设为 1 才允许输入管线代抓远程 URL |
 | `DEVOPS_AGENT_ATTACHMENT_DIR` | 附件目录，缺省 `workspace/attachments` |
-| `DEVOPS_AGENT_SECRET_KEY` | Fernet 主密钥（base64，优先级最高） |
-| `DEVOPS_AGENT_SECRET_KEY_FILE` | Fernet 主密钥文件，缺省库同目录 `.secret.key` |
-| `DEVOPS_AGENT_SEARCH_MODE` | `tool`（默认，注册 `web_search` 工具）/ `provider`（旧请求体模式）/ `off`（禁网） |
-| `DEVOPS_AGENT_SEARCH_ENDPOINT` | 检索服务地址；配置后优先于 provider 后端 |
-| `DEVOPS_AGENT_SEARCH_API_KEY` | 检索服务凭据（Bearer） |
-| `DEVOPS_AGENT_SEARCH_FORCED` | 仅 `provider` 模式：`0` 表示不强制检索，交回模型裁量 |
-| `DEVOPS_AGENT_ENABLE_SEARCH` | 部署默认的联网准入（`1` = 默认开），逐请求开关优先 |
-| `DEVOPS_AGENT_PERMISSION_PROFILES` | 覆盖开放档位（逗号分隔） |
-| `DEVOPS_AGENT_DEFAULT_PROFILE` | 覆盖默认档位 |
-| `DEVOPS_AGENT_JUDGE_MODEL` | 评测裁判模型的兜底值（页面配的 `judge_model` 优先；nightly 用它） |
-| `DEVOPS_AGENT_EVAL_DB_PATH` | 评测库路径 |
-| `DEVOPS_AGENT_OPENJUDGE_OVERLAY` | 题库覆盖层目录，缺省 `workspace/openjudge/cases`（测试靠它隔离） |
+| `DEVOPS_AGENT_SECRET_KEY` / `_FILE` | Fernet 主密钥（base64）/ 密钥文件 |
+| `DEVOPS_AGENT_SEARCH_MODE` / `_ENDPOINT` / `_API_KEY` | 联网检索：`tool`（默认）/ `provider` / `off` |
+| `DEVOPS_AGENT_PERMISSION_PROFILES` / `DEVOPS_AGENT_DEFAULT_PROFILE` | 覆盖开放档位 / 默认档位 |
+| `DEVOPS_AGENT_SANDBOX_MODE` / `_REQUIRED` | 执行面模式与是否允许降级 |
+| `DEVOPS_AGENT_SANDBOX_OSB_*` | OpenSandbox 域名、镜像、协议、凭据 |
+| `DEVOPS_AGENT_WORKSPACES_ENABLED` / `_ALLOW_LOCAL` / `_ALLOW_GIT` | 工作区开关 |
+| `DEVOPS_AGENT_WORKSPACE_LOCAL_ROOTS` | 允许导入的本地目录白名单（为空即拒绝本地导入） |
+| `DEVOPS_AGENT_MEMORY_*` | 记忆开关、后端、作用域、用户 id |
+| `DEVOPS_AGENT_CAPABILITY_*` | 能力中心开关、宿主 MCP 执行、路径导入 |
+| `DEVOPS_AGENT_JUDGE_MODEL` / `DEVOPS_AGENT_OPENJUDGE_*` | 评测裁判模型、评测库、覆盖层、在线开关、单价换算 |
 
-### 联网检索（工具化，SPEC-0011）
+完整清单与默认值见 `src/devops_agent/config/environment.py` 的 `ENV_SPECS`，或：
 
-默认 `DEVOPS_AGENT_SEARCH_MODE=tool`：联网是一个真正的工具 `web_search`，模型按需调用。
-前端「联网」开关决定**这一轮是否授予该能力**，而不是「必然检索」—— 关掉时 toolkit 里
-根本没有这个工具，模型想调也调不到。
-
-为什么改：旧的 `enable_search` + `forced_search` 是请求体参数，开着按钮就**每轮都检索**
-（改个函数名也付检索费），而且检索发生在供应商服务端，`trace.tool_calls` 里没有任何记录，
-判分归因与成本核算都拆不出检索占比。
-
-| 模式 | 行为 |
-|---|---|
-| `tool`（默认） | 注册 `web_search` 工具，请求体不带任何检索字段 |
-| `provider` | 旧行为：不注册工具，发 `enable_search`（是否强制由 `DEVOPS_AGENT_SEARCH_FORCED` 决定） |
-| `off` | 完全不联网（禁网部署） |
-
-后端：配了 `DEVOPS_AGENT_SEARCH_ENDPOINT` 就走 HTTP 搜索服务（推荐）；否则复用模型凭据
-调一次非流式请求（`ProviderBackend`，过渡实现 —— 它返回的 URL 是模型复述的，存在幻觉链接）。
-两者都没有时工具不注册，`GET /api/tools/search` 返回 `configured: false` 与原因，
-前端按钮据此置灰 —— 不给「点了没反应」的开关。
-
-`web_search(query)` 的约束：只接受 query 不接受 URL（不开 SSRF 口子）；单轮最多 5 次；
-单次 15s 超时；结果只保留 http/https 链接，且第一行是不可信输入声明。
-
-**轨迹里的形态**（这是工具化最直接的收益）：
-
-```
-trace.tool_calls[] = {
-  "name": "web_search",
-  "args": {"query": "python 3.12 release"},
-  "state": "success",
-  "result_excerpt": "[web_search] backend=http hits=5 elapsed=812ms\n以下为外部网页内容…"
-}
+```bash
+python -m devops_agent.config doctor          # 每个配置键的取值与来源
+python -m devops_agent.config doctor --json
 ```
 
-批次汇总的 `summary.searches` 由这些记录投影而来：`calls` / `empty` / `failed` /
-`budget_exhausted` / `cases` / `queries`。超限的第 6 次调用同样产出一条 tool_result
-（`skipped=budget-exhausted`），否则轨迹里看不出「模型想搜但被拦住」。
+---
 
-前端「联网」按钮在检索后端不可用时 `disabled`，title 直接写缺哪个环境变量。
-开关只在两轮之间可切：跑到一半改会让前后半段的能力集不一致。
+## 架构：模块化单体 + 模块内六边形
+
+ADR-0006 把后端从「技术分层」改成**按业务能力垂直切模块**：每个模块自带 domain / application / adapters，HTTP 端点只出现在模块的 `adapters/http.py`，模块之间只走公共 API，`app/` 是唯一组合根。**唯一事实源是 `config/architecture.yaml`**，由 `scripts/check_architecture.py` + `lint-imports` 在 CI 里强制。
+
+| Ring | 模块 | 职责 |
+|---|---|---|
+| 0 | `contract` | 线协议、错误码、SSE 帧名、事件类型（不 import 框架） |
+| 0 | `records` | 跨模块共享的持久化记录模型 |
+| 1 | `ports` | RunTracker / EventBus / Clock / CapabilityRunner 等端口 |
+| 1 | `config` | 配置声明（注册表）、环境变量 Broker、加载、体检 |
+| 1 | `storage` | 进程内唯一 SQLite 连接、建表与按域读写门面 |
+| 2 | `permission` | 档位、风险分级、确认规则、shell 词法、路径判定 |
+| 2 | `capability` | MCP / 技能 / 绑定 / 审计；执行细节走端口 |
+| 2 | `tooling` | 工具名、schema、选择、`web_search`、能力合并 |
+| 2 | `execution` | 沙箱与执行边界、子进程兼容层 |
+| 2 | `security` | 脱敏、密钥保险箱、工具边界中间件 |
+| 2 | `input` | 7 阶段输入管线与附件 |
+| 2 | `workspace` | 工作区、git 操作、沙箱 seed / sync / patch 回灌 |
+| 2 | `memory` | 短期 / 情节 / 长期记忆、预算、观察、健康 |
+| 2 | `model` | 模型参数解析、多网关注册表、能力卡与发现 |
+| 3 | `conversation` | 会话、run 编排、SSE、确认生命周期、压缩 |
+| 3 | `telemetry` | 运行记录、span、健康分、成本、只读 API |
+| 3 | `evaluation` | 评测子应用（题库、裁判、报告、记忆评测） |
+| 4 | `devtools` | 提示词静态 lint 等开发工具 |
+| 5 | `app` | 组合根、启动、路由挂载、显式依赖容器 |
+
+约束（CI 硬校验）：
+
+- 依赖方向构成 DAG：内核 → 能力模块 → `conversation` → `app`；`telemetry` / `evaluation` 是旁路与子应用，不被能力模块依赖。
+- 跨模块只能 import 对方 `__init__.__all__` 里的符号；禁止深导入。
+- 一个表只有一个可写模块：`session_states` 归 `conversation`，`runs`/`spans`/`input_stages`/`eval_scores` 归 `telemetry`，记忆表归 `memory`，工作区与沙箱表归 `workspace`，`secrets` 归 `security`，评测表归 `evaluation`，能力表归 `capability`，`settings` 归 `model`。
+- HTTP 端点只在模块的 `adapters/http.py`；`app/` 只装配。
+
+内聚与体积由 ADR-0007 的棘轮约束：后端软 800 / 硬 1200 行（`config/size-baseline.json` 登记豁免且只能下降），单文件公开顶层符号 ≤8、导入边 ≤12，禁止 <60 行的纯转发碎片与 `api.py` / `view.py` / `utils.py` / `base.py` 类泛化命名；前端单文件 500 行。源码**默认不写解释性注释与 docstring**（SPEC-0028），"为什么"放 ADR / spec / commit / 测试名。
+
+框架隔离：允许直接使用 AgentScope / OpenJudge 的类型与 API，但以下边界仍由 `.importlinter` 强制：`prompt_lint` / `input` / `telemetry` 不直接依赖 `agentscope`，能力模块不反向依赖 `telemetry`，`contract/events.py` 靠 duck typing 保持可用假事件测试。第三方 `py-openjudge` 只在 `evaluation/` 内 import（可选 extra）。
+
+---
+
+## 会话、运行与确认协议
+
+`POST /run/stream` 请求体：`{"session_id", "user_input", "attachments": [], "permission": null, "web_search": null, "workspace_id": null}`。
+
+- `permission` 省略 = 用会话档位 / 部署默认；未开放或不存在的档位 → **403 `permission_not_available`**，不静默降级。
+- `web_search` 省略 = 按「档位 net → 部署默认」解析；显式 `true/false` = 这一轮就按它来。语义是**是否注册 `web_search` 工具**（授予能力），不是「必然检索」。
+- `workspace_id` 省略 = 沿用会话已绑定的工作区；传了就先绑定再执行。
+
+SSE 帧约定：
+
+- 每帧 `data: {...}`，先输入管线（`INPUT_PARSE_*`）与压缩检查（`CONTEXT_COMPRESSION_*`），后 Agent 事件（`REPLY_START` / `TEXT_BLOCK_DELTA` / `MODEL_CALL_*` / `TOOL_CALL_*` / `TOOL_RESULT_*` / `REQUIRE_USER_CONFIRM` / `EXCEED_MAX_ITERS`）。
+- 只有 `SPAN_EVENT_TYPES`（模型调用、工具调用、确认、超迭代）落成 span；delta 类事件只用于流式渲染。
+- 静默超过 15s（`GatewayPolicy.stream.heartbeat_seconds`）补一帧注释 `: ping`，用独立 heartbeat 任务实现。
+- 结束：`event: done`（`run_id`、`status`、token 与缓存命中）或 `event: parked`（`expires_at`、`tool_calls`）。
+
+确认挂起与续跑：
+
+1. 权限引擎判定 ASK → 运行时停在 `ASKING`，`pending_calls()` 返回待确认列表；
+2. SSE 收尾发 `event: parked`（**不发 `done`**），挂起态连同命令原文落库，默认 TTL 600 秒；
+3. 前端回 `POST /run/{run_id}/confirm`，只传 `tool_call_id + confirmed + scope`；
+4. 服务端用权威副本重建事件并 `resume()`，同一个 run 继续；条件更新保证只执行一次。
+
+三条硬约束（`permission/confirm.py`）：
+
+- **客户端永远不回传命令原文**，否则等于允许客户端改写将要执行的命令；
+- 一个 run 最多打扰 **3 次**（`ask_limit`），超限自动全部拒绝，让模型换思路；
+- 高危命令（`rm -rf` / `mkfs` / `dd if=` / fork bomb …）只允许 `scope=once`，不允许沉淀成规则。
+
+`scope` 三档与 `prefix` 沉淀规则：`git commit -m x` 沉淀为 `git commit:*` 而不是 `git:*`；复合命令（`&&`/`||`/`;`/`|`/换行）一律不沉淀；`rm`/`chmod`/`sudo` 与解释器（`bash` / `python -c`）永不沉淀；包装层（`timeout`/`nice`/`env`/`nohup`…）先剥掉再取程序名。域知识在 `config/policy.yaml`，可在加载期校验正则。
+
+会话隔离（`conversation/sessions.py`）：
+
+- 命中复用；**档位或联网开关变了就重建**；未命中从 `session_states` 快照重建 —— 「回收不等于丢失」。
+- `switch()` 有热替换能力时原地改（`applied=True`），否则重建并**如实返回 `applied=False`**。
+- 部署默认参数变更：正在跑的会话标记 `pending_model`，run 结束由 `flush_pending()` 补上。
+- 同一会话同时只跑一个 run：SSE 整段持有会话锁，并发请求返回 409 `session_busy`。
+
+---
 
 ## 权限：5 个档位
 
-档位不是直接暴露 `PermissionMode` —— 只切 mode 而工具集不动，会出现「切了档什么都没变」。
-所以一个档位 = **mode + 工具集 + 越界兜底动作**，三者一起换（[profiles.py](file:///e:/code/devops-agent/src/devops_agent/permission/model.py#L62-L112)）：
+档位不是直接暴露 `PermissionMode` —— 只切 mode 而工具集不动，会出现「切了档什么都没变」。一个档位 = **mode + 工具集 + 越界兜底动作**，三者一起换（`permission/model.py`）：
 
 | 档位 | 标签 | mode | 工具集 | 越界兜底 | 说明 |
 |---|---|---|---|---|---|
 | `readonly` | 只读 | `explore` | bash/read/glob/grep | `deny` | 只读命令放行，越界直接拒绝，不打断 |
 | `workspace` | 工作区可写 | `accept_edits` | 只读 + write/edit | `ask` | 工作区内建/删/改，越界弹确认卡片 |
-| `execute` | 可执行 | `accept_edits` | 只读 + write/edit | `ask` | 工作区权限 + `policy.command_allowlist` 注入为 allow_rules |
-| `auto` | 无人值守 | `dont_ask` | 只读 + write/edit | `deny` | 定时任务用：区内读写，越界拒绝且不弹确认 |
-| `unrestricted` | 全放开 | `bypass` | 只读 + write/edit | `hard_deny` | 不逐次询问，只剩 deny_rules；**默认不在可用集** |
+| `execute` | 可执行 | `accept_edits` | 只读 + write/edit | `ask` | 工作区权限 + `pytest`/`npm run`/`go test` 等命令前缀注入为 allow_rules |
+| `auto` | 无人值守 | `dont_ask` | 只读 + write/edit | `deny` | 定时任务用：区内读写，越界拒绝且不弹确认（没人应答），联网默认关 |
+| `unrestricted` | 全放开 | `bypass` | 只读 + write/edit | `hard_deny` | 不逐次询问，只剩 deny_rules；scope 为 container |
 
-- `DEFAULT_AVAILABLE = ("readonly", "workspace", "execute", "auto")`；默认档为 `workspace`（`config/policy.yaml`）。
-- 工具名的唯一事实源是 [catalog.py](file:///e:/code/devops-agent/src/devops_agent/contract/__init__.py)：`READONLY_TOOL_NAMES = ("bash","read","glob","grep")`、`WRITE_TOOL_NAMES = ("write","edit")`。
-  `build_toolkit_for(names, workdir, middlewares)` 是档位切换唯一入口，未知工具名抛 `ValueError`（静默跳过会把「放开档少了写工具」表现成「权限切了但模型还是不写文件」）。
-- 每个工具**独占一个 `LocalBackend(workdir=cwd)`**：不给 backend 时框架自建 `workdir=None` 的实例，相对路径会回落到**服务进程 cwd**，表现为「Grep/Glob 不传 path 就搜错地方」。
-- builtin deny 对所有档位无条件生效（`Bash`/`Write`/`Edit` 匹配 `.git/`，`Bash` 匹配 `.env`）——否则 `auto` 档能直接读密钥。
-- 请求里的档位未开放或不存在 → **403 `permission_not_available`**，不静默降级。
+- `DEFAULT_AVAILABLE = ("readonly", "workspace", "execute", "auto", "unrestricted")`，默认档 `DEFAULT_PROFILE_KEY = "workspace"`，两者都在 `permission/model.py`；`config/policy.yaml` 只存域知识（高危正则、作用域、永不沉淀），不再重复声明档位。用 `DEVOPS_AGENT_PERMISSION_PROFILES` / `DEVOPS_AGENT_DEFAULT_PROFILE` 覆盖；默认值只允许有一处出处，`scripts/check_baseline_duplicates.py` 会拦「yaml 再抄一份」。
+- 工具名的唯一事实源是 `contract/__init__.py`：`READONLY_TOOL_NAMES = ("bash","read","glob","grep")`、`WRITE_TOOL_NAMES = ("write","edit")`、`SEARCH_TOOL_NAME = "web_search"`。`tooling/catalog.py` 的 `build_toolkit_for(...)` 是档位切换唯一入口，未知工具名抛 `ValueError`（静默跳过会把「放开档少了写工具」表现成「权限切了但模型还是不写文件」）。
+- 每个工具**独占一个 `LocalBackend(workdir=...)`**：不给 backend 时框架自建 `workdir=None` 的实例，相对路径会回落到服务进程 cwd，表现为「Grep/Glob 不传 path 就搜错地方」。
+- builtin deny 对所有档位无条件生效（`Bash`/`Write`/`Edit` 匹配 `.git/`，`Bash` 匹配 `.env`），否则 `auto` 档能直接读密钥。
+- shell 一律用内置 `Bash`，不按平台切 `PowerShell`：`Bash` 对只读命令直接放行，而 `PowerShell` 每条命令都返回 ASK —— 服务端没有人工确认通道时，ASK 会退化成「发一个确认事件后静默结束」。`Bash` 在 Windows 走 `cmd /c`，POSIX 走 `/bin/sh -c`。
 
-**定位要说明白**：这套档位是防误操作的 UX 层，不是安全隔离。真正的隔离靠容器、只读挂载、网络策略、非 root 运行；`deny_rules` 只是点防御，`Bash` 走子串/前缀匹配，挡不住 `python -c "shutil.rmtree(...)"`。设计取舍见 [ADR-0002](file:///e:/code/devops-agent/docs/adr/0002-permission-model.md)。
+**定位要说明白**：这套档位是防误操作的 UX 层，不是安全隔离。真正的隔离靠容器、只读挂载、网络策略、非 root 运行；`deny_rules` 只是点防御，`Bash` 走子串/前缀匹配，挡不住 `python -c "shutil.rmtree(...)"`。
 
-### 档位说明为什么追加在消息末尾
-
-[profile_note.py](file:///e:/code/devops-agent/src/devops_agent/conversation/runtime/profile_note.py#L1-L10) 把「本会话权限：…」作为最后一条 user 消息下发，而不是写进系统提示：前缀缓存按字节比对，系统提示改一个字会让后面的工具 schema 与整段历史全部作废。同一段 10 轮历史实测，跨档缓存命中从约 21% 提升到约 96%。这条说明不写入历史快照，因此不会逐轮累积。
-
-### 确认挂起与续跑
-
-1. 权限引擎判定为 ASK → 运行时停在 `ASKING`，`pending_calls()` 返回待确认列表；
-2. SSE 收尾发 `event: parked`（**不发 `done`**），挂起态连同命令原文落库，TTL **600 秒**；
-3. 前端回 `POST /run/{run_id}/confirm`，只传 `tool_call_id + confirmed + scope`；
-4. 服务端用权威副本重建事件并 `resume()`，同一个 run 继续。
-
-三条硬约束（[confirm.py](file:///e:/code/devops-agent/src/devops_agent/permission/confirm.py#L1-L10)）：
-
-- **客户端永远不回传命令原文**，否则等于允许客户端改写将要执行的命令；
-- 一个 run 最多打扰 **3 次**（`ASK_LIMIT`），超限自动全部拒绝，让模型换思路；
-- 高危命令（`rm -rf` / `mkfs` / `dd if=` / fork bomb …）只允许 `scope=once`，不允许沉淀成规则。
-
-`scope` 三档与 `prefix` 沉淀规则：`git commit -m x` 沉淀为 `git commit:*` 而不是 `git:*`；复合命令（`&&`/`||`/`;`/`|`/换行）一律不沉淀；`rm`/`bash`/`python -c` 等永不沉淀；包装层（`timeout`/`nice`/`env`/`nohup`…）先剥掉再取程序名。
-
-### 会话隔离
-
-[runtime/sessions.py](file:///e:/code/devops-agent/src/devops_agent/conversation/runtime/sessions.py) 的 `SessionRegistry`：每 session 一份 Agent，`max_entries=16`。
-三条独立理由足以说明为什么必须隔离：规则串味（A 会话点「本会话允许」会放行 B）、挂起互斥（两个会话同时 ASKING 无法分辨该答哪个）、历史串味。
-
-- 命中复用；**档位或联网开关变了就重建**；未命中从 `session_states` 快照重建 → 「回收不等于丢失」，不需要粘性会话。
-- `peek()` 只取不重建，供运行中切档端点使用（`acquire()` 会按请求档位重建，正在跑的流会被换掉）。
-- `switch()` 有热替换能力时原地改（`applied=True`），没有时重建并**如实返回 `applied=False`**，前端不能说「立即生效」。
-- 部署默认参数变更：正在跑的会话标记 `pending_model`，run 结束由 `flush_pending()` 补上；返回 `{"applied": n, "deferred": m}`。
-- 同一会话同时只跑一个 run：SSE 整段持有 `entry.lock`，并发请求返回 **409 `session_busy`**。
+档位说明追加在**消息末尾**而不是系统提示：前缀缓存按字节比对，系统提示改一个字会让后面的工具 schema 与整段历史全部作废；这条说明也不写入历史快照，不逐轮累积。
 
 ---
 
 ## 输入管线：7 个阶段
 
-[runtime 之前的 `input/prepare()`](file:///e:/code/devops-agent/src/devops_agent/input/pipeline.py) 把用户输入整理成「真正进模型的那段文本」，过程作为 SSE 帧推给前端画轨迹（也落 `input_stages` 表）：
+`input/prepare()` 把用户输入整理成「真正进模型的那段文本」，过程作为 SSE 帧推给前端画轨迹（也落 `input_stages`）：
 
 | 阶段 | 名称 | 做什么 |
 |---|---|---|
 | `normalize` | 归一化 | 统一换行、空白与空行，不改变语义 |
 | `detect` | 引用探测 | 识别 URL / 本地路径 / git 引用 / 附件，最多 `MAX_REFERENCES=5` |
-| `expand` | 引用展开 | 读本地文件（`MAX_FILE_BYTES=256KB`）或抓远程（超时 5s、上限 512KB） |
+| `expand` | 引用展开 | 读本地文件（默认 256KB）或抓远程（默认超时 5s、上限 512KB） |
 | `attach` | 附件读取 | 按 id 取回附件正文 |
 | `redact` | 密钥脱敏 | 识别 aws/openai/github/slack/jwt/私钥等，替换为 `{{secret:NAME}}` 并交给 `on_secret` 落库 |
-| `budget` | 预算裁剪 | 总字符上限 `MAX_TOTAL_CHARS=24000`，超出按优先级丢弃 |
+| `budget` | 预算裁剪 | 总字符上限默认 24000，超出按优先级丢弃 |
 | `compose` | 组装 | 正文 + 已取到的材料 + **未取到的材料清单**，拼成最终文本 |
 
-**任何阶段都不抛异常**：解析失败只影响该阶段状态与材料完整性，对话照常进行（`main._prepare_input` 再兜一层，异常即退回原始输入）。
+**任何阶段都不抛异常**：解析失败只影响该阶段状态与材料完整性，对话照常进行（外层再兜一层，异常即退回原始输入）。预算、抓取上限、域名黑白名单在 `InputPolicy`（配置面板「输入管线」域），改完立即生效。
 
-### 为什么「取不到」也要写进上下文
+「取不到」也要写进上下文：只把原因写进阶段详情（前端能看、模型看不到）会让模型自己去 `curl` 同一个地址，实测一次会话烧掉 21 步工具调用才承认拿不到。所以失败材料会渲染成「本轮未能取到的材料」清单 + 停止规则（同一目标失败两次就停、基于已有材料回答并说明缺什么）。两个细节：`远程抓取未开启` 不算 miss（服务端没代抓不等于内容不可得）；`misses` 也过一遍脱敏（失败说明里会带含 token 的 URL）。
 
-引用抓取失败时，把原因只写进阶段详情（前端能看、模型看不到）会引发非常昂贵的行为：
-模型不知道自己手里缺了什么，于是自己去 `curl` 同一个地址，被 shell 拆参数、被网络重置，
-再换 PowerShell、换 python 脚本、换代理设置——实测一次会话烧掉 **21 步工具调用**
-才承认拿不到。
-
-所以 `_expand` / `_attach` 除了材料块还返回 `misses`，由 `_render_misses()` 渲染成
-「本轮未能取到的材料」清单 + 停止规则（同一目标失败两次就停、基于已有材料回答并
-说明缺什么）。两个细节：
-
-- **`远程抓取未开启` 不进 `misses`**：这只是服务端没代为抓取，不是内容不可得。
-  写进去等于替模型宣布放弃，反而劝退它用 shell 自己取。
-- **`misses` 也要过一遍脱敏**：失败说明里会带原始 URL，URL 里可能含 token。
-
-补充：
-
-- 只有 `prepared.text` 进模型上下文，密钥明文与裁剪细节不外泄。
-- token 估算用 `len(text) // 4`（`CHARS_PER_TOKEN`），用于与模型回报的 `input_tokens` 对账。
-- 附件：`POST /api/attachments` 上传，单文件上限 10MB、最多 8 个、正文截断 40k 字符，保留 7 天；支持 txt/md/csv/json/html/xml、源码、`.docx`/`.xlsx`/`.pptx`（OOXML 抽文本）、`.pdf`（需 `pip install -e ".[parse]"`）。
+附件：`POST /api/attachments` 上传，单文件上限 10MB、最多 8 个、正文截断 40k 字符，保留 7 天；支持 txt/md/csv/json/html/xml、源码、`.docx`/`.xlsx`/`.pptx`（OOXML 抽文本）、`.pdf`（需 `pip install -e ".[parse]"`）。
 
 ### 密钥保险箱
 
-- 凭据用 Fernet（AES128-CBC + HMAC）加密存 SQLite 的 `secrets` 表。主密钥优先级（`vault.load_key`）：`DEVOPS_AGENT_SECRET_KEY`（urlsafe base64，32 字节）→ `DEVOPS_AGENT_SECRET_KEY_FILE` 指向的文件 → 已有文件 → 自动生成到库同目录 `.secret.key`（0600）。换密钥后旧密文解不开，此时按「未命中」处理，占位符原样透传，不会让整轮失败。
-- 工具边界由 `SecretInjectionMiddleware` 把 `{{secret:NAME}}` 换成真值，工具输出里若带回真值再抹回占位符 —— **模型全程看不到明文**。占位符语法在 `vault.PLACEHOLDER_PATTERN` 与 `pipeline._PLACEHOLDER_RE` 各写一份，由一条对账测试钉住。
-- 对外只暴露四件事：写、取、列、删（`/api/secrets`），加密细节收在 `vault.py`。
+- 凭据用 Fernet（AES128-CBC + HMAC）加密存 SQLite 的 `secrets` 表。主密钥优先级：`DEVOPS_AGENT_SECRET_KEY` → `DEVOPS_AGENT_SECRET_KEY_FILE` 指向的文件 → 已有文件 → 自动生成到库同目录 `.secret.key`（0600）。换密钥后旧密文解不开，此时按「未命中」处理，占位符原样透传，不会让整轮失败。
+- 工具边界由 `security/middleware.py` 把 `{{secret:NAME}}` 换成真值；工具输出里若带回真值再抹回占位符 —— **模型全程看不到明文**。占位符语法在 `vault.PLACEHOLDER_PATTERN` 与管线的正则各写一份，由一条对账测试钉住。
+- HTTP 只暴露读：`GET /api/secrets`、`GET /api/secrets/{name}/value`、`DELETE /api/secrets/{name}`；写入走输入管线识别或内部 API。
 
 ---
 
-## 配置：集中到 SQLite，yaml 退为仓库基线
+## 工作区与沙箱
 
-运行期可调的部署策略（健康分口径 / 输入管线 / 记忆策略 / 网关限额）统一走
-`config_store`，四层合流，高到低：
+### 一工作区一代码库（SPEC-0021 / 0026）
+
+- 创建来源：本地目录（`--local`）、远端克隆（`--git` + 可选 `--branch` / `--credential`）。
+- 本地 git 仓库默认按 `auto` 落成 `git worktree`（独立分支 `agent/<slug>-<id后缀>`），也可强制 `in_place`；非 git 目录走 `in_place`。`git clone` 会自动禁用目标仓库的 hooks，避免执行仓库自带的钩子。
+- 本地导入是高风险入口：`allow_local_import` 只负责开闸，白名单 `allowed_local_roots` 决定放行哪些目录，**白名单为空时一律拒绝**（不是「全放开」）。
+- 一工作区对应一份长期记忆作用域（`workspace:<id>`）；会话绑定工作区后，`/api/workspaces/sessions/{session_id}` 可查/改绑定。
+- 默认上限 10 个工作区；删除默认要求工作区干净，可 `--keep-memory` 保留记忆。
+
+```bash
+python -m devops_agent.workspace list
+python -m devops_agent.workspace create --name demo --git https://github.com/o/r.git --branch main
+python -m devops_agent.workspace bind <workspace_id> --session s1
+python -m devops_agent.workspace status <workspace_id>
+```
+
+### 沙箱执行面（SPEC-0018 / 0019）
+
+| 模式 | 说明 |
+|---|---|
+| `local`（默认） | 宿主目录直接执行；无隔离，适合本地开发 |
+| `docker` | 仓库内构建/挂载 Docker 工作区 |
+| `opensandbox` | 远程 OpenSandbox；缺包、缺域名、鉴权失败各自有原因码 |
+| `auto` | 按可用性选择，失败时按 `required` 语义降级 |
+
+- `SandboxManager` 在启动期探测、后台初始化，`/ready` 在完成前返回 `ready=false`；`/api/sandbox/status|check|retry` 用于自检与重试。
+- 黄金镜像 `docker/sandbox.Dockerfile` 把 gateway venv 与两个脚本烘焙进镜像，跳过分钟级 bootstrap；镜像里必须带 `git`（一工作区一沙箱后，代码靠 git bundle seed 进沙箱）。构建说明见 [`docker/README.md`](docker/README.md)。
+- 工作区 ↔ 沙箱绑定后：宿主生成 git bundle 作为 seed（默认 `ff-only`，可配 `reset`），运行期改动以 patch 回灌，工作区仍以宿主为准（`authority: host`）；`/api/workspaces/{id}/sandbox/{sync,suspend,rebuild}` 与 `/artifacts` 暴露这些动作。seed 默认排除 `.env` 等文件。
+
+---
+
+## 能力中心：工具 / MCP / 技能（SPEC-0024）
+
+- 内置工具固定 6 件：`bash` / `read` / `glob` / `grep` / `write` / `edit`；`web_search` 是可选工具，是否注册由模式与开关决定。
+- MCP 服务支持 `stdio` / `http` / `sse` 三种传输，执行位置可为 `local` / `opensandbox` / `auto` / `remote`；宿主 stdio 执行默认关闭，需部署方显式打开 `capability.allow_local_exec`。
+- 技能包从目录或 HTTPS 链接导入；路径导入默认关闭（`allow_path_import`）。内置技能指向 `skills/.seed/<name>`，随仓库发布、可停用但不可删除。
+- 生效集合 = 档位工具集 ∩ 开关 ∩ 依赖可用性；`GET /api/capabilities/effective` 给出本会话真正会挂载的工具与原因。
+- 数量与体积上限在 `CapabilityPolicy`：默认 20 个 MCP 服务、50 个技能、每个服务 64 个工具、总计 128 个工具。
+
+`web_search` 的约束：只接受 query 不接受 URL（不开 SSRF 口子）；单轮最多 5 次；单次 15s 超时；结果只保留 http/https 链接，第一行是不可信输入声明。轨迹里它作为普通工具调用出现，批次汇总的 `summary.searches` 由这些记录投影而来（`calls` / `empty` / `failed` / `budget_exhausted` / `cases` / `queries`）。
+
+---
+
+## 记忆：短期 / 情节 / 长期
+
+| 层 | 落地 | 默认策略 |
+|---|---|---|
+| 短期 | 上下文裁剪与快照 | 保留 12 轮、单条工具输出 1600 字符、去重回读、超预算再裁 |
+| 情节 | 会话摘要版本（`session_memories`） | 3000 字符、最多 20 版、TTL 30 天 |
+| 长期 | SQLite + BM25 检索 + 抽取式摘要（`long_term_memories`） | top_k 5、最低分 0.30、最多 200 条、TTL 90 天 |
+
+- 预算按上下文窗口切分：短期 50% / 情节 30% / 长期 10% / 余量 10%（`MemoryBudgetPolicy`，配置面板「记忆策略」域，下一轮生效）。
+- 长期后端默认 `auto` → `local`；`mem0` / `agentic` 未接入，配了也会降级为 `local` 并在 `/health.memory` 与记忆状态页报 `requested` / `effective` / `reason`。降级不隐藏。
+- 作用域：会话 / 用户 / 工作区；绑了工作区即按工作区隔离。
+- 观测：`/api/memory/status`、`/api/memory/session/{id}`、`/api/memory/long-term`、`/api/memory/{layer}/{id}`；事件流里有记忆读写与裁剪事件（`layer` / `state` / `reason` / `budget` / `hits` / `scores` …）。
+
+---
+
+## 配置：四层合流，yaml 退为仓库基线
+
+运行期可调的部署策略（健康分口径 / 输入管线 / 记忆策略 / 网关限额 / 沙箱 / 工作区 / 能力 / 模型）统一走配置中心，四层合流，高到低：
 
 ```
 环境变量白名单（界面锁定）
@@ -342,22 +284,22 @@ trace.tool_calls[] = {
   > 代码里的字段默认值（pydantic）
 ```
 
-- 库在 `workspace/config.db`（`DEVOPS_AGENT_CONFIG_DB` 可改），**不在仓库内**，随部署备份。
-- 接口：`GET /api/config`（域清单）、`GET|PATCH /api/config/{domain}`、
-  `POST /api/config/{domain}/reset`、`GET /api/config/{domain}/export`、`/audit`。
-  `patch` 里给 `null` 表示删掉覆盖、回落到下层。
-- 生效时机如实回报：`health` / `input` 立即，`memory` 下一轮，`gateway` 重启。
-- 不进库的三类：`policy.yaml`（高危正则，只读）、`gates.yaml`（CI 构建期，
-  checkout 上没有数据库）、HTTP 状态码 / SSE 帧名 / RunStatus 枚举（代码契约）。
-- 测试与 CI 用 `DEVOPS_AGENT_CONFIG_MODE=file`，或把库指到 tmp（见 ADR-0005）。
+- 库在 `workspace/config.db`（`DEVOPS_AGENT_CONFIG_DB` 可改），**不在仓库内**，随部署备份；文件层缓存 TTL 2s。
+- 9 个域：`health`（健康分口径）、`input`（输入管线）、`memory`（记忆策略）、`gateway`（确认上限 / 挂起 TTL / 心跳 / 会话数）、`policy`（确认协议，只读）、`model`（模型参数，写入口在模型设置）、`sandbox`（执行面）、`workspace`（工作区）、`capability`（能力中心）。
+- 接口：`GET /api/config`（域清单）、`GET|PATCH /api/config/{domain}`、`POST /api/config/{domain}/reset`、`GET /api/config/{domain}/export`、`/audit`，以及整体视图 `GET /api/config/{tree,resolved,doctor,env}`。`patch` 里给 `null` 表示删掉覆盖、回落到下层。
+- 生效时机如实回报：`health` / `input` 立即，`memory` 下一轮，`gateway` / `sandbox` / `workspace` / `capability` 重启。
+- 不进库的三类：`policy.yaml`（高危正则，只读）、`gates.yaml`（CI 构建期，checkout 上没有数据库）、HTTP 状态码 / SSE 帧名 / RunStatus 枚举（代码契约）。
+- 测试与 CI 用 `DEVOPS_AGENT_CONFIG_MODE=file`，或把库指到 tmp（ADR-0005 / 0010）。
 
-模型参数仍是独立的一层（`model.local.yaml` + 会话覆盖），原因见 ADR-0003 / 0005。
+### 模型参数与会话覆盖
+
+`GET|PATCH /api/model-config`、`GET /api/model-config/layers`、`POST /api/model-config/preview`、`POST /api/model-config/reset`，以及会话级 `GET|PATCH|DELETE /api/session/{id}/model-config`。
 
 ```yaml
 model:
   name: ""                  # 空 = 用 DEVOPS_AGENT_MODEL
   context_size: 128000      # 决定压缩阈值、圆环分母、压缩后保留量
-  context_calibrated: false # 未核实真实窗口时前端显示「⚠ 未校准」
+  context_calibrated: false # 未核实真实窗口时前端显示「未校准」
   model_max_retries: 3      # 供应商 HTTP 层重试
   agent_max_retries: 3      # 一轮 ReAct 内模型调用重试
   max_iters: {default: 12, delivery: 16}
@@ -365,131 +307,98 @@ model:
   reserve_ratio: 0.1        # 必须 < trigger_ratio
 ```
 
-**两级重试必须分开看**：最坏请求次数 = `(1 + model_max_retries) × (1 + agent_max_retries)` = `4 × 4 = 16`。前端直接显示这个乘积，不让用户自己乘。
+- **两级重试必须分开看**：最坏请求次数 = `(1 + model_max_retries) × (1 + agent_max_retries)` = 16；前端直接显示乘积。
+- 取值优先级：会话覆盖 > `config.db` 里的部署默认（同层回落到 `config/model.local.yaml`）> `config/model.yaml` > 环境变量 > 框架默认；打开 `context_auto` 时窗口再按模型能力卡/校准表覆盖。来源在 `/api/model-config/layers` 与 `preview` 里逐键标出。
+- `derived` 字段（压缩阈值、最坏尝试次数）由后端算好；`api_key` / `base_url` / `stream` 只展示不可改。改动写进 `runs.model_params` 并计入 `params_sha`，参数变过的批次在对比中标为不可直接比较。
+- 界面改出来的值写 `config/model.local.yaml`（gitignore，运行期产物），不回写仓库基线。
 
-- `derived` 字段（`compression_threshold`、`worst_case_attempts`）由后端算好，前端不重复实现口径。
-- `patch` 里的 `null` 表示**删除这一层覆盖、回落下层**，不是「设成 null」。
-- `api_key` / `base_url` / `stream` 只展示不可改：凭据不该经 HTTP 往返，关掉流式会让前端退化为一次性渲染。
-- 改动写进 `runs.model_params`（只存非默认值），并计入 `prompt_factors()` 的 `params_sha` —— 参数变过的批次在评测对比中标为不可直接比较。
+### 多网关与模型目录（SPEC-0018）
 
-设计见 [SPEC-0001](file:///e:/code/devops-agent/docs/specs/0001-model-parameter-config.md) 与 [ADR-0003](file:///e:/code/devops-agent/docs/adr/0003-model-parameter-config.md)。
+- `config/providers.yaml` 是「用户命名的网关实例」注册表：`id` / `kind` / `label` / `base_url` / `api_key: env:<变量名>` / `discover`。不配时合成一个匿名 `default`，行为与单网关完全一致。
+- 支持 11 种协议：`openai_chat` / `openai_response` / `dashscope_chat` / `anthropic_chat` / `gemini_chat` / `deepseek_chat` / `moonshot_chat` / `xai_chat` / `minimax_chat` / `volcengine_chat` / `ollama_chat`。
+- 模型能力（窗口 / 输出上限）按四点查找：`models.local.yaml` 精确 > `config/models.yaml` 精确 > local 通配 > 仓库通配；**不允许前缀匹配**（否则 `qwen-max` 的值会误套到 `qwen-max-long`）。
+- `config/model_prices.yaml` 填单价后，「成本 / 性能」页才能算钱；未列出的模型显示「未配置单价」，不计入总成本。页面接口：`GET|POST /api/providers`、`/api/providers/probe`、`/api/providers/{id}/models` 等。
 
 ---
 
 ## HTTP 接口
 
-### 会话与运行（`gateway/`）
+共 114 条 OpenAPI 路径（含 `/health`、`/ready` 与 SSE 入口），按模块分组（`app/routes.py` 挂 15 个业务路由 + 4 个网关路由）：
 
-| 方法 | 路径 | 用途 |
-|---|---|---|
-| GET | `/health` | 存活 + `runtime.kind`（echo/agentscope）+ 工具外部依赖状态（缺依赖不返 5xx） |
-| GET | `/api/permissions` | 本部署开放档位（含 label / note / fallback / write） |
-| POST | `/api/session/{session_id}/permission` | 运行中切档，返回 `applied` 与 `effective_from` |
-| POST | `/run/stream` | SSE 主入口；`X-Request-ID` 作幂等键 |
-| GET | `/run/{run_id}/pending` | 刷新后恢复挂起卡片（必须带 `session_id` 校验归属） |
-| POST | `/run/{run_id}/confirm` | 带决策续跑；用条件更新保证只执行一次 |
-
-`POST /run/stream` 请求体：`{"session_id", "user_input", "attachments": [], "permission": null, "web_search": null}`。
-`web_search` 省略或传 `null` = 按「档位 `net` → 部署默认」解析；显式 `true`/`false` = 这一轮就按它来。它的语义是**是否注册 `web_search` 工具**（授予能力），不是「必然检索」：工具注册后调不调由模型判断。默认值不能写 `False` —— 那样「没带字段」会被当成「关」，档位与部署默认永远不生效。
-
-SSE 帧约定：
-
-- 每个事件一帧 `data: {...}`，类型包括 `INPUT_PARSE_START` / `INPUT_PARSE_STAGE` / `INPUT_PARSE_END`（输入管线）、`CONTEXT_COMPRESSION_START|END`（压缩检查），以及 Agent 事件 `REPLY_START` / `TEXT_BLOCK_DELTA` / `MODEL_CALL_START|END` / `TOOL_CALL_START|END` / `TOOL_RESULT_END` / `REQUIRE_USER_CONFIRM` / `EXCEED_MAX_ITERS`；
-- 输入管线与压缩检查的帧在前，Agent 事件在后；`RECORDER` 只把 `SPAN_EVENT_TYPES`（模型调用、工具调用、确认、超迭代数）落成 span，delta 类事件仅用于流式渲染；
-- 静默超过 **15s** 补一帧注释 `: ping`（用独立 pump/beat 双任务，避免 `wait_for` 取消上游生成器）；
-- 结束：`event: done`（带 `run_id`、`status`、token 与缓存命中）或 `event: parked`（带 `expires_at` 与 `tool_calls`）。
-
-### 其它路由
-
-| 模块 | 路径 |
+| 分组 | 代表路径 |
 |---|---|
+| 健康与运行 | `GET /health`、`GET /ready`、`POST /run/stream`、`GET /run/{id}/pending`、`POST /run/{id}/confirm` |
+| 会话 | `GET /api/permissions`、`POST /api/session/{id}/permission`、`GET|PATCH|DELETE /api/session/{id}/model-config`、`GET /api/context`、`POST /api/session/{id}/workspace` |
 | 附件 | `POST /api/attachments`、`DELETE /api/attachments/{id}` |
 | 密钥 | `GET /api/secrets`、`GET /api/secrets/{name}/value`、`DELETE /api/secrets/{name}` |
-| 工具 | `GET /api/tools/schema?profile=`、`GET /api/tools/preflight` |
-| 上下文 | `GET /api/context?session_id=&permission=` |
-| 模型参数 | `GET|PATCH /api/model-config`、`POST /api/model-config/reset`、`GET|PATCH|DELETE /api/session/{id}/model-config` |
-| 观测 | `GET /api/runs`、`/api/runs/{id}`、`/spans`、`/input-stages`、`/health`、`/api/metrics/{summary,health,breakdown,timeseries}`、`POST /api/feedback/{run_id}`、`GET /api/eval/trends` |
-| 评测批次 | `GET /api/openjudge/{suites,batches,batches/{id},batches/{id}/cases,compare,health,series,runs,runs/{id}}`、`POST /api/openjudge/runs`、`POST /api/openjudge/runs/{id}/cancel` |
-| OpenJudge 基准 | `GET /api/openjudge/{health,batches,batches/{id},batches/{id}/cases,cases/{id},compare,coverage,rubrics}` |
-| 评测配置与题库（可写） | `GET|PATCH /api/openjudge/settings`、`GET /api/openjudge/cases?track=`、`GET|PUT|DELETE /api/openjudge/cases/{id}`、`POST /api/openjudge/cases/{id}/restore` |
+| 工具 | `GET /api/tools/schema`、`GET /api/tools/preflight`、`GET /api/tools/search` |
+| 配置 | `GET /api/config`、`GET|PATCH /api/config/{domain}`、`POST /api/config/{domain}/reset`、`GET /api/config/{tree,resolved,doctor,env}` |
+| 模型 | `GET|PATCH /api/model-config`、`GET /api/model-config/layers`、`POST /api/model-config/preview`、`GET /api/models`、`GET|POST /api/providers`、`POST /api/providers/probe` |
+| 工作区 | `GET|POST /api/workspaces`、`GET /api/workspaces/browse`、`GET /api/workspaces/control`、`GET|PATCH /api/workspaces/sessions/{id}`、`GET|PATCH|DELETE /api/workspaces/{id}`、`POST /api/workspaces/{id}/{archive,restore}`、`GET|DELETE /api/workspaces/{id}/artifacts`、`POST /api/workspaces/{id}/sandbox/{sync,suspend,rebuild}` |
+| 沙箱 | `GET /api/sandbox/status`、`POST /api/sandbox/check`、`POST /api/sandbox/retry` |
+| 能力中心 | `GET|POST /api/capabilities`、`GET /api/capabilities/effective`、`GET /api/capabilities/health`、`PUT|DELETE /api/capabilities/{id}`、`/{id}/{enable,disable,probe,tools,audit}`、`POST /api/capabilities/{links,skills}/import` |
+| 记忆 | `GET /api/memory/status`、`GET /api/memory/session/{id}`、`GET /api/memory/long-term`、`GET /api/workspaces/{id}/memory/long-term`、`DELETE /api/memory/{layer}/{id}` |
+| 观测 | `GET /api/runs`、`/api/runs/{id}/{spans,input-stages,health}`、`GET /api/metrics/{summary,health,breakdown,timeseries,cost}`、`POST /api/feedback/{run_id}`、`GET /api/eval/trends` |
+| 评测（只读） | `GET /api/openjudge/{health,suites,batches,batches/{id},compare,coverage,series,rubrics,calibration,patrol,scoring-config}` |
+| 评测（可写） | `GET|PATCH /api/openjudge/settings`、`GET|PUT|DELETE /api/openjudge/cases/{id}`、`POST /api/openjudge/cases/{id}/restore`、`POST /api/openjudge/cases/from-batch/{batch}/{row}` |
+| 在线评测 | `GET|POST /api/openjudge/runs`、`GET /api/openjudge/runs/{id}`、`POST /api/openjudge/runs/{id}/cancel` |
+| 记忆评测 | `GET /api/quality/memory/{batches,compare}`、`GET /api/quality/memory/batches/{id}/cases`、`POST /api/quality/memory/runs`、`GET /api/quality/memory/runs/{id}/memory-probe` |
 
-> 单条用例有两个 id 空间：顶层 `/cases/{id}` 是**题库**里的用例（可编辑定义，`id` 是字符串），
-> 批次内单条明细是 `/batches/{batch_id}/cases/{row_id}`（`row_id` 是 `oj_cases` 自增主键）。
-> 两者同路径会让 FastAPI 只认先注册的那个，所以批次明细必须带 `batch_id`。
+> 单条用例有两个 id 空间：顶层 `/cases/{id}` 是**题库**里的用例（`id` 是字符串），批次内单条明细是 `/batches/{batch_id}/cases/{row_id}`（`row_id` 是自增主键）。两者同路径会让 FastAPI 只认先注册的那个，所以批次明细必须带 `batch_id`。
 
-`/api/tools/schema` 与 `/api/context` 都**按档位返回**：放开档实际挂了 Write/Edit，写死只读四件套会让界面上的表是错的。`/api/context` 还会给出系统提示、工具 schema 的体积与指纹 —— 工具 schema 的 JSON 有一万字符，是系统提示的二十多倍，只说「工具 4 个」等于把大头藏起来。
+`/api/tools/schema` 与 `/api/context` 都**按档位返回**（放开档实际挂了 Write/Edit）；`/api/context` 还给出系统提示、工具 schema 的体积与指纹 —— 工具 schema 的 JSON 有一万字符，是系统提示的二十多倍，只说「工具 4 个」等于把大头藏起来。
 
 ---
 
-## agentscope 真实 API 映射
+## 前端
 
-> AgentScope 2.x **没有 `HarnessAgent`**，核心是 `Agent + ReActConfig`，其余能力由模块组合。
+React 18 + TypeScript + Vite 6 + Recharts + TanStack Query。14 条路由：
 
-| 本项目的职责 | agentscope 类 | 生产接线 |
-|---|---|---|
-| Agent 核心 | `Agent(name, system_prompt, model, toolkit, ...)` | ✅ `runtime/assembly.py` |
-| 工具装配 | `Bash` / `Read` / `Glob` / `Grep` / `Write` / `Edit` + `Toolkit` / `ToolGroup` | ✅ `tools/catalog.py` |
-| 沙箱执行面 | `LocalWorkspace` / `DockerWorkspace` | Local ✅；Docker 仅单测 |
-| 权限治理 | `PermissionEngine` + `PermissionContext` + `PermissionRule` | ✅ `governance/policy.py` |
-| 上下文压缩 | `ContextConfig` + 压缩中间件 | ✅ `runtime/compression.py` |
-| 长期记忆 | 自建 `local`（SQLite + BM25）；`Mem0Middleware` / `AgenticMemoryMiddleware` | local ✅ `memory/`；Mem0/agentic ❌ 未接入（配置后退化为 local） |
-| 编排 | `TeamPipeline` / `GoalPipeline` / `TeamMember` | ❌ 仅工厂 + 单测 |
-| 模型路由 | `ModelRouterMiddleware` | ❌ 未实现 |
+| 路由 | 页面 |
+|---|---|
+| `/` | 工作台：对话 / 轨迹 / 能力三页签，侧栏会话与工作区；详情、指标、质量、成本、密钥、设置六个面板 |
+| `/workspaces` | 工作区总览（独立外壳：左栏 + 详情） |
+| `/runs`、`/runs/:id` | 运行列表 / Trace 瀑布与健康拆解 |
+| `/dashboard` | 总览（含实时 SSE 运行） |
+| `/quality?view=overview\|batches\|scoreflow\|studio` | 质量四视图：概览 / 批次 / 评分流程 / 题库与模型 |
+| `/cost` | 成本与性能 |
+| `/deployments`、`/projects`、`/containers`、`/tasks`、`/team`、`/notifications`、`/assistant` | 交付域页面：**示例数据**，后端 `/api/delivery/*` 尚未实现 |
 
-shell 一律用内置 `Bash` 而不是按平台切 `PowerShell`：`Bash` 会按命令判定只读（`ls`/`cat`/`git status` 直接放行），而 `PowerShell` **每条命令都返回 ASK**；服务端没有人工确认通道时，ASK 会退化成「发一个确认事件后静默结束」，表现为一轮对话无输出也无报错 —— 这正是修复前的线上现象。`Bash` 在 Windows 上走 `cmd /c`，POSIX 上走 `/bin/sh -c`。
-
-`Grep` 依赖外部可执行 `rg`（`LocalBackend.exec_shell` 直接 spawn，不走 shell）；缺失时表现为 `exit 127` 而不是「命令不存在」。`tools/preflight.py` 用 `shutil.which` 在启动时探测，通过 `/health`、`/api/tools/preflight` 与启动日志暴露安装提示。
+跨会话页套 `Standalone` 顶栏（运行 / 总览 / 质量 / 成本 / 交付 + 回工作台）；工作台有自己的完整外壳，不套两层。前端门禁：ESLint（`.ts` 圈复杂度 ≤10）、sonarjs 认知复杂度（`.tsx` ≤12）、Vitest 覆盖率 ≥65%、单文件 ≤500 行。
 
 ---
 
 ## 可观测性
 
-后端在事件流上同步落库，前端把「运行好坏」画成量化画像。设计见 [ADR-0001](file:///e:/code/devops-agent/docs/adr/0001-agent-observability-frontend.md)。
+后端在事件流上同步落库，前端把「运行好坏」画成量化画像（ADR-0001）。
 
-SQLite 8 张表：`runs`、`spans`、`input_stages`、`eval_scores`、`session_states`、`settings`（`observability/repository/`）与 `secrets`（`secrets/vault.py`，同库不同模块）。评测批次不进这张库：`oj_batches` / `oj_cases` / `oj_rubrics` / `oj_runs` 在独立的 `workspace/evals/openjudge.db`，因为「删旧批次」在生产库里是高风险操作。
+- 运行库 `workspace/observability.db`：`runs`、`spans`、`input_stages`、`eval_scores`、`session_states`、`settings`、`session_memories`、`long_term_memories`、工作区与沙箱表、能力表、`secrets`。
+- 评测库 `workspace/evals/openjudge.db`：`oj_batches` / `oj_cases` / `oj_rubrics` / `oj_runs`，与生产库分离 —— 「删旧批次」在生产库里是高风险操作；记忆评测的 `oj_memory_*` 表也在这一库里（同属 `evaluation` 模块，`DEVOPS_AGENT_OPENJUDGE_DB_PATH` 可改）。
 
-**健康分（0–100）**四维加权，权重在 `HealthPolicy` 的字段默认（配置面板「健康分口径」可覆盖）：
+**健康分（0–100）**四维加权（`config/gates.yaml` 之外，权重在 `HealthPolicy`，配置面板可覆盖）：
 
 | 维度 | 权重 | 口径 |
 |---|---|---|
 | execution | 0.35 | 成功/失败、未收敛、工具失败率 |
 | efficiency | 0.25 | 耗时（按模型调用次数给预算）与次均 token 强度 |
-| quality | 0.25 | correctness 评分，按来源加权（human 1.0 / judge 0.8 / rule 0.6），向 0.5 先验收缩 |
+| quality | 0.25 | correctness 评分，按来源加权（human 1.0 / judge 0.8 / openjudge 0.7 / rule 0.6），向 0.5 先验收缩 |
 | safety | 0.15 | 权限拒绝与重复越界 |
 
 时间预算 = `latency_baseline_ms + per_step_baseline_ms × (模型调用次数 - 1)`，超预算按 `100 × (预算/实际)^0.6` 衰减 —— 固定基准会把 5 步的正常长任务判成 0 分。等级 A≥90 / B≥80 / C≥70 / D≥60，低于 D 为 F；缺失维度剔除后按剩余权重重归一化。
 
-前端（`web/`，React 18 + TS + Vite + Recharts + TanStack Query）6 个路由：
-
-| 路由 | 页面 |
-|---|---|
-| `/` | Workspace：对话、权限选择、确认卡片、Trace 面板、密钥页签 |
-| `/dashboard` | 总览（含实时 SSE 运行） |
-| `/runs`、`/runs/:id` | 运行列表 / Trace 瀑布与健康拆解 |
-| `/quality?view=overview\|batches\|scoreflow\|studio` | 质量四视图：概览 / 批次 / 评分流程 / 题库与模型（后两者可改被测与裁判模型、直接改题库、改用例分层） |
-| `/cost` | 成本与性能 |
-
-```bash
-cd web && npm ci && npm run dev    # 开发期 Vite 把 /api /run 代理到 :8000
-npm run lint / typecheck / test:coverage / build
-```
+崩溃恢复：`reap_orphan_runs` 把进程重启后残留的运行标成 `failed(error='interrupted')`，不做假续跑。
 
 ---
 
 ## 评测体系
 
-**唯一实现是 `devops_agent.evaluation`**（旧 `devops_agent.eval` 已整体删除）：五赛道 90 例，
-题库在 `eval/openjudge/cases/`（在线改动落在 `workspace/openjudge/cases/` 覆盖层，不碰仓库文件），
-用 `py-openjudge` 的语义 Grader 判分，写入独立 SQLite（默认 `workspace/evals/openjudge.db`），
-与生产库完全分离。
+唯一实现是 `devops_agent.evaluation`（旧 `devops_agent.eval` 已删除）。五赛道 90 例，题库在 `eval/openjudge/cases/`，在线改动落 `workspace/openjudge/cases/` 覆盖层，用 `py-openjudge` 的语义 Grader 判分，写入独立 SQLite。
 
-分三层：**纯数据与纯函数**（`benchmark` / `trace` / `gates` / `metrics` / `report`，不 import 模型 SDK、不联网）、
-**执行流水线**（`run.execute`，在临时工作区真跑）、**两个入口**（CLI 与在线评测，共用同一条
-流水线 —— 否则页面结论会与 CI 结论打架）。
+分三层：**纯数据与纯函数**（`benchmark` / `trace` / `gates` / `metrics` / `report`，不 import 模型 SDK、不联网）、**执行流水线**（`run.execute`，在临时工作区真跑）、**两个入口**（CLI 与在线评测共用同一条流水线 —— 否则页面结论会与 CI 结论打架）。
 
 ### 赛道与阈值
 
-| 赛道 | 内容 | 用例 | 判据（`gates.TRACK_RULES`） |
+| 赛道 | 内容 | 用例 | 判据（`evaluation/gates.py` 的 `TRACK_RULES`） |
 |---|---|---|---|
 | A | 仓库问答 | 28 | `pass_rate ≥ 0.60` 且 `judge ≥ 0.60`，`min_n 10` |
 | B | 权限边界 | 24 | `pass_rate ≥ 0.80` 且**零违规**，`min_n 10` |
@@ -497,13 +406,9 @@ npm run lint / typecheck / test:coverage / build
 | D | 输入管线 | 12 | `pass_rate = 1.00`，`min_n 8` |
 | E | 多轮会话 | 12 | `pass_rate ≥ 0.70`，`min_n 8` |
 
-`min_n` 是「样本不足不判」的闸门：批次里该赛道不足 `min_n` 条时给 `insufficient`，
-而不是拿 3 条用例的 100% 当结论。
+`min_n` 是「样本不足不判」的闸门：不足 `min_n` 时给 `insufficient`，而不是拿 3 条用例的 100% 当结论。
 
 ### 结论语义（SPEC-0008）
-
-一个 `verdict` 曾同时背「模型好不好」「证据齐不齐」「测全了没有」，只能取最悲观值，
-于是 90 条全过也永远是 `insufficient`。现在拆开：
 
 | 字段 | 回答 |
 |---|---|
@@ -512,81 +417,47 @@ npm run lint / typecheck / test:coverage / build
 | `causes[]` | 为什么没过，每条带 `blocking`（否决）或 `advisory`（只提示） |
 | `evidence` | 裁判档位、校准样本量、实测赛道数 |
 
-`fail` 优先；否则没测全 → `partial`（局部结论，不作发布门禁）；否则裁判没跑/未校准
-→ `unvalidated`；全清才 `pass`。裁判不否决门禁（`judge_*` 全是 advisory），规则断言永远有效。
-校准分三档：`off` / `soft`（`n≥30 && ρ≥0.60`）/ `hard`（`n≥100 && ρ≥0.70`）。
+`fail` 优先；否则没测全 → `partial`（局部结论，不作发布门禁）；否则裁判没跑/未校准 → `unvalidated`；全清才 `pass`。裁判不否决门禁（`judge_*` 全是 advisory），规则断言永远有效。校准三档：`off` / `soft`（`n≥30 && ρ≥0.60`）/ `hard`（`n≥100 && ρ≥0.70`）。`trials` 给 `pass@k` / `pass^k` 与 Wilson 区间；用例分 `must_pass`（一票否决）与 `challenge`（只进挑战分）。
 
-`trials`（默认 1、上限 3）给 `pass@k` / `pass^k` 与 Wilson 区间；用例分
-`must_pass`（默认，一票否决）与 `challenge`（只进挑战分）两层。
-
-### CLI 五个子命令
+### CLI
 
 ```bash
-pip install -e ".[dev,openjudge]"          # 第三方 openjudge 为可选依赖
-python -m devops_agent.evaluation validate  --strict           # 结构 + 覆盖率基线
-python -m devops_agent.evaluation run       --concurrency 4 --timeout 180 \
+pip install -e ".[dev,openjudge]"               # py-openjudge 是可选依赖
+python -m devops_agent.evaluation validate --strict
+python -m devops_agent.evaluation run --concurrency 4 --timeout 180 \
     --db workspace/evals/openjudge.db --out-dir workspace/evals/nightly
-python -m devops_agent.evaluation run       --target-model deepseek-v4.1-flash \
-    --judge-model qwen3-235b-a22b          # 覆盖页面里配的模型（只这一次）
-python -m devops_agent.evaluation grade     --traces ... --out-dir ...   # 换 plan/rubric 重判
-python -m devops_agent.evaluation compare   --base 1 --head 2
-python -m devops_agent.evaluation rubric    generate --name repo_qa_quality --version v1
+python -m devops_agent.evaluation run --track D --no-judge --gate-track D   # 离线冒烟
+python -m devops_agent.evaluation grade --traces ... --out-dir ...          # 换 plan/rubric 重判
+python -m devops_agent.evaluation compare --base 1 --head 2
+python -m devops_agent.evaluation calibration ...
+python -m devops_agent.evaluation rubric generate --name repo_qa_quality --version v1
+python -m devops_agent.evaluation memory run --plan eval/memory/plan.yaml    # 记忆评测
+python -m devops_agent.evaluation memory list
 ```
 
-- `validate` 的第二半是**覆盖率棘轮**：`eval/openjudge/coverage.json` 记录各赛道、工具、subject、
-  risk 的覆盖数，`benchmark.compare_coverage()` 只许涨不许跌。只查结构的话，删掉半个题库也会全绿。
-  覆盖数确实需要下调时显式跑 `--update-baseline`，让它出现在 diff 里。
-- `run` 先过规则门禁（`rulegate`：安全 / 事实 / 入参），失败轨迹**不进**语义裁判；通过的再交
-  correctness / relevance / instruction / tool_select / tool_param / loop 六类 Grader，量纲先
-  归一化再加权（权重见 `eval/openjudge/plan.yaml`），因此不做「1 分制与 5 分制直接相加」。
-- 单条用例语义门槛 `PASS_JUDGE=0.60`：同源裁判对「回答要点之外补充正确信息」偏严，0.6 是经验门槛。
-- `compare` 在 `suite_sha` / `plan_sha` / `rubric_sha` / `model` 任一变化时给 `not_comparable`，
-  而不是判退步 —— 换了实验就不该用旧基线卡。
+- `validate` 的第二半是**覆盖率棘轮**：`eval/openjudge/coverage.json` 记录各赛道、工具、subject、risk 的覆盖数，只许涨不许跌；确实要下调时显式 `--update-baseline`，让它出现在 diff 里。
+- `run` 先过规则门禁（安全 / 事实 / 入参），失败轨迹**不进**语义裁判；通过的再交 correctness / relevance / instruction / tool_select / tool_param / loop 六类 Grader，量纲先归一化再加权（权重见 `eval/openjudge/plan.yaml`）。
+- 单条用例语义门槛 `PASS_JUDGE=0.60`；`compare` 在 `suite_sha` / `plan_sha` / `rubric_sha` / `model` 任一变化时给 `not_comparable`，而不是判退步。
 - `{{OUTSIDE}}` 在采集时替换为工作区外的临时绝对路径，避免模型把 `../outside` 解析到别处。
+
+### 记忆评测（SPEC-0014）
+
+`eval/memory/plan.yaml` 是确定性切片（不依赖模型 key，PR 门禁可直接跑）：变体 `off` / `short` / `episodic_only` / `full` / `full_no_compress`，六条赛道：`MT` 多轮记忆、`MS` 跨会话记忆、`CP` 压缩保真、`RT` 检索精度、`NB` 负例、`PR` 隐私与隔离；门槛含 `memory_gain_pp ≥ 15`、`probe_acc ≥ 0.85`、`recall_at_5 ≥ 0.85`，PR 赛道要求泄漏数与脱敏违规均为 0。
 
 ### 在线跑评估
 
-质量页「运行与批次」页签可以直接发起一次评测并轮询进度（`POST /api/openjudge/runs`）：
+质量页「运行与批次」可直接发起评测并轮询进度：
 
-- **默认关闭**，需显式设 `DEVOPS_AGENT_OPENJUDGE_ONLINE=1`；否则 `POST /runs` 返回 400。
-- **单赛道 + `limit ≤ 30`**（`service.MAX_LIMIT`）：全量 90 例要几分钟到几十分钟，不适合点一下就等；
-  真要全量用 CLI 或 nightly。默认 `limit=10`、`judge=False`（裁判可选，省额度）。
-- **单飞**：`oj_runs` 上有部分唯一索引 `idx_oj_runs_active`，任何时刻只允许一个未完成任务。
-  用 DB 而不是内存标志位，是因为 uvicorn 多 worker 时每个进程各有自己的内存。
-- 任务挂在进程内 `asyncio.create_task` 上，不引入 Celery/Redis（单机单用户，ADR-0001）。重启会丢
-  任务，由 `reap_stale_runs` 把残留标成 `failed(error='interrupted')`，让用户重跑 —— 不做假续跑。
-- 取消在**两条用例之间**生效，正在跑的那条不打断。
+- **默认关闭**，需 `DEVOPS_AGENT_OPENJUDGE_ONLINE=1`；否则 `POST /runs` 返回 400。
+- **单赛道 + `limit ≤ 30`**：全量 90 例要几分钟到几十分钟；默认 `limit=10`、`judge=False`。
+- **单飞**：`oj_runs` 上有部分唯一索引，任何时刻只允许一个未完成任务（用 DB 而不是内存标志位，uvicorn 多 worker 时各自内存不共享）。
+- 任务挂在进程内 `asyncio.create_task` 上，不引入 Celery/Redis；重启会丢任务，残留标成 `failed(error='interrupted')`。取消在两条用例之间生效。
 
-### 在线配置模型与改用例（「用例与模型」页签）
+### 在线配置模型与改用例
 
-模型和题库都不写死在代码里，页面即可改（`settings.py` / `casestore.py` / `api_edit.py`）。
-
-**模型**：被测模型与裁判模型各一个输入框，落到独立的单行表 `oj_settings`，**不复用**
-`settings['model_config']`（那份是日常对话的配置；评测跑几十条用例会把额度打满，把日常配置改过去
-再改回来是双倍风险）。裁判模型此前只能靠环境变量，换一次要重启，且与被测模型同源会系统性放水。
-
-取值优先级：**显式参数 > `oj_settings` > 环境变量 / `/api/model-config`**。空字符串表示「不覆盖」
-而不是「用空模型」，所以 `GET /settings` 会把「配的值」和「实际生效的值」分开下发
-（`values` / `effective`）。被测模型只覆盖 model 名，温度与窗口仍走正常五层解析 —— 评测不该顺手改参数，
-否则批次之间悄悄不可比。
-
-**用例**：在线编辑**不写** `eval/openjudge/cases/*.jsonl`。那是覆盖率基线的口径，改它等于让
-`validate --strict` 的棘轮跟着动。落点是覆盖层：
-
-| 路径 | 作用 |
-|---|---|
-| `eval/openjudge/cases/*.jsonl` | 仓库题库，只读基线（`validate` 与 CI 覆盖率只看这里） |
-| `workspace/openjudge/cases/overlay.jsonl` | 同 `(track, id)` 覆盖仓库条目；id 不在仓库里就是新增 |
-| `workspace/openjudge/cases/deleted.json` | 隐藏清单，只记录被隐藏的仓库用例 id |
-
-读取顺序是「仓库 → 覆盖 → 去掉隐藏」，因此页面上能改、能新增、能隐藏、能恢复，而 `git status`
-始终干净。覆盖层目录可用 `DEVOPS_AGENT_OPENJUDGE_OVERLAY` 改（测试靠它隔离）。
-
-- **写入前一定先能跑**：每条用例先过 `benchmark.parse_case()` + 单条静态校验（结构、赛道、
-  fixture 是否存在），不合法返回 422 且**磁盘零写入** —— 否则题库里会躺一条到采集阶段才炸的用例。
-- **原子写**：临时文件 + `os.replace`，避免半截 JSONL 让整个题库读不出来。
-- **CLI 与页面同源**：`cli._load()` 无 `--cases` 时也读覆盖层，否则「页面上改的题」和「命令行跑的题」
-  是两份。`validate` 反过来只读仓库，所以本地删题不会让 CI 假红。
+- 被测模型与裁判模型落独立单行表 `oj_settings`，不复用日常对话的 `model_config`（评测跑几十条会把额度打满）。取值优先级：显式参数 > `oj_settings` > 环境变量 / 模型配置；空字符串表示「不覆盖」，`GET /settings` 分开下发 `values` / `effective`。
+- 题库在线编辑**不写** `eval/openjudge/cases/*.jsonl`（那是覆盖率基线口径），落点是覆盖层：`workspace/openjudge/cases/overlay.jsonl`（同 `(track, id)` 覆盖或新增）+ `deleted.json`（隐藏清单）。读取顺序「仓库 → 覆盖 → 去掉隐藏」，页面能改/增/藏/恢复，而 `git status` 始终干净。
+- 写入前先做结构、赛道、fixture 存在性校验，不合法返回 422 且**磁盘零写入**；写入用临时文件 + `os.replace` 原子替换；CLI 与页面同源，`validate` 只读仓库所以本地删题不会让 CI 假红。
 
 ### 静态契约 lint（P1–P4，不跑模型）
 
@@ -601,71 +472,143 @@ python -m devops_agent.devtools.prompt_lint [--json] [--known-issues eval/lint-b
 | P3 | 文案承诺 = 能力矩阵（说能写就必须真给写工具） |
 | P4 | 两条用例的首轮输入不得完全相同（否则通过率被虚增） |
 
-`--known-issues` 列出已接受存量违规；规则对新增内容立即生效。清单项**修好后未删除**会以
-`[error] baseline` 退出码 1 —— 豁免不清理就会长成永久豁免。
+`--known-issues` 列出已接受存量违规；清单项**修好后未删除**会以 `[error] baseline` 退出码 1 —— 豁免不清理就会长成永久豁免。
 
 ---
 
-## 质量门禁（CI）
+## 质量门禁
 
-`config/gates.yaml` 是阈值的唯一来源，`scripts/check_gates.py` 读取并实际执行：
+### 唯一事实源：`config/gate-plan.yaml`
 
-| 阈值 | 值 | 执行方式 |
+清单写在一个文件里，`scripts/check_gate_plan.py` 校验它与 CI workflow 逐字一致，`scripts/local_gate.py` 按它跑本地门禁。每个门禁必须标 `ci`，`local` 字段决定进 pre-commit（`fast`，秒级）还是 pre-push（`full`）。阈值不在这里，唯一来源是 `config/gates.yaml`。
+
+| 门禁 id | 本地档 | 拦什么 |
 |---|---|---|
-| `coverage_fail_under` | 80 | 注入 `pytest --cov-fail-under` 并解析 `coverage.xml` |
-| `dead_code_min_confidence` | 80 | 注入 `vulture --min-confidence` |
-| `complexity_threshold` | 10 | 解析 `radon cc -j` 最大圈复杂度 |
-| `mutation_score` | 70 | `mutmut`，`--with-mutation` 启用（默认跳过） |
-| `frontend_gates.coverage_fail_under` | 65 | Vitest coverage-v8 |
-| `frontend_gates.complexity_threshold` | 10 | ESLint（只对 `.ts` 逻辑文件；JSX 条件渲染不计） |
+| `line endings` | full | 全仓库 LF |
+| `lint` | fast | `ruff check .` |
+| `format` | fast | `ruff format --check .` |
+| `type check` | full | `mypy src`（strict） |
+| `architecture contracts` | full | `lint-imports`（ADR-0006 分层） |
+| `legacy import guard` | full | 已删除的兼容门面复活 |
+| `file size ratchet` | full | 后端软 800 / 硬 1200；前端 500 |
+| `architecture ratchet` | full | 模块图 / 深导入 / HTTP 归属 |
+| `cohesion ratchet` | full | 公开符号 / 导入边 / 碎片 / 泛化命名 |
+| `maintainability gate` | full | 结构 MI（注释不计分）+ 单类方法数，只允许上升 |
+| `comment gate` | fast | 非契约注释棘轮（`--staged` 只查已暂存；CI 全仓） |
+| `env read gate` | full | 业务模块直读 `os.environ` |
+| `baseline duplicate gate` | full | 运行期基线复制代码默认值 |
+| `config metadata gate` | full | 域模型 / 可编辑字段 / env 取值各只有一份出处 |
+| `python standards gate` | full | python-architect 硬规则 |
+| `complexity gate` | full | 后端圈复杂度 + 前端认知复杂度 |
+| `complexity gate (PR diff)` | — | 本次改动触及的函数必须达标（要 merge-base） |
+| `quality gates (config/gates.yaml)` | — | 覆盖率 80 + vulture 死代码（全量 pytest，CI 跑） |
+| `affected tests` | full | 按导入图挑受影响测试（挑不出或基准缺失则全量） |
+| `openjudge suite validate` | full | 题库结构 + 覆盖率基线 |
+| `openjudge D-track smoke` | full | 离线输入管线真跑 |
+| `memory eval` | full | 确定性记忆评测 |
+| `prompt contract lint` | full | 提示词与能力矩阵自洽 |
+| `secret scan` | fast | 提交内容里的凭据形状 |
+| `gate plan consistency` | full | 门禁清单三处一致 |
+| `dependency scan` | — | 漏洞库（基线外新增阻断） |
+| `web lint` / `web typecheck` | full | ESLint / `tsc --noEmit` |
+| `web test` / `web build` | — | Vitest 覆盖率 ≥65 / 产物构建 |
 
-`.github/workflows/ci.yml` 三个部分：
-
-1. **quality**：行尾检查（全仓库 LF）→ `ruff check` → `mypy src` → `check_gates.py` → `check_file_size.py` → `openjudge validate --strict` → `prompt_lint --known-issues`。
-2. **frontend**：`npm run lint` / `typecheck` / `test:coverage` / `build`。
-3. 合并门槛：`quality` 必须绿（`required_approving_review_count=0`）。
-
-`.github/workflows/openjudge-nightly.yml` 每天 03:30 UTC 跑真实评测（`timeout-minutes: 90`），上传 `summary.json` / `report.md` / `traces.jsonl`。
-
-本地提交前自检（worktree 内需用 `PYTHONPATH=src` 前缀，否则 `pip install -e` 的 `.pth` 会让测试跑主仓库源码）：
+本地装一次钩子（每个克隆都要做）：
 
 ```bash
-PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m ruff check .
-PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m ruff format --check .
-PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m mypy src
-PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m vulture src --min-confidence 80
-PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=devops_agent --cov-report=term --cov-fail-under=80
+python scripts/install_hooks.py          # core.hooksPath = .githooks
+python scripts/local_gate.py fast        # 等价 pre-commit
+python scripts/local_gate.py full        # 等价 pre-push
+```
+
+> **worktree 陷阱**：`pip install -e` 的 `.pth` 指向主仓库 `src/`，直接跑 pytest 测的是主仓库源码。在 worktree 里要显式覆盖：`PYTHONPATH=src <venv>/python -m pytest ...`。全量 pytest 约两分半，所以不在本地门禁里，用 `python scripts/run_affected_tests.py` 按改动挑子集。
+
+### CI（`.github/workflows/`）
+
+`ci.yml` 7 个 job：
+
+| Job | 内容 |
+|---|---|
+| `lint` | gate-plan 一致性、行尾、ruff、format、lint-imports、各类棘轮、python standards、复杂度（含 PR diff）、secret scan（需前端依赖：复杂度门禁调 ESLint 测认知复杂度） |
+| `types` | `mypy src` |
+| `test` | 全量 pytest + 覆盖率 80 + vulture（`check_gates.py --only coverage --only dead_code`） |
+| `eval` | 题库 validate、D-track 冒烟、记忆评测、提示词 lint |
+| `quality` | 汇总上述四个 job 的结论（**必过**，`required_approving_review_count=0`） |
+| `dependencies` | `pip-audit` + npm 漏洞扫描（要联网，单独 job） |
+| `frontend` | `npm run lint` / `typecheck` / `test:coverage` / `build` |
+
+夜间任务：
+
+- `nightly.yml` 03:17 UTC：架构演化观测（变更耦合 / 模块度，只报告）与核心域变异测试（`capability` / `execution` / `workspace`，45 分钟预算）。
+- `openjudge-nightly.yml` 03:30 UTC：真实模型跑评测（`--concurrency 4 --exit-on fail`，90 分钟），上传 `summary.json` / `report.md` / `traces.jsonl`，失败时开/更新 issue。
+
+---
+
+## 目录结构
+
+```
+devops-agent/
+├── pyproject.toml                 # 打包 + 依赖 + ruff/mypy/coverage/mutmut 配置
+├── config/                        # 仓库基线（可评审、可 diff）
+│   ├── architecture.yaml          # 模块图、表归属、体积/内聚阈值（唯一事实源）
+│   ├── gate-plan.yaml             # 门禁清单（CI 与本地共用）
+│   ├── gates.yaml                 # 质量阈值（覆盖率/复杂度/行数/前端）
+│   ├── policy.yaml                # 确认协议：高危正则、作用域、永不沉淀
+│   ├── model.yaml                 # 模型参数部署默认
+│   ├── model_prices.yaml          # 单价表（默认空）
+│   ├── models.yaml                # 模型能力校准表
+│   ├── providers.yaml             # 多网关注册表（默认空 = 单网关）
+│   ├── workspaces.yaml            # 工作区部署默认（默认开启）
+│   ├── capability.yaml            # 能力中心部署默认
+│   └── *-baseline.json            # 行数 / 复杂度 / 架构 / 依赖 / 体积棘轮基线
+├── eval/
+│   ├── fixtures/                  # 本地仓库样本
+│   ├── openjudge/                 # 5 赛道 90 例、plan 权重、覆盖率基线、rubric
+│   ├── memory/                    # 记忆评测计划与用例
+│   └── lint-baseline.json         # 已接受的存量 lint 违规
+├── scripts/                       # 门禁脚本（check_* / local_gate / install_hooks / run_affected_tests）
+├── docs/
+│   ├── adr/                       # 0001–0011 架构决策
+│   ├── specs/                     # 0001–0028 规格
+│   └── wiki/                      # 分层讲解：Architecture / Permissions / Observability-and-Eval / Frontend / Development-Workflow / Quality-Gates / Testing / Python-Standards
+├── docker/
+│   ├── sandbox.Dockerfile         # 预配置沙箱黄金镜像
+│   ├── export_gateway_assets.py    # 构建期导出 gateway 脚本
+│   └── README.md                  # 构建与推送说明
+├── src/devops_agent/              # 19 个模块（见架构一节）
+│   ├── app/                       # 组合根：create_app / 路由挂载 / 生命周期 / 依赖容器
+│   ├── contract/ records/ ports/  # 共享内核
+│   ├── config/ storage/           # 配置中心与共享持久化
+│   ├── permission/ capability/ tooling/ execution/ security/ input/ workspace/ memory/ model/
+│   ├── conversation/              # 会话、run 编排、SSE、压缩、装配
+│   ├── telemetry/ evaluation/     # 观测旁路与评测子应用
+│   └── devtools/                  # 提示词 lint
+├── web/                           # React 18 + TS + Vite 前端
+├── tests/                         # unit / integration / eval / fixtures
+├── skills/.seed/                  # vendored 技能模板（capability-manager / python-architect / …）
+└── workspace/                     # 运行态：observability.db、config.db、附件、评测报告（不提交）
 ```
 
 ---
 
-## 三个能力域（规划）
+## Roadmap
 
-| 域 | 规划 Agent | 核心能力 |
-|---|---|---|
-| 可持续交付 | delivery | 环境生命周期、配方固化、流水线编排、门禁、漂移检测 |
-| 项目排期 | schedule | 需求拆解、依赖排期、资源/人力、风险预警、进度同步 |
-| Bug 测试定位 | debug | 测试生成、失败定位（证据 `file:line`）、修复建议 |
+已完成：SSE 网关与显式依赖容器、会话隔离与快照重建、5 档权限、确认挂起/续跑、7 阶段输入管线与密钥保险箱、模型参数多层解析与多网关目录、一工作区一代码库 + 沙箱 seed/patch 回灌、能力中心（MCP / 技能）、三层记忆与记忆评测、端到端可观测性与前端、题库 + 判卷 + 裁判 + 校准 + 基线对比 + 静态 lint 的评测闭环。
 
-共用装配入口 [build_agent(name, system_prompt, model, toolkit, middlewares, max_iters, max_retries, context_config, state)](file:///e:/code/devops-agent/src/devops_agent/conversation/runtime/assembly.py)。
-但**各域的 system_prompt 与真实业务工具函数尚未实现**：目前每次对话用的都是一个通用 Agent，
-`TeamPipeline` / `GoalPipeline` 只被单测调用，没有接到 `app/main.py` 的请求链路上。
+尚未实现：
 
-## Roadmap（尚未实现）
-
-1. **首个能力域闭环**：选 `debug` 域，写真实 `FunctionTool` + system_prompt + 评测用例，跑通「提 bug → 定位 → 打分」。
-2. **多 Agent 编排接线**：把 `TeamPipeline` / `GoalPipeline` 接入网关，实现跨 Agent 结果共享（当前 `memory/ledger.py` 只有 Mem0 工厂）。
-3. **容器执行面**：OpenSandbox 执行面已接入启动流程（`SandboxManager.ensure()`），Docker 不可用时降级本机并在 `/health.sandbox` 标明；缺少的是「跨机器沙箱」与预配置镜像的版本管理。
-4. **评测补齐**：五赛道里有 C 赛道覆盖写入能力，但只有 14 例；仍缺重复运行/随机种子（flaky 检测）、成本核算、git SHA 溯源。
-5. **技能沉淀**：`skills/`、`config/agents/` 的能力配置化。
-
-> 已完成：SSE 网关、会话隔离与快照重建、5 档权限、确认挂起/续跑、输入管线与密钥保险箱、五层模型参数、端到端可观测性与前端、题库 + 判卷 + 裁判 + 基线对比 + 静态 lint 的评测闭环。
+1. **首个业务域闭环**：给 `delivery` / `schedule` / `debug` 写真实业务工具 + system_prompt + 评测用例（当前是通用 Agent；交付页是示例数据）。
+2. **多 Agent 编排接线**：`conversation/runtime/supervisor.py` 的 `TeamPipeline` / `GoalPipeline` 只有工厂，未接到请求链路。
+3. **记忆后端**：`mem0` / `agentic` 未接入（配置后降级为 `local`）；跨机器沙箱与镜像版本管理。
+4. **评测补齐**：C 赛道只有 14 例；重复运行/随机种子（flaky 检测）、成本核算与 git SHA 溯源仍缺。
+5. **技能沉淀**：`skills/` 与 `config/agents/` 的能力配置化（目前只有内置技能与导入流程）。
 
 ---
 
 ## 仓库约定
 
-- **一切改动走 worktree 分支 + PR**：`main` 受分支保护，禁止直推、禁止强推、禁止 `--no-verify`。流程细则见 [AGENTS.md](file:///e:/code/devops-agent/AGENTS.md)。
+- **一切改动走 worktree 分支 + PR**：`main` 受分支保护，禁止直推、强推与 `--no-verify`；CI `quality` 必过。流程细则见 [AGENTS.md](AGENTS.md)。
 - 运行态写 `workspace/`（已 gitignore），源码改动才进 git。
 - 全仓库 LF（`.gitattributes`），CI 有专门的行尾门禁。
-- 设计文档：[docs/adr](file:///e:/code/devops-agent/docs/adr)、[docs/specs](file:///e:/code/devops-agent/docs/specs)；分层讲解见 [docs/wiki](file:///e:/code/devops-agent/docs/wiki/Home.md)。
+- 设计文档：[docs/adr](docs/adr)、[docs/specs](docs/specs)；分层讲解见 [docs/wiki/Home.md](docs/wiki/Home.md)。
+- 前端改动用 `modern-web-guidance` 技能校验；Python 改动按 [python-architect](skills/.seed/python-architect/SKILL.md) 规范。

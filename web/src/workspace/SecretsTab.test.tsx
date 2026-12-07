@@ -28,7 +28,6 @@ function secret(over: Partial<SecretMeta> = {}): SecretMeta {
   };
 }
 
-/** 每个用例独立 QueryClient：缓存互不影响，失败也不重试以免拖慢。 */
 function renderTab() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -69,7 +68,6 @@ describe('SecretsTab', () => {
       th.textContent?.trim(),
     );
     expect(heads).toEqual(['名字', '提示 / 明文', '来源', '使用次数', '最近使用', '']);
-    // 未点击时不请求明文，也不渲染
     expect(valueMock).not.toHaveBeenCalled();
   });
 
@@ -106,7 +104,6 @@ describe('SecretsTab', () => {
     renderTab();
 
     fireEvent.click(await screen.findByRole('button', { name: '删除' }));
-    // mutationFn 会额外收到 react-query 的上下文，只断言第一个入参
     await waitFor(() => expect(deleteMock.mock.calls[0]?.[0]).toBe('aws_key'));
   });
 

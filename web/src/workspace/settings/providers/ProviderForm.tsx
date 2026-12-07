@@ -1,13 +1,3 @@
-/**
- * 网关表单（SPEC-0022 §6）：密钥可以直填，但只会落进本地 `.env`。
- *
- * 为什么不是只收「环境变量名」：用户手里通常是一把刚申请下来的密钥，让他先去
- * 部署环境 export 一个变量再回来填名字，等于把这功能锁给运维。折中是**界面收
- * 密钥 → 写本地 `.env`（已 gitignore）→ `providers.yaml` 只留 `env:NAME`**。
- * 「测试连接」用同一份草稿打一次上游，保存前就知道地址与 key 通不通。
- *
- * 校验分工：这里只做形状提示（少一次往返），服务端仍是唯一裁判。
- */
 import { useState } from 'react';
 import { ApiError } from '../../../api/client';
 import { createProvider, probeProvider, updateProvider } from '../../../api/client';
@@ -21,7 +11,6 @@ const DISCOVER_LABEL: Record<string, string> = {
 
 type KeySource = 'secret' | 'env' | 'none';
 
-/** 与 `model/catalog/keyref.py` 的 ENV_NAME 同规则；只用于即时提示。 */
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const MIN_SECRET = 8;
 
@@ -34,7 +23,6 @@ interface Props {
   onSaved: (message: string) => void;
 }
 
-/** 服务端的 code → 一句人话。未识别的码不吞掉，原样带上。 */
 function messageOf(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return error instanceof Error ? error.message : '保存失败';
@@ -56,7 +44,6 @@ function messageOf(error: unknown): string {
   }
 }
 
-/** 探活结果 → 一句能照着动作的话。 */
 function probeText(result: ProviderProbeResult): string {
   const ms = `${result.latency_ms}ms`;
   switch (result.code) {
@@ -83,7 +70,6 @@ function probeText(result: ProviderProbeResult): string {
   }
 }
 
-/** 网关 id → `.env` 里的变量名，与后端 `keyref.env_name_for` 同规则。 */
 function envNameFor(id: string): string {
   const slug = (id || 'provider')
     .replace(/[^A-Za-z0-9]+/g, '_')
@@ -92,7 +78,6 @@ function envNameFor(id: string): string {
   return `DEVOPS_AGENT_KEY_${slug || 'PROVIDER'}`.slice(0, 64).replace(/_+$/, '');
 }
 
-/** 编辑已有网关时，从 `api_key_ref` 反推「密钥来源」，省得用户重新选一次。 */
 function sourceOf(draft: ProviderDraft, isNew: boolean): KeySource {
   const ref = draft.api_key_ref.trim();
   if (ref === 'none') return 'none';
@@ -142,7 +127,6 @@ export function ProviderForm({ initial, isNew, version, kinds, onCancel, onSaved
     setError(null);
   }
 
-  /** 没动过密钥就沿用已保存的引用：「留空」不该把已经配好的 key 抹掉。 */
   const untouched = !keyText.trim() && !isNew && Boolean(initial.api_key_ref);
 
   function keyPayload(): { api_key_ref: string; api_key_source: string } {
@@ -164,8 +148,6 @@ export function ProviderForm({ initial, isNew, version, kinds, onCancel, onSaved
   function changeKey(next: string) {
     setKeyText(next);
     setError(null);
-    // 粘进来的是密钥就不可能同时是变量名：把来源切过去，别让人卡在
-    // 「不像环境变量名」这种死路上 —— 这正是当初那个 bug 的形状。
     const text = next.trim();
     if (keySource === 'env' && text && text !== 'none' && !ENV_NAME.test(text)) {
       setKeySource('secret');

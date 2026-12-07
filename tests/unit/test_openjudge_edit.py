@@ -1,13 +1,3 @@
-"""评测配置与用例覆盖层：设置校验、覆盖层读写、以及可写 HTTP 契约。
-
-重点不在「能存能读」，而在几件不该发生的事：
-
-- 非法配置被静默接受（并发 99、模型名带空格、未知字段）；
-- 非法用例落盘后才在采集阶段炸掉（题库里出现一条跑不起来的用例）；
-- 在线改用例把 git 里的题库文件也改了（`eval/openjudge/cases/` 必须零改动）；
-- 删掉仓库用例后覆盖率基线假红（`validate` 的口径只看仓库）。
-"""
-
 from __future__ import annotations
 
 import json
@@ -34,7 +24,6 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture()
 def overlay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """覆盖层指到临时目录：测试不许碰开发者的 workspace。"""
     target = tmp_path / "overlay"
     monkeypatch.setenv(casestore.OVERLAY_ENV, str(target))
     return target
@@ -62,19 +51,12 @@ def _case_raw(**kwargs: Any) -> dict[str, Any]:
     return raw
 
 
-# ---------------------------------------------------------------- 设置
-
-
 def test_settings_defaults_when_table_empty(db: Path) -> None:
     values = settings.load()
     assert values == settings.DEFAULTS
 
 
 def test_settings_has_checker_for_every_field(db: Path) -> None:
-    """新增一个配置项却忘了写校验函数，必须在这里红，而不是在界面上崩。
-
-    `validate()` 直接按键查 `_CHECKERS`：KeyError 会以 500 露出去。
-    """
     assert set(settings._CHECKERS) == set(settings.DEFAULTS)
 
 
@@ -128,15 +110,12 @@ def test_patch_settings_endpoint_rejects_bad_value(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-# ---------------------------------------------------------------- 覆盖层
-
-
 def test_save_case_writes_overlay_not_repo(overlay: Path) -> None:
     casestore.save(_case_raw())
     assert (overlay / "overlay.jsonl").is_file()
     ids = {row["id"] for row in casestore.list_cases()}
     assert "a-new-01" in ids
-    # 仓库文件一个字节都不许动
+
     assert "a-new-01" not in {raw["id"] for raw in casestore.repo_raw().values()}
 
 
@@ -145,7 +124,7 @@ def test_save_case_rejects_broken_structure(overlay: Path) -> None:
         casestore.save(_case_raw(track="Z"))
     with pytest.raises(casestore.CaseError):
         casestore.save(_case_raw(expected={"unknown_field": 1}))
-    # 校验失败时磁盘上不该留下半成品
+
     assert not (overlay / "overlay.jsonl").exists()
 
 
@@ -172,8 +151,8 @@ def test_delete_repo_case_hides_it_but_keeps_file(overlay: Path) -> None:
     assert casestore.delete(target) is True
     assert len(casestore.load_cases()) == before - 1
     assert target in casestore.deleted_ids()
-    assert target in casestore.repo_raw()  # 文件里还在，只是被隐藏
-    assert len(casestore.repo_cases()) == before  # validate 口径不受影响
+    assert target in casestore.repo_raw()
+    assert len(casestore.repo_cases()) == before
 
 
 def test_restore_brings_repo_version_back(overlay: Path) -> None:
@@ -205,9 +184,6 @@ def test_overlay_files_are_valid_jsonl(overlay: Path) -> None:
     assert [json.loads(line)["id"] for line in lines] == ["a-new-01", "a-new-02"]
 
 
-# ---------------------------------------------------------------- HTTP
-
-
 def test_list_cases_endpoint_marks_source(client: TestClient) -> None:
     payload = client.get("/api/openjudge/cases").json()
     assert payload["total"] >= 1
@@ -216,11 +192,10 @@ def test_list_cases_endpoint_marks_source(client: TestClient) -> None:
 
 
 def test_list_cases_carries_tier(client: TestClient) -> None:
-    """分层要能出现在列表里，否则只能翻 JSON 才知道一条题会不会否决门禁。"""
     payload = client.get("/api/openjudge/cases").json()
     tiers = {row["tier"] for row in payload["items"]}
     assert tiers <= {"must_pass", "challenge"}
-    # 没标分层的旧题必须落到必过集，不能被当成「不参与门禁」。
+
     assert "must_pass" in tiers
 
 
@@ -263,7 +238,6 @@ def test_case_id_with_slash_is_rejected(client: TestClient) -> None:
 
 
 def test_batch_case_detail_is_nested_under_batch(db: Path) -> None:
-    """单条批次明细挂在 /batches/{id}/cases/{row}，不能和题库路径抢同一个 URL。"""
     app = FastAPI()
     from devops_agent.evaluation.adapters.http.read import router as read_router
 
@@ -289,7 +263,6 @@ def test_batch_case_detail_is_nested_under_batch(db: Path) -> None:
 
 
 def test_validate_uses_repo_cases_only(overlay: Path) -> None:
-    """本地删题不该让覆盖基线假红：validate 口径只看仓库。"""
     target = sorted(casestore.repo_raw())[0]
     casestore.delete(target)
     repo = casestore.repo_cases()
@@ -300,7 +273,7 @@ def test_validate_uses_repo_cases_only(overlay: Path) -> None:
 
 def test_overlay_survives_reopen(overlay: Path) -> None:
     casestore.save(_case_raw())
-    del overlay  # 只用来标记「这里依赖的是文件系统而不是内存状态」
+    del overlay
     again = casestore.get_raw("a-new-01")
     assert again is not None and again["_source"] == "overlay"
 

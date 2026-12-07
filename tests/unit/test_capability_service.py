@@ -1,5 +1,3 @@
-"""能力域用例：三重闸门、绑定优先级、探测失败与数量上限（SPEC-0024 §9）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -18,8 +16,6 @@ from devops_agent.ports import DiscoveredTool, MaterializeResult, McpServerSpec,
 
 
 class FakeRunner:
-    """可编程 runner：探测结果与调用结果都由测试决定。"""
-
     def __init__(self, result: ProbeResult | None = None) -> None:
         self.result = result or ProbeResult(
             True,
@@ -70,7 +66,6 @@ async def _create(service: CapabilityService, name: str = "github-mcp") -> dict:
 
 
 def test_create_probe_enable_and_effective(tmp_path: Path) -> None:
-    """开启后三重闸门全部满足，工具名带命名空间。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -93,7 +88,6 @@ def test_create_probe_enable_and_effective(tmp_path: Path) -> None:
 
 
 def test_disabled_capability_is_hidden(tmp_path: Path) -> None:
-    """未开启的能力完全不可见（I-1）。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -106,7 +100,6 @@ def test_disabled_capability_is_hidden(tmp_path: Path) -> None:
 
 
 def test_probe_failure_keeps_disabled(tmp_path: Path) -> None:
-    """探测失败：创建仍成功但 health=failed，启用返回 409 且不写 enabled。"""
 
     async def scenario() -> None:
         failure = ProbeResult(False, error_code="capability_probe_failed", error="boom")
@@ -123,7 +116,6 @@ def test_probe_failure_keeps_disabled(tmp_path: Path) -> None:
 
 
 def test_session_binding_overrides_global(tmp_path: Path) -> None:
-    """会话关闭只影响该会话，全局绑定不变（验收 4）。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -139,7 +131,6 @@ def test_session_binding_overrides_global(tmp_path: Path) -> None:
 
 
 def test_session_disable_keeps_global_on(tmp_path: Path) -> None:
-    """会话停用写 explicit false，不删除绑定、不改全局意图。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -154,7 +145,6 @@ def test_session_disable_keeps_global_on(tmp_path: Path) -> None:
 
 
 def test_readonly_filters_write_tools(tmp_path: Path) -> None:
-    """只读档看不到 readOnlyHint=false 的工具（验收 5）。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -169,7 +159,6 @@ def test_readonly_filters_write_tools(tmp_path: Path) -> None:
 
 
 def test_name_conflict_and_delete_guard(tmp_path: Path) -> None:
-    """名称唯一；仍有绑定时删除返回 409。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -192,7 +181,6 @@ def test_name_conflict_and_delete_guard(tmp_path: Path) -> None:
 
 
 def test_clear_binding_falls_back_to_global(tmp_path: Path) -> None:
-    """撤销会话覆盖后回落到全局；global 不走这个接口。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -204,7 +192,7 @@ def test_clear_binding_falls_back_to_global(tmp_path: Path) -> None:
         cleared = service.clear_binding(created["id"], scope="session", scope_id="sess-a")
         assert [entry for entry in cleared["bindings"] if entry["scope"] == "session"] == []
         assert len(service.effective("sess-a").mcp_servers) == 1
-        # 幂等：再撤销一次也不报错
+
         service.clear_binding(created["id"], scope="session", scope_id="sess-a")
 
         with pytest.raises(CapabilityError) as excinfo:
@@ -215,13 +203,12 @@ def test_clear_binding_falls_back_to_global(tmp_path: Path) -> None:
 
 
 def test_delete_purges_inactive_bindings(tmp_path: Path) -> None:
-    """停用后可以删：显式关闭留下的绑定行不该永久挡住删除。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
         created = await _create(service)
         await service.enable(created["id"])
-        # 会话级停用写的是 enabled=0 的行，不是删除
+
         await service.disable(created["id"], scope="session", scope_id="sess-a")
         assert service.get(created["id"])["bindings"]
 
@@ -234,7 +221,6 @@ def test_delete_purges_inactive_bindings(tmp_path: Path) -> None:
 
 
 def test_limits_and_local_exec_default_off(tmp_path: Path) -> None:
-    """数量上限与宿主 stdio 开关都生效。"""
 
     async def scenario() -> None:
         service = _service(tmp_path, allow_local_exec=False, max_servers=1)
@@ -252,7 +238,6 @@ def test_limits_and_local_exec_default_off(tmp_path: Path) -> None:
 
 
 def test_http_create_and_probe(tmp_path: Path) -> None:
-    """HTTP 契约：创建 → 探测 → 列表；错误码保持结构化 detail。"""
     service = _service(tmp_path)
     app = FastAPI()
     ApplicationContainer.install(app, capability_service_factory=lambda: service)
@@ -284,7 +269,6 @@ def test_http_create_and_probe(tmp_path: Path) -> None:
 
 
 def test_tools_schema_merges_enabled_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """带 session_id 的 schema 才合并 MCP；关闭时一个 mcp__ 都不出现（验收 1/2）。"""
     from devops_agent.tooling.adapters.http import router as tools_router
 
     monkeypatch.setenv("DEVOPS_AGENT_DB_PATH", str(tmp_path / "obs.db"))
@@ -321,7 +305,6 @@ def test_tools_schema_merges_enabled_mcp(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_describe_adds_tool_schema_and_mcp_config(tmp_path: Path) -> None:
-    """详情比列表多两样：工具入参、启动方式与凭据名（值仍然不出现）。"""
 
     async def scenario() -> None:
         service = _service(tmp_path)
@@ -331,11 +314,10 @@ def test_describe_adds_tool_schema_and_mcp_config(tmp_path: Path) -> None:
         block = detail["detail"]
         assert block["command"] == "npx"
         assert block["args"] == ["-y", "server"]
-        # 只给键名：`env` 的真实值不进任何响应
+
         assert block["env_keys"] == ["GITHUB_TOKEN"]
         assert "vault://github-token" not in str(block)
 
-        # 详情里的工具带入参；列表里不带（体积与列表无关）
         assert detail["tools"][0]["input_schema"] == {"type": "object"}
         listed = service.list_capabilities()["items"][0]
         assert "input_schema" not in listed["tools"][0]

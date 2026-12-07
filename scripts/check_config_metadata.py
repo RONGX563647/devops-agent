@@ -1,20 +1,3 @@
-"""配置元信息不得有第二份副本 —— 「谁提供什么」只能声明一次。
-
-为什么要有这条门禁：SPEC-0027 把配置收敛成一张注册表之后，仍有三处「同一件事
-写两遍」的历史残留：
-
-- `config/store/registry.py` 里的 `MODELS`（名字 → 模型类）与注册表的
-  `model_cls` 各一份；
-- `model/settings/bounds.py` 的 `EDITABLE` 与 `BOUNDS` 两个同键元组；
-- `ENV_BACKENDS` 这种「在某处声明、别处抄走」的孤儿常量。
-
-它们不会立刻出错，但**新增配置键时漏改一处**，就会出现「面板列了但不校验」
-或「能改但界面没有」这类难查的不一致。本脚本把它们变成 CI 可执行的事实。
-
-只检查**当前仓库真实存在**的重复，不做泛化的静态分析：门禁必须能在本地
-几秒内跑完，且失败信息直接指向要改的那一行。
-"""
-
 from __future__ import annotations
 
 import sys
@@ -23,14 +6,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
-    # 显式把本次 checkout 的 src 放到最前：editable install 的 .pth 可能指向别的副本
     sys.path.insert(0, str(SRC))
 
 from devops_agent.config.registry import DOMAIN_META  # noqa: E402
 
 
 def _model_registry_duplicates() -> list[str]:
-    """`MODELS` 的键必须与注册表的域 key 一一对应（不再按类名索引）。"""
     from devops_agent.config.store.registry import MODELS
 
     declared = {meta.key for meta in DOMAIN_META if meta.model_cls is not None}
@@ -43,7 +24,6 @@ def _model_registry_duplicates() -> list[str]:
 
 
 def _editable_duplicates() -> list[str]:
-    """`EDITABLE` 必须由 `BOUNDS` 派生，不能是手抄的第二份清单。"""
     from devops_agent.model.settings.bounds import BOUNDS, EDITABLE
 
     if EDITABLE == tuple(BOUNDS):
@@ -59,7 +39,6 @@ def _editable_duplicates() -> list[str]:
 
 
 def _orphan_env_choices() -> list[str]:
-    """环境变量的取值白名单只能在 `environment.ENV_SPECS` 里声明。"""
     from devops_agent.config.environment import ENV_SPECS
 
     registry = Path(SRC / "devops_agent" / "config" / "store" / "registry.py")
@@ -70,7 +49,7 @@ def _orphan_env_choices() -> list[str]:
             "config/store/registry.py:ENV_BACKENDS 是孤儿常量："
             "取值白名单应声明在 environment.ENV_SPECS 的 choices 里"
         )
-    # 每个声明了 choices 的变量，其取值必须真的被约束到
+
     for spec in ENV_SPECS:
         if spec.choices and spec.kind == "bool":
             problems.append(f"environment.ENV_SPECS:{spec.name} 的 choices 与 bool 类型冲突")
@@ -78,12 +57,6 @@ def _orphan_env_choices() -> list[str]:
 
 
 def _key_space_mismatch() -> list[str]:
-    """注册表的叶子集合必须等于存储层接受的键集合。
-
-    这是「哪个键能改」唯一的答案来源。两者一旦不一致，就会出现：配置总览
-    （`/api/config/tree`）列出一个根本写不进去的键，或者用户改了 `max_iters`
-    却发现库里存的是 `max_iters.default`。
-    """
     from devops_agent.config.registry import REGISTRY, specs_for_domain
     from devops_agent.config.store.registry import defaults_of, spec_of
     from devops_agent.config.store.structure import flatten

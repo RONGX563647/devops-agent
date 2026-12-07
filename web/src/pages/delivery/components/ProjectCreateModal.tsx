@@ -1,4 +1,3 @@
-/** 接入项目：填 Git 与默认分支，平台读取 Dockerfile / compose 并生成 test / prod 两环境。 */
 import { useState } from 'react';
 import { createProject } from '../demoStore';
 import { Modal } from './Modal';

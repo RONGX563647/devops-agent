@@ -1,5 +1,3 @@
-/** 网络获取决策的解析与文案（SPEC-0012 §8）。 */
-
 import { describe, expect, it } from 'vitest';
 
 import { parseWebAccess, webAccessLabel } from './web-access';

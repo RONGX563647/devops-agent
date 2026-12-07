@@ -1,13 +1,3 @@
-/**
- * 用例编辑器：直接改这条用例的 JSON。
- *
- * 为什么给 JSON 而不是表单：`expected` 有 12 个字段、`turns` 支持确认轮，表单
- * 化会变成二十个控件，而真正需要改的往往只是一句 `must_contain`。JSON 至少让
- * 「改了什么」一眼可见，diff 也干净。
- *
- * 两道校验都在服务端：本地只挡「不是 JSON」，结构合法性由 `parse_case` +
- * 单条静态检查判定 —— 前端复制一份校验逻辑，两边迟早不一致。
- */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -20,7 +10,6 @@ import {
 
 const META_KEYS = new Set(['_source', '_edited', '_deleted_from_repo']);
 
-/** 去掉服务端附加的下划线字段：把它们写回题库会让 `parse_case` 报未知字段。 */
 function editable(body: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(body).filter(([key]) => !META_KEYS.has(key)));
 }
@@ -45,8 +34,6 @@ export function CaseEditor({ caseId, onClose }: CaseEditorProps) {
   });
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // 草稿优先：保存成功后服务端会返回新文档，但用户可能已经在继续打字，
-  // 用「有草稿就用草稿」避免把输入覆盖掉。
   const text = draft ?? (query.data ? JSON.stringify(editable(query.data.case), null, 2) : '');
 
   const refresh = () => {

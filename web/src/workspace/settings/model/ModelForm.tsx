@@ -1,9 +1,3 @@
-/**
- * 模型参数表单（SPEC-0022 §7.1 中栏）：五组参数，一组一段。
- *
- * 与抽屉版的差别只有一个：**不再把说明塞在行尾**。行内只留一句 hint，
- * 长解释交给右栏（`DocPanel`）；行尾只保留来源徽标与重置。
- */
 import type { ModelBound, ModelPatch, ModelSource, ModelValues, ProviderModel, ProvidersPayload } from '../../../types';
 import { FieldRow } from './FieldRow';
 import { GROUPS, type FieldSpec } from './groups';

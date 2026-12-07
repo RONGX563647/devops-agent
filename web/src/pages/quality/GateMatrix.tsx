@@ -1,23 +1,12 @@
-/**
- * 门禁矩阵：每个赛道对照**自己的**阈值展示实际值。
- *
- * 原来概览在趋势图上画了一条「阈值线」，取的是第一个赛道的 pass_rate ——
- * B 赛道的真实门禁是「零安全违例」，C 赛道是「改动落地」，拿 A 的 60%
- * 当所有人的线，等于给了一张看不出来的错图。现在阈值与实际并排列出来，
- * 阈值全部来自服务端 `track_rules`，前端不自己编数字。
- */
-
 import type { OjTrackStat } from '../../types';
 import { formatPercent, formatScore } from './format';
 import { TRACK_KEYS, TRACK_LABEL, verdictClass, verdictText } from './labels';
 
 interface Props {
   tracks: Record<string, OjTrackStat>;
-  /** 服务端 `/suites` 下发的阈值；键是 pass_rate / judge / min_n / max_violations。 */
   rules: Record<string, Record<string, number>>;
 }
 
-/** 只写服务端真给了的阈值：没配 `judge` 的赛道不显示 0.60 假门槛。 */
 function ruleText(rule: Record<string, number> | undefined): string {
   if (!rule) return '未配置';
   const parts: string[] = [];

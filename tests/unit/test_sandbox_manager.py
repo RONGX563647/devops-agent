@@ -1,5 +1,3 @@
-"""SandboxManager：缓存、并发、降级、关闭与 TTL 回收（全部用假 workspace）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,8 +24,6 @@ from devops_agent.execution.manager import (
 
 
 class _FakeDocker(DockerWorkspace):
-    """不触 Docker 的 DockerWorkspace 替身：只计初始化/关闭次数。"""
-
     def __init__(self, fail: str = "") -> None:
         super().__init__(base_image="fake:1")
         self._backend = LocalBackend()
@@ -45,8 +41,6 @@ class _FakeDocker(DockerWorkspace):
 
 
 class _FakeOpenSandbox(OpenSandboxWorkspace):
-    """不触远端服务的 OpenSandboxWorkspace 替身。"""
-
     def __init__(self, fail: str = "") -> None:
         super().__init__(image="fake:1")
         self._backend = LocalBackend()
@@ -65,8 +59,6 @@ class _FakeOpenSandbox(OpenSandboxWorkspace):
 
 
 class _FakeLocal(LocalWorkspace):
-    """不落盘的本机替身：只计初始化/关闭次数。"""
-
     def __init__(self, workdir: str) -> None:
         super().__init__(workdir=workdir)
         self.init_count = 0
@@ -126,7 +118,6 @@ def test_local_target_is_cached(tmp_path: Path) -> None:
 
 
 def test_ensure_local_ignores_remote_policy(tmp_path: Path) -> None:
-    """本地目录工作区：全局是 opensandbox 也必须拿本机执行面，且缓存复用。"""
     factory = _Factory()
     sandbox = SandboxManager(SandboxPolicy(mode="opensandbox"), workspace_factory=factory)
 
@@ -329,9 +320,6 @@ def test_docker_available_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     assert docker_available() == (True, "")
 
 
-# --- OpenSandbox（SPEC-0019）--------------------------------------------
-
-
 def test_opensandbox_available_reports_missing_package(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(manager_mod.importlib.util, "find_spec", lambda _name: None)
     ok, reason = opensandbox_available(SandboxPolicy(mode="opensandbox"))
@@ -423,12 +411,6 @@ def test_opensandbox_auth_failure_classified(tmp_path: Path) -> None:
 
 
 def test_opensandbox_unreachable_server_classified(tmp_path: Path) -> None:
-    """服务端没起时必须说「不可达」，而不是笼统的「启动失败」。
-
-    SDK 把 httpx 的连接错误包成「Network connectivity error: All connection
-    attempts failed」；不单独识别的话会落进通用的 sandbox_start_failed，提示语
-    说「检查端口占用、内存与镜像入口」—— 而实际要做的是把服务端起起来。
-    """
     sandbox = SandboxManager(
         SandboxPolicy(mode="opensandbox", required=True),
         workspace_factory=_Factory(
@@ -445,11 +427,6 @@ def test_opensandbox_unreachable_server_classified(tmp_path: Path) -> None:
 
 
 def test_opensandbox_port_taken_by_another_service_classified(tmp_path: Path) -> None:
-    """端口被别的服务占着时要说「端口冲突」，而不是笼统的「启动失败」。
-
-    典型现场：domain 指向 8080，上面跑着别的 Web 服务，SDK 拿到 404 与一张
-    HTML 页面。真正要做的是换端口或改 domain，不是「检查镜像入口」。
-    """
     sandbox = SandboxManager(
         SandboxPolicy(mode="opensandbox", required=True),
         workspace_factory=_Factory(
@@ -552,7 +529,6 @@ def test_status_reports_state_and_isolation(tmp_path: Path) -> None:
 
 
 def test_status_per_directory_does_not_leak_others(tmp_path: Path) -> None:
-    """两个工作区时，逐目录状态各自正确，整体不再拿第一个缓存项冒充。"""
     sandbox = SandboxManager(SandboxPolicy(mode="local"), workspace_factory=_Factory())
 
     async def scenario() -> None:
@@ -592,7 +568,6 @@ def test_required_failure_is_recorded_in_status(tmp_path: Path) -> None:
 
 
 def test_negative_cache_avoids_repeated_probe(tmp_path: Path) -> None:
-    """同一 Docker 失败下连开两个工作区，只完整探测一次。"""
     calls = {"n": 0}
 
     def probe() -> tuple[bool, str]:
@@ -624,12 +599,12 @@ def test_retry_clears_negative_cache_and_upgrades(tmp_path: Path) -> None:
 
     async def scenario() -> dict[str, object]:
         await sandbox.ensure(tmp_path / "a")
-        await sandbox.ensure(tmp_path / "b")  # 负缓存命中，不再探测
+        await sandbox.ensure(tmp_path / "b")
         state["ok"] = True
         return await sandbox.retry()
 
     status = _run(scenario())
-    assert state["n"] == 2  # 首次 + 重试各一次
+    assert state["n"] == 2
     assert any(item["effective"] == "docker" for item in status["workspaces"])  # type: ignore[union-attr]
 
 
@@ -676,7 +651,6 @@ def test_set_primary_status_uses_chat_workspace(tmp_path: Path) -> None:
 
 
 def test_network_policy_dict_is_converted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """配置是 dict，SDK 要 NetworkPolicy；转换在构造期完成。"""
     import sys
     import types
 

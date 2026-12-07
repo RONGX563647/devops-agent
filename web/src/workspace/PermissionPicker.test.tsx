@@ -10,7 +10,6 @@ const fetchPermissions = vi.fn();
 
 vi.mock('../api/client', () => ({ fetchPermissions: () => fetchPermissions() }));
 
-/** 后端默认开放的五档：含 unrestricted（选项存在，但选中要二次确认）。 */
 const AVAILABLE: PermissionMeta[] = [
   { key: 'readonly', label: '只读', note: '只能读文件', fallback: 'deny', write: false },
   { key: 'workspace', label: '工作区可写', note: '可改工作区文件', fallback: 'ask', write: false },
@@ -19,7 +18,6 @@ const AVAILABLE: PermissionMeta[] = [
   { key: 'unrestricted', label: '全放开', note: '跳过所有逐次确认', fallback: 'hard_deny', write: true },
 ];
 
-/** 后端默认可用集已含放开档，测试里 ALL 与 AVAILABLE 同源，避免两份列表漂移。 */
 const ALL: PermissionMeta[] = AVAILABLE;
 
 function catalog(available: PermissionMeta[] = AVAILABLE): PermissionCatalog {
@@ -42,7 +40,6 @@ function mount(
   return { rerender: (next: ReactElement) => rerender(next), onChange };
 }
 
-/** 打开弹层：按钮是唯一的 aria-haspopup=menu 入口。 */
 function open() {
   fireEvent.click(screen.getByRole('button', { name: '选择权限档位' }));
 }
@@ -59,7 +56,6 @@ describe('PermissionPicker', () => {
   it('按钮显示当前档位名与兜底动作提示', async () => {
     mount('execute');
     const button = screen.getByRole('button', { name: '选择权限档位' });
-    // 兜底列表里也有「可执行」，所以要等真正的接口数据落地再断言 title
     await waitFor(() => expect(button.getAttribute('title')).toBe('白名单命令可直接跑'));
     expect(button.textContent).toContain('可执行');
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -80,7 +76,6 @@ describe('PermissionPicker', () => {
     ]);
     expect(items[1].getAttribute('aria-checked')).toBe('true');
     expect(items[0].getAttribute('aria-checked')).toBe('false');
-    // 兜底动作要有中文标签，用户才能判断越界后果
     expect(screen.getAllByText(FALLBACK_LABEL.ask).length).toBeGreaterThan(0);
   });
 
@@ -105,9 +100,7 @@ describe('PermissionPicker', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(onChange).not.toHaveBeenCalled();
-    // 二次确认面板整块消失（注意放开档的说明文字里也有「跳过…」，不能按文案判）
     expect(document.querySelector('.perm-confirm')).toBeNull();
-    // 取消只退回到列表，弹层还开着
     expect(screen.getByRole('menu', { name: '权限档位' })).toBeTruthy();
   });
 
@@ -157,7 +150,6 @@ describe('PermissionPicker', () => {
       'false',
     ]);
 
-    // 兜底列表里的放开档同样走二次确认，不能因为接口没回就绕过确认
     fireEvent.click(screen.getByRole('menuitemradio', { name: /全放开/ }));
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByText(/跳过所有逐次确认/)).toBeTruthy();
@@ -167,7 +159,6 @@ describe('PermissionPicker', () => {
     fetchPermissions.mockResolvedValue(
       catalog([AVAILABLE[0], AVAILABLE[1], AVAILABLE[2], AVAILABLE[3]]),
     );
-    // 后端显式收窄（不含 unrestricted）时，按钮回落到第一档而不是显示失效名字
     mount('unrestricted');
     await waitFor(() =>
       expect(screen.getByRole('button', { name: '选择权限档位' }).textContent).toContain('只读'),

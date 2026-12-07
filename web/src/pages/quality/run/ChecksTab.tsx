@@ -1,5 +1,3 @@
-/** 规则断言 Tab：全部 checks 按 kind 分组，安全断言单列徽标。 */
-
 import type { OjCaseDetail, OjCheck } from '../../../types';
 
 interface Props {

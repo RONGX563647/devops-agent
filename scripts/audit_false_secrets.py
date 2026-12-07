@@ -1,19 +1,3 @@
-"""审计输出侧误捕获的「假密钥」，默认只读。
-
-背景：旧的高熵兜底把 Python 标识符当成凭据登记进保险箱（`source=output`），
-同一批规则还把它们替换进了模型上下文。规则已修（SPEC-0015 §3），但库里
-已经躺着这些条目 —— 它们会让占位符注入把标识符当明文回填。
-
-用法：
-
-    python scripts/audit_false_secrets.py           # 只列可疑条目，不删
-    python scripts/audit_false_secrets.py --purge   # 逐条确认后删除
-
-判定：解密后按现行形状闸复核，`source=output` 且不再像凭据的条目即为可疑。
-删除是不可逆的，所以默认 dry-run；`--purge` 也要求逐条键入 y 确认，
-输入 `all` 才批量删除。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -24,7 +8,6 @@ from devops_agent.security import redaction as rules
 
 
 def suspicious(names_and_values: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """筛出「形态上不再是凭据」的输出侧条目。"""
     return [
         (name, value)
         for name, value in names_and_values

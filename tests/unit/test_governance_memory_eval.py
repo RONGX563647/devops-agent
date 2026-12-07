@@ -1,9 +1,3 @@
-"""记忆、评测模块的工厂单元测试。
-
-治理层的工厂测试已拆到 `test_permission_profiles.py`：权限上下文由
-`governance/compile.compile_context` 装配，引擎构造只在评测/脚本路径出现。
-"""
-
 from unittest.mock import MagicMock
 
 from devops_agent.memory import ledger
@@ -12,7 +6,6 @@ from devops_agent.records import EvalDimension
 
 
 def test_build_mem0_middleware(monkeypatch: object) -> None:
-    """monkeypatch 掉 Mem0Middleware，验证工厂传参而不依赖 mem0 异步客户端。"""
     captured: dict[str, object] = {}
 
     class FakeMem0:

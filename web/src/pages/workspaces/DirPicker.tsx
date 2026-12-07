@@ -1,10 +1,3 @@
-/** 目录选择器：在白名单内逐级浏览，选中「当前这一层」。
- *
- * 为什么不是浏览器原生目录选择：网页拿不到宿主绝对路径（`webkitdirectory` 只给相对名），
- * 而工作区登记需要绝对路径。所以目录树由后端 `browse` 提供，白名单与上级边界也由它判定
- * —— 到白名单根就再也没有「上一级」按钮，不给必然 400 的操作。
- */
-
 import { useEffect, useRef, useState } from 'react';
 import { browseWorkspaceDirs } from '../../api/client';
 import type { BrowseItem } from '../../types';
@@ -12,9 +5,7 @@ import { ChevronRightIcon, FolderIcon, UpIcon } from './icons';
 import { errorText } from './meta';
 
 interface Props {
-  /** 首次进入的路径；空串回落到第一个白名单根。 */
   initial: string;
-  /** 目录被选中（进入某一层）时同步给表单。 */
   onChange: (path: string) => void;
 }
 
@@ -40,7 +31,6 @@ export function DirPicker({ initial, onChange }: Props) {
   const [draft, setDraft] = useState('');
   const initialRef = useRef(initial);
   const changeRef = useRef(onChange);
-  // 请求序号：快速连点目录时只认最后一次响应，避免旧结果覆盖新目录。
   const seq = useRef(0);
 
   useEffect(() => {

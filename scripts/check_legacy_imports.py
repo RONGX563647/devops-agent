@@ -1,16 +1,3 @@
-"""禁止重新引入已删除的兼容门面。
-
-门面删除后 import 会自然失败，但代码库仍可能被重新加回同名文件。
-本脚本在 CI 中扫描源码与测试，阻止旧路径复活：
-
-- Python：``devops_agent.main``、``devops_agent.conversation.runtime.agent``；
-- 前端：``api/useRunStream``、``workspace/store``、``workspace/trace``、
-  ``workspace/ModelConfigPopover``、``workspace/TraceList``、
-  ``workspace/ChatTab``、``pages/EvalBatches``。
-
-只扫描真正会参与构建的目录，历史文档不在范围内。
-"""
-
 from __future__ import annotations
 
 import re
@@ -93,7 +80,7 @@ BACKEND_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 
-# 旧门面对应的 import 结尾片段；新路径不会命中（例如 store/state、traceData/*）。
+
 FORBIDDEN_SPECIFIERS: dict[str, str] = {
     "api/useRunStream": "改用 api/stream",
     "workspace/store": "改用 workspace/store/{state,actions,history}",
@@ -114,7 +101,6 @@ IMPORT_RE = re.compile(r"""(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]""")
 
 
 def _strip_relative(specifier: str) -> str:
-    """把 ``../api/stream`` 归一化为 ``api/stream``，便于按尾部匹配。"""
     value = specifier
     while True:
         if value.startswith("./"):

@@ -1,10 +1,3 @@
-"""Token 口径可校准（SPEC-0015 §6）。
-
-旧状况：系数只在 docstring 里有一个校准样本，测试带宽 3000–4500（±25%），
-任何 20% 的漂移都能通过；而 docstring 里的字符数早就被真实提示词超过了。
-这里把样本挪进 fixture，并把「提示词长大了」变成红灯。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,10 +29,9 @@ def _sample() -> dict[str, Any]:
 
 
 def test_family_coefficients_are_pinned() -> None:
-    """三族系数是契约：改它们必须同时改 fixture，否则精度用例立刻红。"""
     assert FAMILIES["cl100k"] == (0.76, 5.90, 2.36)
     assert FAMILIES["o200k"] == (1.22, 5.72, 2.38)
-    # qwen 以线上真值为锚整体收紧 6%，generic 取同一组（未知族宁可多算）
+
     assert FAMILIES["qwen"] == FAMILIES["generic"] == (0.72, 5.57, 2.23)
     assert PER_MESSAGE_OVERHEAD == 4
     qwen = build(family="qwen")
@@ -49,7 +41,6 @@ def test_family_coefficients_are_pinned() -> None:
 
 
 def test_current_prefix_stays_within_calibration_tolerance() -> None:
-    """提示词或工具集变大超过阈值即失败：请重新跑一次实测并更新 fixture。"""
     sample = _sample()
     tools = asyncio.run(tool_schemas())
     prompt = build_system_prompt()
@@ -63,7 +54,6 @@ def test_current_prefix_stays_within_calibration_tolerance() -> None:
 
 
 def test_estimate_matches_sample_within_band() -> None:
-    """同一份样本上估算误差不超过 8%；字符数偏差用更宽的漂移阈值单独判。"""
     sample = _sample()
     tools = asyncio.run(tool_schemas())
     prompt = build_system_prompt()
@@ -91,7 +81,6 @@ def _budget(**overrides: Any) -> Any:
 
 
 def test_margin_ratio_only_shrinks_history() -> None:
-    """安全垫只作用在固定前缀上，按比例减小历史面额度。"""
     plain = _budget()
     padded = _budget(estimate_margin_ratio=0.1)
     assert padded.fixed == 8800
@@ -100,7 +89,6 @@ def test_margin_ratio_only_shrinks_history() -> None:
 
 
 def test_zero_margin_keeps_legacy_numbers() -> None:
-    """默认 0 保持纯函数口径，存量调用与快照不受影响。"""
     assert _budget(estimate_margin_ratio=0.0).history_max == 81600
 
 

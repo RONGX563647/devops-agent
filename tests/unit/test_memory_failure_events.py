@@ -1,10 +1,3 @@
-"""记忆失败必须可见（SPEC-0015 §4）。
-
-三条断言对应三种「静默」：召回被吞成空结果、回合末写入裸 pass、以及回合末
-产生的帧在流结束后没人 drain。它们合起来的效果是记忆悄悄停摆，而所有接口
-都显示正常。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -45,8 +38,6 @@ class FakeAgent:
 
 
 class BrokenBackend:
-    """模拟后端不可用：读与写都抛。"""
-
     reason = "broken"
 
     async def search(self, *_args: Any, **_kwargs: Any) -> list[Any]:
@@ -80,7 +71,6 @@ def test_recall_reports_degraded_layers(tmp_path: Any) -> None:
 
 
 def test_retrieve_end_is_error_not_miss(tmp_path: Any) -> None:
-    """后端挂了不能显示成 `miss/no_memory` —— 那正是故障被伪装的地方。"""
     runtime = _runtime(tmp_path)
     runtime.long_term = BrokenBackend()
     middleware = MemoryMiddleware(runtime)
@@ -98,7 +88,6 @@ def test_retrieve_end_is_error_not_miss(tmp_path: Any) -> None:
 
 
 def test_turn_write_failure_emits_event(tmp_path: Any) -> None:
-    """回合末写入的兜底 except 不许是裸 pass。"""
     runtime = _runtime(tmp_path)
     middleware = MemoryMiddleware(runtime)
     agent = FakeAgent()
@@ -146,7 +135,6 @@ def _substantive_agent() -> FakeAgent:
 
 
 def test_incomplete_reply_does_not_write(tmp_path: Any) -> None:
-    """回复异常中断时不能把半截过程话术写成长期记忆。"""
     runtime = _runtime(tmp_path)
     middleware = MemoryMiddleware(runtime)
     agent = _substantive_agent()
@@ -174,7 +162,6 @@ def test_incomplete_reply_does_not_write(tmp_path: Any) -> None:
 
 
 def test_early_closed_reply_does_not_write(tmp_path: Any) -> None:
-    """客户端断开/消费方提前关闭生成器时同样不写。"""
     runtime = _runtime(tmp_path)
     middleware = MemoryMiddleware(runtime)
     agent = _substantive_agent()
@@ -209,7 +196,6 @@ def test_status_exposes_health(tmp_path: Any) -> None:
 
 
 def test_stream_flushes_frames_produced_after_last_event(tmp_path: Any) -> None:
-    """`on_reply` 的 finally 在循环取下一个元素时才执行完，尾帧要补发。"""
     runtime = _runtime(tmp_path)
 
     class Streaming:
@@ -218,7 +204,7 @@ def test_stream_flushes_frames_produced_after_last_event(tmp_path: Any) -> None:
 
         async def reply_stream(self, _msg: object):  # type: ignore[no-untyped-def]
             yield type("E", (), {"model_dump": lambda self, mode="json": {"type": "REPLY_END"}})()
-            # 模拟中间件 finally：帧在最后一个事件之后才进队列
+
             runtime.sink.emit(events.frame(events.MEMORY_WRITE_END, layer="turn"))
 
     async def collect() -> list[dict[str, Any]]:

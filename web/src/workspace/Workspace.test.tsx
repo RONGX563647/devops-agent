@@ -103,7 +103,6 @@ function defaultWorkspace() {
   };
 }
 
-/** 工作区视图会真的挂载观测页，给它们最小可渲染的数据形状。 */
 function metricsDefault(url: string): unknown {
   if (url.includes('/api/metrics/summary')) {
     return {
@@ -184,7 +183,6 @@ function mockApi(payload: ApiPayload = {}) {
     else if (url.includes('/api/workspaces/ws_a/sessions')) body = { items: [] };
     else if (url.includes('/api/metrics/')) body = metricsDefault(url);
     else if (url.includes('/api/workspaces/sessions')) body = payload.board ?? defaultBoard();
-    // init 只用于让 mock.calls 推成 [input, init?]：断言里要读 method 与 body
     void init;
     return { ok: true, body: null, json: async () => body };
   });
@@ -192,7 +190,6 @@ function mockApi(payload: ApiPayload = {}) {
   return fetchMock;
 }
 
-/** 侧栏作用域：轨迹刻度条的按钮也用会话标题做 aria-label，全局查询会撞车。 */
 function sidebar() {
   return within(screen.getByRole('navigation', { name: '工作区与会话' }));
 }
@@ -315,7 +312,6 @@ describe('左侧工作区面板', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /在「webpanel」中新建会话/ }));
 
-    // 草稿行只存在于界面：标题是「新会话」，右侧标「未发送」
     expect(sidebar().getByRole('button', { name: /^新会话/ })).toBeTruthy();
     expect(sidebar().getByText('未发送')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '开始一次会话' })).toBeTruthy();
@@ -442,7 +438,6 @@ describe('左侧工作区面板', () => {
     mockApi({ runs: [], board: { items: [], unbound: [] } });
     renderWorkspace();
     const trigger = await screen.findByRole('button', { name: '新建工作区' });
-    // 能力自述没回来之前按钮是禁用的：点它不会开对话框，先等它可用。
     await vi.waitFor(() => expect(trigger.hasAttribute('disabled')).toBe(false));
     fireEvent.click(trigger);
     expect(await screen.findByRole('heading', { name: '新建工作区' })).toBeTruthy();
@@ -454,7 +449,6 @@ describe('左侧工作区面板', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).includes('/api/workspaces')) {
-          // 老后端：路由不存在。只有这种失败才该降级成「只读」。
           return { ok: false, status: 404, body: null, json: async () => ({}) };
         }
         return {
@@ -469,7 +463,6 @@ describe('左侧工作区面板', () => {
     expect(await screen.findByRole('button', { name: /^会话一的第一个问题/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '新建工作区' })).toBeNull();
     expect(screen.getByText(/只读会话列表/)).toBeTruthy();
-    // 接口不存在重试一万次也不会变，不给假按钮。
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 
@@ -492,12 +485,10 @@ describe('左侧工作区面板', () => {
     renderWorkspace();
 
     expect(await screen.findByText(/会话分组加载失败/, {}, { timeout: 3000 })).toBeTruthy();
-    // 「确实一个工作区都没有」与「这次没取到」是两件事，不能混成同一句话。
     expect(screen.queryByText(/还没有工作区/)).toBeNull();
   });
 
   it('连不上后端时说清原因，不谎称「只读会话列表」', async () => {
-    // fetch 自身失败：后端没起 / 代理断开。没有状态码，与「接口不存在」不是一回事。
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -510,7 +501,6 @@ describe('左侧工作区面板', () => {
     expect(alert.textContent).toMatch(/连不上后端/);
     expect(screen.queryByText(/只读会话列表/)).toBeNull();
     expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
-    // 主区空态同样不能改口说「还没有工作区」。
     expect(screen.getByText(/没取到工作区列表/)).toBeTruthy();
   });
 
@@ -630,7 +620,6 @@ describe('Workspace', () => {
       expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
     }
     expect(within(nav).queryByRole('link', { name: '对话' })).toBeNull();
-    // 顶栏标题切到工作区名（详情页里也有同名标题，按 selector 限定顶栏）
     expect(await screen.findByText('webpanel', { selector: '.workspace-title' })).toBeTruthy();
   });
 
@@ -679,7 +668,6 @@ describe('Workspace', () => {
   });
 
   it('顶栏显示这条会话的执行目录', async () => {
-    // 用户此前只能从模型嘴里问出「你在哪」，答案还是错的；现在顶栏直接给路径
     mockApi({
       session: {
         ...sessionItem('s-one', '会话一的第一个问题'),

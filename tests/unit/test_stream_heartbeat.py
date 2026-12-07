@@ -1,5 +1,3 @@
-"""SSE 周期心跳测试：长静默窗口内必须有注释帧保活，前端 watchdog 才不会误判。"""
-
 import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
@@ -8,8 +6,6 @@ import devops_agent.conversation.application.sse as sse
 
 
 class _Recorder:
-    """`frames()` 只用到 consume，最小桩即可。"""
-
     def __init__(self) -> None:
         self.events: list[dict[str, Any]] = []
 
@@ -18,7 +14,6 @@ class _Recorder:
 
 
 async def _slow_source() -> AsyncIterator[dict[str, Any]]:
-    """两次事件之间静默 0.1s，远大于被 patch 后的心跳间隔。"""
     await asyncio.sleep(0.1)
     yield {"type": "FIRST", "n": 1}
     await asyncio.sleep(0.1)
@@ -41,7 +36,6 @@ def test_frames_emits_periodic_heartbeat_during_silence(monkeypatch: Any) -> Non
 
 
 def test_frames_propagates_source_error(monkeypatch: Any) -> None:
-    """上游异常必须冒泡，由外层 generate 记 failed，不能被心跳逻辑吞掉。"""
     monkeypatch.setattr(sse, "DEFAULT_HEARTBEAT_S", 0.02)
 
     async def broken_source() -> AsyncIterator[dict[str, Any]]:

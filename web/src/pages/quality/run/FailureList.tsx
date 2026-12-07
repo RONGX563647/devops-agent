@@ -1,15 +1,3 @@
-/**
- * 失败用例与归因：规则失败与裁判低分分两个视图，各自可定位 / 复制 / 回流。
- *
- * 为什么必须分开：两种失败的修复动作完全不同（改断言 vs 改提示词或校准裁判），
- * 混在一张列表里只会得到「失败了很多条」这种不可操作的结论。
- *
- * 为什么用原生单选组而不是 `role="tab"`：页签模式要自己实现 roving tabindex，
- * 官方推荐的做法依赖 `focusgroup`（目前只有 Chromium 支持，需要 polyfill）。
- * 这里只是「同一份数据的两个视图」，radio 组的语义准确、方向键切换由浏览器
- * 负责、不需要任何补丁，所以选它。视觉上仍然做成分段控件。
- */
-
 import { useState } from 'react';
 import type { OjFailure, OjTruncated } from '../../../types';
 import { TRACK_LABEL } from '../labels';
@@ -20,11 +8,9 @@ type Bucket = 'rule' | 'judge';
 interface Props {
   failures: OjFailure[];
   pareto: { rule: { check: string; count: number }[]; judge: { check: string; count: number }[] };
-  /** 列表被截断时显式说明，否则「没有更多失败」是假的。 */
   truncated?: OjTruncated;
   onLocate: (failure: OjFailure) => void;
   onCopy: (text: string) => void;
-  /** 回流成题库草稿；不传则不显示该入口。 */
   onBackfill?: (failure: OjFailure) => void;
 }
 
@@ -32,7 +18,6 @@ function bucketOf(failure: OjFailure): Bucket {
   return (failure.failed_checks ?? []).length > 0 ? 'rule' : 'judge';
 }
 
-/** 规则失败与裁判维度一起说，读者不用在两个视图之间来回对照。 */
 function summaryOf(failure: OjFailure): string {
   const parts: string[] = [];
   if ((failure.failed_checks ?? []).length > 0) {

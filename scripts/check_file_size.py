@@ -1,16 +1,3 @@
-"""文件行数棘轮：后端软 800 / 硬 1200，前端保持 500；存量只能变短。
-
-阈值唯一来源是 `config/gates.yaml`：
-
-- `quality_gates.soft_lines`（默认 800）：只提示，不失败；
-- `quality_gates.hard_lines`（默认 1200）：超过即失败，除非在
-  `config/size-baseline.json` 里显式登记豁免（登记即成为新的上限，只能下降）；
-- `frontend_gates.max_lines`（默认 500）：`web/` 仍按 500 执行。
-
-允许 800–1200 行的内聚文件，是 ADR-0007 对「500 行硬限」的替代：质量由
-`check_cohesion.py` 的公开符号 / 导入边门禁把关，而不是按行数机械拆分。
-"""
-
 from __future__ import annotations
 
 import json
@@ -27,7 +14,6 @@ FRONTEND_PATTERNS = ("web/src/**/*.ts", "web/src/**/*.tsx")
 
 
 def _gates() -> tuple[int, int, int]:
-    """读取后端软线、后端硬线、前端上限；缺键时回落代码默认值。"""
     data = yaml.safe_load(GATES.read_text(encoding="utf-8")) or {}
     quality = data.get("quality_gates", {})
     frontend = data.get("frontend_gates", {})
@@ -50,7 +36,6 @@ def _count(path: Path) -> int:
 def _check(
     files: list[Path], default_limit: int, baseline: dict[str, int]
 ) -> tuple[list[str], list[str]]:
-    """按「基线优先、否则默认上限」判定一组文件，返回（失败, 提示）。"""
     violations: list[str] = []
     notices: list[str] = []
     for path in files:

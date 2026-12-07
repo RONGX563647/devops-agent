@@ -1,12 +1,3 @@
-"""在线评测：运行槽、进度落库、任务生命周期与 HTTP 契约。
-
-重点不是「能跑通」，而是几件不该发生的事：
-- 两个任务同时占用运行槽（内存锁在多 worker 下会漏）；
-- 任务重启后永久卡在 running，把槽位占死；
-- 取消之后状态又变回 done；
-- 覆盖基线悄悄下跌而 validate 仍然全绿。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -44,7 +35,6 @@ def _claim(**kwargs: Any) -> int | None:
 
 
 def test_second_claim_is_rejected_while_one_is_running(db: Path) -> None:
-    """同一时刻只能有一个任务占用运行槽。"""
     first = _claim()
     assert first is not None
     assert _claim() is None
@@ -64,7 +54,6 @@ def test_finish_frees_the_slot_and_records_batch(db: Path) -> None:
 
 
 def test_run_is_marked_failed_after_restart(db: Path) -> None:
-    """进程重启后残留的 running 不能永久占住槽位。"""
     run_id = _claim()
     assert run_id is not None
     stale = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
@@ -143,9 +132,6 @@ def test_latest_track_stats_is_none_without_data(db: Path) -> None:
         assert store.latest_track_stats(conn, "A") is None
 
 
-# --------------------------------------------------------------------------- case_ids
-
-
 def test_load_cases_by_ids_keeps_order_and_reports_unknown(
     monkeypatch: pytest.MonkeyPatch, fake_cases: list[Any]
 ) -> None:
@@ -220,9 +206,6 @@ def test_compare_coverage_allows_growth() -> None:
     current = {"tracks": {"A": 30}, "tools": {"Bash": 11}, "subjects": {}, "risks": {}}
     baseline = {"tracks": {"A": 28}, "tools": {"Bash": 10}, "subjects": {}, "risks": {}}
     assert benchmark.compare_coverage(current, baseline) == []
-
-
-# --------------------------------------------------------------------------- service
 
 
 def test_online_flag_is_required(
@@ -323,9 +306,6 @@ def test_cancel_stops_between_cases(
     assert run_id not in service._cancelled
 
 
-# --------------------------------------------------------------------------- API
-
-
 @pytest.fixture()
 def client(db: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.delenv(service.ENV_FLAG, raising=False)
@@ -422,7 +402,6 @@ def test_series_is_empty_without_batches(client: TestClient) -> None:
 
 @pytest.fixture()
 def fake_cases() -> list[Any]:
-    """只提供生命周期测试需要的两个字段，不加载真实题库。"""
     return [_Stub("a-01", "A"), _Stub("a-02", "A")]
 
 

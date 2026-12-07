@@ -128,7 +128,6 @@ const health: RunHealth = {
   },
 };
 
-/** 一份已解析完成的附件：轨迹只关心名字与体积，正文留在服务端。 */
 const uploaded: Attachment = {
   id: 'a1b2c3d4e5f60718',
   name: 'run.log',
@@ -145,7 +144,6 @@ function wrap(node: React.ReactNode) {
 }
 
 beforeEach(() => {
-  // 健康分面板用 recharts 的 ResponsiveContainer，jsdom 没有 ResizeObserver
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -262,10 +260,8 @@ describe('TraceTab', () => {
     wrap(<TraceTab session="s-two" />);
 
     expect(await screen.findByRole('heading', { name: '会话轨迹' })).toBeTruthy();
-    // 轮次视图是默认入口；此刻再点「轮次」胶囊会全部折叠，再点一次才回到全展开
     fireEvent.click(screen.getByRole('tab', { name: '轮次' }));
     fireEvent.click(screen.getByRole('tab', { name: '轮次' }));
-    // 轮次分隔 + 步骤行：入参摘要直接出现在行里，不用点开
     expect(screen.getAllByText(/为什么部署失败/).length).toBeGreaterThan(0);
     const rows = await screen.findAllByRole('button', { name: /bash/ });
     const tool = rows.find((row) => row.classList.contains('trace-step'))!;
@@ -309,17 +305,13 @@ describe('TraceTab', () => {
     saveMessages('s-parse', messages);
     wrap(<TraceTab session="s-parse" />);
 
-    // 徽标已写作「输入」，标题不再重复同一个词，用行摘要定位
     const row = await screen.findByRole('button', { name: /阶段生效/ });
     fireEvent.click(row);
-    // 解析步骤的结果页签就叫「阶段」
     fireEvent.click(await screen.findByRole('tab', { name: '阶段' }));
     expect(await screen.findByText('引用探测')).toBeTruthy();
     expect(screen.getByText('本地路径 ×1')).toBeTruthy();
-    // 未生效的阶段不该占位置
     expect(screen.queryByText('预算裁剪')).toBeNull();
     expect(screen.getByText(/另有 2 项无改动/)).toBeTruthy();
-    // 轮列表与父行摘要都带引用计数
     expect(screen.getAllByText(/1 引用/).length).toBeGreaterThan(0);
   });
 
@@ -329,7 +321,6 @@ describe('TraceTab', () => {
     await waitFor(() => {
       expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
     });
-    // 只有 s-two 的 run #8；s-one 的 run #7 不应出现
     expect(container.querySelector('tbody')?.textContent).toContain('#8');
     expect(container.querySelector('tbody')?.textContent).not.toContain('#7');
   });
@@ -366,12 +357,10 @@ describe('TraceTab', () => {
     ]);
     wrap(<TraceTab session="s-attach" />);
 
-    // 附件数标在轮次头部，只有轮次视图才有
     fireEvent.click(await screen.findByRole('tab', { name: '轮次' }));
     expect(await screen.findByText(/1 附件/)).toBeTruthy();
   });
 
-  /** 两轮会话：第一轮一次成功工具，第二轮一次失败工具。 */
   const twoTurns: ChatMessage[] = [
     { id: 'u1', role: 'user', text: '第一问', at: '2026-11-23T10:00:00.000Z', steps: [] },
     {
@@ -424,7 +413,6 @@ describe('TraceTab', () => {
     const { container } = wrap(<TraceTab session="s-default-collapse" />);
     await screen.findByText(/第一问/);
 
-    // 只看列表区：右侧检查面板会展示当前选中步骤的入参，不参与这条断言
     const list = container.querySelector('.trace-scroll')?.textContent ?? '';
     expect(list).toContain('command: npm test');
     expect(list).not.toContain('command: ls -la');
@@ -436,17 +424,14 @@ describe('TraceTab', () => {
     const list = () => container.querySelector('.trace-scroll')?.textContent ?? '';
     const details = () => container.querySelectorAll('.trace-detail').length;
 
-    // 默认只展开最后一轮
     expect(list()).toContain('command: npm test');
     expect(list()).not.toContain('command: ls -la');
 
     const pill = await screen.findByRole('tab', { name: '轮次' });
-    // 有展开的轮 → 再点一次全部折叠
     fireEvent.click(pill);
     expect(list()).not.toContain('command: ls -la');
     expect(list()).not.toContain('command: npm test');
 
-    // 全折叠 → 再点一次全部展开：步骤行都出来，但详情仍是收起的
     fireEvent.click(pill);
     expect(list()).toContain('command: ls -la');
     expect(list()).toContain('command: npm test');
@@ -459,9 +444,7 @@ describe('TraceTab', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '仅看异常' }));
     const list = container.querySelector('.trace-scroll')?.textContent ?? '';
-    // 第一轮没有失败步骤 → 整轮不出现
     expect(list).not.toContain('第一问');
-    // 第二轮里只留失败的 npm test，同轮成功的 ls 不出现
     expect(list).toContain('第二问');
     expect(list).toContain('command: npm test');
     expect(list).not.toContain('command: ls -la');
@@ -473,15 +456,12 @@ describe('TraceTab', () => {
     await screen.findByText(/第一问/);
 
     const inspector = () => container.querySelector('.inspector')?.textContent ?? '';
-    // 默认落在「最慢的一步」（第二轮的工具），起点先确认
     expect(inspector()).toContain('第 2 轮');
 
-    // 点标题 = 选中这一轮：右侧跟着换，而不是被默认步骤牵住
     fireEvent.click(screen.getByRole('button', { name: /第 1 轮/ }));
     expect(inspector()).toContain('第 1 轮 · 2 步');
     expect(inspector()).toContain('第一问');
 
-    // 步骤模式也有「上下文」页签；第 1 轮没有历史，要说明而不是留白
     fireEvent.click(screen.getByRole('tab', { name: '上下文' }));
     expect(inspector()).toContain('历史上下文');
     expect(inspector()).toContain('这是第一轮');
@@ -490,14 +470,12 @@ describe('TraceTab', () => {
   it('折叠态写进 sessionStorage：刷新后不用重新点', async () => {
     saveMessages('s-persist', twoTurns);
     wrap(<TraceTab session="s-persist" />);
-    // 胶囊就是全部折叠/展开的开关：默认有展开的轮 → 点一次全部收起
     fireEvent.click(await screen.findByRole('tab', { name: '轮次' }));
 
     const raw = sessionStorage.getItem('trace:collapsed:s-persist');
     expect(raw).toBeTruthy();
     expect(Object.values(JSON.parse(raw!) as Record<string, boolean>)).toEqual([true, true]);
 
-    // 重新挂载（等价于刷新）：折叠态从存储里恢复
     cleanup();
     wrap(<TraceTab session="s-persist" />);
     expect(await screen.findByText(/第一问/)).toBeTruthy();

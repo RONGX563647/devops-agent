@@ -105,6 +105,7 @@ from devops_agent.contract.frames import (
 
 READONLY_TOOL_NAMES: tuple[str, ...] = ("bash", "read", "glob", "grep")
 WRITE_TOOL_NAMES: tuple[str, ...] = ("write", "edit")
+GITOPS_TOOL_NAMES: tuple[str, ...] = ("git_push", "gh_pr_create")
 
 SEARCH_TOOL_NAME = "web_search"
 
@@ -127,6 +128,7 @@ __all__ = [
     "FRAME_RUN_ERROR",
     "FRAME_RUN_META",
     "FRAME_RUN_PARKED",
+    "GITOPS_TOOL_NAMES",
     "PENDING_EXPIRES_AT",
     "PENDING_STATUS",
     "PENDING_TOOL_CALLS",

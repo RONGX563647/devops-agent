@@ -1,9 +1,6 @@
-/** 轨迹聚合指标：实测/墙钟、吞吐与缓存命中率、时长榜。 */
-
 import type { TraceLanes, TraceStats, TraceStep, TraceTurn } from '../../types';
 import { unionLength } from './format';
 
-/** 实测耗时的区间来源：模型/工具用 span 并集，输入解析用阶段自报区间。 */
 function workIntervals(turns: TraceTurn[], lanes: TraceLanes): Array<[number, number]> {
   const intervals = [...lanes.model, ...lanes.tool].map(
     (span) => [span.start, span.end] as [number, number],
@@ -18,18 +15,15 @@ function workIntervals(turns: TraceTurn[], lanes: TraceLanes): Array<[number, nu
   return intervals;
 }
 
-/** 两个数相除给比例；分子为 0 时返回 null（0% 与「没数据」必须可区分）。 */
 function ratio(value: number, total: number): number | null {
   if (total <= 0 || value <= 0) return null;
   return value / total;
 }
 
-/** 允许分子为 0 的比例：首枪命中 0 是必然成本，不能当成「没数据」。 */
 function shareOfTotal(value: number, total: number): number | null {
   return total > 0 ? value / total : null;
 }
 
-/** 吞吐：输出 token ÷ 模型占用毫秒，没有模型耗时就给 null。 */
 function throughput(modelMs: number, tokensOut: number): number | null {
   if (modelMs <= 0 || tokensOut <= 0) return null;
   return (tokensOut / modelMs) * 1000;
@@ -51,7 +45,6 @@ export function traceStats(turns: TraceTurn[], lanes: TraceLanes): TraceStats {
   const last = turns.reduce((max, turn) => Math.max(max, turn.endedAt), first);
   const modelMs = lanes.model.reduce((sum, span) => sum + (span.end - span.start), 0);
   const cold = firstCalls(turns);
-  // 实测 = 所有真实占用区间的并集；墙钟 = 起止差，差值即用户空闲
   const measuredMs = unionLength(workIntervals(turns, lanes));
   return {
     totalMs: measuredMs,
@@ -71,11 +64,6 @@ export function traceStats(turns: TraceTurn[], lanes: TraceLanes): TraceStats {
   };
 }
 
-/** 每轮第一次模型调用的 (命中, 输入, 有几轮真的带缓存字段)。
- *
- * 首枪命中为 0 是**必然**的（缓存还没建立），必须原样给 0 而不是 null；
- * 只有模型压根不回传缓存字段时才返回 null——两种情况含义完全不同。
- */
 function firstCalls(turns: TraceTurn[]): { in: number; cache: number; seen: number } {
   let inTok = 0;
   let cacheTok = 0;
@@ -95,10 +83,7 @@ export interface TraceRow {
   turnIndex: number;
 }
 
-/** 时长榜排序：估算值沉底，其余按耗时降序。
- *
- * 估算值是「下一步时间 − 本步时间」插出来的，把它排进 Top 3 会把真正慢的步骤挤掉。
- */
+/** 时长榜排序：估算值沉底，其余按耗时降序。 */
 export function byDurationDesc(a: { step: TraceStep }, b: { step: TraceStep }): number {
   const estimated = (row: { step: TraceStep }) => (row.step.timing.source === 'estimated' ? 1 : 0);
   if (estimated(a) !== estimated(b)) return estimated(a) - estimated(b);

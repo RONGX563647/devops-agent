@@ -1,5 +1,3 @@
-"""记忆题库解析、计划加载与变体派生（SPEC-0014 §5/§12）。"""
-
 from __future__ import annotations
 
 import json

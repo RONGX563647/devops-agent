@@ -1,8 +1,3 @@
-"""配置中心端点：域清单、快照、增量写、409、只读域、导出、审计。
-
-用只挂本路由的极小 app，不装配运行时 —— 这些端点不该依赖模型凭据或会话注册表。
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -49,7 +44,7 @@ def test_index_lists_domains_and_storage() -> None:
 def test_snapshot_has_values_sources_bounds() -> None:
     body = client.get("/api/config/input").json()
     assert body["values"]["max_references"] == 5
-    # 部署 yaml 已删：没有覆盖时来源如实报 default，不再谎报 yaml 基线
+
     assert body["sources"]["max_references"] == "default"
     assert body["bounds"]["max_references"]["min"] == 1
     assert body["hot"] == "immediate"

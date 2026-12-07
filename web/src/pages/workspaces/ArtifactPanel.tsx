@@ -1,13 +1,3 @@
-/** 回灌补丁面板：列出 artifacts 里的 patch，并提供「应用到工作区」。
- *
- * 「应用」会改用户的工作树，所以必须先确认：确认框用原生 `<dialog>`，
- * 焦点、Esc、顶层与背景 inert 交给浏览器。取消按钮带 autofocus —— 破坏性
- * 确认里默认焦点要落在安全的那一侧。
- *
- * 截断的补丁（`partial`）不能应用：内容缺一半，apply 必然失败。按钮直接禁用，
- * 并说明原因，而不是让用户点了再吃一个 409。
- */
-
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../../components/Toast';
 import type { WorkspaceArtifact } from '../../types';
@@ -16,7 +6,6 @@ import { formatDateTime } from '../../workspace/time';
 interface Props {
   items: WorkspaceArtifact[];
   loading: boolean;
-  /** 把补丁应用到宿主工作树；后端先 `--check`，冲突会抛错。 */
   onApply: (name: string) => Promise<void>;
 }
 
@@ -55,7 +44,6 @@ export function ArtifactPanel({ items, loading, onApply }: Props) {
     else dialog.removeAttribute('open');
   }
 
-  /** 原生 close 事件（Esc / 浏览器关闭）只清状态，不再去调 close —— 否则自激。 */
   function handleClosed() {
     setPending(null);
   }

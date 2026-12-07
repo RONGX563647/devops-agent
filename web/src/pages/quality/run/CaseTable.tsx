@@ -1,5 +1,3 @@
-/** 用例明细表：sticky 表头由 .table-scroll 提供，行点击打开诊断抽屉。 */
-
 import type { OjCaseRow } from '../../../types';
 import { formatDuration } from '../format';
 import { TIER_LABEL, TRACK_LABEL } from '../labels';
@@ -10,7 +8,6 @@ interface Props {
   onOpen: (row: OjCaseRow) => void;
 }
 
-/** 分层列：挑战集失败不该被读成「又坏了一条必过用例」。 */
 function tierCell(row: OjCaseRow): string {
   if (!row.tier) return '—';
   return TIER_LABEL[row.tier] ?? row.tier;

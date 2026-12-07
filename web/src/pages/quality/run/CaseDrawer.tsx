@@ -1,5 +1,3 @@
-/** 固定右侧诊断抽屉：遮罩、Esc 关闭、四个 Tab 与失败用例前后导航。 */
-
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchOpenJudgeCase } from '../../../api/client';
@@ -47,7 +45,6 @@ export function CaseDrawer({
   onClose,
   onNavigate,
 }: Props) {
-  // 切到另一条用例时重置 Tab：在渲染期同步，避免 effect 里 setState 的级联渲染。
   const [tabState, setTabState] = useState({ rowId, initialTab, tab: initialTab });
   const tab =
     tabState.rowId === rowId && tabState.initialTab === initialTab ? tabState.tab : initialTab;

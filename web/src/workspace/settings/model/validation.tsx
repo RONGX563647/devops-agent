@@ -1,5 +1,3 @@
-/** 模型参数的本地校验与提示文案：服务端仍是唯一裁判。 */
-
 import { ApiError } from '../../../api/client';
 import type { ModelBound, ModelPatch, ModelValues } from '../../../types';
 
@@ -45,7 +43,6 @@ export function dangersOf(draft: ModelPatch, base: ModelValues): string[] {
     );
   }
   if (draft.model_max_retries !== undefined || draft.agent_max_retries !== undefined) {
-    // 具体次数由后端的 derived 给，这里只说「会变」，不自己乘
     notes.push('重试次数变了：最坏情况下的模型请求次数会随之放大（保存后见推算值）。');
   }
   return notes;

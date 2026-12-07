@@ -1,13 +1,3 @@
-/** 工作区管理页：左栏列表 + 右栏详情，新建走对话框（本地目录 / Git 两种来源）。
- *
- * 上一版是一个全宽原生表单加一张表：所有字段同时展开，来源靠单选框切换，
- * 目录要手敲绝对路径，「浏览」只是把子目录名拼成一行字。结果就是
- * 「不知道该填什么、填错了才报错」。这一版把三件事分开：
- * 1. 列表负责「有哪些」，详情负责「这一个是什么」，创建只处理「新增」；
- * 2. 来源是两张并列卡片，能力不足（白名单为空 / 没装 git）直接禁用并说明原因；
- * 3. 目录由后端 `browse` 逐级浏览，白名单边界由后端判定，前端不拼路径。
- */
-
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -20,7 +10,6 @@ import { WorkspacePane } from './workspaces/WorkspacePane';
 import { FolderIcon, GitIcon, WorkspaceMark } from './workspaces/icons';
 import { errorText } from './workspaces/meta';
 
-/** 搜索同时匹配名称、目录与远端地址：用户认库靠的是路径，不是自己起的名字。 */
 function matches(item: WorkspaceSummary, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -127,7 +116,6 @@ export function Workspaces() {
     [items, filter, query],
   );
 
-  // 没有显式选中时落到当前分栏的第一条：进页面就有内容，而不是一块空白。
   const activeId = picked ?? shown[0]?.id ?? null;
 
   function openCreate(kind: SourceKind) {

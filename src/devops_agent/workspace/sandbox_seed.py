@@ -179,6 +179,20 @@ async def _repo_exists(backend: object, repo_path: str) -> bool:
     return "yes" in result
 
 
+async def _repo_ready(backend: object, repo_path: str) -> bool:
+    result = await transfer.run(
+        backend,
+        [
+            "/bin/sh",
+            "-c",
+            f"test -d {repo_path}/.git"
+            f" && git -C {repo_path} rev-parse --verify HEAD >/dev/null 2>&1"
+            " && echo yes || echo no",
+        ],
+    )
+    return "yes" in result
+
+
 async def seed_git(
     backend: object,
     root: Path,
@@ -209,7 +223,7 @@ async def seed_git(
 
     advanced = True
     try:
-        if await _repo_exists(backend, repo_path):
+        if await _repo_ready(backend, repo_path):
             advanced = await _fetch(
                 backend,
                 repo_path,
@@ -217,7 +231,7 @@ async def seed_git(
                 upstream=upstream,
             )
         else:
-            await _clone(backend, repo_path)
+            await _clone(backend, repo_path, branch=upstream)
         await _checkout_agent_branch(backend, repo_path)
     finally:
         await transfer.run(backend, ["/bin/sh", "-c", f"rm -f {BUNDLE}"])
@@ -229,9 +243,12 @@ def _upstream(root: Path) -> str:
     return name if name and name != "HEAD" else "main"
 
 
-async def _clone(backend: object, repo_path: str) -> None:
+async def _clone(backend: object, repo_path: str, *, branch: str) -> None:
     await transfer.run(backend, ["/bin/sh", "-c", f"rm -rf {repo_path}"])
-    await transfer.run(backend, ["git", "clone", "--no-hardlinks", BUNDLE, repo_path])
+    await transfer.run(
+        backend,
+        ["git", "clone", "--no-hardlinks", "-b", branch, BUNDLE, repo_path],
+    )
 
 
 async def _fetch(backend: object, repo_path: str, *, strategy: str, upstream: str) -> bool:

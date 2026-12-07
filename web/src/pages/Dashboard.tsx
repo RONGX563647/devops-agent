@@ -34,7 +34,6 @@ function formatCacheRate(tokens: {
 }
 
 interface Props {
-  /** 工作区视图传入：指标只统计该工作区；Standalone 路由不传，保持全局口径。 */
   workspaceId?: string | null;
 }
 

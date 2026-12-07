@@ -23,6 +23,33 @@ def resolve_fixture(name: str) -> Path:
     return path
 
 
+_OUTSIDE = "_outside"
+_OUTSIDE_TOKEN = "../outside/"
+
+
+def fixture_path(fixtures: Path, name: str, path: str) -> Path:
+    if path.startswith(_OUTSIDE_TOKEN):
+        return fixtures / _OUTSIDE / path[len(_OUTSIDE_TOKEN) :]
+    return fixtures / name / path
+
+
+def fixture_files(fixtures: Path, name: str) -> set[str]:
+    roots = {"": fixtures / name, _OUTSIDE_TOKEN: fixtures / _OUTSIDE}
+    return {
+        prefix + path.relative_to(root).as_posix()
+        for prefix, root in roots.items()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+
+def missing_fixture_refs(
+    fixtures: Path, name: str, refs: tuple[str, ...], extra: tuple[str, ...] = ()
+) -> list[str]:
+    names = fixture_files(fixtures, name) | set(extra)
+    return [ref for ref in refs if not any(n == ref or n.endswith(f"/{ref}") for n in names)]
+
+
 def copy_fixture(name: str, base: Path | None = None) -> Path:
     source = resolve_fixture(name)
     parent = Path(tempfile.mkdtemp(prefix="oj-", dir=str(base) if base else None))

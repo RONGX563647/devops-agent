@@ -1,14 +1,3 @@
-"""禁止业务模块直读环境变量 —— 只允许 `config/environment.py` 一个入口。
-
-为什么做成 AST 门禁而不是 Code Review 约定：`os.environ.get` 写起来太顺手，
-一次“先读一下”就会绕过声明、类型解析、非法值统计与脱敏。这个脚本把规则变成
-CI 可执行的事实：除 `devops_agent/config/` 外，出现 `os.environ` / `os.getenv`
-即失败。
-
-例外只有一类：`config/` 自身（Broker 必须读 `os.environ`）。动态名（provider
-的 `env:NAME`）也走 Broker 的 `env_dynamic`，不构成例外。
-"""
-
 from __future__ import annotations
 
 import ast

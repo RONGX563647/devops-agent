@@ -53,7 +53,7 @@ python scripts/install_hooks.py
 ```
 
 它把 `core.hooksPath` 指向仓库内的 `.githooks/`：
-- `pre-commit` 跑 **fast** 档（秒级：`lint`、`format`、`secret scan`），只查已暂存的文件；
+- `pre-commit` 跑 **fast** 档（秒级：`lint`、`format`、`comment gate`、`secret scan`），只查已暂存的文件；
 - `pre-push` 跑 **full** 档（下面的本地清单），在 push 前暴露 CI 问题。
 
 没装钩子时手动跑同一份清单：
@@ -75,6 +75,8 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 | `file size ratchet` | `python scripts/check_file_size.py` | 后端软 800 / 硬 1200，前端 500（ADR-0007） |
 | `architecture ratchet` | `python scripts/check_architecture.py` | 模块图 / 深导入 / HTTP 归属（ADR-0006） |
 | `cohesion ratchet` | `python scripts/check_cohesion.py` | 公开符号 / 导入边 / 碎片文件（ADR-0007） |
+| `maintainability gate` | `python scripts/check_maintainability.py` | 结构可维护性指数（注释不参与评分）与单类方法数，只允许上升（SPEC-0029） |
+| `comment gate` | `python scripts/check_comments.py` | 非契约注释（docstring / 行内注释）棘轮，新文件必须零注释（SPEC-0028 / SPEC-0029） |
 | `env read gate` | `python scripts/check_env_reads.py` | 业务模块直读 `os.environ` |
 | `baseline duplicate gate` | `python scripts/check_baseline_duplicates.py` | 运行期基线复制代码默认值 |
 | `config metadata gate` | `python scripts/check_config_metadata.py` | 域模型 / 可编辑字段 / env 取值各只有一份出处 |

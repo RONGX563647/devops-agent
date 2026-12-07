@@ -1,9 +1,3 @@
-"""网关写入口（SPEC-0022 §6）：校验、乐观锁、原子写、热加载、密钥落 .env。
-
-这些用例断言的是「文件里到底写了什么」与「失败时文件有没有被动过」，
-不是响应文案 —— 写入口的价值就在于它不撒谎。
-"""
-
 from __future__ import annotations
 
 import os
@@ -51,7 +45,7 @@ def gateways(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     for leftover in ("model.local.yaml", "models.local.yaml"):
         (config_copy / leftover).unlink(missing_ok=True)
     (config_copy / "providers.yaml").write_text(BASE, encoding="utf-8")
-    # 密钥落盘必须指到 tmp：否则用例会往仓库根的 .env 里写真实密钥
+
     monkeypatch.setenv("DEVOPS_AGENT_ENV_FILE", str(tmp_path / ".env"))
     (tmp_path / ".env").write_text("# 手写注释\nDEVOPS_AGENT_MODEL=qwen\n", encoding="utf-8")
     monkeypatch.setenv(cfg.CONFIG_DIR_ENV, str(config_copy))
@@ -93,7 +87,6 @@ def _provider(**over: object) -> dict[str, object]:
 
 
 def test_list_exposes_content_version(gateways: Path) -> None:
-    """版本是内容摘要：改 key 变量名也算变化，改注释不算。"""
     before = _version()
     path = gateways / "providers.yaml"
     path.write_text("# 手写注释\n" + BASE, encoding="utf-8")
@@ -103,7 +96,6 @@ def test_list_exposes_content_version(gateways: Path) -> None:
 
 
 def test_create_writes_file_and_is_visible_without_restart(gateways: Path) -> None:
-    """A-4/A-12：保存后同一个进程立刻读得到，不重启。"""
     resp = client.post(
         "/api/providers",
         json={"expected_version": _version(), "provider": _provider(), "default": "dashscope"},
@@ -121,11 +113,6 @@ SECRET = "wbk_test-0123456789abcdef0123456789abcdef"
 
 
 def test_secret_key_lands_in_env_not_in_yaml(gateways: Path, tmp_path: Path) -> None:
-    """A-5 的新口径：密钥可以直填，但只落本地 .env，yaml 里永远只有 env:NAME。
-
-    这条替换了旧的「明文一律 400」：那个策略等于让界面没法用（用户手里只有
-    密钥，没有变量名）。泄露风险由「.env 进 gitignore」承担，而不是靠不让人填。
-    """
     resp = client.post(
         "/api/providers",
         json={
@@ -143,15 +130,14 @@ def test_secret_key_lands_in_env_not_in_yaml(gateways: Path, tmp_path: Path) -> 
 
     env_text = (tmp_path / ".env").read_text(encoding="utf-8")
     assert f"DEVOPS_AGENT_KEY_VLLM_LOCAL={SECRET}" in env_text
-    # 手写注释与其它变量原样保留：这个文件是人写的，不该被重排
+
     assert "# 手写注释" in env_text
     assert "DEVOPS_AGENT_MODEL=qwen" in env_text
-    # 写完立刻对进程生效，探活与模型发现不必等重启
+
     assert os.environ["DEVOPS_AGENT_KEY_VLLM_LOCAL"] == SECRET
 
 
 def test_resaving_same_gateway_reuses_one_env_name(gateways: Path, tmp_path: Path) -> None:
-    """重存同一个网关不该堆出一串变量名：派生只取决于 id。"""
     for key in (SECRET, SECRET + "-rotated"):
         resp = client.patch(
             "/api/providers/gemini",
@@ -172,7 +158,6 @@ def test_resaving_same_gateway_reuses_one_env_name(gateways: Path, tmp_path: Pat
 
 
 def test_env_source_is_referenced_verbatim(gateways: Path) -> None:
-    """选「环境变量名」时不写 .env：变量是用户的，值由部署环境注入。"""
     resp = client.post(
         "/api/providers",
         json={
@@ -188,7 +173,6 @@ def test_env_source_is_referenced_verbatim(gateways: Path) -> None:
 
 
 def test_env_source_rejects_a_pasted_key(gateways: Path) -> None:
-    """显式选了「变量名」还贴密钥，就该被拦住并告诉他改选来源。"""
     path = gateways / "providers.yaml"
     before = path.read_bytes()
     resp = client.post(
@@ -204,7 +188,6 @@ def test_env_source_rejects_a_pasted_key(gateways: Path) -> None:
 
 
 def test_probe_never_writes_anything(gateways: Path, tmp_path: Path) -> None:
-    """草稿试连是只读的：yaml 与 .env 都不许动（用户只是试一下地址）。"""
     before_yaml = (gateways / "providers.yaml").read_bytes()
     before_env = (tmp_path / ".env").read_bytes()
 
@@ -232,7 +215,6 @@ def test_probe_never_writes_anything(gateways: Path, tmp_path: Path) -> None:
 
 
 def test_probe_reports_unauthorized(gateways: Path) -> None:
-    """401 探活要能被前端翻成「换一把密钥」，而不是笼统的连不上。"""
     set_transport(lambda: httpx.MockTransport(lambda _r: httpx.Response(401)))
     resp = client.post(
         "/api/providers/probe",
@@ -249,7 +231,6 @@ def test_probe_reports_unauthorized(gateways: Path) -> None:
 
 
 def test_probe_rejects_unusable_address(gateways: Path) -> None:
-    """地址在保存与试连时用同一套校验：明文 http 只给回环。"""
     resp = client.post(
         "/api/providers/probe",
         json={"kind": "openai_chat", "base_url": "http://gw.example.com/v1", "api_key_ref": "none"},
@@ -259,7 +240,6 @@ def test_probe_rejects_unusable_address(gateways: Path) -> None:
 
 
 def test_stale_version_conflicts(gateways: Path) -> None:
-    """A-6：两个写者用同一版本，后到者 409 并拿到当前清单。"""
     version = _version()
     first = client.post(
         "/api/providers",
@@ -297,7 +277,6 @@ def test_patch_keeps_id_and_requires_version(gateways: Path) -> None:
 
 
 def test_delete_default_requires_reassign(gateways: Path) -> None:
-    """A-7：删默认网关必须指定接任者，否则会话会指向一个不存在的家。"""
     path = gateways / "providers.yaml"
     before = path.read_bytes()
     resp = client.delete(f"/api/providers/dashscope?expected_version={_version()}")

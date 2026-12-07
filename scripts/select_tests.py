@@ -24,6 +24,7 @@ AFFECTS_PYTHON = (
 
 CONFIG_BASELINES = (
     "config/arch-baseline.json",
+    "config/comment-baseline.json",
     "config/complexity-baseline.json",
     "config/dependency-baseline.json",
     "config/gate-plan.yaml",

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from devops_agent.workspace import sandbox_transfer as transfer
@@ -125,6 +126,59 @@ async def require_git(backend: object) -> None:
         ) from exc
 
 
+async def _check_seed_inputs(
+    backend: object,
+    root: Path,
+    patterns: list[str],
+    *,
+    check_git: bool,
+) -> None:
+    if check_git:
+        await require_git(backend)
+    leaks = await asyncio.to_thread(leak_paths, root, patterns)
+    if leaks:
+        raise SeedError(
+            "sandbox_seed_contains_secret",
+            "仓库里有已提交的敏感文件，seed 会把它们送进远端沙箱",
+            paths=leaks[:20],
+            total=len(leaks),
+        )
+
+
+def _ensure_size(size: int, max_bytes: int, message: str) -> None:
+    if size > max_bytes:
+        raise SeedError("sandbox_seed_too_large", message, bytes=size, limit=max_bytes)
+
+
+async def _push_archive(
+    backend: object,
+    root: Path,
+    *,
+    filename: str,
+    writer: Callable[[Path, Path], object],
+    remote: str,
+    max_bytes: int,
+    timeout: float,
+    size_message: str,
+) -> None:
+    workdir = Path(tempfile.mkdtemp(prefix="devops-seed-"))
+    archive = workdir / filename
+    try:
+        await asyncio.wait_for(asyncio.to_thread(writer, root, archive), timeout=timeout)
+        _ensure_size(archive.stat().st_size, max_bytes, size_message)
+        await transfer.push_file(backend, archive, remote)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+async def _repo_exists(backend: object, repo_path: str) -> bool:
+    result = await transfer.run(
+        backend,
+        ["/bin/sh", "-c", f"test -d {repo_path}/.git && echo yes || echo no"],
+    )
+    return "yes" in result
+
+
 async def seed_git(
     backend: object,
     root: Path,
@@ -136,47 +190,34 @@ async def seed_git(
     strategy: str = "ff-only",
     check_git: bool = True,
 ) -> tuple[str, bool, bool]:
-    if check_git:
-        await require_git(backend)
-    leaks = await asyncio.to_thread(leak_paths, root, patterns)
-    if leaks:
-        raise SeedError(
-            "sandbox_seed_contains_secret",
-            "仓库里有已提交的敏感文件，seed 会把它们送进远端沙箱",
-            paths=leaks[:20],
-            total=len(leaks),
-        )
+    await _check_seed_inputs(backend, root, patterns, check_git=check_git)
     if not await asyncio.to_thread(has_commits, root):
         await _ensure_empty_repo(backend, repo_path)
         return NO_COMMITS, False, True
 
-    workdir = Path(tempfile.mkdtemp(prefix="devops-seed-"))
-    bundle = workdir / "seed.bundle"
     upstream = await asyncio.to_thread(_upstream, root)
-    try:
-        size = await asyncio.wait_for(
-            asyncio.to_thread(create_bundle, root, bundle, ref=upstream), timeout=timeout
-        )
-        if size > max_bytes:
-            raise SeedError(
-                "sandbox_seed_too_large",
-                "seed 包超过上限：改用沙箱内直连 clone，或调大 workspace.seed_max_bytes",
-                bytes=size,
-                limit=max_bytes,
-            )
-        await transfer.push_file(backend, bundle, BUNDLE)
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
+    await _push_archive(
+        backend,
+        root,
+        filename="seed.bundle",
+        writer=lambda source, dest: create_bundle(source, dest, ref=upstream),
+        remote=BUNDLE,
+        max_bytes=max_bytes,
+        timeout=timeout,
+        size_message="seed 包超过上限：改用沙箱内直连 clone，或调大 workspace.seed_max_bytes",
+    )
 
     advanced = True
     try:
-        exists = await transfer.run(
-            backend, ["/bin/sh", "-c", f"test -d {repo_path}/.git && echo yes || echo no"]
-        )
-        if "yes" not in exists:
-            await _clone(backend, repo_path)
+        if await _repo_exists(backend, repo_path):
+            advanced = await _fetch(
+                backend,
+                repo_path,
+                strategy=strategy,
+                upstream=upstream,
+            )
         else:
-            advanced = await _fetch(backend, repo_path, strategy=strategy, upstream=upstream)
+            await _clone(backend, repo_path)
         await _checkout_agent_branch(backend, repo_path)
     finally:
         await transfer.run(backend, ["/bin/sh", "-c", f"rm -f {BUNDLE}"])
@@ -215,10 +256,7 @@ async def _checkout_agent_branch(backend: object, repo_path: str) -> None:
 
 
 async def _ensure_empty_repo(backend: object, repo_path: str) -> None:
-    exists = await transfer.run(
-        backend, ["/bin/sh", "-c", f"test -d {repo_path}/.git && echo yes || echo no"]
-    )
-    if "yes" in exists:
+    if await _repo_exists(backend, repo_path):
         return
     await transfer.run(backend, ["/bin/sh", "-c", f"rm -rf {repo_path} && mkdir -p {repo_path}"])
     await transfer.run(backend, ["git", "-C", repo_path, "init"])
@@ -233,18 +271,16 @@ async def seed_snapshot(
     max_bytes: int,
     timeout: float,
 ) -> tuple[str, bool, bool]:
-    workdir = Path(tempfile.mkdtemp(prefix="devops-seed-"))
-    archive = workdir / "seed.tar"
-    try:
-        await asyncio.wait_for(
-            asyncio.to_thread(_write_tar, root, archive, patterns), timeout=timeout
-        )
-        size = archive.stat().st_size
-        if size > max_bytes:
-            raise SeedError("sandbox_seed_too_large", "快照超过上限", bytes=size, limit=max_bytes)
-        await transfer.push_file(backend, archive, SNAPSHOT)
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
+    await _push_archive(
+        backend,
+        root,
+        filename="seed.tar",
+        writer=lambda source, dest: _write_tar(source, dest, patterns),
+        remote=SNAPSHOT,
+        max_bytes=max_bytes,
+        timeout=timeout,
+        size_message="快照超过上限",
+    )
     try:
         await transfer.run(
             backend, ["/bin/sh", "-c", f"rm -rf {repo_path} && mkdir -p {repo_path}"]
@@ -265,16 +301,7 @@ async def seed_shallow(
     timeout: float,
     check_git: bool = True,
 ) -> tuple[str, bool, bool]:
-    if check_git:
-        await require_git(backend)
-    leaks = await asyncio.to_thread(leak_paths, root, patterns)
-    if leaks:
-        raise SeedError(
-            "sandbox_seed_contains_secret",
-            "仓库里有已提交的敏感文件，seed 会把它们送进远端沙箱",
-            paths=leaks[:20],
-            total=len(leaks),
-        )
+    await _check_seed_inputs(backend, root, patterns, check_git=check_git)
     await seed_snapshot(
         backend,
         root,

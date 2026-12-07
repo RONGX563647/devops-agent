@@ -121,6 +121,12 @@ gates:
     local: null
     description: 覆盖率 / 死代码（覆盖率约 35 秒，只在 CI 跑）
 
+  - id: affected tests
+    argv: [python, scripts/run_affected_tests.py, --base, origin/main]
+    ci: false
+    local: full
+    description: 按导入图挑出受改动影响的测试并跑（挑不出就全量）
+
   - id: openjudge suite validate
     argv: [python, -m, devops_agent.evaluation, validate, --strict]
     ci: true

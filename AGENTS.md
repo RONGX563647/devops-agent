@@ -90,6 +90,7 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 | `dependency scan` | `python scripts/check_dependencies.py` | 依赖漏洞（基线外的新增阻断；要联网查公告库） |
 | `web lint` | `cd web && npm run lint` | ESLint |
 | `web typecheck` | `cd web && npm run typecheck` | `tsc --noEmit` |
+| `affected tests` | `python scripts/run_affected_tests.py` | 按导入图挑出受改动影响的测试并跑（挑不出就全量） |
 
 **只在 CI 跑**（本地跑不划算，别在本地补）：`quality gates (config/gates.yaml)`
 （覆盖率 / 死代码，全量 pytest 带覆盖率约 35 秒）、`complexity gate (PR diff)`

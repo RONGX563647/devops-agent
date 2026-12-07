@@ -41,6 +41,16 @@ AFFECTS_PYTHON = (
     "config/",
 )
 
+#: `config/` 里这些是**门禁基线**（阈值与豁免表），产品代码不读它们：
+#: 改了只影响门禁自身的判定，不影响任何 Python 行为 → 不必全量。
+CONFIG_BASELINES = (
+    "config/arch-baseline.json",
+    "config/complexity-baseline.json",
+    "config/dependency-baseline.json",
+    "config/gate-plan.yaml",
+    "config/size-baseline.json",
+)
+
 #: 改了这些就不用跑 Python 测试。
 PYTHON_IRRELEVANT = (
     "web/",
@@ -231,7 +241,9 @@ def select(base: str) -> tuple[str, list[str], str]:
         if name not in src_changed and name not in test_changed and name not in script_changed
     ]
 
-    forced = [name for name in other if name.startswith(AFFECTS_PYTHON)]
+    forced = [
+        name for name in other if name.startswith(AFFECTS_PYTHON) and name not in CONFIG_BASELINES
+    ]
     if forced:
         return MODE_ALL, ["tests"], f"改到 {forced[0]}，影响面无法从导入图推出 → 全量"
 
@@ -240,9 +252,11 @@ def select(base: str) -> tuple[str, list[str], str]:
         script_tests.update(_script_tests(name))
 
     if not src_changed and not test_changed and not script_changed:
-        irrelevant = [name for name in other if name.startswith(PYTHON_IRRELEVANT)]
-        if irrelevant:
-            return MODE_NONE, [], f"只改了 {irrelevant[0]} 之类的文件 → 不影响 Python 测试"
+        harmless = [
+            name for name in other if name.startswith(PYTHON_IRRELEVANT) or name in CONFIG_BASELINES
+        ]
+        if harmless and len(harmless) == len(other):
+            return MODE_NONE, [], f"只改了 {harmless[0]} 之类的文件 → 不影响 Python 测试"
         return MODE_ALL, ["tests"], f"改动不涉及 Python：{', '.join(other[:3])} → 全量"
 
     if src_changed:

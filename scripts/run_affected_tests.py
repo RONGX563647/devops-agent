@@ -34,7 +34,7 @@ def run_tests(paths: list[str], python: str) -> int:
         "PYTHONPATH": str(ROOT / "src"),
     }
     result = subprocess.run(
-        [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *paths],
+        [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "auto", *paths],
         cwd=ROOT,
         env=env,
         check=False,

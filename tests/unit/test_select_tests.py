@@ -68,11 +68,19 @@ def test_changed_script_selects_its_own_test(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_config_change_forces_full_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    """配置与依赖的影响面推不出来 → 全量，不能当成「不用跑」。"""
-    mode, picked, reason = _select(monkeypatch, ["config/gates.yaml"])
+    """运行时配置的影响面推不出来 → 全量，不能当成「不用跑」。"""
+    mode, picked, reason = _select(monkeypatch, ["config/policy.yaml"])
     assert mode == select_tests.MODE_ALL
     assert picked == ["tests"]
     assert "全量" in reason
+
+
+def test_gate_baseline_change_does_not_force_full_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """门禁基线（阈值表）不参与运行时行为，改它不必全量。"""
+    mode, _picked, _reason = _select(monkeypatch, ["config/complexity-baseline.json"])
+    assert mode == select_tests.MODE_NONE
 
 
 def test_unknown_base_forces_full_run(monkeypatch: pytest.MonkeyPatch) -> None:

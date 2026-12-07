@@ -1,7 +1,10 @@
 # 质量门禁阈值（CI 读取）
 quality_gates:
   coverage_fail_under: 80          # % 覆盖率棘轮，未达标则 CI 失败
-  complexity_threshold: 10         # 圈复杂度上限
+  complexity_threshold: 10         # 圈复杂度绝对上限（全局最大值）
+  # 新增 / 本次改动函数的圈复杂度上限：比绝对上限更严，只对「新写的代码」生效。
+  # 存量函数按 config/complexity-baseline.json 逐文件棘轮豁免（只能下降）。
+  new_code_complexity_threshold: 8
   mutation_score: 70               # % 变异测试得分
   dead_code_min_confidence: 80     # vulture 置信度
   # 后端单文件行数：软线只提示，硬线失败；存量豁免见 config/size-baseline.json。
@@ -15,5 +18,9 @@ quality_gates:
 # 前端门禁阈值（web/ 下的 ESLint / Vitest 读取）
 frontend_gates:
   coverage_fail_under: 65          # % 覆盖率棘轮，随测试补齐抬升
-  complexity_threshold: 10         # 圈复杂度上限，与后端对齐
+  complexity_threshold: 10         # .ts 纯逻辑文件的 ESLint complexity 上限
+  # 前端认知复杂度上限（sonarjs）：.tsx 用它而不是圈复杂度 —— 后者把 JSX 里
+  # 线性罗列的条件渲染按分支计分，正常写法反而超标。存量按
+  # config/complexity-baseline.json 逐文件棘轮豁免，只允许下降。
+  new_code_cognitive_complexity_threshold: 12
   max_lines: 500                   # 单文件行数上限（存量见 config/size-baseline.json）

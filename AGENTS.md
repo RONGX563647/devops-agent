@@ -79,6 +79,25 @@ python scripts/check_architecture.py  # 模块图 / 深导入 / HTTP 归属
 python scripts/check_cohesion.py      # 公开符号 / 导入边 / 碎片 / 泛化命名
 ```
 
+复杂度门禁（后端圈复杂度 + 前端认知复杂度，存量基线只允许下降）：
+
+```bash
+python scripts/check_complexity.py                       # 全量：绝对上限 + 逐函数棘轮
+python scripts/check_complexity.py --base origin/main    # PR 级：本次改动的函数也要达标
+```
+
+新增 / 本次改动的函数必须低于 `config/gates.yaml` 里的 `new_code_complexity_threshold`
+（后端 8）与 `new_code_cognitive_complexity_threshold`（前端 12）；存量超标函数记在
+`config/complexity-baseline.json`，只能变好、变好要销账。前端 `.tsx` 用认知复杂度
+（`sonarjs`）而不是圈复杂度：后者把 JSX 里线性罗列的 `&&` / 三元按分支计分，
+正常写法反而超标。
+
+架构演化的观测项（变更耦合 / 模块度）只报告不拦截，跑在夜间任务里：
+
+```bash
+python scripts/check_architecture_evolution.py
+```
+
 ### 2.3 提交与推送
 
 ```bash
@@ -140,7 +159,7 @@ git fetch origin && git checkout main && git pull
    - **例外仅三类**：`# noqa` / `# type: ignore` 等机器指令；FastAPI 路由函数 docstring
      （会进入 OpenAPI）；SQL / YAML 模板等运行时字符串内容（不是源码注释）。
      `# noqa` 仍不得用于规避门禁。
-   - **存量例外**：4 个 <60 行的模块暂时保留原文以维持内聚棘轮，清单与退出条件见
+   - **存量例外**：6 个 <60 行的模块暂时保留原文以维持内聚棘轮，清单与退出条件见
      SPEC-0028 §3；合并后删除。新增代码不得再引入解释性注释。
 8. **前端改动必用 modern-web-guidance skill**：凡修改 `web/**`（TS / TSX / CSS / HTML，
    含 `web/src/pages/**`、`web/src/styles.css` 等），开始前必须先读取

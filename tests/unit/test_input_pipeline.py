@@ -1,5 +1,6 @@
 """输入解析管线单元测试：每个阶段的判定、计量与降级行为。"""
 
+import time
 import urllib.error
 from pathlib import Path
 
@@ -279,6 +280,29 @@ def test_budget_trims_long_input_and_drops_noise() -> None:
     assert "base64" in stage.summary
     assert "重复行" in stage.summary
     assert "已截断" in prepared.text
+
+
+def test_detect_on_long_chinese_input_is_linear() -> None:
+    """长中文段落必须线性时间：旧实现是 O(n²)，40KB 要 20 秒（ADR-0011）。
+
+    这里用「同一个用例跑两次」比时间阈值更稳：机器差异不影响判定，
+    而复杂度回归会让第二次明显变慢。
+    """
+    text = "\n".join(["同一行日志"] * 50) + "\n" + ("内容" * 20_000)
+    started = time.perf_counter()
+    pipe.prepare(text, workspace_root=None)
+    first = time.perf_counter() - started
+    started = time.perf_counter()
+    pipe.prepare(text, workspace_root=None)
+    second = time.perf_counter() - started
+    assert first < 5.0, f"detect 阶段退化：{first:.1f}s"
+    assert second < 5.0, f"detect 阶段退化：{second:.1f}s"
+
+
+def test_detect_still_finds_path_next_to_chinese_text() -> None:
+    """中文紧邻路径仍要能识别：这是「不能把 lookbehind 改成 \\w」的原因。"""
+    prepared = pipe.prepare("请查看 README.md 里的说明", workspace_root=None)
+    assert [ref.value for ref in prepared.references] == ["README.md"]
 
 
 def test_budget_skips_short_input() -> None:

@@ -134,6 +134,66 @@ def test_sandbox_unavailable_becomes_failed(monkeypatch: pytest.MonkeyPatch) -> 
     assert state.execution is None
 
 
+class _FlakyManager(_Manager):
+    """前若干次 ensure 失败、之后成功：模拟远端晚起 / 被重启后恢复。"""
+
+    def __init__(self, fail_times: int) -> None:
+        super().__init__()
+        self.fail_times = fail_times
+        self.attempts = 0
+
+    async def ensure(self, primary: Any) -> Any:
+        self.attempts += 1
+        if self.attempts <= self.fail_times:
+            raise SandboxUnavailable("sandbox_endpoint_unreachable", "服务端不可达")
+        return _target()
+
+
+def test_remote_failure_recovers_in_background(monkeypatch: pytest.MonkeyPatch) -> None:
+    """远端晚起时后端要自己恢复，不能一直 503。
+
+    远端执行面是别人的进程：它晚起、被重启、被内存回收都不该要求人来点「重试」
+    或重启后端。没有这条恢复循环，一次远端抖动就会让整个应用永久 503。
+    """
+    manager = _FlakyManager(fail_times=1)
+    _install_fakes(monkeypatch, manager, mode="docker")
+    state = AppState()
+    lifecycle = ExecutionLifecycle(state, recovery_delays=(0.01, 0.01))
+
+    async def scenario() -> None:
+        await lifecycle.start()
+        await lifecycle.wait()
+        assert state.readiness is Readiness.FAILED
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if state.readiness is Readiness.READY:
+                break
+        assert state.readiness is Readiness.READY
+        assert state.sandbox_error is None
+        assert state.execution is not None
+        await lifecycle.stop()
+
+    asyncio.run(scenario())
+
+
+def test_recovery_stops_when_already_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动重试成功后，后台恢复循环要自己退出，不留下悬挂 task。"""
+    manager = _FlakyManager(fail_times=1)
+    _install_fakes(monkeypatch, manager, mode="docker")
+    state = AppState()
+    lifecycle = ExecutionLifecycle(state, recovery_delays=(0.01, 0.01))
+
+    async def scenario() -> None:
+        await lifecycle.start()
+        await lifecycle.wait()
+        await lifecycle.recover()
+        assert state.readiness is Readiness.READY
+        await asyncio.sleep(0.05)
+        await lifecycle.stop()
+
+    asyncio.run(scenario())
+
+
 def test_unexpected_error_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
     """编程错误也必须落成 FAILED：否则后台 task 会被关闭阶段静默吞掉。"""
     manager = _Manager(RuntimeError("bug"))

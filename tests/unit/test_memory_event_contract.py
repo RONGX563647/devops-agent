@@ -118,7 +118,7 @@ def test_health_exposes_retrieval_and_token_drift() -> None:
 
 def test_context_assembled_is_persisted_as_memory_span() -> None:
     """装配视图要落成 span：否则轨迹里看不到本轮 note 有多大、预算怎么分。"""
-    from devops_agent.telemetry.adapters.sqlite.recorder.memory import memory_span
+    from devops_agent.telemetry.adapters.sqlite.recorder.recorder import memory_span
 
     event = events.frame(
         events.CONTEXT_ASSEMBLED,

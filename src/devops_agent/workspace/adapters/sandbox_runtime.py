@@ -207,26 +207,25 @@ def _sandbox_fields(local: bool, row: WorkspaceSandbox | None) -> dict[str, str]
     }
 
 
-async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | None:
-    manager = manager_of(request)
-    if manager is None or workspace is None:
-        return None
-    service = _service(request)
+async def _local_target(manager: Any, root: Path) -> Any:
+    ensure_local = getattr(manager, "ensure_local", None)
+    if callable(ensure_local):
+        return await ensure_local(root)
+    return await manager.ensure(root)
+
+
+def _workspace_root(workspace: Any) -> Path:
     root = Path(workspace.root_path)
-    if not root.is_dir():
-        from devops_agent.contract import workspace_http  # noqa: PLC0415
+    if root.is_dir():
+        return root
+    from devops_agent.contract import workspace_http  # noqa: PLC0415
 
-        raise workspace_http(errors.ROOT_MISSING)
-    workspace_id = _workspace_id(service, workspace, root)
-    global_mode = getattr(getattr(manager, "policy", None), "mode", "local")
-    if execution_mode_for(service, workspace_id, global_mode) == "local":
-        ensure_local = getattr(manager, "ensure_local", None)
-        if callable(ensure_local):
-            return await ensure_local(root)
-        return await manager.ensure(root)
-    if not binding_active(service, manager):
-        return await manager.ensure(root)
+    raise workspace_http(errors.ROOT_MISSING)
 
+
+async def _leased_provision(
+    manager: Any, service: WorkspaceService, workspace: Any, root: Path, session_id: str
+) -> Any:
     entry = _entry(service, workspace if isinstance(workspace, Workspace) else None, root)
     plan = _Provision(
         service=service,
@@ -246,6 +245,21 @@ async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | N
         return await _provision(plan)
     finally:
         _release_lease(service, entry.workspace_id)
+
+
+async def prepare(request: Any, workspace: Any, session_id: str = "") -> Any | None:
+    manager = manager_of(request)
+    if manager is None or workspace is None:
+        return None
+    service = _service(request)
+    root = _workspace_root(workspace)
+    workspace_id = _workspace_id(service, workspace, root)
+    global_mode = getattr(getattr(manager, "policy", None), "mode", "local")
+    if execution_mode_for(service, workspace_id, global_mode) == "local":
+        return await _local_target(manager, root)
+    if not binding_active(service, manager):
+        return await manager.ensure(root)
+    return await _leased_provision(manager, service, workspace, root, session_id)
 
 
 async def _provision(plan: _Provision) -> Any:
@@ -666,6 +680,37 @@ def _empty_sync() -> dict[str, object]:
     return {"path": "", "bytes": 0, "truncated": False, "committed": False}
 
 
+def _require_git_repository(service: WorkspaceService, workspace_id: str) -> None:
+    repository = repository_of(service, workspace_id)
+    if repository is None or not repository.detected_git:
+        raise errors.WorkspaceError(
+            errors.SANDBOX_HISTORY_UNAVAILABLE,
+            "该工作区不是 git 仓库，无法导出 patch",
+        )
+
+
+async def _run_sync(
+    target: Any,
+    workspace_id: str,
+    *,
+    session_id: str,
+    reason: str,
+) -> dict[str, object]:
+    policy = load_workspace()
+    return await asyncio.wait_for(
+        sandbox_sync.sync_out(
+            target.backend,
+            workdir=target.tool_workdir or sandbox.REPO_PATH,
+            artifacts=git.artifacts_dir(workspace_id),
+            reason=reason,
+            session_id=session_id,
+            max_bytes=policy.patch_max_bytes,
+            timeout=float(policy.sync_timeout_sec),
+        ),
+        timeout=policy.sync_timeout_sec + 30,
+    )
+
+
 async def sync_workspace(
     request: Any,
     workspace_id: str,
@@ -679,24 +724,12 @@ async def sync_workspace(
     target = await prepare(request, workspace, session_id)
     if target is None or not _is_sandbox(target):
         return _empty_sync()
-    repository = repository_of(service, workspace_id)
-    if repository is None or not repository.detected_git:
-        raise errors.WorkspaceError(
-            errors.SANDBOX_HISTORY_UNAVAILABLE,
-            "该工作区不是 git 仓库，无法导出 patch",
-        )
-    policy = load_workspace()
-    result = await asyncio.wait_for(
-        sandbox_sync.sync_out(
-            target.backend,
-            workdir=target.tool_workdir or sandbox.REPO_PATH,
-            artifacts=git.artifacts_dir(workspace_id),
-            reason=reason,
-            session_id=session_id,
-            max_bytes=policy.patch_max_bytes,
-            timeout=float(policy.sync_timeout_sec),
-        ),
-        timeout=policy.sync_timeout_sec + 30,
+    _require_git_repository(service, workspace_id)
+    result = await _run_sync(
+        target,
+        workspace_id,
+        session_id=session_id,
+        reason=reason,
     )
     code = str(result.get("code") or "")
     if code:
@@ -712,20 +745,11 @@ async def sync_workspace(
     return result
 
 
-async def finish_session(request: Any, session_id: str) -> None:
-    service = _service(request)
-    with store.connect(service.db_path) as conn:
-        binding = store.get_session_binding(conn, session_id)
-    if binding is None:
-        return
-    workspace = workspace_of(service, binding.workspace_id)
-    repository = repository_of(service, binding.workspace_id)
-    if repository is None or not repository.detected_git:
-        return
+async def _sync_for_archive(request: Any, workspace_id: str, session_id: str) -> None:
     try:
         await sync_workspace(
             request,
-            binding.workspace_id,
+            workspace_id,
             session_id=session_id,
             reason="session_archive",
         )
@@ -736,18 +760,35 @@ async def finish_session(request: Any, session_id: str) -> None:
                 "会话改动未回灌，先同步再归档",
                 cause=exc.code,
             ) from exc
-    target = await prepare(request, workspace, session_id)
-    if target is None or not _is_sandbox(target):
-        return
+
+
+async def _remove_session_worktree(target: Any, workspace_id: str, session_id: str) -> None:
     try:
         await sandbox_seed.remove_worktree(
             target.backend,
             repo_path=sandbox.REPO_PATH,
             path=sandbox.worktree_path(session_id),
-            branch=sandbox.branch_name(binding.workspace_id, session_id),
+            branch=sandbox.branch_name(workspace_id, session_id),
         )
     except sandbox_transfer.SandboxTransferError:
         logger.warning("会话 %s 的工作树移除失败", session_id, exc_info=True)
+
+
+async def finish_session(request: Any, session_id: str) -> None:
+    service = _service(request)
+    with store.connect(service.db_path) as conn:
+        binding = store.get_session_binding(conn, session_id)
+    if binding is None:
+        return
+    workspace = workspace_of(service, binding.workspace_id)
+    repository = repository_of(service, binding.workspace_id)
+    if repository is None or not repository.detected_git:
+        return
+    await _sync_for_archive(request, binding.workspace_id, session_id)
+    target = await prepare(request, workspace, session_id)
+    if target is None or not _is_sandbox(target):
+        return
+    await _remove_session_worktree(target, binding.workspace_id, session_id)
     with store.connect(service.db_path) as conn:
         store.mark_worktree_removed(conn, session_id)
 

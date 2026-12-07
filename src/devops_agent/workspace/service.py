@@ -100,6 +100,28 @@ class WorkspaceService:
             payload["sandbox"] = sandbox.summary(workspace, store.get_sandbox(conn, workspace_id))
         return payload
 
+    def _updated_fields(
+        self,
+        conn: Any,
+        workspace: Workspace,
+        name: str | None,
+        default_profile: str | None,
+    ) -> dict[str, Any]:
+        fields: dict[str, Any] = {"updated_at": _now()}
+        if name is not None:
+            clean = creation.clean_name(name)
+            if clean != workspace.name:
+                taken = store.find_active_by_name(conn, clean)
+                if taken is not None and taken.id != workspace.id:
+                    raise errors.WorkspaceError(errors.NAME_TAKEN, "名称已被占用")
+                fields["name"] = clean
+        if default_profile is not None:
+            text = str(default_profile).strip()
+            if not text:
+                raise errors.WorkspaceError(errors.SOURCE_INVALID, "default_profile 不能为空")
+            fields["default_profile"] = text
+        return fields
+
     def update(
         self,
         workspace_id: str,
@@ -112,19 +134,7 @@ class WorkspaceService:
             workspace = store.get_workspace(conn, workspace_id)
             if workspace is None:
                 raise errors.WorkspaceError(errors.NOT_FOUND, "工作区不存在")
-            fields: dict[str, Any] = {"updated_at": _now()}
-            if name is not None:
-                clean = creation.clean_name(name)
-                if clean != workspace.name:
-                    taken = store.find_active_by_name(conn, clean)
-                    if taken is not None and taken.id != workspace_id:
-                        raise errors.WorkspaceError(errors.NAME_TAKEN, "名称已被占用")
-                    fields["name"] = clean
-            if default_profile is not None:
-                text = str(default_profile).strip()
-                if not text:
-                    raise errors.WorkspaceError(errors.SOURCE_INVALID, "default_profile 不能为空")
-                fields["default_profile"] = text
+            fields = self._updated_fields(conn, workspace, name, default_profile)
             try:
                 return store.update(conn, workspace, **fields)
             except sqlite3.IntegrityError as exc:
@@ -169,6 +179,23 @@ class WorkspaceService:
             repository = store.get_repository(conn, workspace_id)
             self._assert_deletable(conn, workspace, repository, force=force)
 
+    def _assert_no_sessions(self, conn: Any, workspace: Workspace, *, force: bool) -> None:
+        sessions = store.list_sessions(conn, workspace.id)
+        if sessions and not force:
+            raise errors.WorkspaceError(
+                errors.IN_USE,
+                "仍有会话绑定该工作区；先解绑或 force=true",
+                sessions=[item.session_id for item in sessions],
+            )
+
+    def _assert_clean(self, changed: Sequence[str], *, force: bool) -> None:
+        if changed and self.policy.require_clean_on_delete and not force:
+            raise errors.WorkspaceError(
+                errors.DIRTY,
+                "受管目录有未提交改动；先提交/清理，或 force=true",
+                changed_files=changed,
+            )
+
     def _assert_deletable(
         self,
         conn: Any,
@@ -177,22 +204,10 @@ class WorkspaceService:
         *,
         force: bool,
     ) -> None:
-        sessions = store.list_sessions(conn, workspace.id)
-        if sessions and not force:
-            raise errors.WorkspaceError(
-                errors.IN_USE,
-                "仍有会话绑定该工作区；先解绑或 force=true",
-                sessions=[item.session_id for item in sessions],
-            )
+        self._assert_no_sessions(conn, workspace, force=force)
         if repository is None or not repository.managed:
             return
-        changed = git.status_porcelain(Path(workspace.root_path))
-        if changed and self.policy.require_clean_on_delete and not force:
-            raise errors.WorkspaceError(
-                errors.DIRTY,
-                "受管目录有未提交改动；先提交/清理，或 force=true",
-                changed_files=changed,
-            )
+        self._assert_clean(git.status_porcelain(Path(workspace.root_path)), force=force)
 
     def delete(self, workspace_id: str, *, force: bool = False) -> dict[str, Any]:
         self._require_enabled()
@@ -215,6 +230,15 @@ class WorkspaceService:
             "memory_deleted": memory_deleted,
         }
 
+    def _remove_managed(self, repository: Repository, root: Path) -> None:
+        if not root.exists():
+            return
+        origin = git.main_root(root) if repository.source == "worktree" else None
+        if origin is not None:
+            git.worktree_remove(origin, root)
+        else:
+            git.remove_managed_dir(root)
+
     def _cleanup_managed(
         self,
         repository: Repository | None,
@@ -226,19 +250,9 @@ class WorkspaceService:
         if repository is None or not repository.managed:
             return None, False
         changed = git.status_porcelain(root)
-        if changed and self.policy.require_clean_on_delete and not force:
-            raise errors.WorkspaceError(
-                errors.DIRTY,
-                "受管目录有未提交改动；先提交/清理，或 force=true",
-                changed_files=changed,
-            )
+        self._assert_clean(changed, force=force)
         patch = str(git.write_delete_patch(root, workspace_id)) if changed else None
-        if root.exists():
-            origin = git.main_root(root) if repository.source == "worktree" else None
-            if origin is not None:
-                git.worktree_remove(origin, root)
-            else:
-                git.remove_managed_dir(root)
+        self._remove_managed(repository, root)
         return patch, True
 
     def list_patches(self, workspace_id: str) -> Sequence[dict[str, object]]:

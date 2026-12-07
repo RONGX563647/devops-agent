@@ -246,45 +246,50 @@ def _build_capabilities(parts: RuntimeParts, session_id: str) -> RuntimeParts:
     )
 
 
-def _build_agent(parts: RuntimeParts) -> RuntimeParts:
-    note_mw = parts.note_mw
-    sink = parts.compression_sink
-    assert note_mw is not None and sink is not None
-
-    workspace_mws = [parts.workspace_mw] if parts.workspace_mw is not None else []
-
-    memory_mws = [MemoryMiddleware(parts.memory)] if parts.memory is not None else []
-
-    assert parts.inventory is not None
-    names = parts.inventory.registered
+def _extra_tools(parts: RuntimeParts) -> dict[str, ToolBase]:
     extra: dict[str, ToolBase] = {}
     if parts.search_tool is not None:
         extra[SEARCH_TOOL_NAME] = parts.search_tool.as_function()
     for tool in parts.capability_tools:
         extra[tool.name] = tool
+    return extra
 
+
+def _agent_middlewares(parts: RuntimeParts) -> list[Any]:
+    assert parts.note_mw is not None and parts.compression_sink is not None
+    workspace = [parts.workspace_mw] if parts.workspace_mw is not None else []
+    memory = [MemoryMiddleware(parts.memory)] if parts.memory is not None else []
+    return [
+        parts.note_mw,
+        *workspace,
+        *memory,
+        CompressionMiddleware(parts.compression_sink, parts.memory),
+    ]
+
+
+def _agent_toolkit(parts: RuntimeParts, extra: dict[str, ToolBase]) -> Toolkit:
+    assert parts.inventory is not None
+    return build_toolkit_for(
+        parts.inventory.registered,
+        parts.workdir,
+        middlewares=parts.toolkit_mws,
+        scope=parts.profile.scope,
+        extra=extra or None,
+        backend_factory=parts.backend_factory,
+        tool_cwd=parts.tool_workdir or None,
+        skills=parts.skill_paths or None,
+        decision_sink=parts.decision_sink,
+    )
+
+
+def _build_agent(parts: RuntimeParts) -> RuntimeParts:
     plan = ModelPlan.from_params(parts.params)
     agent = build_agent(
         name="devops",
         system_prompt=parts.system_prompt,
         model=build_chat_model(enable_search=parts.web_search, params=parts.params),
-        toolkit=build_toolkit_for(
-            names,
-            parts.workdir,
-            middlewares=parts.toolkit_mws,
-            scope=parts.profile.scope,
-            extra=extra or None,
-            backend_factory=parts.backend_factory,
-            tool_cwd=parts.tool_workdir or None,
-            skills=parts.skill_paths or None,
-            decision_sink=parts.decision_sink,
-        ),
-        middlewares=[
-            note_mw,
-            *workspace_mws,
-            *memory_mws,
-            CompressionMiddleware(sink, parts.memory),
-        ],
+        toolkit=_agent_toolkit(parts, _extra_tools(parts)),
+        middlewares=_agent_middlewares(parts),
         context_config=plan.context_config,
         max_iters=plan.max_iters,
         max_retries=plan.max_retries,

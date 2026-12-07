@@ -96,6 +96,21 @@ def _insert_or_rollback(
         raise
 
 
+def _require_local(policy: Any, mode: str) -> None:
+    if not policy.enabled:
+        raise errors.WorkspaceError(errors.DISABLED, "工作区功能未开启")
+    if not policy.allow_local_import:
+        raise errors.WorkspaceError(
+            errors.LOCAL_DISABLED, "部署未开启本地目录导入（allow_local_import=false）"
+        )
+    if mode not in MODES:
+        raise errors.WorkspaceError(errors.SOURCE_INVALID, f"mode 只能是 {'/'.join(MODES)}")
+
+
+def _use_worktree(mode: str, info: RepoInfo) -> bool:
+    return mode == "worktree" or (mode == "auto" and info.detected_git)
+
+
 def local(
     service: WorkspaceService,
     name: str,
@@ -106,30 +121,26 @@ def local(
     default_profile: str | None = None,
 ) -> Workspace:
     policy = service.policy
-    if not policy.enabled:
-        raise errors.WorkspaceError(errors.DISABLED, "工作区功能未开启")
-    if not policy.allow_local_import:
-        raise errors.WorkspaceError(
-            errors.LOCAL_DISABLED, "部署未开启本地目录导入（allow_local_import=false）"
-        )
-    if mode not in MODES:
-        raise errors.WorkspaceError(errors.SOURCE_INVALID, f"mode 只能是 {'/'.join(MODES)}")
+    _require_local(policy, mode)
     clean = clean_name(name)
     source_root = paths.resolve_local_root(path, policy.allowed_local_roots)
     info = git.detect(source_root)
-
     if mode == "worktree" and not info.detected_git:
         raise errors.WorkspaceError(
             errors.SOURCE_INVALID,
             "该目录不是 git 仓库，无法创建 worktree；改选「原地引用」或先 git init",
             path=str(source_root),
         )
-    use_worktree = mode == "worktree" or (mode == "auto" and info.detected_git)
-    if not use_worktree:
-        return _in_place(service, clean, source_root, info, default_profile)
-    return _worktree(
-        service, clean, source_root, info, branch=branch, default_profile=default_profile
-    )
+    if _use_worktree(mode, info):
+        return _worktree(
+            service,
+            clean,
+            source_root,
+            info,
+            branch=branch,
+            default_profile=default_profile,
+        )
+    return _in_place(service, clean, source_root, info, default_profile)
 
 
 def _in_place(

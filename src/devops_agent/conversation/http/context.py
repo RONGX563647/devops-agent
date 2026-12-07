@@ -85,6 +85,31 @@ def _tool_rows(schemas: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
+def _read_session_facts(
+    policy: Any,
+    session: str,
+    snapshot: dict[str, Any],
+    memory: dict[str, Any],
+) -> None:
+    try:
+        with repo.connect() as conn:
+            repo.init_db(conn)
+            saved = repo.load_session_state(conn, session)
+            active = repo.active_memory(conn, session)
+            binding = repo.get_session_binding(conn, session)
+            workspace_id = str(binding["workspace_id"]) if binding else ""
+            scope_name = scope.effective_scope(policy, workspace_id or None)
+            scope_id = scope.resolve_scope_id(policy, session, workspace_id or None)
+            memory["long_term_entries"] = repo.count_long_term(conn, scope_name, scope_id)
+    except Exception:  # noqa: BLE001 - 存储故障只让这一块显示为零值
+        logger.warning("读取上下文事实失败: %s", session, exc_info=True)
+        return
+    if active:
+        memory["episodic_version"] = int(active["version"])
+    if saved:
+        _read_snapshot(str(saved[0] or ""), snapshot, memory)
+
+
 def _session_facts(session: str | None) -> dict[str, Any]:
     policy = load_memory()
     snapshot: dict[str, Any] = {
@@ -99,26 +124,8 @@ def _session_facts(session: str | None) -> dict[str, Any]:
         "long_term_entries": 0,
         "backend": "off",
     }
-    if not session:
-        return {"snapshot": snapshot, "memory": memory}
-    try:
-        with repo.connect() as conn:
-            repo.init_db(conn)
-            saved = repo.load_session_state(conn, session)
-            active = repo.active_memory(conn, session)
-
-            binding = repo.get_session_binding(conn, session)
-            workspace_id = str(binding["workspace_id"]) if binding else ""
-            scope_name = scope.effective_scope(policy, workspace_id or None)
-            scope_id = scope.resolve_scope_id(policy, session, workspace_id or None)
-            memory["long_term_entries"] = repo.count_long_term(conn, scope_name, scope_id)
-    except Exception:  # noqa: BLE001 - 存储故障只让这一块显示为零值
-        logger.warning("读取上下文事实失败: %s", session, exc_info=True)
-        return {"snapshot": snapshot, "memory": memory}
-    if active:
-        memory["episodic_version"] = int(active["version"])
-    if saved:
-        _read_snapshot(str(saved[0] or ""), snapshot, memory)
+    if session:
+        _read_session_facts(policy, session, snapshot, memory)
     return {"snapshot": snapshot, "memory": memory}
 
 

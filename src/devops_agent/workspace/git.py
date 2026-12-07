@@ -98,6 +98,24 @@ def detect(root: Path, *, timeout: int = 10) -> RepoInfo:
     )
 
 
+def _clone_args(url: str, dest: Path, branch: str, depth: int) -> list[str]:
+    args = ["git", "clone", "--no-tags"]
+    if branch:
+        args += ["--single-branch", "--branch", branch]
+    if depth and depth > 0:
+        args += ["--depth", str(depth)]
+    return [*args, url, str(dest)]
+
+
+def _clone_repo(args: list[str], credential: str, timeout: int) -> subprocess.CompletedProcess[str]:
+    askpass = _askpass(credential) if credential else None
+    try:
+        return _run(args, timeout=timeout, secret=credential, askpass=askpass)
+    finally:
+        if askpass is not None:
+            askpass.unlink(missing_ok=True)
+
+
 def clone(
     url: str,
     dest: Path,
@@ -110,22 +128,10 @@ def clone(
     if not git_available():
         raise errors.WorkspaceError(errors.GIT_FAILED, "部署环境缺少 git")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    args = ["git", "clone", "--no-tags"]
-    if branch:
-        args += ["--single-branch", "--branch", branch]
-    if depth and depth > 0:
-        args += ["--depth", str(depth)]
-    args += [url, str(dest)]
-    askpass = _askpass(credential) if credential else None
-    try:
-        result = _run(args, timeout=timeout, secret=credential, askpass=askpass)
-    finally:
-        if askpass is not None:
-            askpass.unlink(missing_ok=True)
+    result = _clone_repo(_clone_args(url, dest, branch, depth), credential, timeout)
     if result.returncode != 0:
         shutil.rmtree(dest, ignore_errors=True)
         raise errors.WorkspaceError(errors.GIT_FAILED, f"git clone 失败: {_tail(result.stderr)}")
-
     _run(["git", "-C", str(dest), "config", "core.hooksPath", "/dev/null"], timeout=timeout)
     info = detect(dest)
     if not info.detected_git:

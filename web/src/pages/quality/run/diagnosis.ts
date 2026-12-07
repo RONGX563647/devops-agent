@@ -1,5 +1,3 @@
-/** 诊断抽屉的共享契约：Tab 标识、失败类型路由与少量展示文案。 */
-
 import type { OjFailureType } from '../../../types';
 
 export type DrawerTab = 'basis' | 'checks' | 'judges' | 'trace';

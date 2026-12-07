@@ -1,15 +1,3 @@
-/** 一行参数：标签 + 控件 + 来源徽标（点开看四层链路）+ 重置。
- *
- * 三个刻意的细节：
- * 1. 徽标是按钮而不是装饰：用户第一次看到「配置文件」时最想知道的是
- *    「哪份文件、我能不能改」，所以点开要给出每一层的原值和是否可写。
- * 2. 重置只在草稿里改过该字段时出现，避免 13 行都是灰按钮的噪声。
- * 3. 数字输入清空 = null（回落下层），与后端 `apply_patch` 的语义一致。
- *
- * `control` 是给「网关 / 模型」这两个组合控件的出口：它们要拉注册表与模型列表，
- * 数据在 Drawer 手里；把整段控件传进来，这一行就只负责排版与来源徽标。
- */
-
 import type { ReactNode } from 'react';
 import type { ModelBound, ModelLayer, ModelPatch, ModelSource } from '../../../types';
 import type { FieldSpec } from './groups';
@@ -22,23 +10,17 @@ interface FieldRowProps {
   value: unknown;
   bound?: ModelBound;
   source?: ModelSource;
-  /** 草稿里改过这一项：显示重置按钮与「待保存」底色。 */
   dirty: boolean;
-  /** 该字段的四层原值；null 表示还没加载。 */
   layers: ModelLayer[] | null;
   chainOpen: boolean;
-  /** 从左树点进来时高亮这一行，避免「点了没反应」。 */
   highlight?: boolean;
-  /** 组合控件：给了就不画内置输入框（网关 / 模型两行用它）。 */
   control?: ReactNode;
   onToggleChain: () => void;
   onPatch: (patch: ModelPatch) => void;
   onReset: () => void;
-  /** 行获得焦点/被点击：右栏说明跟着切到这一项。 */
   onFocusField: () => void;
 }
 
-/** 空值显示成「—」：它表示「跟随下层」，不是 0 也不是空字符串。 */
 function show(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? '开' : '关';

@@ -1,13 +1,3 @@
-/**
- * 质量概览 —— 首屏就回答「这批能不能用」。
- *
- * 结构固定为四段：结论、范围与原因、赛道门禁矩阵、趋势。
- * 结论、范围、原因、证据复用批次的 `CausesPanel`：概览与批次页对同一份
- * summary 说同样的话，是「同一个结论只有一种说法」的实现方式，
- * 而不是在概览里再写一套简化文案。
- *
- * 首屏加载中要显式占位：先渲染「还没有批次」再被数据替换，是两次不同的结论。
- */
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -53,9 +43,7 @@ function rulesOf(suites: OjSuites | undefined): Record<string, Record<string, nu
 }
 
 export function Overview() {
-  // 链接要带上外层 tab（工作台里质量页挂在 `?tab=quality` 下）。
   const [params] = useSearchParams();
-  // 批次列表已带完整 summary：一条请求就够首屏，不用再单独拉批次详情。
   const latest = useQuery({
     queryKey: ['oj-latest-batch'],
     queryFn: () => fetchOpenJudgeBatches(1),

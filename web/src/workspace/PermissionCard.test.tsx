@@ -26,7 +26,7 @@ describe('clampCommand', () => {
     const long = 'a'.repeat(500);
     const result = clampCommand(long, 300);
     expect(result.truncated).toBe(true);
-    expect(result.text).toHaveLength(301); // 300 字 + 省略号
+    expect(result.text).toHaveLength(301);
     expect(result.text.endsWith('…')).toBe(true);
   });
 
@@ -71,12 +71,10 @@ describe('PermissionCard', () => {
     render(
       <PermissionCard calls={[call({ input: 'rm -rf /', risk: 'danger' })]} expiresAt={null} onDecide={() => {}} />,
     );
-    // 头部提示与条目风险标签各一处
     expect(screen.getAllByText('高危')).toHaveLength(2);
     const longLived = screen.getByRole('button', { name: '本会话允许这类' }) as HTMLButtonElement;
     expect(longLived.disabled).toBe(true);
     expect(longLived.title).toBe('高危命令只允许放行一次');
-    // 另两个仍然可用：拒绝/放行一次不能一起被锁死
     expect((screen.getByRole('button', { name: '允许一次' }) as HTMLButtonElement).disabled).toBe(false);
   });
 

@@ -1,4 +1,3 @@
-/** 侧栏的会话行与行内改名输入。 */
 import { useEffect, useRef } from 'react';
 import { formatAgoShort } from './time';
 import type { SessionItem } from './sidebar-utils';
@@ -52,7 +51,6 @@ export function RenameInput({
   );
 }
 
-/** 一行会话：标题 + 右对齐的相对时间；归档置灰，计数留在悬浮提示里。 */
 function rowClass(item: SessionItem, active: boolean): string {
   return `session-row${active ? ' is-active' : ''}${item.archived ? ' is-archived' : ''}`;
 }

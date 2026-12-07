@@ -1,5 +1,3 @@
-/** 调用视图：按 model/tool 聚合，点一行展开每一次调用，并让右侧显示这组统计。 */
-
 import { useState } from 'react';
 import type { TraceStep, TraceTurn } from '../../types';
 import {
@@ -31,9 +29,7 @@ export function CallRows({
   turns: TraceTurn[];
   query: string;
   activeStepId: string | null;
-  /** 右侧正在展示统计的那一组：列表保持高亮，避免「点了哪组」对不上。 */
   activeGroupKey: string | null;
-  /** 只保留失败步骤时为真：空态要说明「运行级失败不是 span」，否则看着像坏了。 */
   onlyErrors?: boolean;
   onSelect: (step: TraceStep) => void;
   onSelectGroup: (group: CallGroup) => void;
@@ -56,7 +52,6 @@ export function CallRows({
         {needle
           ? `没有匹配「${query}」的调用。`
           : onlyErrors
-            // 断开/中断这类失败只有 runs.error，没有 span，调用视图本来就看不见
             ? '过滤后没有失败的模型或工具调用：运行级失败（客户端断开、进程中断）不是步骤，去「轮次」页签看。'
             : '还没有模型或工具调用。'}
       </p>
@@ -91,7 +86,6 @@ export function CallRows({
               aria-current={group.key === activeGroupKey ? 'true' : undefined}
               onClick={() => {
                 setOpen((prev) => ({ ...prev, [group.key]: !expanded }));
-                // 点一级节点同时把右侧切到这组统计：展开只是列表动作，统计才是排查入口
                 onSelectGroup(group);
               }}
             >

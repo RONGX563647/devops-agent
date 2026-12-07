@@ -1,12 +1,3 @@
-/**
- * 质量页的图表薄封装 —— 统一配色、空态与「图必须配文字结论」的约定。
- *
- * 颜色语义：绿=好、红=坏。这**不是** A 股的涨跌配色（红涨绿跌），
- * 质量指标编码的是对错而不是涨跌，别按股票习惯反过来。
- *
- * 每个组件都渲染 `<figure><figcaption>`：图表不能是唯一信息载体，
- * 读屏与截图场景下那行文字才是结论本身。
- */
 import type { ReactNode } from 'react';
 import {
   CartesianGrid,
@@ -34,7 +25,6 @@ interface FigureProps {
   empty?: string;
 }
 
-/** 统一的图容器：caption 是必填的，空数据时优先显示空态文案。 */
 function Figure({ caption, children, empty }: FigureProps) {
   return (
     <figure className="quality-figure">
@@ -55,13 +45,7 @@ interface TrendChartProps {
   caption: string;
 }
 
-/**
- * 通过率趋势。
- *
- * 刻意不画阈值参考线：五个赛道的门槛互不相同（B 是零违例，A 是 60% 通过率），
- * 一条线只能代表其中一个，画在合并曲线上会被读成「所有人的门禁」。
- * 阈值与实际值对照见概览的「赛道门禁矩阵」。少于 2 个点时不画线（一个点画不出趋势）。
- */
+/** 通过率趋势。 */
 export function TrendChart({ points, caption }: TrendChartProps) {
   if (points.length < 2) {
     return (

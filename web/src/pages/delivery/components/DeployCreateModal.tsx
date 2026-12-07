@@ -1,4 +1,3 @@
-/** 手动发起部署：选触发方式、版本 / commit，并勾选这次要推进的任务单。 */
 import { useState } from 'react';
 import { createDeployment } from '../demoStore';
 import type { EnvName, Project, Task, TriggerKind } from '../types';

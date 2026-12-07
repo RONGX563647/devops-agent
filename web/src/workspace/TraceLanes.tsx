@@ -1,9 +1,3 @@
-/** 轨迹泳道：模型 / 工具 / 记忆三条横向时间轴，块的宽度就是耗时。
- *
- * 位置与宽度按「已剪掉空闲」的横轴归一化（见 buildLanes 的 squashIntervals）：
- * 轮与轮首尾相接，某一轮想了几秒、工具跑了几秒都按真实长度画，
- * 几十秒的空闲不会再把它压成一根针。只画真实占用，不补「等待」块。
- */
 import type { TraceLanes as Lanes, TraceSpan } from '../types';
 import { formatDuration } from './time';
 
@@ -29,7 +23,6 @@ export function formatOffset(ms: number): string {
   return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
 }
 
-/** 泳道占用率：这一支吃掉了窗口的百分之多少。 */
 function share(segments: TraceSpan[], total: number): number {
   const used = segments.reduce((sum, segment) => sum + (segment.end - segment.start), 0);
   return Math.min(100, Math.round((used / total) * 100));

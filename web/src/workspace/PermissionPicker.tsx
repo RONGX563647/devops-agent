@@ -1,8 +1,3 @@
-/** 权限档位选择器：底部按钮 + 向上弹层。
- *
- * 档位不是「安全等级」，而是「默认放行到哪一层 + 越界怎么办」，所以每项都带
- * 一行说明和兜底动作标签 —— 只说「只读/标准/放开」用户没法判断该选哪个。
- */
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { fetchPermissions } from '../api/client';
@@ -95,7 +90,6 @@ export function PermissionPicker({ current, onChange, disabled }: Props) {
   const profiles = data?.available?.length ? data.available : FALLBACK_PROFILES;
   const active = profiles.find((item) => item.key === current) ?? profiles[0];
 
-  // 点外面关掉：弹层贴在输入框上，误触范围要收住
   useEffect(() => {
     if (!open) return undefined;
     function onDocClick(event: MouseEvent) {
@@ -109,7 +103,6 @@ export function PermissionPicker({ current, onChange, disabled }: Props) {
   }, [open]);
 
   function pick(item: PermissionMeta) {
-    // 放开档跳过逐次确认，选错代价最大，所以先就地确认一次
     if (item.key === 'unrestricted') {
       setPendingKey(item.key);
       return;

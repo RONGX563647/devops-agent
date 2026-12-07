@@ -1,4 +1,3 @@
-/** 测试 Agent：手动跑一轮；环境不可用整体失败且不建单，同一失败只追加复现记录。 */
 import { useState } from 'react';
 import { runTestAgent } from '../demoStore';
 import type { Container } from '../types';

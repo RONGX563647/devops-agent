@@ -11,6 +11,7 @@
 | [Architecture.md](Architecture.md) | 20 个模块的依赖方向、框架隔离边界、请求从进入网关到落库的完整链路 |
 | [Permissions.md](Permissions.md) | 5 档权限的构成、确认挂起与续跑协议、`prefix` 沉淀规则、会话隔离 |
 | [Observability-and-Eval.md](Observability-and-Eval.md) | SQLite 表结构、健康分口径、评测子命令、规则门禁六类检查、P1–P4 lint |
+| [Frontend.md](Frontend.md) | 前端口径：API 错误形状、null-vs-0、会话状态与看门狗、轨迹 / 质量 / 设置页的取舍、可访问性约定 |
 | [Development-Workflow.md](Development-Workflow.md) | worktree + PR 流程、fast / full 两档本地门禁、CI 七个 job、nightly 评测 |
 | [Quality-Gates.md](Quality-Gates.md) | 各门禁脚本的口径与取舍（代码里读不出的「为什么」）、阈值唯一来源 |
 | [Testing.md](Testing.md) | 每个测试文件钉住的不变量、失败矩阵（现象→根因→用例）、SPEC 锚点 |

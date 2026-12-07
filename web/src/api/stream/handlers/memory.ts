@@ -1,5 +1,3 @@
-/** 记忆事件：检索 / 裁剪 / 压缩 / 写入各落一个步骤，失败与跳过同样可见。 */
-
 import type { EventHandler } from '../state';
 import { eventAt, upsertStep } from '../state';
 import type { ProcessEntry, StreamEvent } from '../../../types';
@@ -21,7 +19,6 @@ function numberAt(source: Record<string, unknown>, key: string): number {
   return typeof value === 'number' ? value : 0;
 }
 
-/** 明细优先取 memory 子对象，缺失时回退顶层（兼容旧帧）。 */
 function readNumber(event: StreamEvent, key: string): number {
   const value = memory(event)[key];
   if (typeof value === 'number') return value;
@@ -83,12 +80,6 @@ function labelOf(event: StreamEvent): string {
   }
 }
 
-/** 每帧一条步骤。
- *
- * id 只用本帧事件序号保证**单轮内**唯一：`steps` 是每条助手消息各自的数组，
- * 长度会随新消息归零，跨轮聚合必须由轨迹层加轮次前缀（见 traceData/build.ts 的 traceId）。
- * 这里不要再引入任何「全局唯一」的假设。
- */
 function memoryHandler(): EventHandler {
   return (state, event) => {
     const at = eventAt(event);

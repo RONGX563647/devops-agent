@@ -12,7 +12,6 @@ export interface PermissionMeta {
   label: string;
   note: string;
   fallback: PermissionFallback;
-  /** 是否挂了 Write/Edit —— 界面据此显示「可写」标记。 */
   write: boolean;
 }
 

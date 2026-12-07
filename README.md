@@ -570,7 +570,7 @@ devops-agent/
 ├── docs/
 │   ├── adr/                       # 0001–0011 架构决策
 │   ├── specs/                     # 0001–0028 规格
-│   └── wiki/                      # 分层讲解：Architecture / Permissions / Observability-and-Eval / Development-Workflow / Quality-Gates / Testing / Python-Standards
+│   └── wiki/                      # 分层讲解：Architecture / Permissions / Observability-and-Eval / Frontend / Development-Workflow / Quality-Gates / Testing / Python-Standards
 ├── docker/
 │   ├── sandbox.Dockerfile         # 预配置沙箱黄金镜像
 │   ├── export_gateway_assets.py    # 构建期导出 gateway 脚本

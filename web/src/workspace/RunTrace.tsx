@@ -1,4 +1,3 @@
-/** 单次运行的轨迹展示（瀑布图 + 健康分 + 输入输出），供路由详情与轨迹 tab 复用。 */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchInputStages, fetchRun, fetchRunHealth, fetchSpans } from '../api/client';
@@ -9,7 +8,6 @@ import { TraceInspector } from './TraceInspector';
 import { HealthPanel } from './HealthPanel';
 import { formatDuration } from './time';
 
-/** 落库的 span → 检查面板认识的步骤：字段一一对应，只差展示用的摘要。 */
 function spanToStep(span: Span, index: number): TraceStep {
   const status = span.status === 'error' ? 'error' : 'success';
   const durationMs = span.duration_ms ?? 0;
@@ -21,7 +19,6 @@ function spanToStep(span: Span, index: number): TraceStep {
     title: span.name,
     text: span.error ?? '',
     at: span.start_offset_ms,
-    // 落库 span 的耗时是 recorder 记账的结果，只能算「反推」而非前端实测
     timing: {
       start: span.start_offset_ms,
       end: span.start_offset_ms + durationMs,

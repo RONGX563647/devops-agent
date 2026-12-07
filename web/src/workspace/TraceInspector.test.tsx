@@ -107,14 +107,12 @@ describe('TraceInspector', () => {
 
   it('只选中轮次时给整轮概要，并多一个上下文页签', () => {
     wrap(<TraceInspector step={null} turn={TURN} totalMs={60_000} turns={[TURN]} />);
-    // 轮级头部：不再是「选中一条步骤」的空态
     expect(screen.getByText('第 3 轮 · 7 步')).toBeTruthy();
     expect(screen.getAllByText('构建一下').length).toBeGreaterThan(0);
 
     const tab = screen.getByRole('tab', { name: '上下文' });
     fireEvent.click(tab);
     expect(screen.getByText('历史上下文')).toBeTruthy();
-    // 只有第一轮：应当说清没有历史，而不是留一片空白
     expect(screen.getByText(/这是第一轮/)).toBeTruthy();
   });
 
@@ -146,7 +144,6 @@ describe('TraceInspector', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: '上下文' }));
     expect(screen.getByText('1 轮')).toBeTruthy();
-    // 历史那一轮的问题与助手原文都在（收起时也留在 DOM 里，展开即读）
     expect(screen.getAllByText('先看看目录').length).toBeGreaterThan(0);
     expect(screen.getByText('目录里有三个文件。')).toBeTruthy();
   });
@@ -225,7 +222,6 @@ describe('TraceInspector', () => {
     );
     expect(screen.getAllByText(/工具调用组/).length).toBeGreaterThan(0);
     expect(screen.getByText(/失败率 50%/)).toBeTruthy();
-    // 原因按报错首行归并，不把整段返回原文塞进统计
     expect(screen.getByText('Command failed: npm test')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '查看' }));
     expect(onSelectStep).toHaveBeenCalledWith(failed);

@@ -114,7 +114,6 @@ beforeEach(() => {
       permissions: ['readonly', 'workspace'],
     },
   });
-  // 默认让 a-1 / b-07 都是历史失败用例，保持原选择器测试语义。
   mockBatches.mockResolvedValue({
     items: [
       {

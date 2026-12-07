@@ -1,4 +1,3 @@
-/** 项目 / 环境上下文条：所有交付页共用同一个 URL 选择。 */
 import type { DeliveryContextValue } from '../useDeliveryContext';
 
 export function ContextBar({ ctx, showEnv = true }: { ctx: DeliveryContextValue; showEnv?: boolean }) {

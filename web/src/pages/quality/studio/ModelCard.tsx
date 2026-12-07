@@ -1,14 +1,3 @@
-/**
- * 评测模型配置卡：被测模型与裁判模型分开填。
- *
- * 为什么非得分两个：裁判与被测模型同源时，裁判对自己的回答更宽容（1–5 分制下
- * 「正确但略啰嗦」普遍拿 4 分），换一个裁判往往比换个被测模型更能暴露问题。
- * 过去换裁判只能改环境变量重启进程，代价高到没人会真去做 —— 这张卡就是为了
- * 把那件事压到一次点击。
- *
- * 空字符串表示「不覆盖」：下面实时显示它最终解析到的模型名，否则「我明明没填，
- * 为什么在跑另一个模型」无法解释。
- */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -31,8 +20,6 @@ export function ModelCard() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const data = query.data;
-  // 草稿优先、服务端次之：不把 query 数据 setState 进本地状态，否则「保存后
-  // 重新拉取」会把用户正在输的字覆盖掉（也躲不掉 set-state-in-effect 的坑）。
   const [draft, setDraft] = useState<OjSettingsValues | null>(null);
   const values: OjSettingsValues = draft ?? data?.values ?? {
     target_model: '',

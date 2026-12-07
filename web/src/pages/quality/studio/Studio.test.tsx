@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * 用例与模型视图：配置保存、用例编辑、以及两类「不该悄悄通过」的失败。
- *
- * 这里刻意不测样式，只测契约：保存时发出去的是什么、非法输入有没有被挡住、
- * 服务端拒绝时错误有没有显示出来。
- */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,7 +137,6 @@ describe('评测模型配置', () => {
 
   it('保存时把表单值发给 PATCH', async () => {
     renderStudio();
-    // 等配置真正加载完：加载中按钮是禁用的，先点等于什么都没做。
     await screen.findByText(/实际生效：deepseek/);
     const input = (await screen.findByLabelText('被测模型')) as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'my-eval-model' } });
@@ -173,7 +166,6 @@ describe('题库列表', () => {
 
   it('分层列与分层筛选都看得见、点得动', async () => {
     const { container } = renderStudio();
-    // 分层只在 JSON 里能看见等于没标：列表上必须直接分辨必过集与挑战集。
     expect(await screen.findByText('a-1')).toBeTruthy();
     expect(container.querySelectorAll('.oj-badge.tier-must_pass')).toHaveLength(1);
     expect(container.querySelectorAll('.oj-badge.tier-challenge')).toHaveLength(1);

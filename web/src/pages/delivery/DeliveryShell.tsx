@@ -1,7 +1,3 @@
-/** 交付控制台外壳：沿用全站顶栏与密度，新增项目 / 部署 / 容器 / 任务 / 编队 / 助手。
- *
- * 上下文（项目 + 环境）放在 URL 上，页面之间切换时保持同一个选择。
- */
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { ContextBar } from './components/ContextBar';
@@ -22,7 +18,6 @@ interface Props {
   subtitle: string;
   actions?: ReactNode;
   children: ReactNode;
-  /** 项目页也显示上下文；任务 / 编队可自行决定是否隐藏环境。 */
   showEnv?: boolean;
   context?: boolean;
 }

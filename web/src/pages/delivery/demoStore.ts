@@ -1,8 +1,3 @@
-/** 交付控制台的本地演示 store：让项目 / 部署 / 容器 / 任务的流程能真的点起来。
- *
- * 后端接口尚未实现；动作只改内存中的示例数据，并统一弹「演示」提示。
- * 接入 `/api/delivery/*` 时，把这里替换成 query + mutation 即可。
- */
 import { useSyncExternalStore } from 'react';
 import { toast } from '../../components/Toast';
 import { initialState } from './demoData';
@@ -91,7 +86,6 @@ const demoLog = (version: string) =>
 [verify] waiting for health check
 [verify] attempt 1: 200 OK`;
 
-/** 按状态机推进：building → deploying → verifying → 成功 / 失败 / 回滚。 */
 function runMachine(id: string, env: EnvName, failMode: boolean) {
   updateDeployment(id, { state: 'building', startedAt: new Date().toISOString() });
   globalThis.setTimeout(() => updateDeployment(id, { state: 'deploying' }), 900);
@@ -239,7 +233,6 @@ export function createDeployment(input: {
   };
   set({ ...state, deployments: [deployment, ...state.deployments] });
   if (input.trigger === 'feature') {
-    // feature 分支只做构建校验，不部署、不推进任务。
     toast('演示：feature 分支只构建校验，不部署');
     globalThis.setTimeout(() => {
       updateDeployment(id, {

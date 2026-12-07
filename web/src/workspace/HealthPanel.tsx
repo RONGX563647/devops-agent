@@ -1,10 +1,3 @@
-/**
- * 单次运行的健康分面板 —— 总分、等级、置信度、四维明细。
- *
- * 设计取舍：分数一定配「为什么」。v1 只画四根条，用户只能看到 0 分却不知道为什么，
- * 也无法判断这个分数值不值得信（没评分、没权限判定时分数其实是残缺的）。
- * 这里把 coverage / confidence 放在最显眼的位置，并逐条列出扣分项。
- */
 import type { RunHealth } from '../types';
 import { DimensionRadar, toneFor } from '../components/HealthCharts';
 import { formatDuration } from './time';
@@ -13,7 +6,6 @@ interface Props {
   health: RunHealth;
 }
 
-/** 百分比显示：null 用「—」，避免 0% 与「无数据」混淆。 */
 function pct(value: number | null): string {
   return value === null ? '—' : `${Math.round(value * 100)}%`;
 }
@@ -28,7 +20,6 @@ export function HealthPanel({ health }: Props) {
     <section className="panel">
       <div className="panel-head">
         <h2>健康分拆解</h2>
-        {/* 权重与预算在配置中心改：把「这个分是怎么算的」和「怎么调」放在同一屏 */}
         <a className="cfg-link" href="?tab=settings&domain=health">
           评分口径 →
         </a>

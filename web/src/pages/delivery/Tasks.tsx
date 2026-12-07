@@ -1,4 +1,3 @@
-/** 项目管理（M3）：四态看板 + 两条建单流水线（测试自动 / 产品确认后）。 */
 import { useState } from 'react';
 import { ProductDocModal } from './components/ProductDocModal';
 import { TaskCreateModal } from './components/TaskCreateModal';

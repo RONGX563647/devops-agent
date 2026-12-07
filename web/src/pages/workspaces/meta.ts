@@ -1,9 +1,3 @@
-/** 工作区页的文案与纯函数：来源标签、路径压缩、领域错误 → 人话。
- *
- * 错误码是后端稳定契约（`devops_agent/workspace/errors.py`），文案只在前端维护，
- * 这样「目录不在白名单」这类判定不会被抄成第二份逻辑。
- */
-
 import { ApiError } from '../../api/http';
 import type { WorkspaceSummary } from '../../types';
 
@@ -78,7 +72,6 @@ const ERROR_TEXT: Record<string, string> = {
   workspace_root_missing: '工作区的目录不在了（被删或盘符没挂上）：恢复目录，或删除这个工作区重新创建',
 };
 
-/** 结构化 detail 里的补充信息（脏文件、占用会话）也要露出来。 */
 function extraOf(detail: Record<string, unknown>): string {
   const files = detail['changed_files'];
   if (Array.isArray(files) && files.length > 0) {
@@ -92,12 +85,10 @@ function extraOf(detail: Record<string, unknown>): string {
   return '';
 }
 
-/** 字符串 detail 就是错误码：认识的翻成人话，不认识的交给调用方回落。 */
 function fromCode(code: string): string | null {
   return ERROR_TEXT[code] ?? null;
 }
 
-/** 结构化 detail：`{code,message,changed_files?,sessions?}`。 */
 function fromObject(detail: Record<string, unknown>): string | null {
   const code = typeof detail['code'] === 'string' ? detail['code'] : '';
   const base = ERROR_TEXT[code] ?? (typeof detail['message'] === 'string' ? detail['message'] : '');

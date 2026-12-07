@@ -1,7 +1,3 @@
-/** 任务详情：字段、证据、关联部署与手动状态操作。
- *
- * 状态推进由部署托管：人只在 todo ↔ doing 之间操作，review / done 由 test / prod 部署成功推进。
- */
 import { moveTask } from '../demoStore';
 import type { Deployment, Task } from '../types';
 import { DeployBadge, PriorityBadge, TaskBadge } from './StatusBadge';

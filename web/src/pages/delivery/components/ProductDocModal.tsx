@@ -1,4 +1,3 @@
-/** 产品 Agent：读飞书文档拆需求，先生成草稿；必须逐条勾选并确认后才入库。 */
 import { useState } from 'react';
 import { confirmProductDrafts } from '../demoStore';
 import type { Priority } from '../types';

@@ -1,5 +1,3 @@
-/** 执行面 API（SPEC-0023）：状态 / 诊断 / 重试，只做契约封装。 */
-
 import type { SandboxCheckReport, SandboxStatus } from '../types';
 import { getJson, sendJson } from './http';
 

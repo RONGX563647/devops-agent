@@ -23,8 +23,6 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
-/** 跨会话的观测页都套 Standalone：否则标题贴边、也没有回工作台的路。
- * /workspaces 自带完整外壳（左栏 + 详情），不能再套一层。 */
 function page(node: ReactNode) {
   return <Standalone>{node}</Standalone>;
 }

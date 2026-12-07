@@ -19,6 +19,10 @@ def _main_repo_venv() -> Path | None:
     for candidate in (ROOT.parent / ".venv", ROOT / ".venv"):
         if candidate.is_dir():
             return candidate
+    for ancestor in ROOT.parents:
+        venv = ancestor / ".venv"
+        if venv.is_dir() and (ancestor / ".git").exists():
+            return venv
     return None
 
 
@@ -85,6 +89,8 @@ def _run(gate: Gate, argv: list[str], root: Path) -> tuple[bool, str]:
 
     src = str(root / "src")
     env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     try:
         result = subprocess.run(
             argv,

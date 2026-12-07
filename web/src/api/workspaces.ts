@@ -1,5 +1,3 @@
-/** 工作区 API（SPEC-0020）：只做契约封装，状态与缓存交给调用页面。 */
-
 import type {
   BrowseResult,
   CreateWorkspaceRequest,

@@ -17,7 +17,6 @@ describe('failureOf', () => {
   });
 
   it('代理自己拼的 5xx 是「后端没连上」，不是后端的 5xx', () => {
-    // 开发期 vite 代理在后端没起时回 500 + HTML；报成「后端返回 500」会让人白翻日志。
     const failure = failureOf(new ApiError('请求失败', 500, { upstream: 'gateway' }));
     expect(failure.kind).toBe('offline');
     expect(failure.text).toMatch(/后端没连上/);

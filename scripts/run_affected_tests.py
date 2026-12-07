@@ -13,13 +13,29 @@ from select_tests import MODE_NONE, select
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _xdist_workers(python: str) -> list[str]:
+    probe = subprocess.run(
+        [python, "-c", "import xdist"], capture_output=True, cwd=ROOT, check=False
+    )
+    return ["-n", "auto"] if probe.returncode == 0 else []
+
+
 def run_tests(paths: list[str], python: str) -> int:
     env = {
         **dict(os.environ),
         "PYTHONPATH": str(ROOT / "src"),
     }
     result = subprocess.run(
-        [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "auto", *paths],
+        [
+            python,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            *_xdist_workers(python),
+            *paths,
+        ],
         cwd=ROOT,
         env=env,
         check=False,

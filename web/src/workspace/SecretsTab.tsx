@@ -1,8 +1,3 @@
-/** 密钥 tab：列出保险箱里的凭据、受控查看明文、删除。
- *
- * 明文读回走单独端点且每次记 uses 留痕：工具输出捕获的凭据若只进不回，
- * 用户就永远看不到工具读到了什么；但读回是显式点击触发，不会随页面加载泄露。
- */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deleteSecret, fetchSecretValue, fetchSecrets } from '../api/client';
@@ -18,7 +13,6 @@ function SecretRow({
   onRemove: (name: string) => void;
   disabled: boolean;
 }) {
-  // 明文只存在本行的局部 state：切走 tab / 卸载即消失，不留全局缓存
   const [value, setValue] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const shown = value !== null;

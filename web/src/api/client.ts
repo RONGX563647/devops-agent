@@ -1,10 +1,3 @@
-/**
- * 观测 API 客户端：只做 fetch + JSON 解析，缓存/轮询交给 TanStack Query。
- *
- * 这个文件同时是 `api/` 的公共出口：传输层在 `http.ts`，评测接口在
- * `openjudge.ts`，调用点统一从 `api/client` 引入，避免改一次分层就动几十个 import。
- */
-
 import type {
   Attachment,
   Breakdown,
@@ -49,7 +42,6 @@ export * from './workspaces';
 export interface RunQuery {
   domain?: string;
   status?: string;
-  /** 工作区视图只取归属该工作区的运行；空/省略 = 全局。 */
   workspace_id?: string;
   limit?: number;
   offset?: number;
@@ -72,7 +64,6 @@ export async function uploadAttachment(file: File): Promise<Attachment> {
   form.append('file', file);
   const resp = await fetch('/api/attachments', { method: 'POST', body: form });
   if (!resp.ok) {
-    // 413 是体积超限：把服务端的原因透出来，比「请求失败」有用得多
     const detail = resp.status === 413 ? '文件超过上传上限' : `上传失败 ${resp.status}`;
     throw new Error(detail);
   }
@@ -125,7 +116,6 @@ export function fetchRunHealth(id: number): Promise<RunHealth> {
   return getJson<RunHealth>(`/api/runs/${id}/health`);
 }
 
-/** 观测接口的工作区参数统一拼装：省略时保持全局口径。 */
 function workspaceQuery(workspaceId?: string | null): string {
   return workspaceId ? `&workspace_id=${encodeURIComponent(workspaceId)}` : '';
 }
@@ -169,11 +159,7 @@ export interface ToolSchema {
   };
 }
 
-/** 按档位取 schema：放开档实际挂了 Write/Edit，写死只读会让 Schema 页签答错。
- *
- * 带 session 时后端会再合并能力域：只有开启且就绪的 MCP 工具才会出现在返回里，
- * 会话页据此展示「这一轮真正挂上的工具」，而不是全量注册表。
- */
+/** 按档位取 schema：放开档实际挂了 Write/Edit，写死只读会让 Schema 页签答错。 */
 export function fetchToolSchemas(profile?: string, session?: string): Promise<ToolSchema[]> {
   const params = new URLSearchParams();
   if (profile) params.set('profile', profile);
@@ -186,7 +172,6 @@ export function fetchToolSchemas(profile?: string, session?: string): Promise<To
 export interface AgentToolContext {
   name: string;
   description: string;
-  /** schema 序列化后的字符数：上下文的大头就在这里。 */
   schema_chars: number;
   tokens: number;
   parameters: Record<string, unknown>;
@@ -194,7 +179,6 @@ export interface AgentToolContext {
 
 /** 本轮对话动手前手里有的东西：系统提示词、工具 schema、前缀指纹。 */
 export interface AgentContext {
-  /** 这一轮实际使用的权限档位；工具集随它变化。 */
   profile: string;
   profile_label: string;
   system_prompt: string;
@@ -203,11 +187,8 @@ export interface AgentContext {
   tools: AgentToolContext[];
   tools_chars: number;
   tools_tokens: number;
-  /** 系统提示 + 工具 schema 的 token 估算：能命中缓存的就是这一段。 */
   prefix_tokens: number;
-  /** 前缀指纹：变了说明这一枪必然从缓存读不到。 */
   prefix_fingerprint: string;
-  /** 档位约束：追加在每次请求的最后一条消息里，不占前缀。 */
   policy_note: string;
   policy_note_tokens: number;
   workdir: string;
@@ -237,7 +218,6 @@ export async function postFeedback(
 export interface PermissionSwitchResult {
   session_id: string;
   permission: string;
-  /** 已热替换当前实例；false 表示没有活跃实例，下一轮才装配。 */
   applied: boolean;
   effective_from: string;
 }
@@ -268,9 +248,6 @@ export function fetchHealth(): Promise<Health> {
 export function fetchSearchToolStatus(): Promise<SearchToolStatus> {
   return getJson<SearchToolStatus>('/api/tools/search');
 }
-
-// --- 模型参数 -----------------------------------------------------------
-
 
 /** 当前生效参数 + 逐项来源。带 session 时把该会话的覆盖一起算进来。 */
 export function fetchModelConfig(session?: string, domain?: string): Promise<ModelConfig> {
@@ -325,9 +302,6 @@ export function clearSessionModelConfig(sessionId: string): Promise<SessionModel
   );
 }
 
-
-// --- 网关与模型目录（SPEC-0018）------------------------------------------
-
 /** 已配置网关清单。响应里只有 host 与 key 指纹，没有 key —— 这一屏常被截屏。 */
 export function fetchProviders(): Promise<ProvidersPayload> {
   return getJson<ProvidersPayload>('/api/providers');
@@ -346,11 +320,7 @@ export function refreshProviderModels(providerId: string): Promise<ProviderModel
   );
 }
 
-/** 单模型能力卡：窗口、输出上限、参数 schema 与逐字段来源。
- *
- * 逐段编码而不是整体 `encodeURIComponent`：模型 id 可能是 `models/gemini-2.5-pro`
- * 或 `anthropic/claude-sonnet-4`，把 `/` 编成 `%2F` 会让后端把它当成一个整体名字。
- */
+/** 单模型能力卡：窗口、输出上限、参数 schema 与逐字段来源。 */
 export function fetchModelCapability(
   providerId: string,
   model: string,
@@ -360,9 +330,6 @@ export function fetchModelCapability(
     `/api/providers/${encodeURIComponent(providerId)}/models/${segments}`,
   );
 }
-
-
-// --- 配置中心（ADR-0005）-------------------------------------------------
 
 /** 域清单 + 存储位置：面板首页用它决定显示「写到哪里」。 */
 export function fetchConfigIndex(): Promise<ConfigIndex> {
@@ -406,8 +373,6 @@ export async function exportConfigYaml(domain: string): Promise<string> {
   return resp.text();
 }
 
-// --- 网关写入口 / 聚合模型 / 草稿预览（SPEC-0022）-------------------------
-
 /** 跨网关模型列表：会话里的选择器只发这一个请求。 */
 export function fetchModels(
   params: { q?: string; provider?: string; refresh?: boolean; limit?: number } = {},
@@ -428,7 +393,6 @@ export function fetchProviderDraft(id: string): Promise<ProviderDraft> {
 
 export interface ProviderWriteBody {
   provider: ProviderDraft;
-  /** 内容摘要：写入前必须与文件当前版本一致，否则 409。 */
   expected_version: string;
   default?: string;
 }

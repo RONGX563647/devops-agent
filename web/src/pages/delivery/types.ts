@@ -1,8 +1,4 @@
-/** 交付控制台的数据模型：字段按 PRD v4.2 §3 的四级模型与状态机构造。
- *
- * 后端 `/api/delivery/*` 尚未实现，本轮先用示例数据把前端做完整；
- * 类型与 PRD 对齐，接口接入时只替换数据来源。
- */
+/** 交付控制台的数据模型：字段按 PRD v4.2 §3 的四级模型与状态机构造。 */
 
 export type EnvName = 'test' | 'prod';
 
@@ -40,7 +36,6 @@ export interface EnvVar {
   key: string;
   value: string;
   source: 'repo' | 'platform';
-  /** 平台覆盖时保留仓库原值，界面标「已覆盖」。 */
   repoValue?: string;
 }
 

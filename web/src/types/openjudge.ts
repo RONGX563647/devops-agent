@@ -1,10 +1,6 @@
 /** OpenJudge 评测 API 的响应类型（与 devops_agent.openjudge.api 对齐）。 */
 
-/**
- * 五种结论。`partial` 与 `unvalidated` 是拆出来的两个新态：
- * 前者说「只测了一部分」，后者说「全测了但质量没证实」——
- * 与 `insufficient`（样本不够）的修复动作完全不同，不能合并成一个词。
- */
+/** 五种结论。`partial` 与 `unvalidated` 是拆出来的两个新态：。 */
 export type OjVerdict =
   | 'pass'
   | 'fail'
@@ -13,24 +9,17 @@ export type OjVerdict =
   | 'insufficient';
 
 export interface OjKpi {
-  /** 结果行数（含多次试验），不等于用例条数。 */
   cases: number;
-  /** 去重后的用例条数；多次试验时 cases > case_count。 */
   case_count?: number;
   runs?: number;
-  /** 每条用例重复次数；1 表示单次试验。 */
   trials?: number;
   passed: number;
   judge_n: number;
   violations: number;
-  /** pass@k（至少过一次）与 pass^k（k 次全过）在 k=1 时相等。 */
   pass_at_k?: number;
   pass_hat_k?: number;
-  /** Wilson 区间；样本为 0 时后端给 null。 */
   ci?: [number, number] | null;
-  /** 规则全过但质量未证实的条数。 */
   unvalidated?: number;
-  /** 终态分布与失败归因，由后端汇总；缺字段的老批次显示「—」。 */
   status_counts?: Record<string, number>;
   rule_failed_cases?: number;
   judge_failed_cases?: number;
@@ -38,7 +27,6 @@ export interface OjKpi {
   pass_rate?: number;
   latency_p95_ms?: number;
   tokens?: Record<string, number>;
-  /** 未配置单价时为 null，配合 cost_note 说明原因，绝不写 0 冒充免费。 */
   cost_usd?: number | null;
   cost_note?: string;
 }
@@ -64,12 +52,10 @@ export interface OjCause {
 }
 
 export interface OjTrackStat {
-  /** 结果行数；多次试验时会大于用例条数。 */
   n: number;
   total?: number;
   passed: number;
   pass_rate: number;
-  /** 只按规则算的通过率：裁判没跑不该被打成规则失败。 */
   rule_pass_rate?: number;
   judge_avg: number | null;
   judge_failed?: number;
@@ -78,7 +64,6 @@ export interface OjTrackStat {
   ci?: [number, number] | null;
   verdict: OjVerdict;
   reasons?: OjTrackReason[];
-  /** 挑战集在此赛道的成绩：失败只影响挑战分，不否决批次。 */
   challenge?: { total: number; passed: number };
 }
 
@@ -88,7 +73,6 @@ export interface OjFailure {
   status: string;
   violations: number;
   failed_checks: string[];
-  /** 归一化后低于门槛的裁判维度；与 failed_checks 分开，归因才可落地。 */
   judge_dims: string[];
   failure_type: string;
   repro: string;
@@ -137,17 +121,14 @@ export interface OjBatchSummary {
   evidence?: OjEvidence;
   stages?: Record<string, OjStageStat>;
   truncated?: OjTruncated;
-  /** 挑战集通过率；没有挑战集用例时为 null。 */
   challenge_score?: number | null;
   case_total?: number;
   kpi: OjKpi;
   tracks: Record<string, OjTrackStat>;
   subjects: Record<string, number>;
   failures: OjFailure[];
-  /** 归因分成规则与裁判两栏：混在一张表里会让「哪种问题多」不可判。 */
   pareto: { rule: { check: string; count: number }[]; judge: { check: string; count: number }[] };
   meta?: Record<string, string>;
-  /** 批次执行时的校准状态；老批次没有该字段，展示为「未知」。 */
   calibration?: OjCalibrationStatus;
 }
 
@@ -194,9 +175,7 @@ export interface OjCaseRow {
   passed: boolean;
   latency_ms: number;
   tokens: Record<string, number>;
-  /** must_pass 一票否决，challenge 只进挑战分；老批次没有该列。 */
   tier?: string;
-  /** 第几次试验（从 0 起）；单次试验时恒为 0。 */
   trial?: number;
 }
 
@@ -327,7 +306,6 @@ export interface OjReviewGate {
   total: number;
   approved: number;
   pending: number;
-  /** 历史批量导入的条数，用于提示「待逐条复核」。 */
   legacy: number;
   pending_ids: string[];
 }
@@ -337,30 +315,23 @@ export interface OjRubricGate {
   name: string;
   version: string;
   sha: string;
-  /** none / missing / draft / frozen。 */
   status: string;
   reviewer: string;
   ready: boolean;
 }
 
-/**
- * 裁判校准状态。`level` 是三档唯一来源：
- * off（无记录，裁判分只展示）/ soft（n≥30 且 ρ≥0.60，可降为 unvalidated）/ hard（可否决）。
- */
+/** 裁判校准状态。`level` 是三档唯一来源：。 */
 export interface OjCalibrationStatus {
   checked: boolean;
-  /** 兼容旧调用：等价于 level === 'hard'。 */
   valid: boolean;
   level?: 'off' | 'soft' | 'hard';
   missing: string[];
   required_n: number;
   required_spearman: number;
-  /** 当前实际达成的样本量与相关性；null 表示连校准记录都没有。 */
   n?: number | null;
   spearman?: number | null;
   soft_n?: number;
   soft_spearman?: number;
-  /** 升到下一档还差什么；`next` 为空串表示已达 hard。 */
   progress?: {
     n: number | null;
     spearman: number | null;
@@ -383,5 +354,3 @@ export interface OjHealth {
   anchors: Record<string, number> | null;
 }
 
-// 题库 / 配置 / 在线运行的类型在 `openjudge-edit`：那一侧是可写面，
-// 改新增用例或改配置时不必读完整的批次结论模型。

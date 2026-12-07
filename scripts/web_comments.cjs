@@ -69,7 +69,19 @@ function scanFile(ts, file) {
     text,
   );
   const hits = [];
+  let templateDepth = 0;
   for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    if (token === ts.SyntaxKind.TemplateHead) {
+      templateDepth += 1;
+      continue;
+    }
+    if (token === ts.SyntaxKind.CloseBraceToken && templateDepth > 0) {
+      const rescanned = scanner.reScanTemplateToken(false);
+      if (rescanned === ts.SyntaxKind.TemplateTail) templateDepth -= 1;
+      if (rescanned === ts.SyntaxKind.TemplateMiddle || rescanned === ts.SyntaxKind.TemplateTail) {
+        continue;
+      }
+    }
     if (
       token !== ts.SyntaxKind.SingleLineCommentTrivia &&
       token !== ts.SyntaxKind.MultiLineCommentTrivia

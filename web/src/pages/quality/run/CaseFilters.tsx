@@ -1,5 +1,3 @@
-/** 用例明细筛选条：赛道/状态/主题/每页条数/只看失败，条件写入 URL。 */
-
 import { TRACK_LABEL } from '../labels';
 import { statusText } from './diagnosis';
 

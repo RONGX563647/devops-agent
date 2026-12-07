@@ -505,20 +505,29 @@ def _session_stats_sql(
     )
 
 
+def _stats_text(row: sqlite3.Row, key: str) -> str:
+    return str(row[key] or "")
+
+
+def _stats_int(row: sqlite3.Row, key: str) -> int:
+    return int(row[key] or 0)
+
+
+def _session_stats_row(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "session_id": str(row["session_id"]),
+        "bound_at": _stats_text(row, "bound_at"),
+        "bound_by": _stats_text(row, "bound_by"),
+        "title": _stats_text(row, "title"),
+        "archived_at": _stats_text(row, "archived_at"),
+        "run_count": _stats_int(row, "run_count"),
+        "failed_count": _stats_int(row, "failed_count"),
+        "last_run_at": _stats_text(row, "last_run_at"),
+    }
+
+
 def _session_rows(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
-    return [
-        {
-            "session_id": str(row["session_id"]),
-            "bound_at": str(row["bound_at"] or ""),
-            "bound_by": str(row["bound_by"] or ""),
-            "title": str(row["title"] or ""),
-            "archived_at": str(row["archived_at"] or ""),
-            "run_count": int(row["run_count"] or 0),
-            "failed_count": int(row["failed_count"] or 0),
-            "last_run_at": str(row["last_run_at"] or ""),
-        }
-        for row in rows
-    ]
+    return [_session_stats_row(row) for row in rows]
 
 
 def list_workspace_session_stats(

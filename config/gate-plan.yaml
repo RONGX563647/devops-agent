@@ -79,6 +79,12 @@ gates:
     local: full
     description: 公开符号 / 导入边 / 碎片文件（ADR-0007）
 
+  - id: maintainability gate
+    argv: [python, scripts/check_maintainability.py]
+    ci: true
+    local: full
+    description: 结构可维护性指数（注释不参与评分）与单类方法数，只允许上升（SPEC-0029）
+
   - id: env read gate
     argv: [python, scripts/check_env_reads.py]
     ci: true

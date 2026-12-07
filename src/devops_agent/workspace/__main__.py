@@ -1,8 +1,3 @@
-"""`python -m devops_agent.workspace` —— 与服务层共用同一组函数，不复制业务逻辑。
-
-输出一律 JSON（便于脚本消费）；错误走 stderr 且退出码非零。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -60,7 +55,6 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI 入口；返回进程退出码。"""
     args = _build_parser().parse_args(argv)
     service = _service()
     try:
@@ -93,7 +87,6 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "archive":
             _print(asdict(service.archive(args.id)))
         elif args.command == "delete":
-            # --keep-memory 是 P2：当前删除工作区即清理工作区 scope 的长期条目
             _print(service.delete(args.id, force=args.force))
     except errors.WorkspaceError as exc:
         print(json.dumps({"error": exc.code, "message": exc.message, **exc.extra}), file=sys.stderr)
@@ -101,5 +94,5 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-if __name__ == "__main__":  # pragma: no cover - CLI 入口
+if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,8 +1,3 @@
-"""记忆管理 API —— 最小面：状态、会话卡片、长期列表、删除。
-
-只读 SQLite；不 import AgentScope。删除同时覆盖中期版本与长期条目。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -19,12 +14,6 @@ router = APIRouter(prefix="/api/memory", tags=["memory"])
 
 
 def _scope_id(scope: str, session_id: str, workspace_id: str = "") -> str:
-    """按 scope 真正分派，规则与运行时同源（`memory.scope.resolve_scope_id`）。
-
-    - session：永远 `session:<id>`；
-    - user：配置了 user_id 才共享，否则退回会话；
-    - workspace：固定 `workspace:<id>`，跨工作区不可见。
-    """
     return resolve_scope_id(load_memory(), session_id, workspace_id, scope=scope)
 
 

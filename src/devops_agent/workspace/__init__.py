@@ -1,8 +1,3 @@
-"""工作区领域（SPEC-0021）—— 一工作区一代码库，共享长期记忆、隔离会话。
-
-本包不 import agentscope，也不反向依赖 gateway：领域与存储可以在无框架环境里单测。
-"""
-
 from devops_agent.workspace.adapters.bindings import (
     execution_for as execution_for,
 )

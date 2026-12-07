@@ -1,11 +1,3 @@
-"""密钥 API —— 元信息、删除，以及一条受控的明文读回通道。
-
-读回的取舍：工具输出里捕获的凭据（source=output）若只进不回，用户就永远
-看不到工具到底读到了什么。因此提供 `GET /api/secrets/{name}/value` 返回明文，
-但每次读回都走 `get()` 记一次 uses 留痕。本服务默认只绑 127.0.0.1、无认证，
-这条通道与「删除」同级——部署到非本机时必须先加认证/网络边界。
-"""
-
 from __future__ import annotations
 
 from fastapi import APIRouter
@@ -17,8 +9,6 @@ router = APIRouter(prefix="/api", tags=["secrets"])
 
 
 class SecretOut(BaseModel):
-    """一条凭据的元信息：名字、提示、来源、使用情况。"""
-
     name: str
     hint: str
     source: str
@@ -32,8 +22,6 @@ class DeleteSecretOut(BaseModel):
 
 
 class SecretValueOut(BaseModel):
-    """一次明文读回：值 + 是否命中。未命中时 value 为空。"""
-
     name: str
     value: str
     found: bool

@@ -1,9 +1,3 @@
-"""记忆评测落库：`oj_memory_*` 专用表（SPEC §11.1）。
-
-与 openjudge 共用同一个 SQLite 文件；读接口在库不可用或表缺失时返回空/None，
-不把「还没跑过」放大成 500。
-"""
-
 from __future__ import annotations
 
 import json
@@ -254,7 +248,6 @@ def _track_map(batch: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def compare(conn: sqlite3.Connection, base_id: int, head_id: int) -> dict[str, Any] | None:
-    """两次批次的逐赛道 delta（TSR 与探针正确率）。"""
     base = get_batch(conn, base_id)
     head = get_batch(conn, head_id)
     if base is None or head is None:

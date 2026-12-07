@@ -1,12 +1,3 @@
-"""OpenJudge 独立存储：批次 / 用例 / Rubric。
-
-与生产库、旧 eval 库**完全分离**：默认落在 `workspace/evals/openjudge.db`
-（已 gitignore）。CLI 写、API 只读；库缺失或不可写时读接口返回空，不抛 500。
-
-为什么不复用 observability 的库：评测批次的生命周期（suite_sha / plan_sha /
-rubric_sha 决定可比性）与生产 run 无关，混表会让「删旧批次」变成高风险操作。
-"""
-
 from __future__ import annotations
 
 import json
@@ -40,7 +31,6 @@ DEFAULT_DB = _REPO_ROOT / "workspace" / "evals" / "openjudge.db"
 
 
 def now_iso() -> str:
-    """UTC ISO 时间戳（秒级足够；批量任务不会在同一秒完成两次）。"""
     return datetime.now(UTC).isoformat()
 
 
@@ -190,7 +180,6 @@ def _rows(conn: sqlite3.Connection, sql: str, args: tuple[Any, ...] = ()) -> lis
 
 
 def _batch_filter(verdict: str, plan_sha: str) -> tuple[str, list[Any]]:
-    """批次过滤条件：列表与计数必须用同一份，否则「共 N 批」和列表对不上。"""
     clauses: list[str] = []
     args: list[Any] = []
     if verdict:
@@ -222,7 +211,6 @@ def list_batches(
 
 
 def count_batches(conn: sqlite3.Connection, *, verdict: str = "", plan_sha: str = "") -> int:
-    """满足条件的真实批次数；分页控件据此算页数，不能用本页条数代替。"""
     where, args = _batch_filter(verdict, plan_sha)
     row = conn.execute(f"SELECT COUNT(*) FROM oj_batches {where}", tuple(args)).fetchone()
     return int(row[0]) if row else 0
@@ -309,7 +297,6 @@ def rubrics(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 
 def compare(conn: sqlite3.Connection, base_id: int, head_id: int) -> dict[str, Any] | None:
-    """两个批次的赛道 delta、MDE、可比性与翻转用例。"""
     base = get_batch(conn, base_id)
     head = get_batch(conn, head_id)
     if base is None or head is None:
@@ -324,10 +311,6 @@ def _passed_rows(conn: sqlite3.Connection, batch_id: int) -> list[dict[str, Any]
 
 
 def health(conn: sqlite3.Connection) -> dict[str, Any]:
-    """最近批次、违例与校准档位；校准这里真算一次，不再写死 None。
-
-    原来 `calibration` 恒为 None，同一页面一边显示「校准有效」一边显示「未知」。
-    """
     calibration = _health_calibration(conn)
     latest = _rows(conn, "SELECT * FROM oj_batches ORDER BY id DESC LIMIT 1")
     if not latest:
@@ -355,10 +338,6 @@ def health(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 def _health_calibration(conn: sqlite3.Connection) -> dict[str, Any] | None:
-    """按当前判分方案与裁判模型算校准档位；算不出来就返回 None（显示「未知」）。
-
-    `settings` 依赖本模块，所以只能函数内导入；模块级导入会成环。
-    """
     from devops_agent.evaluation import settings as settings_lib
 
     try:
@@ -373,11 +352,7 @@ def _health_calibration(conn: sqlite3.Connection) -> dict[str, Any] | None:
         return None
 
 
-# --------------------------------------------------------------------------- 趋势与赛道
-
-
 def series(conn: sqlite3.Connection, *, days: int = 30, limit: int = 200) -> list[dict[str, Any]]:
-    """按批次升序的通过率序列，供质量页折线使用。"""
     cutoff = (datetime.now(UTC) - timedelta(days=max(1, days))).isoformat()
     rows = _rows(
         conn,
@@ -409,7 +384,6 @@ def series(conn: sqlite3.Connection, *, days: int = 30, limit: int = 200) -> lis
 def latest_track_stats(
     conn: sqlite3.Connection, track: str, *, scan: int = 50
 ) -> dict[str, Any] | None:
-    """最近一个包含该赛道的批次统计；没有就返回 None（前端显式显示「尚无批次」）。"""
     rows = _rows(
         conn,
         "SELECT id, finished_at, verdict, summary_json FROM oj_batches ORDER BY id DESC LIMIT ?",
@@ -429,12 +403,6 @@ def latest_track_stats(
 
 
 def machine_samples() -> list[tuple[float, float]]:
-    """最新一批各赛道通过率 × openjudge 权重，供健康分的质量维度。
-
-    评测库属于本模块，`telemetry` 的 domain 不能反向 import；由组合根把这个函数
-    注册进容器（`ports.QualitySamples`）。库缺失、损坏或没有批次都返回空，让健康分
-    退回只用在线 `eval_scores`——一条坏库不应拖垮整个探针。
-    """
     from devops_agent.config import load_health  # noqa: PLC0415 - 配置按需读
 
     weight = load_health().source_weights.get("openjudge", 0.7)

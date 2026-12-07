@@ -1,18 +1,3 @@
-"""模型模块：参数解析（settings）、多网关目录（catalog）与能力视图。
-
-职责（不变量）：
-
-- `settings`：参数优先级与校验的唯一裁判（会话覆盖 > 部署默认 > DB > yaml > env）；
-- `catalog`：注册表/发现/能力合并；通过 `CapabilityLookup` 端口回填 settings；
-- `catalog_view`：给前端/提示词用的能力视图（只读）；
-- `adapters/http.py`：供应商端点，只由组合根挂载。
-
-为什么 catalog 是懒加载：`catalog` 需要 agentscope 的 credential/model 类型，
-而 `settings` 与 `prompt` 必须能在无框架环境使用。包根 eager import catalog 会把
-agentscope 拖进 `devtools.prompt_lint` 的依赖闭包；这里用 PEP 562 `__getattr__`
-按需加载，`from devops_agent.model import ModelParams` 保持零框架。
-"""
-
 from __future__ import annotations
 
 import importlib
@@ -104,7 +89,6 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    """按需加载 catalog / catalog_view 的符号或子模块（避免把框架拖进纯参数层）。"""
     for module_name in _LAZY_MODULES:
         if name == module_name.rsplit(".", 1)[-1]:
             module = importlib.import_module(module_name)

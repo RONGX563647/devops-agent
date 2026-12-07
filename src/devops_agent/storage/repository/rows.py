@@ -1,5 +1,3 @@
-"""数据库行到数据对象的转换。"""
-
 from __future__ import annotations
 
 import sqlite3
@@ -35,7 +33,6 @@ def _run_from_row(row: sqlite3.Row) -> RunRecord:
         work_ms=row["work_ms"] or 0,
         wall_ms=row["wall_ms"] or 0,
         error=row["error"] or "",
-        # 老记录补列后是空串：读出来表示「未记录」，不假装是默认参数
         model_params=row["model_params"] or "",
         web_access=row["web_access"] or "",
         workspace_id=row["workspace_id"] or "",

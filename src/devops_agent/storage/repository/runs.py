@@ -1,5 +1,3 @@
-"""运行记录（runs）的读写、筛选与聚合。"""
-
 from __future__ import annotations
 
 import sqlite3
@@ -10,10 +8,6 @@ from .rows import _run_from_row
 
 
 def create_run(conn: sqlite3.Connection, run: RunRecord) -> int:
-    """插入一条运行记录，返回 id。
-
-    幂等：若 request_id 非空且已存在，返回已有 id，不重复插入（防前端重试）。
-    """
     if run.request_id:
         existing = conn.execute(
             "SELECT id FROM runs WHERE request_id=?", (run.request_id,)
@@ -53,7 +47,7 @@ def create_run(conn: sqlite3.Connection, run: RunRecord) -> int:
             run.error,
         ),
     )
-    assert cur.lastrowid is not None  # INSERT 成功时 sqlite3 保证有 lastrowid
+    assert cur.lastrowid is not None
     return int(cur.lastrowid)
 
 
@@ -75,7 +69,6 @@ def finish_run(
     wall_ms: int = 0,
     error: str = "",
 ) -> None:
-    """运行结束时回填结果与聚合指标（含 token 分拆、缓存命中与双口径耗时）。"""
     conn.execute(
         """UPDATE runs SET status=?, output=?, ended_at=?, duration_ms=?,
            total_tokens=?, health_score=?, input_tokens=?, output_tokens=?,
@@ -104,15 +97,6 @@ def finish_run(
 def reap_orphan_runs(
     conn: sqlite3.Connection, *, started_before: str, ended_at: str, reason: str
 ) -> int:
-    """把「上次进程没来得及收尾」的 running 行改成 failed，返回改动条数。
-
-    进程被杀（`uvicorn --reload`、Ctrl-C、崩溃）时 `finally` 里的 `finish()` 不保证
-    跑到，这些行会永远停在 `running`：失败率被算低、前端一直显示「进行中」，而且
-    没有 `ended_at` 的样本会污染耗时统计。
-
-    只碰 `started_at` 早于阈值的行：同一进程里仍在跑的长轮次、以及多 worker 共享
-    同一个库时其他进程正在写的 run 都不能被误伤。
-    """
     cur = conn.execute(
         """UPDATE runs
               SET status='failed',
@@ -130,16 +114,10 @@ def reap_orphan_runs(
 
 
 def set_run_web_access(conn: sqlite3.Connection, run_id: int, payload: str) -> None:
-    """写入本轮网络获取决策（JSON）。
-
-    单独一条 UPDATE 而不是塞进 finish_run：决策在 finish 之前就确定了，
-    而 finish 的 SQL 已经被多处断言钉住，改它只会扩大回归面。
-    """
     conn.execute("UPDATE runs SET web_access=? WHERE id=?", (payload, run_id))
 
 
 def get_run(conn: sqlite3.Connection, run_id: int) -> RunRecord | None:
-    """按 id 取运行记录，不存在返回 None。"""
     row = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
     return _run_from_row(row) if row is not None else None
 
@@ -147,7 +125,6 @@ def get_run(conn: sqlite3.Connection, run_id: int) -> RunRecord | None:
 def list_runs(
     conn: sqlite3.Connection, limit: int = 50, workspace_id: str | None = None
 ) -> list[RunRecord]:
-    """按开始时间倒序列出运行记录；给了工作区就只取该工作区的运行。"""
     where, params = _run_filters(None, None, None, None, workspace_id)
     rows = conn.execute(
         "SELECT * FROM runs" + where + " ORDER BY started_at DESC, id DESC LIMIT ?",
@@ -157,7 +134,6 @@ def list_runs(
 
 
 def delete_run(conn: sqlite3.Connection, run_id: int) -> bool:
-    """删除一条运行及其关联数据，返回是否命中。"""
     cur = conn.execute("DELETE FROM runs WHERE id=?", (run_id,))
     return cur.rowcount > 0
 
@@ -169,7 +145,6 @@ def _run_filters(
     until: str | None,
     workspace_id: str | None = None,
 ) -> tuple[str, list[object]]:
-    """构造 runs 筛选 WHERE 子句与参数（参数化，防注入）。"""
     clauses: list[str] = []
     params: list[object] = []
     if domain:
@@ -202,7 +177,6 @@ def query_runs(
     limit: int = 50,
     offset: int = 0,
 ) -> list[RunRecord]:
-    """按条件筛选运行记录，倒序分页。"""
     where, params = _run_filters(domain, status, since, until, workspace_id)
     rows = conn.execute(
         "SELECT * FROM runs" + where + " ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?",
@@ -220,17 +194,12 @@ def count_runs(
     until: str | None = None,
     workspace_id: str | None = None,
 ) -> int:
-    """按条件统计运行记录数（配合 query_runs 做分页）。"""
     where, params = _run_filters(domain, status, since, until, workspace_id)
     row = conn.execute("SELECT COUNT(*) AS n FROM runs" + where, params).fetchone()
     return int(row["n"])
 
 
 def summary_rows(conn: sqlite3.Connection, workspace_id: str | None = None) -> list[RunRecord]:
-    """取出 run 的指标字段供聚合（不含 input/output 大文本）。
-
-    工作区过滤落在 SQL 里：指标面板按工作区切换时，不能先全量读进内存再筛。
-    """
     where, params = _run_filters(None, None, None, None, workspace_id)
     rows = conn.execute(
         """SELECT id, session_id, domain, status, started_at, ended_at, duration_ms,

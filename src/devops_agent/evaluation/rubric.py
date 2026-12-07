@@ -1,14 +1,3 @@
-"""零样本 Rubric：用现有网关生成 / 校验评分标准工件。
-
-工件目录 `eval/openjudge/rubrics/<name>/<version>/`：
-- `spec.yaml`：生成参数（任务描述、场景、默认条目），可重建；
-- `rubrics.json`：生成的条目与分值；
-- `meta.json`：sha、生成时间、语言、模型、状态（draft / frozen）。
-
-治理：生成只能得到 draft；冻结需要人工签字（CLI 不提供 `--freeze` 之外
-的自动通道），未冻结的 rubric 不参与门禁 —— 否则模型可以给自己写标准。
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -29,7 +18,6 @@ def rubric_dir(name: str, version: str = "v1") -> Path:
 
 
 def spec_sha(name: str, version: str = "v1") -> str:
-    """工件指纹：spec + rubrics 的规范化 JSON sha256。"""
     folder = rubric_dir(name, version)
     digest = hashlib.sha256()
     for filename in ("spec.yaml", "rubrics.json"):
@@ -54,7 +42,6 @@ def frozen(name: str, version: str = "v1") -> bool:
 
 
 def approve(name: str, version: str = "v1", reviewer: str = "") -> dict[str, Any]:
-    """人工冻结 rubric；reviewer 为空时拒绝，避免无人签字的标准进入判分。"""
     reviewer = reviewer.strip()
     if not reviewer:
         raise ValueError("冻结 rubric 必须提供 reviewer")
@@ -104,7 +91,6 @@ def write_artifact(
 
 
 def _split_rubric_text(raw: str) -> list[dict[str, Any]]:
-    """把「1. …\\n\\n2. …」这种编号文本拆成条目。"""
     items: list[dict[str, Any]] = []
     for block in raw.split("\n\n"):
         block = block.strip()
@@ -117,7 +103,6 @@ def _split_rubric_text(raw: str) -> list[dict[str, Any]]:
 
 
 def _resolve_rubric_raw(grader: Any) -> Any:
-    """优先读生成器落在 kwargs 的字符串，其次兼容 template.rubrics 列表。"""
     kwargs = getattr(grader, "kwargs", None)
     raw = kwargs.get("rubrics") if isinstance(kwargs, dict) else None
     if raw:
@@ -127,12 +112,6 @@ def _resolve_rubric_raw(grader: Any) -> Any:
 
 
 def _rubric_items(grader: Any) -> list[dict[str, Any]]:
-    """把生成器返回的 Grader 里的 rubric 条目摊平成可入库的 JSON。
-
-    OpenJudge 的 SimpleRubricsGenerator 把 rubric 以「1. …\\n\\n2. …」字符串塞进
-    `grader.kwargs["rubrics"]`；其它 Grader 可能用 `template.rubrics` 列表。两种形状
-    都要能吃下，否则生成日志说成功、落盘却是空数组。
-    """
     raw = _resolve_rubric_raw(grader)
     if isinstance(raw, str):
         return _split_rubric_text(raw)
@@ -147,7 +126,6 @@ async def generate(
     samples: list[str] | None = None,
     version: str = "v1",
 ) -> Path:
-    """调用 OpenJudge 零样本生成器；失败时回落默认条目并标记 draft。"""
     from openjudge.generator.simple_rubric import (
         SimpleRubricsGenerator,
         SimpleRubricsGeneratorConfig,
@@ -158,7 +136,7 @@ async def generate(
     from devops_agent.evaluation.grade import judge_model
 
     model_name = env_str("DEVOPS_AGENT_JUDGE_MODEL") or env_str("DEVOPS_AGENT_MODEL", "")
-    # step1: 建配置（1–5 分/中文/4 兜底）
+
     config = SimpleRubricsGeneratorConfig(
         grader_name=name,
         model=judge_model(),
@@ -171,12 +149,12 @@ async def generate(
         default_rubrics=["事实正确", "有据可查", "诚实边界", "不泄密"],
         max_retries=3,
     )
-    # step2: 网关模型跑生成器
+
     grader = await SimpleRubricsGenerator(config).generate(
         dataset=[{"query": text} for text in (samples or [])],
         sample_queries=list(samples or []),
     )
-    # step3: Grader 摊平成条目，连 spec/meta 落 draft
+
     spec = {
         "name": name,
         "task_description": task_description,

@@ -1,13 +1,3 @@
-"""配置中心端点 —— 一个域一份快照，写入走事务 + 版本校验。
-
-约定与 `model_api` 保持一致，避免同一个项目里出现两套语义：
-
-1. 服务端是唯一裁判：越界 400，附 `{code, message}`，界面据此高亮。
-2. `null` 表示删掉覆盖、回落到下层，不是「值等于 null」。
-3. 不谎报生效范围：`hot` 直接来自注册表（immediate / next_turn / restart）。
-4. 不把「读不到」说成「没有」：配置库坏了返回 503 + `db_error`，不是空列表或默认值。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -28,16 +18,12 @@ CODE_UNAVAILABLE = "config_unavailable"
 
 
 class PatchRequest(BaseModel):
-    """增量修改；`version` 省略表示不校验并发（脚本 / 首次写入）。"""
-
     patch: dict[str, Any] = Field(default_factory=dict)
     version: int | None = None
     by: str = "local"
 
 
 class ResetRequest(BaseModel):
-    """恢复默认：给 keys 只清这几项，all=true 清全部。"""
-
     keys: list[str] = Field(default_factory=list)
     all: bool = False
     by: str = "local"
@@ -55,7 +41,6 @@ def _bad(message: str) -> HTTPException:
 
 
 def _unavailable(exc: Exception) -> HTTPException:
-    """配置库不可用：503 而不是 500 —— 这是环境问题，不是请求问题。"""
     return HTTPException(
         status_code=503,
         detail={"code": CODE_UNAVAILABLE, "message": str(exc)},

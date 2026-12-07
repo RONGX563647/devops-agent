@@ -1,10 +1,3 @@
-"""会话级能力管理工具（SPEC-0025）—— 只在内置技能生效时装配。
-
-工具是模型与 `CapabilityService` 之间的窄接口：列表、按会话启停、从链接安装。
-写操作只在 workspace / execute / unrestricted 档位注册；只读档只保留查询。
-能力域本身不 import agentscope，包装层留在 tooling。
-"""
-
 from __future__ import annotations
 
 import json
@@ -146,7 +139,6 @@ def build_capability_manager_tools(
     session_id: str,
     profile: str,
 ) -> list[ToolBase]:
-    """按档位生成管理工具；只读档不注册写操作。"""
     tools: list[ToolBase] = [_list_tool(service, session_id)]
     if profile in _WRITE_PROFILES:
         tools.append(_toggle_tool(service, session_id))

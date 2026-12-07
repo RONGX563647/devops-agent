@@ -1,8 +1,3 @@
-"""记忆仓储 —— 中期版本表与长期条目的唯一读写入口。
-
-与 observability 其余仓储同一约束：只用 stdlib sqlite3，上层不写 SQL。
-"""
-
 from __future__ import annotations
 
 import json
@@ -64,12 +59,6 @@ def save_memory_version(
     ttl_days: int,
     max_versions: int,
 ) -> dict[str, Any]:
-    """写入一条中期版本并原子切换 active；返回落库后的记录。
-
-    1) 新版本先以 is_active=0 插入；
-    2) 旧 active 置 0，新版本置 1（同一事务）；
-    3) 超出 max_versions 的最旧版本删除。
-    """
     created_at = _now().isoformat()
     expires = _expires_at(ttl_days)
     cur = conn.execute(
@@ -111,7 +100,6 @@ def save_memory_version(
 
 
 def active_memory(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] | None:
-    """当前 active 版本；过期或不存在返回 None。"""
     row = conn.execute(
         """SELECT * FROM session_memories
            WHERE session_id=? AND is_active=1 AND (expires_at IS NULL OR expires_at>?)""",
@@ -121,7 +109,6 @@ def active_memory(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] |
 
 
 def latest_version(conn: sqlite3.Connection, session_id: str) -> int:
-    """该会话已有的最大版本号；无记录为 0。"""
     row = conn.execute(
         "SELECT MAX(version) AS v FROM session_memories WHERE session_id=?", (session_id,)
     ).fetchone()
@@ -147,9 +134,6 @@ def delete_memory_version(conn: sqlite3.Connection, memory_id: int) -> bool:
 def delete_session_memories(conn: sqlite3.Connection, session_id: str) -> int:
     cur = conn.execute("DELETE FROM session_memories WHERE session_id=?", (session_id,))
     return int(cur.rowcount)
-
-
-# --- 长期 -----------------------------------------------------------------
 
 
 def _long_row(row: sqlite3.Row) -> dict[str, Any]:
@@ -180,14 +164,6 @@ def save_long_term(
     max_entries: int,
     norm_text: str = "",
 ) -> dict[str, Any]:
-    """按 `norm_text` 去重写入；返回 stored / deduped / id / hits。
-
-    去重键从 `text` 换成归一化文本是 SPEC-0016 §8.4 的核心：旧实现比的是整段原文，
-    两次不同措辞说同一件事会各存一行，条目只增不减，检索被同义条目稀释。
-
-    `hits` 从 1 起算：它是「这条事实被强调过几次」而不是「被读过几次」——
-    首次写入就算一次，之后每次同义命中、每次检索命中各加一（SPEC-0016 A33）。
-    """
     normalized = norm_text or text
     existing = conn.execute(
         """SELECT id, hits, text FROM long_term_memories
@@ -197,7 +173,7 @@ def save_long_term(
     ).fetchone()
     if existing is not None:
         now = _now().isoformat()
-        # 保留更长的正文：归一化相同说明是同一件事，信息量大的那份不该被短的盖掉
+
         keep = text if len(text) >= len(str(existing["text"])) else str(existing["text"])
         conn.execute(
             """UPDATE long_term_memories
@@ -227,11 +203,6 @@ def save_long_term(
 def merge_long_term(
     conn: sqlite3.Connection, memory_id: int, *, text: str, norm_text: str, kind: str
 ) -> dict[str, Any]:
-    """同义条目合并：保留更长的正文、累加命中数并刷新最近使用时间。
-
-    不新增行的理由是「一条事实应该只有一个条目」：两条 3-gram 相似度 0.85 的记忆
-    同时在库里，注入时会被当成两条独立事实，权重翻倍且互相重复。
-    """
     now = _now().isoformat()
     conn.execute(
         """UPDATE long_term_memories
@@ -247,7 +218,6 @@ def merge_long_term(
 
 
 def touch_long_term(conn: sqlite3.Connection, memory_ids: list[int]) -> None:
-    """检索命中即强化：`hits` 与 `last_hit_at` 决定淘汰顺序（越久未用越先淘汰）。"""
     if not memory_ids:
         return
     now = _now().isoformat()
@@ -258,7 +228,6 @@ def touch_long_term(conn: sqlite3.Connection, memory_ids: list[int]) -> None:
 
 
 def _prune_long_term(conn: sqlite3.Connection, scope: str, scope_id: str, max_entries: int) -> None:
-    """按最近使用淘汰，而不是按创建时间：常用的旧条目不该被新噪声挤掉。"""
     conn.execute(
         """DELETE FROM long_term_memories WHERE scope=? AND scope_id=? AND id NOT IN (
                SELECT id FROM long_term_memories WHERE scope=? AND scope_id=?
@@ -277,12 +246,6 @@ def list_long_term(
     all_entries: bool = False,
     max_entries: int = 200,
 ) -> list[dict[str, Any]]:
-    """列长期条目；`all_entries=True` 时取满 `max_entries`（检索用）。
-
-    E-1 的根因就是这里：检索曾经传 `limit=max(top_k*20, 50)`，而 SQL 是
-    `ORDER BY id DESC LIMIT`，第 51 条以后永远召回不到 —— `max_entries=200`
-    里 75% 是死数据。检索必须全量取，分页接口才用 limit/offset。
-    """
     cap = max(1, max_entries) if all_entries else max(1, limit)
     rows = conn.execute(
         """SELECT * FROM long_term_memories
@@ -303,12 +266,6 @@ def count_long_term(conn: sqlite3.Connection, scope: str, scope_id: str) -> int:
 
 
 def store_counts(conn: sqlite3.Connection) -> dict[str, int]:
-    """全库两层条目数（跨作用域，含过期行）。
-
-    回答的是「长期层到底有没有内容」—— 只看开关与后端名（`/api/memory/status`
-    原来只有这些）无法区分「配好了但一条没写」与「写进去又被清掉」。过期行也
-    计入：它们还在表里，读的人要能看见「表里有 16 条，其中 3 条已过期」。
-    """
     return {
         "episodic": int(conn.execute("SELECT COUNT(*) FROM session_memories").fetchone()[0]),
         "long_term": int(conn.execute("SELECT COUNT(*) FROM long_term_memories").fetchone()[0]),
@@ -316,7 +273,6 @@ def store_counts(conn: sqlite3.Connection) -> dict[str, int]:
 
 
 def list_all_long_term(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """列出全部长期条目（跨作用域，含过期行）；只给清理/迁移这类全库操作使用。"""
     rows = conn.execute("SELECT * FROM long_term_memories ORDER BY id").fetchall()
     return [_long_row(row) for row in rows]
 
@@ -324,7 +280,6 @@ def list_all_long_term(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 def update_long_term_text(
     conn: sqlite3.Connection, memory_id: int, *, text: str, norm_text: str
 ) -> bool:
-    """只改正文与归一化键（清理历史噪音用）；不动 hits / 作用域 / TTL。"""
     cur = conn.execute(
         "UPDATE long_term_memories SET text=?, norm_text=? WHERE id=?",
         (text, norm_text, memory_id),
@@ -338,11 +293,6 @@ def delete_long_term(conn: sqlite3.Connection, memory_id: int) -> bool:
 
 
 def delete_long_term_scope(conn: sqlite3.Connection, scope: str, scope_id: str) -> int:
-    """删除某个作用域下的全部长期条目，返回删除条数。
-
-    删除工作区时默认清理 `scope='workspace'` 的条目（SPEC-0021 §8）；
-    归档保留，因此只有显式删除会调用这里。
-    """
     cur = conn.execute(
         "DELETE FROM long_term_memories WHERE scope=? AND scope_id=?", (scope, scope_id)
     )
@@ -350,7 +300,6 @@ def delete_long_term_scope(conn: sqlite3.Connection, scope: str, scope_id: str) 
 
 
 def delete_expired(conn: sqlite3.Connection) -> None:
-    """清理两层过期条目；会话删除时由调用方级联。"""
     now = _now().isoformat()
     conn.execute(
         "DELETE FROM session_memories WHERE expires_at IS NOT NULL AND expires_at<=?", (now,)

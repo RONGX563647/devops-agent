@@ -1,15 +1,3 @@
-"""SQLite 仓储 —— 可观测性数据的唯一读写入口（拆分为子模块后的门面）。
-
-设计约束（ADR-0001）：
-- 只用 stdlib sqlite3，零新依赖；
-- 上层经 repository 函数访问，业务代码不直接写 SQL；
-- 数据库路径由 DEVOPS_AGENT_DB_PATH 覆盖，默认落在已 gitignore 的 workspace/；
-- 表间外键 ON DELETE CASCADE，保证删除 run 时 spans / eval_scores 一并清理。
-
-本模块保持原有公共 API 不变：`from devops_agent.storage import repository`
-得到的仍是完整的读写入口，`repository.connect` 等名字逐个可用。
-"""
-
 from __future__ import annotations
 
 import json

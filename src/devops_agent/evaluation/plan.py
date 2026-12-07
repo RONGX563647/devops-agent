@@ -1,9 +1,3 @@
-"""判分方案（plan.yaml）的加载与指纹：裁判哪些维度、各占多少权重。
-
-拆成独立模块，是因为它被 grade（执行）、report（口径）、
-rubric_gate（引用）三处共用，而 grade 本身已经足够长。
-"""
-
 from __future__ import annotations
 
 import json
@@ -16,7 +10,7 @@ PLAN_PATH = Path(__file__).resolve().parents[3] / "eval" / "openjudge" / "plan.y
 
 
 class ConfigError(RuntimeError):
-    """判分环境不完整（缺模型凭据 / 未装 py-openjudge）。"""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +34,6 @@ class Plan:
 
 
 def load_plan(path: Path | None = None) -> Plan:
-    """读 plan.yaml；权重和必须为 1（否则「归一化总分」不可比）。"""
     target = path or PLAN_PATH
     raw = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
     judges: dict[str, JudgeSpec] = {}

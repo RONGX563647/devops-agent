@@ -1,13 +1,3 @@
-"""记忆表门面 —— episodic / long-term / status 的唯一持久化入口。
-
-记忆模块拥有 `session_memories` / `long_term_memories` / `memory_observations`。
-此前四五个文件各自 `repo.connect()`，表归属虽对，但「一个模块一个 Store」的边界
-不存在：换库路径、加事务或改表要改一圈。这里把连接与 init_db 收口到一处。
-
-`long_term.py` 的「读全量 → 相似合并 → 写回」需要同一事务，暂时仍直接使用
-repository；目标是后续把这段也收进 Store，当前 `max_repository_files` 允许 2。
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -19,8 +9,6 @@ from devops_agent.storage import repository as repo
 
 
 class MemoryStore:
-    """记忆表的读写门面；每个方法开短连接（sqlite3 线程归属要求）。"""
-
     def __init__(self, db_path: Path | None = None) -> None:
         self._db_path = db_path
 
@@ -103,12 +91,10 @@ class MemoryStore:
             return repo.count_long_term(conn, scope, scope_id)
 
     def list_all_long_term(self) -> list[dict[str, Any]]:
-        """全库长期条目（跨作用域）：只给清理/迁移使用。"""
         with self._conn() as conn:
             return repo.list_all_long_term(conn)
 
     def update_long_term_text(self, memory_id: int, *, text: str, norm_text: str) -> bool:
-        """只改正文与归一化键（清理历史噪音用）。"""
         with self._conn() as conn:
             return repo.update_long_term_text(conn, memory_id, text=text, norm_text=norm_text)
 

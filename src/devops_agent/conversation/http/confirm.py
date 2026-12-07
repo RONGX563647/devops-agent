@@ -1,11 +1,3 @@
-"""挂起查询与确认续跑 —— 只做 HTTP 契约映射与幂等。
-
-1. **客户端不回传命令原文**：只给 `tool_call_id + confirmed + scope`，原文以
-   `runs.pending_json` 为权威，否则等于允许客户端改写将要执行的命令；
-2. **幂等靠条件 UPDATE**：把 `parked` 从 1 翻成 0 的那个请求才能继续 —— 双击
-   「允许一次」、两个标签页同时确认都只执行一次。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -43,11 +35,6 @@ router = APIRouter()
 
 
 def _pending_or_4xx(store: PendingRunStore, run_id: int, session_id: str) -> PendingRun:
-    """读挂起记录并做归属 / 状态 / 过期三项校验。
-
-    三项都必须查，且顺序固定：不存在(404) → 不是你的(403) → 已结清/已过期(409)。
-    先查归属是为了不泄露「这条 run 存在」这个事实。
-    """
     row = store.load(run_id)
     if row is None:
         raise http_error(ErrorCode.RUN_NOT_FOUND)
@@ -61,7 +48,6 @@ def _pending_or_4xx(store: PendingRunStore, run_id: int, session_id: str) -> Pen
 
 
 def _profile_for_run(row: PendingRun) -> PermissionProfile:
-    """按 run 落库的档位重建运行时；老记录没有档位则用部署默认档。"""
     try:
         return resolve(row.permission or None)
     except UnknownProfile:
@@ -96,27 +82,27 @@ async def confirm_run(run_id: int, req: ConfirmRequest, request: Request) -> Str
     6) 幂等解挂：条件 UPDATE 失败说明别人已经确认过，409；
     7) 拿锁并接管记录器，把帧流交给 run.resume_turn。
     """
-    # 1) 前置校验
+
     store = pending_store_of(request)
     row = _pending_or_4xx(store, run_id, req.session_id)
-    # 2) 档位：确认卡上切过档就以当前请求为准，不再锁死发起轮
+
     profile = _profile_or_4xx(req, row)
-    # 3) 决策
+
     decisions = parse_decisions([item.model_dump() for item in req.results])
     if not decisions:
         raise http_error(ErrorCode.EMPTY_RESULTS)
-    # 4) 会话实例 + 并发判定（工作区按绑定恢复，挂起的会话被回收后也不丢执行目录）
+
     registry = registry_of(request)
     workspace = resolve_workspace(request, req.session_id, None)
     execution = await execution_for(request, workspace, req.session_id)
     entry = _entry_for(req, registry, profile, workspace, execution)
-    # 5) 运行时能力：没有 resume 就不能续跑，早失败好过在流里空转
+
     if not RuntimePort(entry.runtime).resumable:
         raise http_error(ErrorCode.RUNTIME_NOT_RESUMABLE)
-    # 6) 解挂（幂等）：失败即说明已被别的请求确认或已过期
+
     if not store.resolve(run_id, now=utc_now()):
         raise http_error(ErrorCode.ALREADY_RESOLVED)
-    # 7) 接管同一个 run：沿用 started_at / seq / token 累计，续跑不新开记录
+
     settings = settings_of(request)
     lease = await hold(
         registry,
@@ -140,7 +126,6 @@ async def confirm_run(run_id: int, req: ConfirmRequest, request: Request) -> Str
 
 
 def _profile_or_4xx(req: ConfirmRequest, row: PendingRun) -> PermissionProfile:
-    """挂起中切档：请求里的档位优先，且仍然要过白名单（不能靠这个端点提权）。"""
     if not req.permission:
         return _profile_for_run(row)
     return profile_or_403(req.permission)
@@ -153,11 +138,6 @@ def _entry_for(
     workspace: object | None = None,
     execution: object | None = None,
 ) -> SessionEntry:
-    """取会话实例：切档必须原地热替换，不能走 acquire 重建。
-
-    `acquire()` 的语义是「按这次请求的档位拿到实例」，档位不同就重建 —— 重建会把
-    挂起中的 tool_call 换成新实例上的空状态，确认时找不到它。
-    """
     if req.permission:
         entry, _applied = registry.switch(
             req.session_id, profile, workspace=workspace, execution=execution

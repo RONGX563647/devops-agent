@@ -1,13 +1,3 @@
-"""跨网关模型聚合（SPEC-0022 §5.2）：会话里只选模型，不选网关。
-
-三条刻意的取舍：
-
-1. **逐网关并发 + 单项 3s 超时**：一个网关挂了不该让整张列表转圈。
-2. **全部失败才 503**：空数组会被读成「没有模型」，与「读不到」必须分开 ——
-   沿用 `/api/providers` 的 `providers_invalid` 立场。
-3. **缓存优先**：只有 `refresh=true` 才绕过缓存；打开选择器不等于打一遍上游。
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +7,6 @@ from typing import Any
 from devops_agent.model.catalog.catalog import Catalog
 from devops_agent.model.catalog.schema import ProviderError, ProviderSpec
 
-#: 单个网关的等待上限：界面最多等 3 秒，超时按不可用记。
 TIMEOUT_SECONDS = 3.0
 
 DEFAULT_LIMIT = 300
@@ -25,11 +14,10 @@ MAX_LIMIT = 500
 
 
 class AggregateUnavailable(RuntimeError):
-    """所有网关都没取到列表：调用方回 503，而不是一个空数组。"""
+    pass
 
 
 def _capabilities(row: dict[str, Any]) -> list[str]:
-    """把网关声明的模态翻译成能力标签（前端只用来做小徽标）。"""
     caps = ["chat"]
     inputs = row.get("input_types") or []
     if any("image" in str(item) for item in inputs):
@@ -66,7 +54,6 @@ def _provider_row(
 
 
 async def _one(catalog: Catalog, provider_id: str, refresh: bool) -> dict[str, Any]:
-    """取一个网关的全部候选。`limit=0` 表示不分页 —— 聚合后再统一截。"""
     async with asyncio.timeout(TIMEOUT_SECONDS):
         if refresh:
             return await catalog.refresh(provider_id)
@@ -78,7 +65,6 @@ def _failed(row: dict[str, Any]) -> bool:
 
 
 def _wanted(catalog: Catalog, provider: str) -> list[ProviderSpec]:
-    """要查的网关：不指定就是全部；指定了不存在的 id 直接 400，不静默回空。"""
     registry = catalog.registry
     specs = [spec for spec in registry.providers if not provider or spec.id == provider]
     if provider and not specs:
@@ -89,7 +75,6 @@ def _wanted(catalog: Catalog, provider: str) -> list[ProviderSpec]:
 def _merge(
     specs: list[ProviderSpec], results: list[Any]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """把并发结果摊成「模型清单 + 每网关状态」。单项异常只记状态。"""
     items: list[dict[str, Any]] = []
     providers: list[dict[str, Any]] = []
     for spec, result in zip(specs, results, strict=False):
@@ -118,7 +103,6 @@ async def aggregate(
     limit: int = DEFAULT_LIMIT,
     refresh: bool = False,
 ) -> dict[str, Any]:
-    """跨网关模型列表 + 每个网关的状态 + 当前默认选择。"""
     specs = _wanted(catalog, provider)
     started = time.perf_counter()
     results = await asyncio.gather(
@@ -139,7 +123,6 @@ async def aggregate(
         "providers": providers,
         "default": {"provider": catalog.registry.default_id, "model": ""},
         "truncated": len(items) > cap,
-        # 只用于日志/观测：前端不依赖它
         "elapsed_ms": int((time.perf_counter() - started) * 1000),
     }
 

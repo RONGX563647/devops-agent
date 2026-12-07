@@ -1,15 +1,3 @@
-"""OpenJudge 的可写接口：评测配置（模型）与用例增删改。
-
-与 `api.py` 分开的理由：那边全是「读批次、起任务」，这边是「改配置、改题库」。
-两类操作的失败处理完全不同 —— 读接口坏就返回空，写接口必须 422 且**什么都不落盘**。
-
-三条约定：
-
-- 写用例只碰 `workspace/openjudge/cases/`（覆盖层），永远不改 git 里的题库文件；
-- 结构非法的用例在解析阶段就被拒，不会出现「跑起来才发现少字段」；
-- 配置改动只落 `oj_settings`，不动 `settings['model_config']`（日常对话的模型）。
-"""
-
 from __future__ import annotations
 
 from typing import Annotated, Any
@@ -33,7 +21,6 @@ CaseId = Annotated[str, PathParam(pattern=r"^[A-Za-z0-9._-]{1,64}$")]
 
 
 def _limits() -> dict[str, Any]:
-    """前端画控件用的边界值；不在这里再写死一份。"""
     return {
         "max_concurrency": service.MAX_CONCURRENCY,
         "min_timeout": settings.MIN_TIMEOUT,
@@ -118,7 +105,6 @@ def delete_case(case_id: CaseId) -> dict[str, Any]:
 
 
 def _original_case_id(batch_id: int, case_row_id: int) -> str:
-    """批次行 → 原用例 id；不属于该批次的行一律当不存在。"""
     with store.connect() as conn:
         store.init_db(conn)
         row = store.get_case(conn, case_row_id)
@@ -134,7 +120,6 @@ def _draft_fields(
     payload: dict[str, Any],
     clean: dict[str, Any],
 ) -> dict[str, Any]:
-    """回流出来的条目一律草稿态：人工确认之前不进必过集。"""
     return {
         "id": new_id,
         "provenance": f"from-batch#{batch_id}:{original}",

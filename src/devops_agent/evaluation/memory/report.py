@@ -1,8 +1,3 @@
-"""批次汇总：把 CaseRun 组织成前端契约（SPEC §11.2/§11.3）。
-
-结论、逐赛道指标、增益、红线、代价、失败清单一次算清；报告层不再二次加工。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -92,7 +87,6 @@ def summarize(
     plan_sha: str,
     config_shas: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """生成批次 summary_json；结构即 API 契约。"""
     must_pass = [run for run in runs if run.tier == "must_pass"]
     regression = [run for run in runs if run.tier != "must_pass"]
     tracks, gains = _tracks_and_gains(must_pass, plan)

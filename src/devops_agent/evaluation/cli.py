@@ -1,12 +1,3 @@
-"""OpenJudge CLI：validate / run / grade / compare / rubric。
-
-`run` 是唯一会驱动真实模型的入口；`grade` 只读轨迹重判，换 plan/rubric 不重跑。
-PR 门禁用 `run --no-judge --offline-only`（只跑输入管线与确定性断言），
-夜间用完整批次。
-
-执行本身在 `run.execute`（与在线评测共用），这里只负责参数解析与退出码。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -28,7 +19,6 @@ from devops_agent.evaluation import (
 )
 from devops_agent.evaluation.trace import load_traces
 
-#: `build_parser` 里的子命令变量叫 run，会遮蔽模块，先把边界值固定下来。
 MAX_TRIALS = run.MAX_TRIALS
 
 DEFAULT_BASELINE = casestore.REPO_CASES.parent / "coverage.json"
@@ -43,17 +33,11 @@ def _case_paths(target: str) -> list[Path]:
 
 
 def _load(target: str | None, case_id: str = "", tracks: str = "") -> list[benchmark.Case]:
-    """用例来源：显式路径优先；否则「仓库 + 本地覆盖层」。
-
-    覆盖层是在线改用例的落点（`workspace/openjudge/cases/`）。CLI 也读它，否则
-    「页面上改的题」和「命令行跑的题」会是两份，改完立刻对不上。
-    """
     cases = benchmark.load_cases(_case_paths(target)) if target else casestore.load_cases()
     return _filter_track(_filter_case(cases, case_id), tracks)
 
 
 def _filter_case(cases: list[benchmark.Case], case_id: str) -> list[benchmark.Case]:
-    """按 id 取单条；写错 id 直接退出，而不是静默跑 0 条让人以为跑过了。"""
     if not case_id:
         return cases
     picked = [case for case in cases if case.id == case_id]
@@ -63,7 +47,6 @@ def _filter_case(cases: list[benchmark.Case], case_id: str) -> list[benchmark.Ca
 
 
 def _filter_track(cases: list[benchmark.Case], tracks: str) -> list[benchmark.Case]:
-    """按赛道过滤；空串表示不过滤（区别于「过滤后为空」）。"""
     if not tracks:
         return cases
     allowed = {item.strip().upper() for item in tracks.split(",") if item.strip()}
@@ -84,13 +67,12 @@ def _optional_path(arg: str | None) -> Path | None:
 
 
 async def _run(args: argparse.Namespace) -> int:
-    """采集 + 判分一次；退出码 0 通过 / 1 未通过 / 2 配置或没有用例。"""
-    # step1: 按 case/track/limit 筛用例
+
     cases = _select_cases(args)
     if not cases:
         print("没有可执行的用例", file=sys.stderr)
         return 2
-    # step2: 参数转 RunOptions 交 run.execute
+
     options = run.RunOptions(
         judge=not args.no_judge,
         concurrency=args.concurrency,
@@ -117,7 +99,7 @@ async def _run(args: argparse.Namespace) -> int:
     for track, stats in sorted(summary["tracks"].items()):
         print(f"  {track}: {stats['passed']}/{stats['total']} {stats['verdict']}")
     _warn_same_source(summary)
-    # step3: 组件门禁优先；否则按默认「非 pass 即 1」或 nightly 的「仅 fail 即 1」
+
     required = _tracks(args.gate_track)
     if required:
         return _gate_exit_code(summary, required)
@@ -131,11 +113,6 @@ def _tracks(raw: str) -> list[str]:
 
 
 def _gate_exit_code(summary: dict[str, Any], required: list[str]) -> int:
-    """组件门禁：指定赛道全部 pass 才算通过，忽略整体 scope。
-
-    用于 PR 里的离线 D 赛道 smoke：单赛道批次整体只会是 partial，
-    但「输入管线全过」本身是可判定的组件门禁。
-    """
     tracks = summary.get("tracks") or {}
     bad = [track for track in required if (tracks.get(track) or {}).get("verdict") != "pass"]
     if bad:
@@ -163,7 +140,7 @@ async def _grade(args: argparse.Namespace) -> int:
     judge_model = args.judge_model or ""
     if judge_model:
         print(f"裁判模型：{judge_model}")
-    # 重判也要读校准档位：否则同一批判分结果在 CLI 里永远 unvalidated。
+
     with store.connect(_optional_path(args.db)) as conn:
         store.init_db(conn)
         calibration = store.calibration_gate(
@@ -201,7 +178,6 @@ async def _grade(args: argparse.Namespace) -> int:
 def _review_ratchet(
     args: argparse.Namespace, cases: list[benchmark.Case]
 ) -> tuple[dict[str, int], list[str]]:
-    """审核债务只对仓库题库生效；临时题库不参与，避免测试被本地基线卡住。"""
     review = {"legacy_import": benchmark.review_debt(cases)}
     if args.cases:
         return review, []
@@ -215,35 +191,28 @@ def _review_ratchet(
 
 
 def _validate(args: argparse.Namespace) -> int:
-    """校验题库并比对覆盖基线；有问题返回 1。
-
-    覆盖基线描述的是**仓库题库**：本地覆盖层是实验，不参与「覆盖率是否回退」。
-    所以不带 `--cases` 时用 `repo_cases()` 而不是 `load_cases()` —— 否则在页面上
-    删掉一条题，CI 的覆盖率棘轮就会假红。
-    """
     cases = _load(args.cases) if args.cases else casestore.repo_cases()
-    # step1: validate 查单条，strict 查配额
+
     problems = benchmark.validate(cases, sandbox.fixture_root(), strict=args.strict)
     coverage = benchmark.coverage(cases)
     baseline = Path(args.baseline) if args.baseline else DEFAULT_BASELINE
-    # step2: update-baseline 只写不比回退
+
     if args.update_baseline:
         baseline.write_text(
             json.dumps(coverage, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
         print(f"已写入覆盖基线 {baseline}")
-    # step3: 临时题库跳基线
+
     elif args.cases:
-        # 基线描述的是仓库自带题库；校验一份临时题库时不应拿它做回退判断。
         pass
-    # step4: 其余读基线，覆盖降即问题
+
     elif baseline.exists():
         declared = json.loads(baseline.read_text(encoding="utf-8"))
         problems.extend(benchmark.compare_coverage(coverage, declared))
     else:
         problems.append(f"缺少覆盖基线 {baseline}（用 --update-baseline 生成）")
-    # step5: 审核债务棘轮只对仓库题库生效；临时题库不参与
+
     review, review_problems = _review_ratchet(args, cases)
     problems.extend(review_problems)
     print(
@@ -270,7 +239,7 @@ def _compare(args: argparse.Namespace) -> int:
 def _calibration(args: argparse.Namespace) -> int:
     payload = json.loads(Path(args.file).read_text(encoding="utf-8"))
     items = payload if isinstance(payload, list) else [payload]
-    # 自报的 n / Spearman 必须有签字人；否则「导入一条 100/0.8」就能让门禁变绿。
+
     missing = [
         str(item.get("metric", "?"))
         for item in items
@@ -330,7 +299,6 @@ async def _rubric(args: argparse.Namespace) -> int:
 
 
 async def _memory_run(args: argparse.Namespace) -> int:
-    """跑一次确定性记忆批次；退出码 0 通过 / 1 未通过 / 2 题库或计划错误。"""
     from devops_agent.evaluation.memory import runner as memory_runner
 
     try:
@@ -500,5 +468,5 @@ def main(argv: list[str] | None = None) -> int:
     return int(args.func(args))
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     raise SystemExit(main())

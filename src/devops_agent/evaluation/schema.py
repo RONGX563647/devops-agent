@@ -1,9 +1,3 @@
-"""OpenJudge 的建表语句：DDL 与访问逻辑分开，改表不必翻半个 store。
-
-`calibration.SCHEMA` 拼在末尾：校准表与批次表在同一个库里、同一批迁移中生效。
-老库补列见 `migrations.py`——新建库与迁移必须同时改，否则新库有列、老库没有。
-"""
-
 from __future__ import annotations
 
 from devops_agent.evaluation import calibration

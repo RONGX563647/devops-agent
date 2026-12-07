@@ -1,11 +1,3 @@
-"""本地目录准入 —— 白名单 + realpath 是「引用本地目录」唯一的防线。
-
-没有容器隔离时，接受任意路径等于把宿主文件系统交给 Agent 工具。所以：
-1. `allow_local_import` 默认关；
-2. 路径必须 realpath 后落在某个白名单根之下（符号链接逃逸因此自然失效）；
-3. 拒绝 `/`、用户 home 根与含 `..` 的原始串。
-"""
-
 from __future__ import annotations
 
 import os
@@ -29,16 +21,10 @@ def _within(target: Path, roots: Sequence[Path]) -> bool:
 
 
 def resolve_local_root(raw: str, allowed_roots: Sequence[str]) -> Path:
-    """校验并返回本地目录的 realpath；不合法一律抛 `path_invalid`。
-
-    先 expanduser 再 resolve(strict=True)：目录不存在、权限不足都会在这里失败，
-    不会等到 Agent 真正执行命令时才报错。
-    """
     text = str(raw or "").strip()
     if not text:
         raise errors.WorkspaceError(errors.PATH_INVALID, "路径不能为空")
-    # 原始串里的 `..` 一律拒：realpath 虽能化解，但「看起来在跑出白名单」本身
-    # 就是调用方想绕路的信号，不该靠归一化兜底。
+
     if ".." in Path(text).parts:
         raise errors.WorkspaceError(errors.PATH_INVALID, "路径不允许包含 ..")
     try:
@@ -69,11 +55,6 @@ def browse_children(
     *,
     limit: int = 200,
 ) -> tuple[Path, list[dict[str, str]]]:
-    """列出白名单内某个目录的子目录（只给名字与路径，不读文件内容）。
-
-    空 `raw` 回落到第一个白名单根；每个子目录都要 realpath 后仍在白名单内，
-    否则一个指向外部的符号链接就能把目录名与真实路径泄漏出去。
-    """
     roots = _real_roots(allowed_roots)
     if not roots:
         raise errors.WorkspaceError(
@@ -101,19 +82,13 @@ def browse_children(
 
 
 def real_roots(allowed_roots: Sequence[str]) -> list[str]:
-    """白名单根的 realpath 列表（跳过空串）；界面用它做「一键跳转」的起点。"""
     return [str(root) for root in _real_roots(allowed_roots)]
 
 
 def parent_within(base: Path, allowed_roots: Sequence[str]) -> str | None:
-    """`base` 的上级目录，仅当它仍在白名单内时给出。
-
-    「上一级」由后端判定而不是前端拼路径：白名单根的父目录必须返回 None，
-    否则界面会给出一个点了必然 400 的按钮。
-    """
     roots = _real_roots(allowed_roots)
     parent = base.parent
-    if parent == base:  # 盘符根 / 文件系统根，没有上级
+    if parent == base:
         return None
     try:
         real = parent.resolve(strict=True)
@@ -123,12 +98,10 @@ def parent_within(base: Path, allowed_roots: Sequence[str]) -> str | None:
 
 
 def default_managed_root() -> Path:
-    """受管克隆根：仓库根的 `workspace/workspaces`（已 gitignore）。"""
     return Path(__file__).resolve().parents[3] / "workspace" / "workspaces"
 
 
 def managed_root(configured: str) -> Path:
-    """受管目录根：配置优先，相对路径按仓库根解析，缺省回落到 gitignore 目录。"""
     text = str(configured or "").strip()
     if not text:
         return default_managed_root()

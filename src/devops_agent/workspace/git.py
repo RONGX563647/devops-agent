@@ -1,12 +1,3 @@
-"""Git 适配 —— 只走受控子进程，不写 `.git/config` 的凭据。
-
-四条约束（SPEC-0021 §5.3 / §12）：
-1. 远端 URL 只接受 https / ssh / `git@host:path`，拒绝 `file://` 与本地路径；
-2. 凭据只经临时 `GIT_ASKPASS` 注入，不落 argv、不写 credential.helper；
-3. clone 后 `core.hooksPath=/dev/null`，不让仓库钩子执行任意代码；
-4. 所有子进程都带超时与输出截断，失败转成 `WorkspaceError`。
-"""
-
 from __future__ import annotations
 
 import os
@@ -34,12 +25,10 @@ _REMOTE_RE = re.compile(r"^git@[^:\s]+:[^\s]+$")
 
 
 def git_available() -> bool:
-    """部署环境是否装了 git；缺失时 Git 导入降级为不可用。"""
     return shutil.which("git") is not None
 
 
 def validate_remote_url(url: str) -> str:
-    """只放行 https / ssh / `git@host:path`；其余（含 file://、本地路径）一律拒。"""
     text = str(url or "").strip()
     if not text:
         raise errors.WorkspaceError(errors.SOURCE_INVALID, "remote_url 不能为空")
@@ -75,7 +64,6 @@ def _askpass(secret: str) -> Path:
 def _run(
     args: list[str], *, timeout: int, secret: str = "", askpass: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """跑一个 git 子进程；超时 / 缺失命令都转成 `git` 错误码。"""
     try:
         return subprocess.run(
             args,
@@ -96,7 +84,6 @@ def _tail(text: str, limit: int = 800) -> str:
 
 
 def detect(root: Path, *, timeout: int = 10) -> RepoInfo:
-    """探测目录本身是不是 git 工作区，并取当前分支与 HEAD commit。"""
     if not git_available():
         return RepoInfo()
     probe = _run(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"], timeout=timeout)
@@ -120,10 +107,6 @@ def clone(
     credential: str = "",
     timeout: int = 120,
 ) -> RepoInfo:
-    """把远端克隆到受管目录，禁用钩子并返回仓库元信息。
-
-    失败时删除半成品目录：留下一个半截仓库会让下一次「同名创建」误判路径占用。
-    """
     if not git_available():
         raise errors.WorkspaceError(errors.GIT_FAILED, "部署环境缺少 git")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -142,7 +125,7 @@ def clone(
     if result.returncode != 0:
         shutil.rmtree(dest, ignore_errors=True)
         raise errors.WorkspaceError(errors.GIT_FAILED, f"git clone 失败: {_tail(result.stderr)}")
-    # 钩子必须在任何可执行动作前禁用；失败不影响仓库可用，只是少一层保护
+
     _run(["git", "-C", str(dest), "config", "core.hooksPath", "/dev/null"], timeout=timeout)
     info = detect(dest)
     if not info.detected_git:
@@ -156,7 +139,6 @@ def clone(
 
 
 def validate_branch(name: str) -> str:
-    """校验分支名（`git check-ref-format --branch`）；不合法直接拒。"""
     text = str(name or "").strip()
     if not text:
         raise errors.WorkspaceError(errors.SOURCE_INVALID, "branch 不能为空")
@@ -167,12 +149,6 @@ def validate_branch(name: str) -> str:
 
 
 def main_root(root: Path, *, timeout: int = 10) -> Path | None:
-    """从一个工作树反查它的主仓库根；不是 git 目录时返回 None。
-
-    `--git-common-dir` 在主工作区与链接工作树里都指向主仓库的 `.git`，
-    所以 `git worktree remove` 能拿到正确的「在哪执行」。这也让删除不必
-    额外存一列 origin（表结构不动）。
-    """
     if not git_available():
         return None
     result = _run(["git", "-C", str(root), "rev-parse", "--git-common-dir"], timeout=timeout)
@@ -195,12 +171,6 @@ def worktree_add(
     base: str = "HEAD",
     timeout: int = 120,
 ) -> RepoInfo:
-    """在本地仓库上开一个工作树，返回它的元信息。
-
-    为什么不用「复制目录」：复制会带走未提交改动、把 .git 复制一份导致两边
-    各说各话；工作树共用一个对象库，主检出不受影响，删掉工作树也不动用户的
-    工作副本。分支默认新建，同名分支已存在时直接复用它（重试一次）。
-    """
     if not git_available():
         raise errors.WorkspaceError(errors.GIT_FAILED, "部署环境缺少 git")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -224,7 +194,6 @@ def worktree_add(
 
 
 def worktree_remove(repo_root: Path, dest: Path, *, timeout: int = 60) -> None:
-    """注销并删除工作树；主仓库已不可用时退回直接删目录。"""
     if git_available() and repo_root.is_dir():
         _run(
             ["git", "-C", str(repo_root), "worktree", "remove", "--force", str(dest)],
@@ -236,7 +205,6 @@ def worktree_remove(repo_root: Path, dest: Path, *, timeout: int = 60) -> None:
 
 
 def status_porcelain(root: Path, *, timeout: int = 20) -> list[str]:
-    """取工作区脏文件列表；非 git 目录返回空。"""
     result = _run(["git", "-C", str(root), "status", "--porcelain"], timeout=timeout)
     if result.returncode != 0:
         return []
@@ -244,37 +212,24 @@ def status_porcelain(root: Path, *, timeout: int = 20) -> list[str]:
 
 
 def diff(root: Path, *, timeout: int = 20) -> str:
-    """取未提交改动的 patch；非 git 目录返回空串。"""
     result = _run(["git", "-C", str(root), "diff"], timeout=timeout)
     return result.stdout if result.returncode == 0 else ""
 
 
 def artifacts_dir(workspace_id: str) -> Path:
-    """该工作区的补丁目录（已 gitignore）；删除补丁与沙箱回灌共用同一处。
-
-    目录放在仓库根的 `workspace/artifacts/` 而不是工作区内部：工作区删掉时
-    这些 patch 就是留证，不能跟着被 rmtree。
-    """
     path = Path(__file__).resolve().parents[3] / "workspace" / "artifacts" / workspace_id
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
 def write_delete_patch(root: Path, workspace_id: str, *, timeout: int = 20) -> Path:
-    """把脏克隆的改动落成 patch，再允许删除目录（§8.2）。"""
     target = artifacts_dir(workspace_id) / f"delete-{int(time.time())}.patch"
-    # `newline=""`：Windows 上默认写会把 diff 的 LF 变成 CRLF，patch 直接 corrupt。
+
     target.write_text(diff(root, timeout=timeout), encoding="utf-8", newline="")
     return target
 
 
 def _relax_permissions(root: Path) -> None:
-    """清掉目录树的只读位：Windows 上 git 对象是只读的，`rmtree` 会被拒绝。
-
-    目录必须保留 `+x`：只给读写会让 `os.scandir` 进不去，在 POSIX 上照样删不掉。
-    不用 `onerror` / `onexc` 回调：前者自 3.12 起已弃用、后者 3.12 才有，
-    而仓库要同时跑 3.11 与 3.13。
-    """
     if not root.exists():
         return
     file_mode = stat.S_IREAD | stat.S_IWRITE
@@ -288,7 +243,6 @@ def _relax_permissions(root: Path) -> None:
 
 
 def remove_managed_dir(root: Path) -> None:
-    """删除受管克隆目录；只用于 `managed=true`，本地引用目录永不经过这里。"""
     _relax_permissions(root)
     shutil.rmtree(root)
 
@@ -308,7 +262,6 @@ def _patch_files(workspace_id: str) -> list[Path]:
 
 
 def list_artifacts(workspace_id: str) -> list[dict[str, object]]:
-    """列出该工作区的 patch；截断文件单独标记，前端据此禁用「应用」。"""
     items: list[dict[str, object]] = []
     for path in _patch_files(workspace_id):
         stat = path.stat()
@@ -326,7 +279,6 @@ def list_artifacts(workspace_id: str) -> list[dict[str, object]]:
 
 
 def _resolve_patch(workspace_id: str, name: str) -> Path:
-    """只认 artifacts 目录里的裸文件名：拒绝路径分隔符与 `..`。"""
     if not name or name in (".", "..") or "/" in name or "\\" in name:
         raise errors.WorkspaceError(errors.SANDBOX_PATCH_NOT_FOUND, "patch 不存在")
     path = artifacts_dir(workspace_id) / name
@@ -342,7 +294,6 @@ def _resolve_patch(workspace_id: str, name: str) -> Path:
 def apply_artifact(
     workspace_id: str, name: str, root: Path, *, timeout: int = 60
 ) -> dict[str, object]:
-    """把 patch 应用到宿主工作树；先 `--check`，冲突就 409 不落盘。"""
     patch = _resolve_patch(workspace_id, name)
     if not root.is_dir():
         raise errors.WorkspaceError(errors.ROOT_MISSING, "工作区目录不存在")
@@ -364,7 +315,6 @@ def apply_artifact(
 
 
 def prune_artifacts(workspace_id: str, *, older_than_days: int) -> list[str]:
-    """删除超过保留期的 patch；返回被删文件名（含 partial）。"""
     cutoff = time.time() - older_than_days * 86400
     removed: list[str] = []
     for path in _patch_files(workspace_id):

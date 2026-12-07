@@ -1,16 +1,3 @@
-"""记忆模块：短/中/长期记忆、观察、注入与状态。
-
-职责（不变量）：
-
-- 通过 `MemoryRuntime` 对外提供装配后的记忆能力，`MemorySink` 负责写入；
-- 读取会话快照/长期记忆时只经本模块的仓储门面，不直接写别人的表；
-- 纯计算（token 估算、预算、BM25、摘要）与 IO（SQLite）分离，便于单测。
-
-公共面同时提供常用符号与子模块两种取用方式：
-`from devops_agent.memory import MemoryRuntime` 或
-`from devops_agent.memory import runtime, budget`。
-"""
-
 from __future__ import annotations
 
 from devops_agent.memory import budget as budget

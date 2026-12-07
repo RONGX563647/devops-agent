@@ -1,11 +1,3 @@
-"""附件 API —— 上传即抽取正文，只回元信息，不回正文（正文留在服务端由管线取用）。
-
-为什么不让前端把正文再传回来：
-- 正文可能就有几十 KB，回传给浏览器再由浏览器塞回请求，只是白白搬运；
-- 正文一旦落到浏览器侧，用户输入框的「脱敏」边界就被绕开了——
-  真正送给模型的材料必须经过服务端的解析管线，再脱敏、再裁预算。
-"""
-
 from __future__ import annotations
 
 from typing import Annotated
@@ -17,13 +9,11 @@ from devops_agent.input.attachments import MAX_UPLOAD_BYTES, Attachment, Attachm
 
 router = APIRouter(prefix="/api", tags=["attachments"])
 
-# 预览只给前若干个字符：够用户确认「传对了文件」，又不至于变成第二个正文通道
+
 PREVIEW_CHARS = 240
 
 
 class AttachmentOut(BaseModel):
-    """上传结果：元信息 + 一小段预览。"""
-
     id: str
     name: str
     size: int

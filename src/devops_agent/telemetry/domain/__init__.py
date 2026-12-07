@@ -1,21 +1,3 @@
-"""telemetry 领域层 —— 纯计算，不碰 sqlite、不 import HTTP / 框架。
-
-这一层只吃数据模型（`records`）与配置策略，输出可解释的分数与聚类：
-
-- `scoring/`：健康分（执行 / 效率 / 质量 / 安全四维 + 覆盖率与置信度）；
-- `pricing.py`：模型单价表与成本换算（单价来自 `config/model_prices.yaml`）；
-- `failures.py`：把 run 级异常与逐次调用报错聚成同一个失败榜。
-
-边界（不变量）：
-
-- 禁止 import `devops_agent.telemetry.adapters`：领域计算不能反向依赖存储；
-  API 适配器读库后把 `RunRecord` / `SpanRecord` 传进来；
-- 禁止 import `fastapi` / `agentscope`：这一层要能在无框架环境里单测；
-- 只导出纯函数与值对象，公共面控制在 15 个以内。
-
-明确不做：SQL、连接管理、路由、日志落库。
-"""
-
 from __future__ import annotations
 
 from devops_agent.telemetry.domain.failures import (

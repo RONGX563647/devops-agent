@@ -1,18 +1,3 @@
-"""权限模块：档位声明、风险分级、确认规则与路径守卫。
-
-职责与不变量：
-
-- `model` / `presets` / `paths` / `risk` / `rules` / `shell` 均为纯数据或纯函数，
-  不 import agentscope，可在无框架环境单测；
-- `compile` 是唯一的框架适配点（把档位编译成 AgentScope `PermissionContext`），
-  故意**不在本文件 import**：`prompt_lint` 等「不得依赖框架」的层会 import 本包，
-  提前 import compile 会把 agentscope 拖进它们的依赖闭包；
-- `decide` 是离线判定，同样依赖框架，只给题库 lint 用。
-
-因此跨模块消费者从包根取纯数据符号；需要框架编译时显式
-`from devops_agent.permission import compile`（子模块，不经过本文件的 import）。
-"""
-
 from __future__ import annotations
 
 from devops_agent.permission import paths as paths

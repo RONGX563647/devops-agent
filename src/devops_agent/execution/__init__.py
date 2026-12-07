@@ -1,14 +1,3 @@
-"""执行模块：本地/Docker/OpenSandbox 执行面与子进程兼容。
-
-职责（不变量）：
-
-- `boundary` 构造各类工作区，`manager` 负责模式选择与降级，`target` 描述本轮执行目标；
-- `subprocess_compat` 只在需要的平台上安装兼容层；
-- 本包是唯一允许接触 agentscope workspace 的执行面，其他模块通过 `ExecutionTarget` 消费。
-
-明确不做：会话编排、权限判定、工具装配。
-"""
-
 from __future__ import annotations
 
 from devops_agent.execution.adapters.capability_runner import (

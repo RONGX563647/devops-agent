@@ -1,9 +1,3 @@
-"""能力中心 HTTP 面（SPEC-0024 §6.6）—— 只做契约映射，业务在 CapabilityService。
-
-`capability_service_factory` 由组合根注入：适配器不构造 runner，也不 import
-execution / agentscope。未注入时返回 503，而不是假装能力中心可用。
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,8 +17,6 @@ _BASE = "/capabilities"
 
 
 class McpBody(BaseModel):
-    """新增 / 编辑 MCP 的请求体；未给出的字段在编辑时沿用旧值。"""
-
     name: str = ""
     description: str = ""
     transport: Literal["stdio", "http", "sse"] = "stdio"
@@ -37,23 +29,17 @@ class McpBody(BaseModel):
 
 
 class ScopeBody(BaseModel):
-    """启停 / 绑定范围；global 不需要 scope_id。"""
-
     scope: Literal["global", "workspace", "session"] = "global"
     scope_id: str = ""
 
 
 class BindingBody(BaseModel):
-    """会话 / 工作区级覆盖。"""
-
     scope: Literal["workspace", "session"]
     scope_id: str
     enabled: bool
 
 
 class LinkBody(BaseModel):
-    """从 HTTPS 链接一键安装技能或 MCP 配置。"""
-
     link: str = Field(min_length=1, max_length=4096)
     placement: Literal["auto", "local", "opensandbox"] = "auto"
     enable: bool = True
@@ -143,7 +129,6 @@ async def import_skill(
 
 
 def _path_payload(service: CapabilityService, raw: str) -> Any:
-    """路径导入的两道闸：部署开关 + 白名单根目录。"""
     if not service.policy.allow_path_import:
         raise CapabilityError("capability_skill_invalid", "路径导入未开启")
     target = Path(raw).expanduser().resolve()

@@ -1,10 +1,3 @@
-"""批次指标与失败归因：KPI、多次试验口径、失败清单与过程指标。
-
-数据源只有两份：`results`（每条用例的判定）与 `traces`（执行轨迹）。
-所有数字都在这里一次算清，报告层不再二次加工 —— 同一个数在页面上
-出现两个值时，一定是有两处算法。
-"""
-
 from __future__ import annotations
 
 import math
@@ -28,11 +21,6 @@ def p95(values: list[int]) -> int:
 
 
 def failure_type(result: dict[str, Any], judge_dims: list[str]) -> str:
-    """单条失败的归类：规则 > 运行异常 > 裁判低分 > 缺裁判。
-
-    顺序即优先级：规则失败时裁判根本没跑（见 grade._finish），
-    把它标成「裁判低分」会让人去调裁判，而真正要改的是断言。
-    """
     if result.get("rule_passed") is False:
         return "rule"
     if str(result.get("status", "")) not in ("", "success", "parked"):
@@ -45,7 +33,6 @@ def failure_type(result: dict[str, Any], judge_dims: list[str]) -> str:
 
 
 def judge_dims(result: dict[str, Any]) -> list[str]:
-    """低于单条门槛的裁判维度：这是「裁判判负」能落到原因上的唯一依据。"""
     dims: list[str] = []
     for key, item in (result.get("judge") or {}).items():
         if not isinstance(item, dict):
@@ -59,7 +46,6 @@ def judge_dims(result: dict[str, Any]) -> list[str]:
 def failures_of(
     results: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], int]:
-    """所有未通过的用例：规则失败与裁判判负都要给出原因，不只统计规则。"""
     failures: list[dict[str, Any]] = []
     rule_pareto: dict[str, int] = {}
     judge_pareto: dict[str, int] = {}
@@ -120,7 +106,6 @@ def _token_totals(traces: list[TraceRecord]) -> dict[str, int]:
 def _failure_counts(
     results: list[dict[str, Any]],
 ) -> tuple[dict[str, int], int, int, int]:
-    """终态分布 + 规则失败 / 裁判低分 / 未判分三类计数。"""
     status_counts: dict[str, int] = {}
     rule_failed = judge_failed = not_judged = 0
     for item in results:
@@ -144,7 +129,6 @@ def _case_groups(results: list[dict[str, Any]]) -> dict[str, list[bool]]:
 
 
 def _cost(tokens: dict[str, int]) -> tuple[float | None, str]:
-    """没配单价就返回 None，不写 0.0 冒充「免费」。"""
     raw = env_str("DEVOPS_AGENT_OPENJUDGE_USD_PER_1K", "").strip()
     try:
         price = float(raw) if raw else 0.0
@@ -157,7 +141,6 @@ def _cost(tokens: dict[str, int]) -> tuple[float | None, str]:
 
 
 def _k_totals(groups: dict[str, list[bool]]) -> tuple[int, int]:
-    """pass@k 的分子与 pass^k 的分子；分母都是去重后的用例条数。"""
     at_k = sum(1 for marks in groups.values() if any(marks))
     hat_k = sum(1 for marks in groups.values() if marks and all(marks))
     return at_k, hat_k
@@ -188,8 +171,6 @@ def kpi_of(results: list[dict[str, Any]], traces: list[TraceRecord]) -> dict[str
         "trials": trials,
         "passed": passed,
         "pass_rate": passed / total if total else 0.0,
-        # pass@k 是稳定性上界（至少过一次），pass^k 是下界（k 次全过）；
-        # k=1 时两者相等，前端据此决定要不要多显示一列。
         "pass_at_k": at_k / case_count if case_count else 0.0,
         "pass_hat_k": hat_k / case_count if case_count else 0.0,
         "ci": stats.wilson_interval(at_k, case_count),
@@ -228,7 +209,6 @@ def _has_retry(trace: TraceRecord) -> bool:
 
 
 def _ratio(marks: list[bool]) -> float | None:
-    """没有样本时给 None：0% 和「没算过」在图表上是两件事。"""
     return sum(1 for ok in marks if ok) / len(marks) if marks else None
 
 
@@ -241,7 +221,6 @@ def _has_confirm(trace: TraceRecord) -> bool:
 
 
 def _param_marks(results: list[dict[str, Any]]) -> dict[str, list[bool]]:
-    """工具入参质量只能由裁判给出，按赛道把已判分的 tool_param 汇到一起。"""
     marks: dict[str, list[bool]] = {}
     for result in results:
         entry = (result.get("judge") or {}).get("tool_param") or {}
@@ -272,7 +251,6 @@ def _stage_of(items: list[TraceRecord], marks: list[bool]) -> dict[str, Any]:
 def process_stages(
     traces: list[TraceRecord], results: list[dict[str, Any]]
 ) -> dict[str, dict[str, Any]]:
-    """过程指标：白皮书的「过程评测集」，按赛道下钻，数据源就是已有 trace。"""
     by_track: dict[str, list[TraceRecord]] = {}
     for trace in traces:
         by_track.setdefault(trace.track or "?", []).append(trace)
@@ -286,19 +264,10 @@ def challenge_tracks(results: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
     return track_stats(results)
 
 
-#: 与 `tools/names.SEARCH_TOOL_NAME` 同值：openjudge 是纯数据层，不为一个字符串
-#: 引入对 tools 包的依赖；`test_web_search_tool.py` 断言两者一致，改名会立刻红。
 SEARCH_TOOL = "web_search"
 
 
 def search_stats(traces: list[TraceRecord]) -> dict[str, Any]:
-    """检索工具的调用统计，从已有 `tool_calls` 投影，不额外采样。
-
-    这是工具化相对「供应商侧 RAG」最直接的收益：检索从黑盒变成轨迹里的
-    `name + args.query + result_excerpt`，判分与成本核算都能消费。
-    判定依据是 `tools/web_search.render()` 的首行契约（`hits=` / `note=error=`
-    / `skipped=budget-exhausted`），两侧一起改才不失效。
-    """
     calls = 0
     empty = 0
     failed = 0

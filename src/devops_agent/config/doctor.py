@@ -1,17 +1,3 @@
-"""配置体检 —— 把注册表、实际生效值、来源与存储位置汇成一张表。
-
-为什么需要它：`/api/config` 只覆盖 config.db 的 9 个域；模型文件、环境变量、
-构建期契约、密钥都在别处。排障时最常问的一句话是“这个值到底哪来的”，而旧实现
-要么打开三个接口，要么全文搜索 `os.environ`。
-
-`doctor()` 不改变任何行为：只读、不迁移、不写库。它输出每个声明键的
-`class / value / source / storage / hot / writable / secret`，并把以下异常单列：
-
-- 环境变量非法（类型不对 / 不在枚举内）；
-- 覆盖写入时的默认值与当前代码默认不同（`drifted`）；
-- 密钥键永远只回 `******`。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -96,7 +82,6 @@ def _static_rows(cls: ConfigClass) -> list[dict[str, Any]]:
 
 
 def rows() -> list[dict[str, Any]]:
-    """全部声明键的一行式快照（值已脱敏）。"""
     out: list[dict[str, Any]] = []
     for meta in _runtime_domains():
         out.extend(_runtime_rows(meta))
@@ -111,7 +96,6 @@ def _runtime_domains() -> list[str]:
 
 
 def doctor() -> dict[str, Any]:
-    """体检结果：统计、异常清单与逐键明细。"""
     table = rows()
     by_class: dict[str, int] = {}
     for row in table:
@@ -138,7 +122,6 @@ def doctor() -> dict[str, Any]:
 
 
 def resolved_key(key: str) -> dict[str, Any]:
-    """单键解析：值、来源、存储、生效时机、是否密钥。"""
     spec = REGISTRY.get(key)
     if spec is None:
         raise KeyError(f"未知配置键：{key}")
@@ -168,12 +151,10 @@ def resolved_key(key: str) -> dict[str, Any]:
 
 
 def env_rows() -> list[dict[str, object]]:
-    """环境变量清单（值脱敏）；`/health.config.env` 与 CLI 共用。"""
     return snapshot(include_values=False)
 
 
 def invalid_env_rows() -> list[dict[str, str]]:
-    """类型非法 / 不在枚举内的环境变量；探针据此提醒「容器里留了个错字」。"""
     return invalid_values()
 
 

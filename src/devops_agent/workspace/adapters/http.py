@@ -1,9 +1,3 @@
-"""工作区 HTTP 面（SPEC-0021 §10.1）—— 只做契约映射，业务全在 `WorkspaceService`。
-
-`enabled=false` 时整个路由返回 404：新面默认不存在，回滚只关开关。
-本模块不 import `gateway.app`（importlinter: gateway-routes-no-app）。
-"""
-
 from __future__ import annotations
 
 import logging
@@ -25,12 +19,6 @@ _BASE = "/workspaces"
 
 
 class LocalSource(BaseModel):
-    """本地目录来源。
-
-    `mode` 决定落盘语义：`auto`（默认）在 git 仓库上开工作树、其余原地引用；
-    `worktree` 强制开工作树（非 git 目录 400）；`in_place` 强制原地引用。
-    """
-
     kind: Literal["local"]
     path: str
     mode: Literal["auto", "worktree", "in_place"] = "auto"
@@ -38,8 +26,6 @@ class LocalSource(BaseModel):
 
 
 class GitSource(BaseModel):
-    """Git 来源：克隆到受管目录；凭据只给引用名。"""
-
     kind: Literal["git"]
     url: str
     branch: str = ""
@@ -48,12 +34,6 @@ class GitSource(BaseModel):
 
 
 class CreateWorkspaceRequest(BaseModel):
-    """创建请求：`source.kind` 判别联合，缺字段直接 422。
-
-    `execution` 是前端环境选择器的意图；为空时按部署配置的沙箱模式判断兼容性。
-    它不改变进程级执行面，只用于在创建前拦下「本地目录 + 远端沙箱」这种不成立的组合。
-    """
-
     name: str
     default_profile: str | None = None
     execution: Literal["local", "docker", "opensandbox", "auto"] | None = None
@@ -61,34 +41,24 @@ class CreateWorkspaceRequest(BaseModel):
 
 
 class UpdateWorkspaceRequest(BaseModel):
-    """改名 / 改默认档位。"""
-
     name: str | None = None
     default_profile: str | None = None
 
 
 class BindWorkspaceRequest(BaseModel):
-    """显式绑定会话到工作区。"""
-
     workspace_id: str
 
 
 class UpdateSessionRequest(BaseModel):
-    """会话改名 / 归档；两者都可省略，只改传了的那个。"""
-
     title: str | None = None
     archived: bool | None = None
 
 
 class SandboxSyncRequest(BaseModel):
-    """手动同步的入参：会话决定取哪棵树，reason 决定 patch 文件名。"""
-
     session_id: str = ""
     reason: Literal["manual", "run_end", "session_archive", "delete", "pre_reap"] = "manual"
 
 
-# 需要结构化 `detail` 的字段：前端要直接渲染这些内容，一句错误码做不到。
-# 其余错误仍回「错误码字符串」—— 那是既有契约，改形状会打坏已上线的客户端。
 _STRUCTURED_KEYS = frozenset({"changed_files", "sessions", "paths"})
 
 
@@ -100,12 +70,6 @@ def _service(request: Request) -> WorkspaceService:
 
 
 def _fail(exc: WorkspaceError) -> HTTPException:
-    """把领域错误翻成 HTTP。
-
-    默认 `detail` 保持既有契约的「错误码字符串」；需要给出结构化细节
-    （脏文件列表、占用会话、命中的密钥文件）时改成对象——那几类信息前端
-    必须能直接展示，而一句错误码做不到。
-    """
     from devops_agent.contract import workspace_http  # noqa: PLC0415
 
     status = workspace_http(exc.code).status_code
@@ -126,12 +90,6 @@ def list_workspaces(request: Request, status: str | None = None) -> dict[str, An
 
 
 def _reject_incompatible(source: LocalSource | GitSource, execution: str | None) -> None:
-    """本地目录只在宿主上有文件：显式要求远端后端才是非法组合。
-
-    部署默认的沙箱模式**不再**拒绝本地目录 —— 本地来源固定走本机执行
-    （`sandbox_runtime.prepare`），与 Git 来源的沙箱工作区可以同时存在。
-    只有调用方明确要求 `execution=opensandbox/docker` 时才拦。
-    """
     if isinstance(source, LocalSource) and execution in ("docker", "opensandbox"):
         raise HTTPException(
             status_code=422,
@@ -235,7 +193,6 @@ async def update_session(
         if req.title is not None:
             result.update(service.rename_session(session_id, req.title))
         if req.archived is True:
-            # 回灌失败就 409，不归档：归档后再想找回沙箱里的改动只能等 TTL。
             await sandbox_runtime.finish_session(request, session_id)
         if req.archived is not None:
             result.update(service.archive_session(session_id, archived=req.archived))
@@ -257,8 +214,7 @@ def get_workspace(workspace_id: str, request: Request) -> dict[str, Any]:
         payload = service.detail(workspace_id)
     except WorkspaceError as exc:
         raise _fail(exc) from None
-    # 执行面是**每个工作区**的事实：本地来源固定 local，Git 来源才跟随部署模式。
-    # 详情页据此决定「代码位置」怎么说、要不要显示沙箱卡片，不能再用全局 mode 冒充。
+
     mode = sandbox_runtime.execution_mode_for(service, workspace_id, load_sandbox().mode)
     payload["execution"] = {
         "mode": mode,
@@ -313,7 +269,6 @@ async def delete_workspace(
     """
     service = _service(request)
     try:
-        # 只读前置校验必须在销毁远端之前：否则 409 时沙箱已经没了。
         service.preflight_delete(workspace_id, force=force)
         await sandbox_runtime.pre_delete(request, workspace_id)
         return service.delete(workspace_id, force=force)

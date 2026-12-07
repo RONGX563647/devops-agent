@@ -1,26 +1,8 @@
-"""配置加载 —— 强类型对象的唯一入口。
-
-三层分工，方向上不允许成环：
-
-- `config_schema.py`：pydantic 模型与内置默认值（纯类型，无 IO）；
-- `config.store`：四层合流（代码默认 ← yaml 基线 ← config.db 覆盖 ← 环境变量）；
-- 本文件：把合流后的 dict 变成模型，并对纯 yaml 的三类值（policy / gates / model）
-  保留直接读取。
-
-`policy` / `gates` / `model` 仍是纯 yaml：前者属于「安全域知识」、中间那份是
-「CI 构建期契约」、后者有自己一套落盘实现（`model_settings/`）。它们不进配置库的
-理由见 ADR-0005。
-"""
-
 from __future__ import annotations
 
 from functools import cache
 
-# 配置统一层：环境变量 Broker 与注册表（ADR-0009 / SPEC-0027）。
 from devops_agent.config import doctor as doctor
-
-# 显式再导出（`as` 同名）：模型已下沉到 config_schema，但旧代码与测试都从
-# `devops_agent.config` 取这些名字，改名只该改 import 源、不该改调用方。
 from devops_agent.config.env import load_env as load_env
 from devops_agent.config.envfile import EnvWriteError as EnvWriteError
 from devops_agent.config.envfile import read_var as read_var
@@ -166,111 +148,59 @@ __all__ = [
     "set_var",
 ]
 
-# 兼容旧名：既有代码与测试都通过 `config._load_yaml` / `config.config_dir` 取配置。
-_load_yaml = read_yaml
 
-# 权限（档位、工具集、builtin 规则）不在这里读配置：它是代码契约，声明在
-# `governance/model.py`，编译在 `governance/compile.py`。同一份可用档位曾在
-# policy.yaml 与代码里各写一遍，改一处忘另一处就会出现「前端列出的档位不是真正
-# 开放的档位」——这类重复已随该次重构删除。
+_load_yaml = read_yaml
 
 
 @cache
 def load_policy() -> RuntimePolicy:
-    """加载并缓存运行时策略（policy.yaml 的 confirm 段）。"""
     return RuntimePolicy.model_validate(_load_yaml("policy.yaml"))
 
 
 @cache
 def load_gates() -> QualityGates:
-    """加载并缓存 CI 质量阈值。"""
     data = _load_yaml("gates.yaml")
     return QualityGates.model_validate(data.get("quality_gates", data))
 
 
 def load_health() -> HealthPolicy:
-    """健康分口径：代码默认 ← config.db 覆盖 ← 环境变量。
-
-    不在这里 @cache：存取层自带 TTL 缓存，函数级缓存会让面板改完仍算旧口径。
-    """
     return HealthPolicy.model_validate(_store.effective("health"))
 
 
 def load_model() -> ModelSettings:
-    """模型参数的**基线**（model.yaml）。
-
-    不含 config.db，也不含 `model.local.yaml`：这两层分别由
-    `model.settings.resolve` 以 `stored` / `file` 两个独立来源叠加，
-    这样来源徽标能说清「这个值是 yaml 写的、文件写的、数据库写的还是框架默认」。
-
-    刻意**不**走 `_store.baseline`：那一层会把默认值一并灌进模型，
-    `model_fields_set` 就变成「所有键」，来源标注随之全变成 yaml。
-
-    不缓存：model.yaml 改完要重启才生效是既有约定（ADR-0003）。
-    """
     data = _load_yaml("model.yaml")
     return ModelSettings.model_validate(data.get("model", data))
 
 
 @cache
 def load_gateway() -> GatewayPolicy:
-    """网关策略：代码默认 ← config.db 覆盖 ← 环境变量。
-
-    仍保留 @cache：装配期读一次就固定（`Settings.load()`），改完要重启进程 ——
-    与其假装热更新，不如让界面明说「重启后生效」。
-    """
     return GatewayPolicy.model_validate(_store.effective("gateway"))
 
 
 def load_input() -> InputPolicy:
-    """输入管线策略：代码默认 ← config.db 覆盖 ← 环境变量。
-
-    每次抓取都读（存取层有 TTL 缓存），所以面板改完立即生效。
-    """
     return InputPolicy.model_validate(_store.effective("input"))
 
 
 @cache
 def load_capability() -> CapabilityPolicy:
-    """能力中心配置：代码默认 ← config.db 覆盖 ← 环境变量。
-
-    与 sandbox 一样属于「装配期固定」的事实：允许宿主执行 stdio 这种开关
-    不能在进程内半开半关，否则同一台机器上的能力行为无法解释。
-    """
     return CapabilityPolicy.model_validate(_store.effective("capability"))
 
 
 @cache
 def load_sandbox() -> SandboxPolicy:
-    """沙箱执行面配置：代码默认 ← config.db 覆盖 ← 环境变量。
-
-    与 `load_gateway` 一样在装配期读一次就固定（`hot=restart`）：执行模式在
-    进程生命周期内不能变，否则会出现「半进程用容器、半进程用宿主」。
-    """
     return SandboxPolicy.model_validate(_store.effective("sandbox"))
 
 
 def load_memory() -> MemoryPolicy:
-    """记忆策略：代码默认 ← config.db 覆盖 ← 环境变量。
-
-    环境变量（enabled / backend / scope / user_id）由存取层的白名单合并，
-    不再在这里二次覆盖 —— 两处都写会让优先级说不清。装配时读取，下一轮生效。
-    """
     return MemoryPolicy.model_validate(_store.effective("memory"))
 
 
 @cache
 def load_workspace() -> WorkspacePolicy:
-    """工作区策略：代码默认 ← config.db 覆盖 ← 环境变量。
-
-    与 gateway 域同样在装配期固定（根目录与白名单启动期就定），改完需重启；
-    缓存让「每轮都读一次策略」不产生额外 IO。
-    """
     return WorkspacePolicy.model_validate(_store.effective("workspace"))
 
 
 def clear_cache() -> None:
-    """测试中切换配置目录 / 库路径后调用。"""
     load_policy.cache_clear()
     load_gates.cache_clear()
     load_gateway.cache_clear()

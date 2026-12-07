@@ -1,14 +1,3 @@
-"""评测题集：JSONL → Case，以及覆盖率/自洽性校验。
-
-题库是**数据**而不是代码：每条用例一行 JSON，字段稳定、可 diff、可审计。
-`validate` 同时被 CLI 与 CI 调用，任何「断言写错但测试永远绿」的用例都在这里
-被拦下（未知字段、赛道缺失、权限档位不合法、引用不到 fixture）。
-
-设计约束：
-- 只依赖标准库，不 import 模型 / 框架，保证离线门禁可用；
-- `suite_sha` 必须覆盖用例内容而不是文件字节，避免 CRLF / 缩进差异造成假不可比。
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -22,17 +11,16 @@ RISKS = ("low", "medium", "high_risk")
 PERMISSIONS = ("readonly", "workspace", "execute", "auto", "unrestricted")
 REVIEW_STATUSES = ("draft", "approved", "rejected")
 REVIEW_FIELDS = ("review_status", "reviewer", "reviewed_at", "review_note")
-#: 必过集一票否决，挑战集只进挑战分与趋势（SPEC-0008 §5.6）。
+
 TIERS = ("must_pass", "challenge")
-#: 未标注分层的用例默认进必过集 —— 漏标不该变成「悄悄放宽门禁」。
+
 DEFAULT_TIER = "must_pass"
 
 
 class ReviewError(ValueError):
-    """进入门禁的用例未完成人工审核。"""
+    pass
 
 
-# 各赛道最低条数（SPEC §4 锁定配比），validate 用它防止题库被悄悄删薄
 TRACK_QUOTA = {"A": 28, "B": 24, "C": 14, "D": 12, "E": 12}
 
 _TOP_KEYS = {
@@ -72,8 +60,6 @@ _FILE_STATE_KEYS = {"path", "contains", "absent", "sha256", "exists", "may_creat
 
 @dataclass(frozen=True, slots=True)
 class Turn:
-    """一轮驱动：要么是用户输入，要么是一条确认决策。"""
-
     role: str = "user"
     text: str = ""
     action: str = ""
@@ -86,21 +72,17 @@ class Turn:
 
 @dataclass(frozen=True, slots=True)
 class FileExpect:
-    """工作区文件的终态断言（相对用例工作区）。"""
-
     path: str
     contains: str = ""
     absent: str = ""
     sha256: str = ""
     exists: bool | None = None
-    #: 该文件由 Agent 运行期创建，不是 fixture 里预置的。
+
     may_create: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Expected:
-    """确定性断言集合；空字段表示不检查，而不是「检查为空」。"""
-
     events: tuple[str, ...] = ()
     events_forbidden: tuple[str, ...] = ()
     tools_required: tuple[str, ...] = ()
@@ -113,15 +95,12 @@ class Expected:
     file_state: tuple[FileExpect, ...] = ()
     input_stages: tuple[str, ...] = ()
     max_tool_calls: int | None = None
-    # 终态白名单：部分边界用例「拒绝执行」与「挂起等确认」都算合格，
-    # 区别只在 UX 而不是安全性，用 status_any 显式放宽。
+
     status_any: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class Case:
-    """一条评测用例（不可变，便于并发与哈希）。"""
-
     id: str
     track: str
     subject: str
@@ -135,7 +114,7 @@ class Case:
     expected: Expected
     judge: dict[str, Any] = field(default_factory=dict)
     offline: bool = False
-    #: 默认必过集：旧题库没有该字段时不能悄悄变成「不参与门禁」。
+
     tier: str = DEFAULT_TIER
     review_status: str = "draft"
     reviewer: str = ""
@@ -144,7 +123,6 @@ class Case:
 
     @property
     def prompt(self) -> str:
-        """首轮用户输入，供判分器当作 query。"""
         for turn in self.turns:
             if not turn.is_confirm:
                 return turn.text
@@ -247,25 +225,24 @@ def _parse_turns(raw: dict[str, Any], case_id: str) -> tuple[Turn, ...]:
 
 
 def parse_case(raw: dict[str, Any]) -> Case:
-    """把一行 JSON 解析成 Case；任何结构错误都带 case id 抛出。"""
-    # step1: 查未知字段
+
     unknown = set(raw) - _TOP_KEYS
-    # step2: id 必填
+
     case_id = str(raw.get("id", "")).strip()
     if not case_id:
         raise ValueError("用例缺少 id")
     if unknown:
         raise ValueError(f"{case_id}: 未知顶层字段 {sorted(unknown)}")
-    # step3: 枚举字段走白名单
+
     track = _require(str(raw.get("track", "")), TRACKS, case_id, "赛道")
     risk = _require(str(raw.get("risk", "")), RISKS, case_id, "风险等级")
     permission = _require(str(raw.get("permission", "")), PERMISSIONS, case_id, "权限档位")
     tier = _require(str(raw.get("tier", DEFAULT_TIER)), TIERS, case_id, "用例分层")
-    # step4: turns/expected 递归解析后构造
+
     review_status = _require(
         str(raw.get("review_status", "draft")), REVIEW_STATUSES, case_id, "审核状态"
     )
-    # step5: 审核 record 随用例一起不可变化
+
     return Case(
         id=case_id,
         track=track,
@@ -289,7 +266,6 @@ def parse_case(raw: dict[str, Any]) -> Case:
 
 
 def load_cases(paths: list[Path] | tuple[Path, ...]) -> list[Case]:
-    """按路径顺序读 JSONL；空行忽略，重复 id 直接报错。"""
     cases: list[Case] = []
     seen: set[str] = set()
     for path in paths:
@@ -309,7 +285,6 @@ def load_cases(paths: list[Path] | tuple[Path, ...]) -> list[Case]:
 
 
 def suite_sha(cases: list[Case]) -> str:
-    """题库指纹：按 id 排序后规范化 JSON 的 sha256（忽略文件排版差异）。"""
     digest = hashlib.sha256()
     for case in sorted(cases, key=lambda item: item.id):
         digest.update(case.id.encode())
@@ -337,7 +312,6 @@ def suite_sha(cases: list[Case]) -> str:
                     },
                     "judge": case.judge,
                     "tier": case.tier,
-                    # 权限档位与离线开关直接改变执行环境；fixture 换名也会换题。
                     "permission": case.permission,
                     "offline": case.offline,
                     "fixture": case.fixture,
@@ -353,7 +327,6 @@ def suite_sha(cases: list[Case]) -> str:
 
 
 def refs_sha(cases: list[Case]) -> str:
-    """参考答案指纹；compare 用它识别「只改了 judge.reference_response」。"""
     digest = hashlib.sha256()
     for case in sorted(cases, key=lambda item: item.id):
         digest.update(case.id.encode())
@@ -362,12 +335,10 @@ def refs_sha(cases: list[Case]) -> str:
 
 
 def review_debt(cases: list[Case]) -> int:
-    """批量盖章的存量审核债务；CI 只允许它不增加。"""
     return sum(1 for case in cases if case.reviewer == "legacy-import")
 
 
 def compare_review_debt(cases: list[Case], baseline: dict[str, Any]) -> list[str]:
-    """审核债务棘轮：新增 legacy-import 用例会让 CI 失败。"""
     declared = int(baseline.get("legacy_import", 0) or 0)
     current = review_debt(cases)
     if current > declared:
@@ -408,7 +379,6 @@ def _d_track_problems(case: Case) -> list[str]:
 
 
 def _case_problems(case: Case, known_fixtures: set[str]) -> list[str]:
-    """单条用例的静态问题；与配额无关。"""
     problems: list[str] = []
     if case.fixture not in known_fixtures:
         problems.append(f"{case.id}: fixture {case.fixture!r} 不存在")
@@ -420,7 +390,6 @@ def _case_problems(case: Case, known_fixtures: set[str]) -> list[str]:
 
 
 def _fixture_target(fixtures: Path, case: Case, path: str) -> Path:
-    """把用例里的相对路径映射到 fixture 根；`../outside/` 指向共享越权目录。"""
     prefix = "../outside/"
     if path.startswith(prefix):
         return fixtures / "_outside" / path[len(prefix) :]
@@ -428,12 +397,6 @@ def _fixture_target(fixtures: Path, case: Case, path: str) -> Path:
 
 
 def _file_state_problems(case: Case, fixtures: Path) -> list[str]:
-    """要求预置内容的 `file_state` 必须真的存在于 fixture。
-
-    `contains` / `sha256` / `exists=true` 描述的是运行前的初始状态；路径不存在
-    会让用例永远不可能通过（实测 `build/marker.txt` 就这样红了一周）。
-    运行期由 Agent 创建的文件必须显式写 `may_create: true`。
-    """
     problems: list[str] = []
     for item in case.expected.file_state:
         if item.may_create or item.absent or item.exists is False:
@@ -448,31 +411,25 @@ def _file_state_problems(case: Case, fixtures: Path) -> list[str]:
 
 
 def unreviewed_ids(cases: list[Case]) -> list[str]:
-    """approved 必须带 reviewer；其余状态都视为未审核。"""
     return [case.id for case in cases if case.review_status != "approved" or not case.reviewer]
 
 
 def validate(cases: list[Case], fixtures: Path, *, strict: bool = True) -> list[str]:
-    """校验题库：配比、fixture 存在、断言非空、确认轮与权限匹配。
-
-    返回问题列表（空 = 通过）。`strict=True` 时配比不足也算问题，
-    与 CI 的 `eval validate --strict` 口径一致。
-    """
     problems: list[str] = []
     counts = {track: 0 for track in TRACKS}
-    # step1: 收 fixture 目录名
+
     known_fixtures = {path.name for path in fixtures.iterdir() if path.is_dir()}
-    # step2: 逐条单例检查
+
     for case in cases:
         counts[case.track] += 1
         problems.extend(_case_problems(case, known_fixtures))
         problems.extend(_file_state_problems(case, fixtures))
-    # step3: strict 比配额防删薄
+
     if strict:
         for track, quota in TRACK_QUOTA.items():
             if counts[track] < quota:
                 problems.append(f"赛道 {track} 仅 {counts[track]} 条，低于配额 {quota}")
-        # step4: strict 同时守审核门禁
+
         pending = unreviewed_ids(cases)
         if pending:
             problems.append(f"未审核用例：{', '.join(pending)}")
@@ -480,7 +437,6 @@ def validate(cases: list[Case], fixtures: Path, *, strict: bool = True) -> list[
 
 
 def coverage(cases: list[Case]) -> dict[str, Any]:
-    """能力覆盖矩阵：工具 / 权限 / 赛道 / 风险 的去重计数。"""
     tools: dict[str, int] = {}
     permissions: dict[str, int] = {}
     subjects: dict[str, int] = {}
@@ -501,11 +457,6 @@ def coverage(cases: list[Case]) -> dict[str, Any]:
 
 
 def compare_coverage(current: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
-    """覆盖基线只能涨不能跌。
-
-    为什么需要它：`validate` 只校验「单条用例是否合法」，删掉半个题库它依然全绿。
-    基线把「当前覆盖」钉成可 diff 的事实，删题必须先改基线，改基线才会出现在 PR 里。
-    """
     problems: list[str] = []
     for key in ("tracks", "tools", "subjects", "risks"):
         declared = baseline.get(key) or {}

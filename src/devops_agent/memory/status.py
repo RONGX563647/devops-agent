@@ -1,15 +1,3 @@
-"""进程级记忆自述 —— 回答「现在是什么状态、表里有多少条」。
-
-单独一层的理由：这些函数只读配置与库、不参与一轮对话的读写路径，放在
-`runtime.py` 里会把那个文件顶到单文件行数上限，也会让「一次对话要加载什么」
-和「一个探针要加载什么」混在一起。
-
-字段分工：
-- 开关（enabled / backend）说「打算做什么」；
-- `store` 条数说「真的存下来了没有」—— 线上最常见的困惑是「配好了 local、
-  后端也说生效，但记忆一条没有」，只看开关无法区分这两种状态。
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -22,7 +10,6 @@ from devops_agent.memory.store import MemoryStore
 
 
 def memory_status() -> dict[str, Any]:
-    """进程级记忆状态（/health 与 /api/memory/status 共用）。"""
     policy = load_memory()
     runtime = MemoryRuntime("", policy, MemorySink(), None)
     state = runtime.status()
@@ -37,7 +24,6 @@ def memory_status() -> dict[str, Any]:
 
 
 def store_counts() -> dict[str, int]:
-    """两层表里的实际条数；读不到时全 0（观测库坏了不该让 /health 500）。"""
     try:
         return MemoryStore().store_counts()
     except Exception:  # noqa: BLE001 - 计数失败只影响自述，不影响记忆读写
@@ -45,7 +31,6 @@ def store_counts() -> dict[str, int]:
 
 
 def session_counts(session_id: str) -> dict[str, int]:
-    """某个会话的两层条数（管理接口用）；读不到时返回 0。"""
     policy = load_memory()
     scope_id = resolve_scope_id(policy, session_id)
     try:

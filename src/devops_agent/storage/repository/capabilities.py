@@ -1,16 +1,9 @@
-"""能力中心仓储（SPEC-0024）—— 四张表的唯一读写入口。
-
-与其余仓储一致：只用 stdlib sqlite3，返回普通 dict，不 import 领域对象。
-业务规则（探测、绑定优先级、权限交叉）在 `devops_agent.capability.service`。
-"""
-
 from __future__ import annotations
 
 import json
 import sqlite3
 from typing import Any
 
-# 可更新的列白名单：列名只来自这里，绝不拼接外部输入。
 _UPDATABLE = (
     "name",
     "description",
@@ -62,7 +55,6 @@ def list_capabilities(
     kind: str | None = None,
     include_deleted: bool = False,
 ) -> list[dict[str, Any]]:
-    """列出能力；默认只返回未删除的行。"""
     sql = "SELECT * FROM capabilities"
     clauses: list[str] = []
     params: list[Any] = []
@@ -78,13 +70,11 @@ def list_capabilities(
 
 
 def get_capability(conn: sqlite3.Connection, capability_id: str) -> dict[str, Any] | None:
-    """按 id 取一条；已软删除的也返回，由服务层决定是否当不存在。"""
     row = conn.execute("SELECT * FROM capabilities WHERE id = ?", (capability_id,)).fetchone()
     return _capability_row(row) if row is not None else None
 
 
 def find_capability_by_name(conn: sqlite3.Connection, name: str) -> dict[str, Any] | None:
-    """按名称找未删除的能力（唯一索引保证至多一条）。"""
     row = conn.execute(
         "SELECT * FROM capabilities WHERE name = ? AND deleted_at IS NULL",
         (name,),
@@ -93,7 +83,6 @@ def find_capability_by_name(conn: sqlite3.Connection, name: str) -> dict[str, An
 
 
 def insert_capability(conn: sqlite3.Connection, capability: dict[str, Any]) -> None:
-    """插入一条能力；字段名固定，调用方必须给全。"""
     conn.execute(
         """INSERT INTO capabilities
            (id, kind, name, description, transport, placement, spec_json,
@@ -123,7 +112,6 @@ def update_capability(
     capability_id: str,
     fields: dict[str, Any],
 ) -> None:
-    """更新白名单内的列；未知键直接报错，避免静默丢改动。"""
     unknown = set(fields) - set(_UPDATABLE)
     if unknown:
         raise ValueError(f"不可更新的能力列: {', '.join(sorted(unknown))}")
@@ -138,7 +126,6 @@ def update_capability(
 
 
 def soft_delete_capability(conn: sqlite3.Connection, capability_id: str, now: str) -> None:
-    """软删除：保留审计与外键，名称索引随 deleted_at 释放。"""
     conn.execute(
         "UPDATE capabilities SET deleted_at = ?, updated_at = ? WHERE id = ?",
         (now, now, capability_id),
@@ -151,7 +138,6 @@ def replace_mcp_tools(
     tools: list[dict[str, Any]],
     now: str,
 ) -> None:
-    """用一次探测结果替换工具表（探测成功才调用）。"""
     conn.execute("DELETE FROM mcp_tools WHERE capability_id = ?", (capability_id,))
     for tool in tools:
         conn.execute(
@@ -170,7 +156,6 @@ def replace_mcp_tools(
 
 
 def list_mcp_tools(conn: sqlite3.Connection, capability_id: str) -> list[dict[str, Any]]:
-    """已发现工具（按名字排序，输出稳定便于测试与 diff）。"""
     rows = conn.execute(
         "SELECT * FROM mcp_tools WHERE capability_id = ? ORDER BY tool_name",
         (capability_id,),
@@ -186,7 +171,6 @@ def upsert_binding(
     enabled: bool,
     now: str,
 ) -> None:
-    """写入或覆盖一个范围的绑定。"""
     conn.execute(
         """INSERT INTO capability_bindings
            (scope, scope_id, capability_id, enabled, updated_at)
@@ -203,7 +187,6 @@ def delete_binding(
     scope: str,
     scope_id: str,
 ) -> None:
-    """删除某个范围的覆盖（回到上一层绑定）。"""
     conn.execute(
         "DELETE FROM capability_bindings WHERE scope = ? AND scope_id = ? AND capability_id = ?",
         (scope, scope_id, capability_id),
@@ -216,7 +199,6 @@ def get_binding(
     scope: str,
     scope_id: str,
 ) -> bool | None:
-    """取指定范围的绑定值；没有该行时返回 None（调用方继续向上找）。"""
     row = conn.execute(
         """SELECT enabled FROM capability_bindings
            WHERE scope = ? AND scope_id = ? AND capability_id = ?""",
@@ -226,7 +208,6 @@ def get_binding(
 
 
 def list_bindings(conn: sqlite3.Connection, capability_id: str) -> list[dict[str, Any]]:
-    """列出某能力的全部绑定。"""
     rows = conn.execute(
         "SELECT * FROM capability_bindings WHERE capability_id = ? ORDER BY scope, scope_id",
         (capability_id,),
@@ -245,7 +226,6 @@ def list_bindings(conn: sqlite3.Connection, capability_id: str) -> list[dict[str
 def count_bindings(
     conn: sqlite3.Connection, capability_id: str, *, active_only: bool = False
 ) -> int:
-    """绑定数；`active_only` 只数 `enabled=1`（删除前检查「是否还在用」）。"""
     sql = "SELECT COUNT(*) AS n FROM capability_bindings WHERE capability_id = ?"
     if active_only:
         sql += " AND enabled = 1"
@@ -254,11 +234,6 @@ def count_bindings(
 
 
 def purge_bindings(conn: sqlite3.Connection, capability_id: str) -> None:
-    """清掉全部绑定行；只用于删除已停用能力前的收尾。
-
-    显式关闭（`enabled=0`）留下的行不改变暴露面，但会永久挡住删除——
-    `set_binding(False)` 只 upsert 不删行，用户没有任何接口能把它清掉。
-    """
     conn.execute("DELETE FROM capability_bindings WHERE capability_id = ?", (capability_id,))
 
 
@@ -270,7 +245,6 @@ def add_audit(
     now: str,
     actor: str = "local",
 ) -> None:
-    """写一条审计；detail 只允许非敏感信息（调用方负责脱敏）。"""
     conn.execute(
         """INSERT INTO capability_audit (capability_id, action, actor, detail_json, at)
            VALUES (?, ?, ?, ?, ?)""",
@@ -283,7 +257,6 @@ def list_audit(
     capability_id: str,
     limit: int = 20,
 ) -> list[dict[str, Any]]:
-    """最近审计（新到旧）。"""
     rows = conn.execute(
         "SELECT * FROM capability_audit WHERE capability_id = ? ORDER BY id DESC LIMIT ?",
         (capability_id, max(1, limit)),

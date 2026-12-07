@@ -138,7 +138,6 @@ def test_eviction_prefers_least_recently_used(tmp_path: Path) -> None:
 
 
 def test_eviction_survives_one_clock_tick(tmp_path: Path) -> None:
-    """§8.4：系统时钟分辨率不足时，写入时间戳仍须严格单调，淘汰不能退化成 id 序。"""
     policy = load_memory().long_term.model_copy(update={"max_entries": 40})
     db_path = tmp_path / "obs.db"
     with repo.connect(db_path) as conn:

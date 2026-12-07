@@ -1,21 +1,3 @@
-"""架构演化观测 —— 变更耦合与模块度。
-
-静态依赖图（`config/architecture.yaml` 的 ring 与 import-linter 契约）回答的是
-「现在长什么样」；**变更耦合**回答的是「哪些模块总是一起动」：总是同时被改的两个
-模块，实际上是一个模块被切成了两半 —— 这是静态图看不出来的架构问题。
-
-两条指标：
-
-- **变更耦合**：统计历史上同一次提交里一起被改的模块对，按共现次数排序。共现高
-  说明两个模块的边界画错了（改一边必然改另一边）。
-- **模块度**：用 Louvain 社区发现算法在真实 import 图上划分模块，看实际模块度与
-  声明的 ring 划分是否一致。声明的 ring 与实际社区不一致时，说明 ring 声明已经
-  跟不上代码演化。
-
-这个脚本**只报告、不拦 CI**：数字本身不说明「该改什么」，硬拦会稀释门禁的信号
-强度（多报一项无人行动的失败）。它进夜间任务，产出的是给人看的体检报告。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -27,13 +9,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "devops_agent"
 
-# 局部移动的轮数上限：模块度增益可能让两个节点来回换社区（震荡），加上限
-# 保证脚本一定终止 —— 这是一次性体检脚本，不值得为它冒挂死的风险。
 _LOUVAIN_MAX_ROUNDS = 20
 
 
 def _git_log(limit: int) -> list[set[str]]:
-    """每次提交触及的模块集合。"""
     proc = subprocess.run(
         ["git", "log", f"-{limit}", "--name-only", "--pretty=format:%H", "--", "src"],
         cwd=ROOT,
@@ -63,7 +42,6 @@ def _git_log(limit: int) -> list[set[str]]:
 
 
 def _change_coupling(commits: list[set[str]], top: int) -> list[tuple[str, str, int]]:
-    """共现次数最多的模块对。"""
     counter: Counter[tuple[str, str]] = Counter()
     for modules in commits:
         ordered = sorted(modules)
@@ -74,7 +52,6 @@ def _change_coupling(commits: list[set[str]], top: int) -> list[tuple[str, str, 
 
 
 def _import_graph() -> dict[str, set[str]]:
-    """模块之间的 import 图（模块 → 它直接依赖的模块）。"""
     graph: dict[str, set[str]] = {}
     for path in SRC.rglob("*.py"):
         if "__pycache__" in path.parts:
@@ -94,11 +71,6 @@ def _import_graph() -> dict[str, set[str]]:
 
 
 def _louvain(graph: dict[str, set[str]]) -> dict[str, int]:
-    """Louvain 局部移动：按模块度增益把节点并入最合适的社区。
-
-    增益判据是标准形式「连到社区的边占比 − 社区的度占比」：只把节点并进**净
-    增益为正**的社区，否则模块度会下降、划分就失去意义。
-    """
     communities = {node: node for node in graph}
     degree = {node: len(neighbors) for node, neighbors in graph.items()}
     total = 2 * sum(degree.values()) or 1

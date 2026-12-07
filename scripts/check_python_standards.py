@@ -1,23 +1,3 @@
-"""Python 规范检测 —— 把 `skills/.seed/python-architect` 的规则落成可执行检查。
-
-这个 skill 是一份**给人（和智能体）读的规范**，里面大部分规则是判断题
-（"DTO 该不该 frozen"、"这个依赖该不该注入"），没法自动判定。但有一批规则是
-**机械可判定**的：写了就一定不合规。把它们做成检查，规范才不只是口号。
-
-检测范围：`src/devops_agent/**`（业务源码）。`tests/` 不查 —— skill 自己也说
-测试目录要放宽（ANN/D/S101/PLR2004/SLF001），对测试套用业务规范只会刷噪音。
-
-版本前提：本仓库 CI 跑 **Python 3.11**，而 skill 面向 **3.14**。因此
-3.14 独有的写法（PEP 649 延迟注解、PEP 758 无括号 except）只作为**信息**提示，
-不判违规；3.11 起可用的（`StrEnum` / `TaskGroup` / `X | None`）才是硬规则。
-
-用法：
-
-    python scripts/check_python_standards.py            # 报告（退出码 0）
-    python scripts/check_python_standards.py --strict   # 有 error 级违规即退出码 1
-    python scripts/check_python_standards.py --rule PY007 --json
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -31,17 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 SKILL = "skills/.seed/python-architect/SKILL.md"
 
-#: 旧式 typing 的名字：出现即违规（skill §1「Never the legacy typing.List」）。
 LEGACY_TYPING = frozenset({"List", "Dict", "Tuple", "Set", "FrozenSet", "Type", "Optional"})
 
-#: 3.14 才有的能力：只提示、不判违规（本仓库 CI 跑 3.11）。
 PY314_ONLY = "3.14 专属"
 
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    """一条违规：规则号 / 级别 / 位置 / 说明。"""
-
     rule: str
     level: str
     path: str
@@ -57,25 +33,19 @@ def _rel(path: Path) -> str:
 
 
 class Visitor(ast.NodeVisitor):
-    """单文件检查器：一次遍历收集所有规则的命中点。"""
-
     def __init__(self, path: Path, tree: ast.Module) -> None:
         self.path = path
         self.tree = tree
         self.findings: list[Finding] = []
         self._classes: dict[str, ast.ClassDef] = {}
         self._class_stack: list[str] = []
-        # 记录每个方法定义，用于判定「覆盖了父类方法」
-        self._methods: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]] = []
 
-    # ------------------------------------------------------------- 工具
+        self._methods: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]] = []
 
     def _add(self, rule: str, level: str, node: ast.AST, message: str) -> None:
         self.findings.append(
             Finding(rule, level, _rel(self.path), getattr(node, "lineno", 0), message)
         )
-
-    # ------------------------------------------------------- 导入与注解
 
     def visit_Import(self, node: ast.Import) -> None:  # noqa: N802
         for alias in node.names:
@@ -108,15 +78,12 @@ class Visitor(ast.NodeVisitor):
                 )
         self.generic_visit(node)
 
-    # ------------------------------------------------------------ 异常
-
     def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:  # noqa: N802
         if node.type is None:
             self._add("PY002", "error", node, "裸 except：必须指定异常类型")
-        # except 块里的 raise 是否链式（没有 from 就没有 __cause__）
+
         for child in ast.walk(node):
             if isinstance(child, ast.Raise) and child.exc is not None and child.cause is None:
-                # 重新 raise 同一异常（bare raise）不算
                 self._add(
                     "PY005",
                     "error",
@@ -147,8 +114,6 @@ class Visitor(ast.NodeVisitor):
                     )
         self.generic_visit(node)
 
-    # ------------------------------------------------------------ 默认值
-
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
         self._check_defaults(node)
         self._methods.append((self._class_stack[-1] if self._class_stack else "", node))
@@ -161,7 +126,7 @@ class Visitor(ast.NodeVisitor):
 
     def _check_defaults(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         args = node.args
-        # strict=False：位置参数的默认值只对应尾部一段，长度不等是正常的
+
         pairs = list(
             zip(args.args[len(args.args) - len(args.defaults) :], args.defaults, strict=False)
         )
@@ -188,7 +153,6 @@ class Visitor(ast.NodeVisitor):
             self._class_stack.pop()
 
     def _check_enum(self, node: ast.ClassDef) -> None:
-        """`class X(str, Enum)` → 3.11 起直接用 `StrEnum`（skill §1）。"""
         bases = {b.id for b in node.bases if isinstance(b, ast.Name)}
         if "Enum" in bases and {"str", "int"} & bases:
             self._add(
@@ -199,7 +163,6 @@ class Visitor(ast.NodeVisitor):
             )
 
     def _check_dataclass(self, node: ast.ClassDef) -> None:
-        """dataclass 的 DTO：建议 slots + frozen（skill §3）。"""
         kwargs: dict[str, ast.expr] = {}
         is_dataclass = False
         for dec in node.decorator_list:
@@ -227,7 +190,7 @@ class Visitor(ast.NodeVisitor):
                 node,
                 "dataclass 未 slots：高频实例建议加 slots=True",
             )
-        # 裸的可变字段默认值
+
         for item in node.body:
             if not isinstance(item, ast.AnnAssign) or item.value is None:
                 continue
@@ -240,15 +203,9 @@ class Visitor(ast.NodeVisitor):
                     " 的默认值是可变字面量：改用 field(default_factory=...)",
                 )
 
-    # ------------------------------------------------------------ 并发
-
     def visit_Call(self, node: ast.Call) -> None:  # noqa: N802
         name = _dotted(node.func)
         if name == "asyncio.gather" and not _has_return_exceptions(node):
-            # `return_exceptions=True` 是**刻意**的「收集全部失败」语义：
-            # TaskGroup 故意不支持它（永远抛 ExceptionGroup），所以那两处不该报。
-            # 不带它的 gather 才是 skill 说的反模式：首个异常抛出后，
-            # 其余任务既不被取消也不被等待 —— 协程泄漏。
             self._add(
                 "PY006",
                 "warning",
@@ -280,10 +237,7 @@ class Visitor(ast.NodeVisitor):
             )
         self.generic_visit(node)
 
-    # ------------------------------------------------------ 覆盖与 override
-
     def check_overrides(self) -> None:
-        """子类覆写了父类方法却没有 @override（skill §1）。"""
         for cls_name, method in self._methods:
             if not cls_name:
                 continue
@@ -323,7 +277,6 @@ def _has_override_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef) -> boo
 
 
 def _has_return_exceptions(node: ast.Call) -> bool:
-    """`asyncio.gather(..., return_exceptions=True)`：刻意的「收集全部失败」语义。"""
     return any(kw.arg == "return_exceptions" for kw in node.keywords)
 
 
@@ -336,11 +289,6 @@ def _dotted(node: ast.expr) -> str:
 
 
 def check_override_comments(path: Path) -> list[Finding]:
-    """`# type: ignore[override]` 说明该方法确实覆盖了父类，但没用 `@override`。
-
-    skill §1 要求用 `typing.override`（3.12+）。本仓库 CI 跑 3.11，
-    `typing.override` 还不可用，所以这条只作**提示**：升级到 3.12+ 后可以替换。
-    """
     findings: list[Finding] = []
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if "type: ignore[override]" in line:
@@ -357,7 +305,6 @@ def check_override_comments(path: Path) -> list[Finding]:
 
 
 def check_file(path: Path) -> list[Finding]:
-    """检查单个文件；语法错误直接报出来（不是规则违规）。"""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except SyntaxError as exc:

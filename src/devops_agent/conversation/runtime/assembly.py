@@ -14,7 +14,8 @@ from agentscope.tool import ToolBase, Toolkit, ToolMiddlewareBase
 
 from devops_agent.config import (
     DEFAULT_AGENT_KEY,
-    AgentDefinition,
+    definition_prompt,
+    effective_tools,
     env_str,
     load_agent,
     load_memory,
@@ -317,27 +318,14 @@ def _agent_toolkit(
     )
 
 
-def _definition_prompt(definition: AgentDefinition, base: str) -> str:
-    if not definition.system_prompt:
-        return base
-    return f"{definition.system_prompt}\n\n{base}"
-
-
-def _effective_tools(definition: AgentDefinition, profile: PermissionProfile) -> tuple[str, ...]:
-    if definition.tools is None:
-        return profile.tools
-    allowed = set(profile.tools)
-    return tuple(tool for tool in definition.tools if tool in allowed)
-
-
 def _apply_definition(parts: RuntimeParts, agent_key: str) -> RuntimeParts:
     definition = load_agent(agent_key)
-    tools = _effective_tools(definition, parts.profile)
+    tools = effective_tools(definition, parts.profile.tools)
     return replace(
         parts,
         agent_key=definition.key,
         tools=tools,
-        system_prompt=_definition_prompt(definition, parts.system_prompt),
+        system_prompt=definition_prompt(definition, parts.system_prompt),
     )
 
 

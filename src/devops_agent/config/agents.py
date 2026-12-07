@@ -98,6 +98,19 @@ def default_agent() -> AgentDefinition:
     return _definitions()[DEFAULT_AGENT_KEY]
 
 
+def definition_prompt(definition: AgentDefinition, base: str) -> str:
+    if not definition.system_prompt:
+        return base
+    return f"{definition.system_prompt}\n\n{base}"
+
+
+def effective_tools(definition: AgentDefinition, available: tuple[str, ...]) -> tuple[str, ...]:
+    if definition.tools is None:
+        return available
+    allowed = set(available)
+    return tuple(tool for tool in definition.tools if tool in allowed)
+
+
 def load_agent(key: str | None) -> AgentDefinition:
     if not key:
         return default_agent()
@@ -118,6 +131,8 @@ __all__ = [
     "UnknownAgent",
     "clear_agent_cache",
     "default_agent",
+    "definition_prompt",
+    "effective_tools",
     "list_agents",
     "load_agent",
 ]

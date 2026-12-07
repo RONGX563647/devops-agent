@@ -10,6 +10,8 @@ from devops_agent.config import (
     UnknownAgent,
     clear_agent_cache,
     default_agent,
+    definition_prompt,
+    effective_tools,
     list_agents,
     load_agent,
 )
@@ -135,3 +137,23 @@ def test_definition_uses_file_stem_when_key_missing(
     monkeypatch.setenv(config_files.CONFIG_DIR_ENV, str(tmp_path / "config"))
 
     assert load_agent("ops2").key == "ops2"
+
+
+def test_definition_prompt_prepends_role_prompt() -> None:
+    definition = AgentDefinition(key="review", name="review", system_prompt="评审")
+    assert definition_prompt(definition, "base") == "评审\n\nbase"
+
+
+def test_definition_prompt_without_role_prompt_keeps_base() -> None:
+    definition = AgentDefinition(key="review", name="review")
+    assert definition_prompt(definition, "base") == "base"
+
+
+def test_effective_tools_intersects_with_profile() -> None:
+    definition = AgentDefinition(key="review", name="review", tools=("read", "bash", "write"))
+    assert effective_tools(definition, ("read", "write", "glob")) == ("read", "write")
+
+
+def test_effective_tools_falls_back_to_profile_when_unset() -> None:
+    definition = AgentDefinition(key="dev", name="dev")
+    assert effective_tools(definition, ("bash", "read")) == ("bash", "read")

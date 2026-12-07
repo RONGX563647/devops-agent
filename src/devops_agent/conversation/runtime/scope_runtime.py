@@ -5,8 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from agentscope.agent import Agent
-from agentscope.event import UserConfirmResultEvent, UserInterruptEvent
-from agentscope.message import Msg, TextBlock, ToolCallBlock
+from agentscope.message import Msg, TextBlock
 from agentscope.permission import PermissionContext
 from agentscope.tool import Toolkit, ToolMiddlewareBase
 
@@ -46,6 +45,20 @@ from devops_agent.tooling import (
 )
 
 PROFILE_KEY = "permission_profile"
+
+
+def _user_msg(session_id: str, user_input: str) -> Msg:
+    return Msg(
+        name=session_id,
+        content=[TextBlock(type="text", text=user_input, id="input", created_at="")],
+        role="user",
+    )
+
+
+def _params_changed(current: ModelParams | None, params: ModelParams) -> bool:
+    if current is None:
+        return True
+    return any(getattr(current, key) != getattr(params, key) for key in MODEL_WIRE_KEYS)
 
 
 def _copy_permission_context(target: PermissionContext, fresh: PermissionContext) -> None:
@@ -197,15 +210,9 @@ class AgentScopeRuntime:
         if self._note_middleware is not None:
             self._note_middleware.set_web_search(web_search)
 
-    def _model_changed(self, params: ModelParams) -> bool:
-        current = self._params
-        if current is None:
-            return True
-        return any(getattr(current, key) != getattr(params, key) for key in MODEL_WIRE_KEYS)
-
     def apply_model_params(self, params: ModelParams) -> None:
         plan = ModelPlan.from_params(params)
-        if self._model_changed(params):
+        if _params_changed(self._params, params):
             self._agent.model = build_chat_model(enable_search=self._web_search, params=params)
         self._agent.context_config = self._agent.context_config.model_copy(
             update=plan.context_update
@@ -217,63 +224,45 @@ class AgentScopeRuntime:
     def model_params_record(self) -> dict[str, Any]:
         return self._params.record() if self._params is not None else {}
 
-    @staticmethod
-    def _make_msg(session_id: str, user_input: str) -> Msg:
-        return Msg(
-            name=session_id,
-            content=[TextBlock(type="text", text=user_input, id="input", created_at="")],
-            role="user",
-        )
-
-    def _drain_frames(self) -> list[dict[str, Any]]:
-        return self._frames.drain()
-
     async def stream(self, session_id: str, user_input: str) -> AsyncIterator[dict[str, Any]]:
 
         if self._search_tool is not None:
             self._search_tool.reset()
-        budget = self._frames.budget(self.agent)
-        if budget is not None:
-            yield budget
-        async for event in self._driver.reply_stream(self._make_msg(session_id, user_input)):
-            yield event_to_dict(event)
-            for frame in self._drain_frames():
-                yield frame
-
-        for frame in self._drain_frames():
+        async for frame in self._drain_stream(
+            self._driver.reply_stream(_user_msg(session_id, user_input)),
+            self._frames.budget(self.agent),
+        ):
             yield frame
 
     def snapshot(self) -> str:
         return self._snapshots.dump(self._agent)
 
-    def awaiting_blocks(self) -> list[ToolCallBlock]:
-        return self._confirm.awaiting_blocks()
-
     def pending_calls(self) -> list[dict[str, Any]]:
         return self._confirm.pending_calls()
 
-    def confirm_event(self, decisions: Sequence[ConfirmDecision]) -> list[UserConfirmResultEvent]:
-        return self._confirm.events(decisions)
-
-    def interrupt_events(self) -> list[UserInterruptEvent]:
-        return self._confirm.interrupt_events()
-
     async def resume(self, decisions: Sequence[ConfirmDecision]) -> AsyncIterator[dict[str, Any]]:
-        for event in self.confirm_event(decisions):
-            async for item in self._driver.reply_stream(event):
-                yield event_to_dict(item)
-                for frame in self._drain_frames():
-                    yield frame
-        for frame in self._drain_frames():
+        async for frame in self._replay(self._confirm.events(decisions)):
             yield frame
 
     async def interrupt(self) -> AsyncIterator[dict[str, Any]]:
-        for event in self.interrupt_events():
-            async for item in self._driver.reply_stream(event):
-                yield event_to_dict(item)
-                for frame in self._drain_frames():
-                    yield frame
-        for frame in self._drain_frames():
+        async for frame in self._replay(self._confirm.interrupt_events()):
+            yield frame
+
+    async def _replay(self, events: Sequence[Any]) -> AsyncIterator[dict[str, Any]]:
+        for event in events:
+            async for frame in self._drain_stream(self._driver.reply_stream(event), None):
+                yield frame
+
+    async def _drain_stream(
+        self, events: AsyncIterator[Any], budget: dict[str, Any] | None
+    ) -> AsyncIterator[dict[str, Any]]:
+        if budget is not None:
+            yield budget
+        async for event in events:
+            yield event_to_dict(event)
+            for frame in self._frames.drain():
+                yield frame
+        for frame in self._frames.drain():
             yield frame
 
 

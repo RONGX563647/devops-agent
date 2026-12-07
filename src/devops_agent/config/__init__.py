@@ -8,6 +8,8 @@ from devops_agent.config.agents import AgentDefinition as AgentDefinition
 from devops_agent.config.agents import UnknownAgent as UnknownAgent
 from devops_agent.config.agents import clear_agent_cache as clear_agent_cache
 from devops_agent.config.agents import default_agent as default_agent
+from devops_agent.config.agents import definition_prompt as definition_prompt
+from devops_agent.config.agents import effective_tools as effective_tools
 from devops_agent.config.agents import list_agents as list_agents
 from devops_agent.config.agents import load_agent as load_agent
 from devops_agent.config.env import load_env as load_env
@@ -121,6 +123,8 @@ __all__ = [
     "clear_agent_cache",
     "doctor",
     "default_agent",
+    "definition_prompt",
+    "effective_tools",
     "config_dir",
     "config_domain_classes",
     "config_spec_of",

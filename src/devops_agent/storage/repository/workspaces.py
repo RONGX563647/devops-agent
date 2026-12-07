@@ -387,18 +387,24 @@ def bind_session(
     )
 
 
-def get_session_binding(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] | None:
-    row = conn.execute(
-        "SELECT * FROM workspace_sessions WHERE session_id=?", (session_id,)
-    ).fetchone()
-    if row is None:
-        return None
-    return {
+def _session_row(row: sqlite3.Row, *, with_meta: bool = False) -> dict[str, Any]:
+    data = {
         "session_id": str(row["session_id"]),
         "workspace_id": str(row["workspace_id"]),
         "bound_at": str(row["bound_at"]),
         "bound_by": str(row["bound_by"]),
     }
+    if with_meta:
+        data["title"] = str(row["title"] or "")
+        data["archived_at"] = str(row["archived_at"] or "")
+    return data
+
+
+def get_session_binding(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT * FROM workspace_sessions WHERE session_id=?", (session_id,)
+    ).fetchone()
+    return _session_row(row) if row is not None else None
 
 
 def list_workspace_sessions(conn: sqlite3.Connection, workspace_id: str) -> list[dict[str, Any]]:
@@ -406,15 +412,7 @@ def list_workspace_sessions(conn: sqlite3.Connection, workspace_id: str) -> list
         "SELECT * FROM workspace_sessions WHERE workspace_id=? ORDER BY bound_at",
         (workspace_id,),
     ).fetchall()
-    return [
-        {
-            "session_id": str(row["session_id"]),
-            "workspace_id": str(row["workspace_id"]),
-            "bound_at": str(row["bound_at"]),
-            "bound_by": str(row["bound_by"]),
-        }
-        for row in rows
-    ]
+    return [_session_row(row) for row in rows]
 
 
 def count_workspace_sessions(
@@ -456,6 +454,57 @@ _SESSION_STATS_SQL = """
 """
 
 
+_SESSION_STATS_BOUND = {
+    "source": "ws.session_id",
+    "bound_at": "ws.bound_at",
+    "bound_by": "ws.bound_by",
+    "archived_at": "ws.archived_at",
+    "title_alias": "ws",
+    "title_source": "ws.session_id",
+    "frm": "workspace_sessions ws LEFT JOIN runs r ON r.session_id = ws.session_id",
+}
+
+_SESSION_STATS_UNBOUND = {
+    "source": "r.session_id",
+    "bound_at": "NULL",
+    "bound_by": "NULL",
+    "archived_at": "NULL",
+    "title_alias": "ws",
+    "title_source": "r.session_id",
+    "frm": "runs r LEFT JOIN workspace_sessions ws ON ws.session_id = r.session_id",
+}
+
+
+def _session_stats_sql(
+    *,
+    source: str,
+    bound_at: str,
+    bound_by: str,
+    archived_at: str,
+    title_alias: str,
+    title_source: str,
+    frm: str,
+    where: str,
+    order: str,
+) -> str:
+    return (
+        _SESSION_STATS_SQL.format(
+            source=source,
+            bound_at=bound_at,
+            bound_by=bound_by,
+            archived_at=archived_at,
+            title=_TITLE_SQL.format(
+                alias=title_alias,
+                source=title_source,
+                chars=_TITLE_CHARS,
+            ),
+            frm=frm,
+            where=where,
+        )
+        + order
+    )
+
+
 def _session_rows(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
     return [
         {
@@ -480,74 +529,49 @@ def list_workspace_session_stats(
     offset: int = 0,
     include_archived: bool = False,
 ) -> list[dict[str, Any]]:
-    sql = (
-        _SESSION_STATS_SQL.format(
-            source="ws.session_id",
-            bound_at="ws.bound_at",
-            bound_by="ws.bound_by",
-            archived_at="ws.archived_at",
-            title=_TITLE_SQL.format(alias="ws", source="ws.session_id", chars=_TITLE_CHARS),
-            frm="workspace_sessions ws LEFT JOIN runs r ON r.session_id = ws.session_id",
-            where="WHERE ws.workspace_id = ?"
-            + ("" if include_archived else " AND ws.archived_at IS NULL"),
-        )
-        + " ORDER BY (ws.archived_at IS NOT NULL),"
+    sql = _session_stats_sql(
+        **_SESSION_STATS_BOUND,
+        where="WHERE ws.workspace_id = ?"
+        + ("" if include_archived else " AND ws.archived_at IS NULL"),
+        order=" ORDER BY (ws.archived_at IS NOT NULL),"
         " COALESCE(MAX(r.started_at), ws.bound_at) DESC, ws.session_id DESC"
-        " LIMIT ? OFFSET ?"
+        " LIMIT ? OFFSET ?",
     )
-    rows = conn.execute(sql, (workspace_id, limit, offset)).fetchall()
-    return _session_rows(rows)
+    return _session_rows(conn.execute(sql, (workspace_id, limit, offset)).fetchall())
 
 
 def list_unbound_session_stats(
     conn: sqlite3.Connection, *, limit: int = 50
 ) -> list[dict[str, Any]]:
-    sql = (
-        _SESSION_STATS_SQL.format(
-            source="r.session_id",
-            bound_at="NULL",
-            bound_by="NULL",
-            archived_at="NULL",
-            title=_TITLE_SQL.format(alias="ws", source="r.session_id", chars=_TITLE_CHARS),
-            frm="runs r LEFT JOIN workspace_sessions ws ON ws.session_id = r.session_id",
-            where=(
-                "WHERE NOT EXISTS (SELECT 1 FROM workspace_sessions ws2"
-                " WHERE ws2.session_id = r.session_id)"
-            ),
-        )
-        + " ORDER BY COALESCE(MAX(r.started_at), '') DESC, r.session_id DESC"
-        " LIMIT ?"
+    sql = _session_stats_sql(
+        **_SESSION_STATS_UNBOUND,
+        where=(
+            "WHERE NOT EXISTS (SELECT 1 FROM workspace_sessions ws2"
+            " WHERE ws2.session_id = r.session_id)"
+        ),
+        order=" ORDER BY COALESCE(MAX(r.started_at), '') DESC, r.session_id DESC LIMIT ?",
     )
-    rows = conn.execute(sql, (limit,)).fetchall()
-    return _session_rows(rows)
+    return _session_rows(conn.execute(sql, (limit,)).fetchall())
 
 
 def unbound_session_stat(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] | None:
-    sql = _SESSION_STATS_SQL.format(
-        source="r.session_id",
-        bound_at="NULL",
-        bound_by="NULL",
-        archived_at="NULL",
-        title=_TITLE_SQL.format(alias="ws", source="r.session_id", chars=_TITLE_CHARS),
-        frm="runs r LEFT JOIN workspace_sessions ws ON ws.session_id = r.session_id",
+    sql = _session_stats_sql(
+        **_SESSION_STATS_UNBOUND,
         where=(
             "WHERE r.session_id = ? AND NOT EXISTS (SELECT 1 FROM workspace_sessions ws2"
             " WHERE ws2.session_id = r.session_id)"
         ),
+        order="",
     )
     row = conn.execute(sql, (session_id,)).fetchone()
     return _session_rows([row])[0] if row is not None else None
 
 
 def session_stat(conn: sqlite3.Connection, session_id: str) -> dict[str, Any] | None:
-    sql = _SESSION_STATS_SQL.format(
-        source="ws.session_id",
-        bound_at="ws.bound_at",
-        bound_by="ws.bound_by",
-        archived_at="ws.archived_at",
-        title=_TITLE_SQL.format(alias="ws", source="ws.session_id", chars=_TITLE_CHARS),
-        frm="workspace_sessions ws LEFT JOIN runs r ON r.session_id = ws.session_id",
+    sql = _session_stats_sql(
+        **_SESSION_STATS_BOUND,
         where="WHERE ws.session_id = ?",
+        order="",
     )
     row = conn.execute(sql, (session_id,)).fetchone()
     return _session_rows([row])[0] if row is not None else None
@@ -557,16 +581,7 @@ def get_workspace_session(conn: sqlite3.Connection, session_id: str) -> dict[str
     row = conn.execute(
         "SELECT * FROM workspace_sessions WHERE session_id=?", (session_id,)
     ).fetchone()
-    if row is None:
-        return None
-    return {
-        "session_id": str(row["session_id"]),
-        "workspace_id": str(row["workspace_id"]),
-        "bound_at": str(row["bound_at"]),
-        "bound_by": str(row["bound_by"]),
-        "title": str(row["title"] or ""),
-        "archived_at": str(row["archived_at"] or ""),
-    }
+    return _session_row(row, with_meta=True) if row is not None else None
 
 
 def set_session_title(conn: sqlite3.Connection, session_id: str, title: str) -> bool:

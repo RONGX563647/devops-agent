@@ -1,6 +1,6 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：Phase A + B1 + C + E 已实施，Phase B2 的 `scripts` 一半已实施；Phase B2 `tests` / B3 / D 待做
+- 状态：Phase A + B1 + C + E 与 Phase B2（`tests` + `scripts`）已实施；Phase B3 / D 待做
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
@@ -209,15 +209,23 @@ B2（`tests` + `scripts`）：
 
 | 类别 | 数量 | 动作 |
 |---|---:|---|
-| `tests` 行内注释 | 426 | 删除；断言意图写进测试函数名 |
-| `tests` 函数 docstring | 870 | 删除；>150 字符的 22 个先迁到 `docs/wiki/Testing.md` 的「失败矩阵」 |
-| `tests` 模块 docstring | 146 | 删除；37 个长模块说明迁到 wiki 对应页 |
-| `tests` 类 docstring（helper） | 39 | 删除 |
+| `tests` 行内注释 | 424 | **已删除**；断言意图写进测试函数名 |
+| `tests` 函数 docstring | 875 | **已删除**；49 条 >120 字符的先迁到 `docs/wiki/Testing.md` |
+| `tests` 模块 docstring | 146 | **已删除**；按文件钉住的不变量已迁到同页 §1 |
+| `tests` 类 docstring（helper） | 39 | **已删除** |
 | `scripts` 注释 + docstring | 229 | **已删除**（22 个脚本，`-650` 行）；门禁口径说明已落位 `docs/wiki/Quality-Gates.md` |
 
 > 这里最容易踩坑：测试 docstring 往往是**唯一**记录「这个用例为什么存在」的地方。
 > 迁移规则：docstring 第一句若已是函数名能表达的，直接删；否则先把该句写成
 > 测试名（`test_<事实>_<条件>`），再删。
+
+实施结果：146 个测试文件净 `-2,333` 行（+320 行，多为被 `ruff format` 重排的
+`import` 与空函数体的 `pass`），`check_comments.py` 的 Python 侧基线清空
+（`python=0`）。全部用例名已满足 `test_<事实>_<条件>`（无 `test_ok` / `test_case1`
+一类泛化名，扫描 0 条），因此没有改名；迁移内容集中在
+[Testing.md](../wiki/Testing.md)：§1 按文件的不变量表、§2 失败矩阵（现象 → 根因 → 用例）、
+§3 测试基础设施与替身、§4 从 docstring 里抽出的 SPEC / 验收项锚点（57 个文件）。
+行内注释（424 处）没有需要迁移的长条目（最长 < 100 字符），删除后不丢信息。
 
 B3（`web/src`）：
 
@@ -389,10 +397,12 @@ B2 / B3 还没删完，若第一天就「任何注释即失败」，CI 从接入
 （`tests` 146 个、`scripts` 22 个；`src` 已为 0），`web/src` 219 个文件 885 处。
 B2 / B3 每删一批都要跑 `--write-baseline` 把基线压下去，最终 Goal 是基线清空。
 
-B2 的 `scripts` 一半已落地：22 个脚本的 229 处注释与 docstring 全部删除（净 `-650` 行），
-`config/comment-baseline.json` 的 `scripts/*` 条目清空（Python 侧 168 文件 → 146 文件、
-1,699 → 1,484 处），剩余存量只有 `tests` 与 `web/src`。门禁口径的「为什么」已迁到
-[Quality-Gates.md](../wiki/Quality-Gates.md)，按门禁分节；改线索请同时更新该页。
+B2 已全部落地：22 个脚本的 229 处注释与 docstring、146 个测试文件的 424 处行内注释与
+1,060 处 docstring 全部删除（脚本净 `-650` 行，测试净 `-2,333` 行），
+`config/comment-baseline.json` 的 Python 侧清空（168 文件 1,699 处 → 0），
+剩余存量只有 `web/src`（210 文件 850 处，Phase B3）。门禁口径的「为什么」迁到
+[Quality-Gates.md](../wiki/Quality-Gates.md)，测试的「为什么」迁到
+[Testing.md](../wiki/Testing.md)；改线索请同时更新对应页。
 
 ---
 
@@ -416,7 +426,7 @@ B2 的 `scripts` 一半已落地：22 个脚本的 229 处注释与 docstring �
 
 - [ ] `config/maintainability-baseline.json` 存在，且 `mi_structural` 口径有单测；
 - [x] `comment gate` 已接入 CI 与 pre-commit，`config/comment-baseline.json` 记账；
-- [ ] `src` / `tests` / `scripts` 的非契约注释为 0（基线清空后 `scripts/check_comments.py` 仍退出码 0）；
+- [x] `src` / `tests` / `scripts` 的非契约注释为 0（基线清空后 `scripts/check_comments.py` 仍退出码 0）；
 - [ ] `web/src` 导出的 JSDoc 保留且只含签名事实，非导出注释为 0；
 - [ ] 14 个 <20 文件全部 ≥ 20；`min(mi_structural) >= 20`；
 - [ ] 单类方法数最大值 ≤ 20（`CapabilityService` 45 → ≤20，`SandboxManager` 41 → ≤20）；

@@ -1,5 +1,3 @@
-"""链接导入：分类、SSRF 拦截、MCP 配置解析与一键安装（SPEC-0025）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -60,14 +58,12 @@ def _service(tmp_path: Path, **policy: object) -> CapabilityService:
 
 
 def test_classify_link_prefix_and_extension() -> None:
-    """前缀优先；没有前缀时按 .zip / .json 提示类型。"""
     assert link_io.classify_link("skill+https://example.com/a.zip").kind == "skill"
     assert link_io.classify_link("https://example.com/a.json").kind == "mcp"
     assert link_io.classify_link("https://example.com/a.bin").kind == ""
 
 
 def test_link_rejects_plain_http_and_private_hosts() -> None:
-    """只允许 HTTPS，且不能指向本机/内网。"""
     for link in (
         "http://example.com/a.zip",
         "https://127.0.0.1/a.zip",
@@ -79,7 +75,6 @@ def test_link_rejects_plain_http_and_private_hosts() -> None:
 
 
 def test_parse_mcp_config_variants(monkeypatch: pytest.MonkeyPatch) -> None:
-    """stdio / http / sse 都归一成 McpBody；坏项只标记该条。"""
     monkeypatch.setattr(link_io, "validate_public_https", lambda url: url)
     payload = {
         "mcpServers": {
@@ -97,7 +92,6 @@ def test_parse_mcp_config_variants(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_install_skill_link_enables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """技能 zip 一键安装后默认全局开启，并进入技能列表。"""
 
     monkeypatch.setattr(link_io, "validate_public_https", lambda url: url)
     monkeypatch.setattr(
@@ -117,7 +111,6 @@ def test_install_skill_link_enables(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_install_mcp_link_enables_remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """MCP 配置里的 http server 安装后探测成功并开启。"""
 
     monkeypatch.setattr(link_io, "validate_public_https", lambda url: url)
     body = json.dumps(
@@ -134,7 +127,6 @@ def test_install_mcp_link_enables_remote(tmp_path: Path, monkeypatch: pytest.Mon
 def test_install_mcp_stdio_blocked_is_per_item_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """宿主 stdio 未开启时该项失败，但接口本身不整体失败。"""
 
     monkeypatch.setattr(link_io, "validate_public_https", lambda url: url)
     body = json.dumps({"mcpServers": {"local": {"command": "npx"}}}).encode()
@@ -145,7 +137,6 @@ def test_install_mcp_stdio_blocked_is_per_item_error(
 
 
 def test_http_link_import_rejects_plain_http(tmp_path: Path) -> None:
-    """HTTP 面把链接错误翻成结构化 detail。"""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -164,7 +155,6 @@ def test_http_link_import_rejects_plain_http(tmp_path: Path) -> None:
 
 
 def test_link_import_switch_off(tmp_path: Path) -> None:
-    """部署关闭链接导入后，接口直接拒绝。"""
 
     service = _service(tmp_path, allow_link_import=False)
     with pytest.raises(CapabilityError) as excinfo:

@@ -1,5 +1,3 @@
-"""OpenJudge 采集驱动 / 存储 / CLI 的单测（假运行时，不调模型）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -50,8 +48,6 @@ class FakeAgent:
 
 
 class FakeRuntime:
-    """最小运行时：按脚本吐事件，可模拟挂起与续跑。"""
-
     def __init__(
         self,
         *,
@@ -297,7 +293,7 @@ def test_store_get_case_falls_back_for_legacy_rows(tmp_path: Path) -> None:
     db = tmp_path / "legacy.db"
     conn = store.connect(db)
     store.init_db(conn)
-    # 模拟改造前的库：没有三个新列，但已经有用例数据
+
     for name in ("judge_norm", "rule_passed", "violations"):
         conn.execute(f"ALTER TABLE oj_cases DROP COLUMN {name}")
     batch = store.insert_batch(
@@ -325,8 +321,8 @@ def test_store_get_case_falls_back_for_legacy_rows(tmp_path: Path) -> None:
         (batch, json.dumps(checks), json.dumps(judged)),
     )
     conn.commit()
-    store.init_db(conn)  # 幂等迁移：老行保留，三列补 NULL
-    store.init_db(conn)  # 再跑一次也不报错
+    store.init_db(conn)
+    store.init_db(conn)
     detail = store.get_case(conn, 1)
     assert detail is not None
     assert detail["rule_passed"] is False
@@ -438,7 +434,7 @@ def test_cli_run_offline_persists(tmp_path: Path, fixtures: Path) -> None:
             str(out),
         ]
     )
-    assert code == 1  # 单赛道样本不足 → insufficient
+    assert code == 1
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["verdict"] == "insufficient"
     assert summary["tracks"]["D"]["passed"] == 1
@@ -633,7 +629,6 @@ def test_report_verdict_reasons_and_repro() -> None:
 
 
 def test_trials_are_all_judged(monkeypatch: pytest.MonkeyPatch, fixtures: Path) -> None:
-    """trials>1 时每条轨迹都要判分，不能只判最后一次。"""
     case = make_case("t1", judge={"reference_response": "ok"})
     traces = [
         TraceRecord.for_case(case, trial=trial, status="success", final_text="ok")
@@ -684,7 +679,7 @@ def test_trials_are_all_judged(monkeypatch: pytest.MonkeyPatch, fixtures: Path) 
 def test_meta_records_semantic_prompt_and_fixture_sha(fixtures: Path) -> None:
     cases = [make_case()]
     meta = cli.run.meta_of(cases, grade.load_plan(), "suite")
-    # 旧实现写的是 sha256("")，即 e3b0c44298fc1c14。
+
     assert meta["prompt_sha"] != "e3b0c44298fc1c14"
     assert len(meta["prompt_sha"]) == 64
     assert meta["fixtures_sha"]

@@ -1,9 +1,3 @@
-"""架构度量脚本的单测：子包扇出、框架表面、仓储写表解析。
-
-脚本本身不进覆盖率，但它是 CI 门禁的计算核心；用临时源码树验证口径，
-避免「门禁脚本自己错了却一直绿灯」。
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -14,9 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load_metrics():
-    # 变异测试（mutmut）把源码复制到 `mutants/` 再跑测试，那一刻 `parents[2]`
-    # 指向 `mutants/`，里面没有 `scripts/` —— 收集阶段就 FileNotFoundError。
-    # 向上找真正含 `scripts/arch_metrics.py` 的目录，两种布局下都成立。
+
     root = next(
         candidate
         for candidate in Path(__file__).resolve().parents
@@ -27,7 +19,7 @@ def _load_metrics():
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    # dataclasses 在装饰时按 __module__ 回查 sys.modules；不注册会直接 AttributeError。
+
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
@@ -91,9 +83,9 @@ def test_table_write_violations_use_owner_map(tmp_path: Path) -> None:
         "tables": {"telemetry": ["runs"]},
         "table_write_exceptions": [{"source": "conversation", "table": "runs"}],
     }
-    # 有例外时放行
+
     assert metrics.table_write_violations(config, src=src) == []
-    # 去掉例外后必须报出真实写方，避免永久豁免
+
     config["table_write_exceptions"] = []
     violations = metrics.table_write_violations(config, src=src)
     assert len(violations) == 1 and "conversation 写 runs" in violations[0]

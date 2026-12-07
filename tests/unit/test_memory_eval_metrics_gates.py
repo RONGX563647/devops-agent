@@ -1,5 +1,3 @@
-"""指标与门禁：统计口径、空分母、红线优先（SPEC-0014 §6/§9）。"""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -184,7 +182,6 @@ def test_gate_below_threshold_fails() -> None:
 
 
 def test_gate_gain_unvalidated_is_not_fail() -> None:
-    """统计不足只能降为 unvalidated；旧实现把它和「增益不达标」一起判 fail。"""
     plan = _plan()
     tracks = {
         "MT": {

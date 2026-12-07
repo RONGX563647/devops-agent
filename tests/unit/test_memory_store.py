@@ -1,5 +1,3 @@
-"""中期版本表、长期条目与 spans 迁移测试（SPEC-0013 §5.7 / §8.3）。"""
-
 from __future__ import annotations
 
 import asyncio
@@ -63,7 +61,6 @@ def test_long_term_write_search_dedupe_and_isolation(tmp_path) -> None:  # type:
 
 
 def test_long_term_recall_scans_all_retained_entries(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """候选池要覆盖全部保留条目：只取最近 N 条会让久远的高价值结论永远召不回。"""
     db = tmp_path / "obs.db"
     policy = LongTermPolicy(backend="local", scope="session", max_entries=300, top_k=5)
     with repo.connect(db) as conn:
@@ -85,19 +82,17 @@ def test_long_term_recall_scans_all_retained_entries(tmp_path) -> None:  # type:
 
 
 def test_external_backends_degrade_to_local_with_reason(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """A16：请求未接入的后端 → effective=local，requested 保留，reason 非空。"""
     db = tmp_path / "obs.db"
     choice = build_long_term(LongTermPolicy(backend="mem0"), "session:s1", db)
     assert choice.requested == "mem0"
     assert choice.effective == "local"
     assert "未接入" in choice.reason
-    # 降级到 local 而不是 off：兜底检索仍然可用，只是换个实现
+
     assert asyncio.run(choice.backend.search("anything", 5, 0.1)) == []
     assert asyncio.run(choice.backend.write("x"))["stored"] is True
 
 
 def test_disabled_long_term_stays_off(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """`off` 是显式关闭，不该被降级逻辑改成 local。"""
     db = tmp_path / "obs.db"
     choice = build_long_term(LongTermPolicy(backend="off"), "session:s1", db)
     assert choice.effective == "off" and choice.reason
@@ -105,7 +100,6 @@ def test_disabled_long_term_stays_off(tmp_path) -> None:  # type: ignore[no-unty
 
 
 def test_old_span_check_is_migrated_and_rows_preserved(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """老库 CHECK 不含 memory：升级后旧行可读，新 memory span 可写。"""
     db = tmp_path / "old.db"
     conn = sqlite3.connect(db)
     conn.executescript(

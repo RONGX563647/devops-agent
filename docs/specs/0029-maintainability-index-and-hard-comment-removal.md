@@ -1,13 +1,13 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：Phase A + B1 + C 已实施；Phase B2/B3 / D / E 待做
+- 状态：Phase A + B1 + C + E 已实施；Phase B2/B3 / D 待做
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
   **本方案补上 SPEC-0028 的盲区**：它把「零注释」定成评审规则但没有检查器、
   未覆盖 `tests/` 与 `web/`，且从未处理「注释会让 radon MI 虚高」这件事。
 - 范围：`src/devops_agent/**`、`tests/**`、`web/src/**`、`scripts/**`、
-  `config/{gates,gate-plan,architecture,maintainability-baseline}.json|yaml`
+  `config/{gates,gate-plan,architecture,maintainability-baseline,comment-baseline}.json|yaml`
 - 触发来源：操作者要求（1）给出提高可维护性指数（MI）的方案，
   （2）删除所有代码注释。
 
@@ -339,29 +339,55 @@ MI 预估（按体积等分模型，实测公式）：拆 3 份 → 21.55，拆 
 > 统一约束：每个新文件结构 MI 必须 ≥ 20，否则继续拆；拆完后对基线执行
 > `--write-baseline`，把已达标文件的条目删除。
 
-### Phase E —— 零注释检查器接入（1 个 PR，与 Phase B 合并也行）
+### Phase E —— 零注释检查器接入（已实施）
 
-`scripts/check_comments.py`：
+`scripts/check_comments.py` 是按**存量棘轮**接进来的，不是一上来就要求全仓零命中：
+B2 / B3 还没删完，若第一天就「任何注释即失败」，CI 从接入那刻起就是红的。
+因此检查器先记账、再收紧 —— 与 `complexity` / `maintainability` 的门禁形态一致。
 
 ```
-输入：python 文件用 ast + tokenize；ts/tsx 用 @typescript-eslint/parser 或
-      tsc 的 getLeadingCommentRanges（避免正则误判字符串里的 //）
-判定：命中 = 注释节点去掉白名单（§2.1）后仍有剩余
-范围：src / tests / scripts / web/src
-输出：path:line: 注释摘要；退出码 1
+输入：python 用 ast（docstring）+ tokenize（#）；ts/tsx 走 scripts/web_comments.cjs，
+     用 tsc 的 getLeadingCommentRanges 标出「导出声明的契约 JSDoc」，再用
+     ts.createScanner 逐个 token 判定（正则/子串扫描会把字符串与 JSX 文本里的 // 算进去）
+判定：命中 = 去掉白名单（§2.1，前端另加导出 JSDoc）后仍有剩余的注释
+范围：src / tests / scripts / web/src（`web/src` 之外的前端文件不扫）
+输出：`python|web: path: n 处注释，超过基线 m`；退出码 1
+基线：config/comment-baseline.json，形如 {"python": {...}, "web": {...}}；
+     新增文件必须零命中；存量只能减少，变少/删净后 `--write-baseline` 下调
 ```
 
-接入 `gate-plan.yaml`（`local: fast`，只查已暂存文件），并在
-`tests/unit/test_check_comments.py` 覆盖：
+三个实现细节是被实测倒逼出来的：
 
-| 用例 | 期望 |
-|---|---|
-| `# noqa: BLE001` | 通过 |
-| `# 解释` | 失败 |
-| 路由函数 docstring | 通过 |
-| 非路由 docstring | 失败 |
-| 字符串里的 `#` / `//` | 通过（不是 token） |
-| 导出 JSDoc 与内部 `//` 混在同一文件 | 只报内部那条 |
+- **导出 JSDoc 只认 `/**`**：TS 里 `// 解释` 紧贴 export 声明时也算「leading comment」，
+  按节点豁免会把解释性注释一起放行；只豁免以 `/**` 开头的块，才与 §2.2 的契约定义一致。
+- **directive 先剥注释符再比对**：`// @vitest-environment jsdom` 的 token 文本包含 `//`，
+  原正则 `^\s*(...)` 永远匹配不上，36 个指令会被误报。
+- **web 探测缺依赖时区分 required**：CI 与全仓扫描缺 `web/node_modules` 直接失败；
+  pre-commit 的暂存态扫描降级为 skip 并打印提示 —— 秒级钩子不该因为没装前端依赖而拦提交。
+
+暂存态（`--staged`）只查已暂存的 Python / `web/src` 文件，且**不**对「基线里有、本次没扫到」
+报欠债（暂存态只看局部，不能据此判定全仓状态）。接入位置见 §7；用例见下表。
+
+| 用例 | 期望 | 测试 |
+|---|---|---|
+| `# noqa: BLE001` / `# type: ignore` | 通过 | `test_machine_directive_is_not_a_hit` |
+| `# 解释` | 失败 | `test_explanatory_comment_is_a_hit` |
+| 路由函数 docstring | 通过 | `test_route_docstring_is_exempt` |
+| 非路由 docstring | 失败 | `test_non_route_docstring_is_a_hit` |
+| 字符串里的 `#` / `//` | 通过（不是 token） | `test_comment_marker_inside_string_is_ignored`、`test_web_comment_marker_inside_jsx_text_is_ignored` |
+| 导出 JSDoc 与内部 `//` 混在同一文件 | 只报内部那条 | `test_web_export_jsdoc_is_contract_and_inner_comment_is_a_hit`、`test_web_export_jsdoc_exempts_block_form_only` |
+| 前端指令 `// @vitest-environment` | 通过 | `test_web_directive_is_exempt` |
+| 新文件带注释 / 存量增长 | 失败 | `test_ratchet_fails_new_file`、`test_ratchet_fails_growth_and_accepts_drop` |
+| 缺 typescript | 全仓 required 失败，暂存态 skip | `test_web_scan_without_typescript_is_optional` |
+
+接入现状：`config/gate-plan.yaml` 的 `id: comment gate`（`ci: true`、`local: fast`、
+`staged: true`）、CI 同名 step、`AGENTS.md` §2.2 一行、`README.md` 门禁表、
+`docs/wiki/Development-Workflow.md` 的钩子表与 CI 表已同步；
+`python scripts/check_gate_plan.py` 三处一致。
+
+接入时的存量（`main@d71db27`）：Python 168 个文件 1,699 处
+（`tests` 146 个、`scripts` 22 个；`src` 已为 0），`web/src` 219 个文件 885 处。
+B2 / B3 每删一批都要跑 `--write-baseline` 把基线压下去，最终 Goal 是基线清空。
 
 ---
 
@@ -384,7 +410,8 @@ MI 预估（按体积等分模型，实测公式）：拆 3 份 → 21.55，拆 
 每个阶段独立验收，全部完成后：
 
 - [ ] `config/maintainability-baseline.json` 存在，且 `mi_structural` 口径有单测；
-- [ ] `src` / `tests` / `scripts` 的非契约注释为 0（`scripts/check_comments.py` 退出码 0）；
+- [x] `comment gate` 已接入 CI 与 pre-commit，`config/comment-baseline.json` 记账；
+- [ ] `src` / `tests` / `scripts` 的非契约注释为 0（基线清空后 `scripts/check_comments.py` 仍退出码 0）；
 - [ ] `web/src` 导出的 JSDoc 保留且只含签名事实，非导出注释为 0；
 - [ ] 14 个 <20 文件全部 ≥ 20；`min(mi_structural) >= 20`；
 - [ ] 单类方法数最大值 ≤ 20（`CapabilityService` 45 → ≤20，`SandboxManager` 41 → ≤20）；

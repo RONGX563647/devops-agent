@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from devops_agent.config import memory_policy, schema
 from devops_agent.config.environment import ENV_SPECS, EnvSpec
+from devops_agent.config.store.structure import flatten
 
 
 class ConfigClass(StrEnum):
@@ -207,23 +208,35 @@ def _walk(
                 )
             )
             continue
-        full_key = f"{domain}.{key}"
-        env = env_by_key.get(full_key)
-        specs.append(
-            ConfigSpec(
-                key=full_key,
-                cls=meta.cls,
-                domain=domain,
-                type_name=_type_name(default),
-                default=default,
-                env=env.name if env else "",
-                hot=meta.hot,
-                owner=meta.owner,
-                writable_via=meta.writable_via,
-                choices=env.choices if env else (),
-            )
-        )
+        if isinstance(default, dict):
+            for leaf, value in flatten(default).items():
+                specs.append(_spec_for(f"{key}.{leaf}", domain, value, meta, env_by_key))
+            continue
+        specs.append(_spec_for(key, domain, default, meta, env_by_key))
     return specs
+
+
+def _spec_for(
+    key: str,
+    domain: str,
+    default: Any,
+    meta: DomainMeta,
+    env_by_key: dict[str, EnvSpec],
+) -> ConfigSpec:
+    full_key = f"{domain}.{key}"
+    env = env_by_key.get(full_key)
+    return ConfigSpec(
+        key=full_key,
+        cls=meta.cls,
+        domain=domain,
+        type_name=_type_name(default),
+        default=default,
+        env=env.name if env else "",
+        hot=meta.hot,
+        owner=meta.owner,
+        writable_via=meta.writable_via,
+        choices=env.choices if env else (),
+    )
 
 
 def _build_registry() -> tuple[dict[str, ConfigSpec], dict[str, tuple[ConfigSpec, ...]]]:

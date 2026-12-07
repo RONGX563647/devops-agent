@@ -85,6 +85,34 @@ def test_resolved_key_rejects_unknown() -> None:
         doctor.resolved_key("nope.not.a.key")
 
 
+def test_registry_key_space_matches_store() -> None:
+    """注册表的叶子集合必须等于存储层接受的键集合。
+
+    回归：dict 字段曾被整体当成一个叶子，注册表说 `model.max_iters`，
+    存储层却只认 `max_iters.default` ——「哪个键能改」有两份答案，
+    配置总览会列出一个写不进去的键。
+    """
+    from devops_agent.config.store.registry import defaults_of, spec_of
+    from devops_agent.config.store.structure import flatten
+
+    for meta in DOMAIN_META:
+        if meta.model_cls is None:
+            continue
+        spec = spec_of(meta.key)
+        store_keys = set(flatten(defaults_of(spec)))
+        registry_keys = {item.key[len(meta.key) + 1 :] for item in specs_for_domain(meta.key)}
+        assert store_keys == registry_keys, meta.key
+
+
+def test_dict_fields_expand_into_dotted_keys() -> None:
+    """dict 字段按 flatten 规则展开；空 dict（动态映射）不产生叶子。"""
+    keys = {item.key for item in specs_for_domain("model")}
+    assert "model.max_iters.default" in keys
+    assert "model.max_iters" not in keys
+    # 动态映射（值为 dict 且默认为空）无法枚举，不该出现在叶子里
+    assert not any(key.startswith("model.env.") for key in keys)
+
+
 def test_domain_keys_are_unique() -> None:
     """每个域在注册表里只出现一次（`BY_DOMAIN_KEYS` 还含 build/secret/bootstrap）。"""
     keys = [meta.key for meta in DOMAIN_META]

@@ -77,14 +77,55 @@ def _orphan_env_choices() -> list[str]:
     return problems
 
 
+def _key_space_mismatch() -> list[str]:
+    """注册表的叶子集合必须等于存储层接受的键集合。
+
+    这是「哪个键能改」唯一的答案来源。两者一旦不一致，就会出现：配置总览
+    （`/api/config/tree`）列出一个根本写不进去的键，或者用户改了 `max_iters`
+    却发现库里存的是 `max_iters.default`。
+    """
+    from devops_agent.config.registry import REGISTRY, specs_for_domain
+    from devops_agent.config.store.registry import defaults_of, spec_of
+    from devops_agent.config.store.structure import flatten
+
+    problems: list[str] = []
+    domains = sorted({spec.domain for spec in REGISTRY.values()} - {"build", "secret", "bootstrap"})
+    for domain in domains:
+        try:
+            spec = spec_of(domain)
+        except Exception as exc:  # noqa: BLE001 - 域没登记要在报告里说清
+            problems.append(f"{domain}: 注册表声明了域但存储层没有（{exc}）")
+            continue
+        store_keys = set(flatten(defaults_of(spec)))
+        registry_keys = {item.key[len(domain) + 1 :] for item in specs_for_domain(domain)}
+        missing = sorted(store_keys - registry_keys)
+        extra = sorted(registry_keys - store_keys)
+        if missing or extra:
+            detail = []
+            if missing:
+                detail.append(f"存储层有而注册表缺：{missing}")
+            if extra:
+                detail.append(f"注册表多出：{extra}")
+            problems.append(f"{domain}: 叶子集合与存储层不一致（{'；'.join(detail)}）")
+    return problems
+
+
 def main() -> int:
-    problems = _model_registry_duplicates() + _editable_duplicates() + _orphan_env_choices()
+    problems = (
+        _model_registry_duplicates()
+        + _editable_duplicates()
+        + _orphan_env_choices()
+        + _key_space_mismatch()
+    )
     if problems:
         print("配置元信息存在第二份副本：")
         for item in problems:
             print(f"  - {item}")
         return 1
-    print("config metadata gate: ok（域模型 / 可编辑字段 / env 取值各只有一份出处）")
+    print(
+        "config metadata gate: ok"
+        "（域模型 / 可编辑字段 / env 取值各只有一份出处；注册表叶子 == 存储层键空间）"
+    )
     return 0
 
 

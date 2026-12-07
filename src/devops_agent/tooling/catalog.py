@@ -3,7 +3,9 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
+from agentscope.message import TextBlock
 from agentscope.tool import (
     BackendBase,
     Bash,
@@ -14,16 +16,19 @@ from agentscope.tool import (
     LocalBackend,
     Read,
     ToolBase,
+    ToolChunk,
     ToolGroup,
     Toolkit,
     ToolMiddlewareBase,
     Write,
 )
 
+from devops_agent.capability import Capability, CapabilityTool
 from devops_agent.contract import READONLY_TOOL_NAMES as READONLY_NAMES
 from devops_agent.contract import WRITE_TOOL_NAMES as WRITE_NAMES
 from devops_agent.contract import shell_name as shell_name
 from devops_agent.permission import DecisionBuffer
+from devops_agent.ports import CapabilityRunner, McpServerSpec
 from devops_agent.tooling.guard import build_guard
 
 READONLY_TOOL_NAMES: tuple[str, ...] = READONLY_NAMES
@@ -144,3 +149,45 @@ def readonly_group(tools: Sequence[FunctionTool]) -> ToolGroup:
 
 def write_group(tools: Sequence[FunctionTool]) -> ToolGroup:
     return ToolGroup(name="write", description="写入工具集", tools=list(tools))
+
+
+def _server_spec(server: Capability, timeout: float = 30.0) -> McpServerSpec:
+    spec = server.spec
+    return McpServerSpec(
+        capability_id=server.id,
+        name=server.name,
+        transport=str(server.transport or "stdio"),
+        placement=server.placement,
+        command=str(spec.get("command") or ""),
+        args=tuple(str(item) for item in spec.get("args") or ()),
+        env={str(key): str(value) for key, value in (spec.get("env") or {}).items()},
+        url=str(spec.get("url") or ""),
+        headers={str(key): str(value) for key, value in (spec.get("headers") or {}).items()},
+        timeout_seconds=timeout,
+    )
+
+
+def _tool_for(server: Capability, tool: CapabilityTool, runner: CapabilityRunner) -> ToolBase:
+    spec = _server_spec(server)
+
+    async def call(**kwargs: Any) -> ToolChunk:
+        text = await runner.call_mcp(spec, tool.name, kwargs)
+        return ToolChunk(content=[TextBlock(text=text)])
+
+    return FunctionTool(
+        call,
+        name=tool.exposed,
+        description=tool.description,
+        input_schema=dict(tool.input_schema),
+        is_read_only=tool.read_only,
+    )
+
+
+def build_mcp_tools(
+    servers: Mapping[str, Capability] | tuple[Capability, ...],
+    runner: CapabilityRunner,
+) -> list[ToolBase]:
+    items = servers.values() if isinstance(servers, Mapping) else servers
+    return [
+        _tool_for(server, tool, runner) for server in items for tool in server.tools if tool.exposed
+    ]

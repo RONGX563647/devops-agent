@@ -5,21 +5,29 @@ import time
 from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from devops_agent.records import InputStageRecord, RunRecord
+from devops_agent.records import InputStageRecord, RunRecord, SpanRecord
 from devops_agent.storage import repository as repo
 from devops_agent.telemetry.adapters.sqlite.recorder.audit import WebAccessLog
 from devops_agent.telemetry.adapters.sqlite.recorder.input_stage import input_stage_record
-from devops_agent.telemetry.adapters.sqlite.recorder.memory import MEMORY_SPAN_NAMES, memory_span
 from devops_agent.telemetry.adapters.sqlite.recorder.sink import SpanSink
 from devops_agent.telemetry.adapters.sqlite.recorder.timing import (
     _iso_to_epoch_ms,
     _work_ms,
     utc_now,
 )
-from devops_agent.telemetry.adapters.sqlite.recorder.usage import _token_delta
+from devops_agent.telemetry.adapters.sqlite.recorder.usage import _as_int, _token_delta
 
 MAX_SPAN_TEXT = 8_000
+
+MEMORY_SPAN_NAMES = {
+    "MEMORY_RETRIEVE_END": "memory.retrieve",
+    "MEMORY_TRIM": "memory.trim",
+    "MEMORY_COMPRESS_END": "memory.compress",
+    "MEMORY_WRITE_END": "memory.write",
+    "CONTEXT_ASSEMBLED": "memory.assemble",
+}
 
 
 class RunRecorder(SpanSink):
@@ -372,3 +380,47 @@ class RunRecorder(SpanSink):
     @property
     def cache_usage(self) -> tuple[int, int]:
         return self._cache_input_tokens, self._cache_creation_input_tokens
+
+
+_MEMORY_MAX_TEXT = 20_000
+
+
+def _memory_detail(event: dict[str, object]) -> dict[str, Any]:
+    raw = event.get("memory")
+    detail: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
+    detail["state"] = str(event.get("state", "ok") or "ok")
+    reason = str(event.get("reason", "") or "")
+    if reason:
+        detail["reason"] = reason
+    return detail
+
+
+def _memory_nested(detail: dict[str, Any], event: dict[str, object], key: str) -> Any:
+    value = detail.get(key)
+    return value if value not in (None, "") else event.get(key)
+
+
+def memory_span(
+    event: dict[str, object], *, run_id: int, seq: int, start_offset_ms: int
+) -> SpanRecord | None:
+    name = MEMORY_SPAN_NAMES.get(str(event.get("type", "")))
+    if name is None:
+        return None
+    detail = _memory_detail(event)
+    status = "error" if detail["state"] == "error" else "ok"
+    reason = str(detail.get("reason", ""))
+    return SpanRecord(
+        id=None,
+        run_id=run_id,
+        type="memory",
+        name=name,
+        start_offset_ms=start_offset_ms,
+        duration_ms=_as_int(_memory_nested(detail, event, "latency_ms") or 0),
+        input=str(_memory_nested(detail, event, "query") or reason)[:_MEMORY_MAX_TEXT],
+        output=json.dumps(detail, ensure_ascii=False)[:_MEMORY_MAX_TEXT],
+        tokens=0,
+        status=status,
+        error=reason if status == "error" and reason else None,
+        seq=seq,
+        parent_id=None,
+    )

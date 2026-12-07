@@ -31,6 +31,74 @@ function money(cost: number | null | undefined, currency: string): string | null
   return `${symbol}${cost.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`;
 }
 
+interface DurationRun {
+  duration_ms?: number | null;
+}
+
+function durationBucketsOf(runs: DurationRun[]): { label: string; count: number }[] {
+  const buckets = [
+    { label: '<1s', count: 0 },
+    { label: '1-3s', count: 0 },
+    { label: '3-5s', count: 0 },
+    { label: '≥5s', count: 0 },
+  ];
+  for (const run of runs) {
+    const value = run.duration_ms ?? 0;
+    const index = value < 1000 ? 0 : value < 3000 ? 1 : value < 5000 ? 2 : 3;
+    buckets[index].count += 1;
+  }
+  return buckets;
+}
+
+interface ModelCostRow {
+  name: string;
+  calls: number;
+  errors: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_input_tokens: number;
+  avg_ms: number | null;
+  avg_ttft_ms: number | null;
+  cost: number | null;
+}
+
+function ModelCostTable({ models, currency }: { models: ModelCostRow[]; currency: string }) {
+  return (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>模型</th>
+          <th>调用</th>
+          <th>失败</th>
+          <th>输入</th>
+          <th>输出</th>
+          <th>缓存</th>
+          <th>平均耗时</th>
+          <th>首 token</th>
+          <th>成本</th>
+        </tr>
+      </thead>
+      <tbody>
+        {models.map((item) => (
+          <tr key={item.name}>
+            <td className="mono">{item.name}</td>
+            <td className="mono">{item.calls}</td>
+            <td className={item.errors > 0 ? 'has-error mono' : 'mono'}>{item.errors}</td>
+            <td className="mono">{num(item.input_tokens)}</td>
+            <td className="mono">{num(item.output_tokens)}</td>
+            <td className="mono">{num(item.cache_input_tokens)}</td>
+            <td className="mono">{ms(item.avg_ms)}</td>
+            <td className="mono">{item.avg_ttft_ms === null ? '—' : ms(item.avg_ttft_ms)}</td>
+            <td className="mono">
+              {money(item.cost, currency) ?? <span className="muted">未配置单价</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 interface Props {
   /** 工作区视图传入：成本只统计该工作区；Standalone 路由不传，保持全局口径。 */
   workspaceId?: string | null;
@@ -60,19 +128,7 @@ export function Cost({ workspaceId = null }: Props = {}) {
 
   const s = summary.data;
   const c = cost.data;
-  const durationBuckets = [
-    { label: '<1s', count: 0 },
-    { label: '1-3s', count: 0 },
-    { label: '3-5s', count: 0 },
-    { label: '≥5s', count: 0 },
-  ];
-  for (const run of runs.data?.items ?? []) {
-    const value = run.duration_ms ?? 0;
-    if (value < 1000) durationBuckets[0].count += 1;
-    else if (value < 3000) durationBuckets[1].count += 1;
-    else if (value < 5000) durationBuckets[2].count += 1;
-    else durationBuckets[3].count += 1;
-  }
+  const durationBuckets = durationBucketsOf(runs.data?.items ?? []);
 
   return (
     <div className="page">
@@ -127,42 +183,7 @@ export function Cost({ workspaceId = null }: Props = {}) {
         </p>
         {cost.isLoading && !c && <Skeleton lines={4} />}
         {c && c.models.length === 0 && <p className="muted">还没有模型调用记录。</p>}
-        {c && c.models.length > 0 && (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>模型</th>
-                <th>调用</th>
-                <th>失败</th>
-                <th>输入</th>
-                <th>输出</th>
-                <th>缓存</th>
-                <th>平均耗时</th>
-                <th>首 token</th>
-                <th>成本</th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.models.map((item) => (
-                <tr key={item.name}>
-                  <td className="mono">{item.name}</td>
-                  <td className="mono">{item.calls}</td>
-                  <td className={item.errors > 0 ? 'has-error mono' : 'mono'}>{item.errors}</td>
-                  <td className="mono">{num(item.input_tokens)}</td>
-                  <td className="mono">{num(item.output_tokens)}</td>
-                  <td className="mono">{num(item.cache_input_tokens)}</td>
-                  <td className="mono">{ms(item.avg_ms)}</td>
-                  <td className="mono">
-                    {item.avg_ttft_ms === null ? '—' : ms(item.avg_ttft_ms)}
-                  </td>
-                  <td className="mono">
-                    {money(item.cost, c.currency) ?? <span className="muted">未配置单价</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        {c && c.models.length > 0 && <ModelCostTable models={c.models} currency={c.currency} />}
       </section>
 
       <div className="panel-grid">

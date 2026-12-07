@@ -46,81 +46,98 @@ function show(value: unknown): string {
   return String(value);
 }
 
-function Control({ spec, value, bound, onPatch }: Pick<FieldRowProps, 'spec' | 'value' | 'bound' | 'onPatch'>) {
-  // `provider` / `model` 正常情况下由 Drawer 传入组合控件；走到这里说明没传，
-  // 兜底成文本框而不是数字框 —— 至少不会把模型名变成一个滑杆。
-  if (spec.kind === 'text' || spec.kind === 'provider' || spec.kind === 'model') {
+interface ControlProps extends Pick<FieldRowProps, 'spec' | 'value' | 'onPatch'> {
+  bound?: ModelBound;
+}
+
+function TextControl({ spec, value, onPatch }: ControlProps) {
+  return (
+    <input
+      className="mc-input mono"
+      aria-label={spec.label}
+      value={typeof value === 'string' ? value : ''}
+      placeholder="未配置（走环境变量）"
+      onChange={(event) => onPatch({ [spec.key]: event.target.value } as ModelPatch)}
+      onBlur={(event) => {
+        const text = event.target.value.trim();
+        if (text !== (value ?? '')) onPatch({ [spec.key]: text === '' ? null : text } as ModelPatch);
+      }}
+    />
+  );
+}
+
+function AutoControl({ spec, value, onPatch }: ControlProps) {
+  return (
+    <select
+      className="mc-input"
+      aria-label={spec.label}
+      value={value === false ? 'false' : 'true'}
+      onChange={(event) => onPatch({ [spec.key]: event.target.value === 'true' } as ModelPatch)}
+    >
+      <option value="true">跟随模型能力</option>
+      <option value="false">用手填值</option>
+    </select>
+  );
+}
+
+function ChoiceOptions({ kind }: { kind: string }) {
+  if (kind === 'tristate') {
     return (
-      <input
-        className="mc-input mono"
-        aria-label={spec.label}
-        value={typeof value === 'string' ? value : ''}
-        placeholder="未配置（走环境变量）"
-        // 输入时保留原值：否则每敲一个空格就被 trim，光标会跳
-        onChange={(event) => onPatch({ [spec.key]: event.target.value } as ModelPatch)}
-        onBlur={(event) => {
-          const text = event.target.value.trim();
-          if (text !== (value ?? '')) onPatch({ [spec.key]: text === '' ? null : text } as ModelPatch);
-        }}
-      />
-    );
-  }
-  if (spec.kind === 'auto') {
-    // 两个状态各有后果，所以不用「开/关」而直接说结论
-    return (
-      <select
-        className="mc-input"
-        aria-label={spec.label}
-        value={value === false ? 'false' : 'true'}
-        onChange={(event) => onPatch({ [spec.key]: event.target.value === 'true' } as ModelPatch)}
-      >
-        <option value="true">跟随模型能力</option>
-        <option value="false">用手填值</option>
-      </select>
-    );
-  }
-  if (spec.kind === 'effort' || spec.kind === 'tristate') {
-    const current = value === null || value === undefined ? '' : String(value);
-    return (
-      <select
-        className="mc-input"
-        aria-label={spec.label}
-        value={current}
-        onChange={(event) => {
-          const next = event.target.value;
-          const parsed = next === '' ? null : spec.kind === 'tristate' ? next === 'true' : next;
-          onPatch({ [spec.key]: parsed } as ModelPatch);
-        }}
-      >
-        <option value="">默认</option>
-        {spec.kind === 'tristate' ? (
-          <>
-            <option value="true">开</option>
-            <option value="false">关</option>
-          </>
-        ) : (
-          EFFORTS.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))
-        )}
-      </select>
-    );
-  }
-  if (spec.kind === 'boolean') {
-    return (
-      <select
-        className="mc-input"
-        aria-label={spec.label}
-        value={value === false ? 'false' : 'true'}
-        onChange={(event) => onPatch({ [spec.key]: event.target.value === 'true' } as ModelPatch)}
-      >
+      <>
         <option value="true">开</option>
         <option value="false">关</option>
-      </select>
+      </>
     );
   }
+  return EFFORTS.map((item) => (
+    <option key={item} value={item}>
+      {item}
+    </option>
+  ));
+}
+
+function ChoiceControl({ spec, value, onPatch }: ControlProps) {
+  const current = value === null || value === undefined ? '' : String(value);
+  return (
+    <select
+      className="mc-input"
+      aria-label={spec.label}
+      value={current}
+      onChange={(event) => {
+        const next = event.target.value;
+        const parsed = next === '' ? null : spec.kind === 'tristate' ? next === 'true' : next;
+        onPatch({ [spec.key]: parsed } as ModelPatch);
+      }}
+    >
+      <option value="">默认</option>
+      <ChoiceOptions kind={spec.kind} />
+    </select>
+  );
+}
+
+function BooleanControl({ spec, value, onPatch }: ControlProps) {
+  return (
+    <select
+      className="mc-input"
+      aria-label={spec.label}
+      value={value === false ? 'false' : 'true'}
+      onChange={(event) => onPatch({ [spec.key]: event.target.value === 'true' } as ModelPatch)}
+    >
+      <option value="true">开</option>
+      <option value="false">关</option>
+    </select>
+  );
+}
+
+function Control({ spec, value, bound, onPatch }: ControlProps) {
+  if (spec.kind === 'text' || spec.kind === 'provider' || spec.kind === 'model') {
+    return <TextControl spec={spec} value={value} onPatch={onPatch} />;
+  }
+  if (spec.kind === 'auto') return <AutoControl spec={spec} value={value} onPatch={onPatch} />;
+  if (spec.kind === 'effort' || spec.kind === 'tristate') {
+    return <ChoiceControl spec={spec} value={value} onPatch={onPatch} />;
+  }
+  if (spec.kind === 'boolean') return <BooleanControl spec={spec} value={value} onPatch={onPatch} />;
   return (
     <NumInput
       ariaLabel={spec.label}

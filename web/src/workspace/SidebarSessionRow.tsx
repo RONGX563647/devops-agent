@@ -53,6 +53,39 @@ export function RenameInput({
 }
 
 /** 一行会话：标题 + 右对齐的相对时间；归档置灰，计数留在悬浮提示里。 */
+function rowClass(item: SessionItem, active: boolean): string {
+  return `session-row${active ? ' is-active' : ''}${item.archived ? ' is-archived' : ''}`;
+}
+
+function itemClass(item: SessionItem, active: boolean): string {
+  return `session-item${active ? ' active' : ''}${item.draft ? ' is-draft' : ''}`;
+}
+
+function rowTitle(item: SessionItem, meta: string): string {
+  return `${item.id}${meta ? ` · ${meta}` : ''}`;
+}
+
+function SessionMenu({
+  archived,
+  onRename,
+  onToggleArchive,
+}: {
+  archived?: boolean;
+  onRename: () => void;
+  onToggleArchive: () => void;
+}) {
+  return (
+    <div className="session-menu" role="menu">
+      <button role="menuitem" onClick={onRename}>
+        重命名
+      </button>
+      <button role="menuitem" onClick={onToggleArchive}>
+        {archived ? '恢复会话' : '归档会话'}
+      </button>
+    </div>
+  );
+}
+
 export function SessionRow({
   item,
   active,
@@ -83,7 +116,7 @@ export function SessionRow({
     .join(' · ');
 
   return (
-    <li className={`session-row${active ? ' is-active' : ''}${item.archived ? ' is-archived' : ''}`}>
+    <li className={rowClass(item, active)}>
       {renaming ? (
         <RenameInput
           value={item.title}
@@ -94,9 +127,9 @@ export function SessionRow({
       ) : (
         <>
           <button
-            className={`session-item${active ? ' active' : ''}${item.draft ? ' is-draft' : ''}`}
+            className={itemClass(item, active)}
             onClick={onSelect}
-            title={`${item.id}${meta ? ` · ${meta}` : ''}`}
+            title={rowTitle(item, meta)}
           >
             <span className="session-name">{item.title}</span>
             <span className="session-time">
@@ -113,14 +146,11 @@ export function SessionRow({
             <MoreIcon />
           </button>
           {menu && (
-            <div className="session-menu" role="menu">
-              <button role="menuitem" onClick={onRename}>
-                重命名
-              </button>
-              <button role="menuitem" onClick={onToggleArchive}>
-                {item.archived ? '恢复会话' : '归档会话'}
-              </button>
-            </div>
+            <SessionMenu
+              archived={item.archived}
+              onRename={onRename}
+              onToggleArchive={onToggleArchive}
+            />
           )}
         </>
       )}

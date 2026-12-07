@@ -26,16 +26,23 @@ import {
   type SessionItem,
 } from './sidebar-utils';
 import { useSessionList, useSessionRuns } from './sidebar-sessions';
-import { failureOf, isTransient, type Failure } from './sidebar-failure';
+import { failureOf, isTransient } from './sidebar-failure';
 import {
   buildWorkspaceGroups,
   filterGroups,
   injectDraft,
-  unboundSessions,
   type DraftSession,
 } from './sidebar-workspaces';
-import { ChevronIcon, FolderPlusIcon, SearchIcon, SlidersIcon } from './SidebarIcons';
+import { ChevronIcon } from './SidebarIcons';
 import { SessionRow } from './SidebarSessionRow';
+import {
+  EmptyGroups,
+  SearchInput,
+  SidebarHead,
+  failureState,
+  localImportBlocked,
+  unboundFor,
+} from './sidebarChrome';
 import { WorkspaceBlock } from './SidebarWorkspaceBlock';
 import { useSidebarWidth } from './useSidebarWidth';
 
@@ -119,39 +126,18 @@ export function SessionSidebar({
   const runsFailure = runs.isError ? failureOf(runs.error) : null;
   const boardFailure = board.isError ? failureOf(board.error) : null;
   const controlFailure = control.isError ? failureOf(control.error) : null;
-  // 只有「后端确实没有这个接口」才算真的只读降级；连不上 / 5xx 是暂时故障。
-  const workspaceApiMissing = controlFailure?.kind === 'missing';
-  const workspacesOff = controlFailure !== null;
-  const canCreate = !workspacesOff && control.data !== undefined;
-  const retryable = [runsFailure, boardFailure, controlFailure].some(
-    (failure) => failure !== null && isTransient(failure),
+  const { workspacesOff, workspaceApiMissing, retryable, alerts } = failureState(
+    runsFailure,
+    boardFailure,
+    controlFailure,
   );
-
-  const failures: { label: string; failure: Failure }[] = [];
-  if (runsFailure) failures.push({ label: '会话列表', failure: runsFailure });
-  if (boardFailure) failures.push({ label: '会话分组', failure: boardFailure });
-  if (controlFailure && !workspaceApiMissing) {
-    failures.push({ label: '工作区', failure: controlFailure });
-  }
-  // 同一个原因不要报两遍：后端没起时三条都是「连不上」，并成一句更像人话。
-  const alerts: string[] = [];
-  const sameReason =
-    failures.length > 1 && failures.every((item) => item.failure.text === failures[0].failure.text);
-  if (sameReason) {
-    alerts.push(`侧栏数据加载失败：${failures[0].failure.text}。`);
-  } else {
-    for (const { label, failure } of failures) {
-      alerts.push(`${label}加载失败：${failure.text}。`);
-    }
-  }
+  const canCreate = !workspacesOff && control.data !== undefined;
 
   const groups = filterGroups(injectDraft(buildWorkspaceGroups(board.data), draft), {
     query,
     showArchived,
   });
-  const unbound = workspacesOff
-    ? unboundSessions(undefined, sessions)
-    : unboundSessions(board.data, []).filter(() => !query.trim());
+  const unbound = unboundFor(workspacesOff, board.data, sessions, query);
 
   const activeWorkspace =
     selectedWorkspace ??
@@ -214,11 +200,7 @@ export function SessionSidebar({
   }
 
   function openCreate() {
-    // 本地目录导入被禁用时直接给 Git 表单，避免用户先填一张注定被拒的表。
-    const blocked =
-      control.data &&
-      (!control.data.allow_local_import || control.data.allowed_local_roots.length === 0);
-    setCreating(blocked ? 'git' : 'local');
+    setCreating(localImportBlocked(control.data) ? 'git' : 'local');
     setCreateSeq((seq) => seq + 1);
   }
 
@@ -233,82 +215,32 @@ export function SessionSidebar({
           className={`session-sidebar${resizing ? ' is-resizing' : ''}`}
           style={sidebarWidth === null ? undefined : { width: sidebarWidth }}
         >
-        {/* 产品标识只占 40px：左栏第一眼要能回答「我在哪个系统里」，但不能再挤占会话区 */}
-        <div className="session-brand">
-          <span className="session-brand-mark" aria-hidden="true">
-            D
-          </span>
-          <span className="session-brand-name">DevOps Agent</span>
-          <span className="session-brand-tag">本地</span>
-        </div>
-        <div className="session-head">
-          <h2 className="session-head-title">工作区</h2>
-          <div className="session-head-actions">
-            <button
-              className={`session-icon-btn${searchOpen ? ' is-on' : ''}`}
-              onClick={() => setSearchOpen((open) => !open)}
-              aria-label="搜索会话"
-              aria-pressed={searchOpen}
-              title="搜索会话"
-            >
-              <SearchIcon />
-            </button>
-            <button
-              className={`session-icon-btn${showArchived ? ' is-on' : ''}`}
-              onClick={() => setShowArchived((on) => !on)}
-              aria-label="显示已归档"
-              aria-pressed={showArchived}
-              title={showArchived ? '隐藏已归档' : '显示已归档'}
-            >
-              <SlidersIcon />
-            </button>
-            {!workspacesOff && (
-              <button
-                className="session-icon-btn"
-                onClick={openCreate}
-                disabled={!canCreate}
-                aria-label="新建工作区"
-                title="新建工作区（本地目录或 Git 地址）"
-              >
-                <FolderPlusIcon />
-              </button>
-            )}
-          </div>
-        </div>
+        <SidebarHead
+          searchOpen={searchOpen}
+          showArchived={showArchived}
+          workspacesOff={workspacesOff}
+          canCreate={canCreate}
+          onToggleSearch={() => setSearchOpen((open) => !open)}
+          onToggleArchived={() => setShowArchived((on) => !on)}
+          onCreate={openCreate}
+        />
 
-        {searchOpen && (
-          <input
-            className="session-search"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                setQuery('');
-                setSearchOpen(false);
-              }
-            }}
-            placeholder="搜索工作区与会话"
-            aria-label="搜索会话"
-            autoFocus
-          />
-        )}
+        <SearchInput
+          open={searchOpen}
+          query={query}
+          onQuery={setQuery}
+          onClose={() => setSearchOpen(false)}
+        />
 
         <nav className="session-nav" aria-label="工作区与会话">
           {/* 取不到分组时不能说「还没有工作区」：那是「确实一个都没有」的结论，
               和「这次没取到」是两件事。 */}
-          {groups.length === 0 && !board.isLoading && !board.isError && !workspacesOff && (
-            <div className="session-blank">
-              <p className="session-blank-title">
-                {query ? `没有匹配「${query}」的结果` : '还没有工作区'}
-              </p>
-              {!query && (
-                <button className="session-blank-action" onClick={openCreate} disabled={!canCreate}>
-                  新建第一个工作区
-                </button>
-              )}
-            </div>
-          )}
+          <EmptyGroups
+            show={groups.length === 0 && !board.isLoading && !board.isError && !workspacesOff}
+            query={query}
+            canCreate={canCreate}
+            onCreate={openCreate}
+          />
 
           <ul className="session-ws-list">
             {groups.map((group) => (

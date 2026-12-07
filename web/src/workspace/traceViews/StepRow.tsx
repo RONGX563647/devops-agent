@@ -35,6 +35,40 @@ function ShareCell({ step }: { step: TraceStep }) {
   );
 }
 
+function durationLabel(step: TraceStep): string {
+  if (step.durationMs <= 0) return '—';
+  return `${step.timing.source === 'estimated' ? '≈' : ''}${formatDuration(step.durationMs)}`;
+}
+
+function expandTitle(canExpand: boolean, expanded: boolean): string | undefined {
+  if (!canExpand) return undefined;
+  return expanded ? '点击收起原文' : '点击展开原文';
+}
+
+function RowTitle({ step }: { step: TraceStep }) {
+  if (GENERIC_TITLES.has(step.title)) return null;
+  return <span className="trace-title mono">{step.toolName || step.title}</span>;
+}
+
+function RowResult({ step, query }: { step: TraceStep; query: string }) {
+  if (!step.resultSummary || !step.argsSummary) return null;
+  return (
+    <span className="trace-result">
+      <span className="trace-arrow" aria-hidden="true">→</span>
+      <Highlight text={step.resultSummary} query={query} />
+    </span>
+  );
+}
+
+function CacheCell({ cache }: { cache: number | null }) {
+  if (cache === null) return <span className="trace-cache-slot" aria-hidden="true" />;
+  return (
+    <span className="trace-cache" title="缓存命中：缓存令牌 ÷ 入参令牌">
+      缓存 {cache}%
+    </span>
+  );
+}
+
 export function StepRow({
   step,
   query,
@@ -55,10 +89,7 @@ export function StepRow({
   onSelect: (step: TraceStep) => void;
   onToggle: () => void;
 }) {
-  const duration =
-    step.durationMs > 0
-      ? `${step.timing.source === 'estimated' ? '≈' : ''}${formatDuration(step.durationMs)}`
-      : '—';
+  const duration = durationLabel(step);
   const summary = step.argsSummary || step.resultSummary || step.text;
   const canExpand = expandable(step);
   const cache = cacheRate(step);
@@ -71,7 +102,7 @@ export function StepRow({
           data-kind={step.kind}
           aria-current={active ? 'true' : undefined}
           aria-expanded={canExpand ? expanded : undefined}
-          title={canExpand ? (expanded ? '点击收起原文' : '点击展开原文') : undefined}
+          title={expandTitle(canExpand, expanded)}
           onClick={() => {
             onSelect(step);
             if (canExpand) onToggle();
@@ -85,28 +116,15 @@ export function StepRow({
             {turnIndex !== undefined && (
               <span className="trace-turn-tag mono">第 {turnIndex} 轮</span>
             )}
-            {!GENERIC_TITLES.has(step.title) && (
-              <span className="trace-title mono">{step.toolName || step.title}</span>
-            )}
+            <RowTitle step={step} />
             {summary && (
               <span className="trace-summary mono">
                 <Highlight text={summary} query={query} />
               </span>
             )}
-            {step.resultSummary && step.argsSummary && (
-              <span className="trace-result">
-                <span className="trace-arrow" aria-hidden="true">→</span>
-                <Highlight text={step.resultSummary} query={query} />
-              </span>
-            )}
+            <RowResult step={step} query={query} />
           </span>
-          {cache !== null ? (
-            <span className="trace-cache" title="缓存命中：缓存令牌 ÷ 入参令牌">
-              缓存 {cache}%
-            </span>
-          ) : (
-            <span className="trace-cache-slot" aria-hidden="true" />
-          )}
+          <CacheCell cache={cache} />
           {showShare ? <ShareCell step={step} /> : <span className="trace-share" aria-hidden="true" />}
           <span
             className="trace-dur mono"

@@ -285,6 +285,64 @@ def test_seed_git_clone_then_ff_only(tmp_path: Path) -> None:
     assert (remote / "README.md").read_text(encoding="utf-8") == "seed v2\n"
 
 
+def test_seed_git_clone_pins_branch(tmp_path: Path) -> None:
+    """clone 必须带 `-b <分支>`。
+
+    bundle 只含 `refs/heads/<branch>`、没有 HEAD 条目（只推当前分支是为了不把
+    无关分支与潜在密钥送进沙箱）。git ≥ 2.5 会自己挑唯一那条分支，较老的 git
+    （沙箱镜像里的 2.47）会退回 `master`、建出空仓，随后 `checkout -B ... HEAD`
+    以「HEAD is not a commit」失败。`-b` 把分支说清楚，两种 git 都稳。
+
+    本机 git 较新、复现不出来，所以这条断言命令本身。
+    """
+    shell = Shell()
+    host = make_repo(tmp_path / "host")
+    remote = tmp_path / "sbx" / "repo"
+
+    asyncio.run(
+        sandbox_seed.seed_git(
+            shell,
+            host,
+            repo_path=posix(remote),
+            patterns=[],
+            max_bytes=64 << 20,
+            timeout=120,
+        )
+    )
+    clone_calls = [call for call in shell.calls if "clone" in call]
+    assert clone_calls, "seed 应当执行 clone"
+    assert "-b" in clone_calls[0]
+    assert "master" in clone_calls[0] or "main" in clone_calls[0]
+
+
+def test_seed_git_reclones_when_sandbox_repo_is_empty(tmp_path: Path) -> None:
+    """沙箱里只剩空仓（上次 seed 中途失败）时要重新 clone，不能走 fetch。
+
+    空仓的 `.git` 存在但 HEAD 未出生，fetch 拿不到东西，最后以
+    「HEAD is not a commit」失败 —— 现场完全看不出是「上次留下的半成品」。
+    """
+    shell = Shell()
+    host = make_repo(tmp_path / "host")
+    remote = tmp_path / "sbx" / "repo"
+    remote.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(remote)], capture_output=True, check=True)
+
+    digest, history, _ = asyncio.run(
+        sandbox_seed.seed_git(
+            shell,
+            host,
+            repo_path=posix(remote),
+            patterns=[],
+            max_bytes=64 << 20,
+            timeout=120,
+        )
+    )
+    assert history is True
+    assert digest == sandbox_seed.digest_of(host)
+    assert git(remote, "rev-parse", "--abbrev-ref", "HEAD") == "agent/workspace"
+    assert shell.ran("clone")
+
+
 def test_seed_git_can_skip_git_preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`require_git=false` 时不先探 git（spec 里的开关必须真的生效）。"""
     shell = Shell()

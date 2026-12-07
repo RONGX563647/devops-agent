@@ -160,6 +160,19 @@ git fetch origin && git checkout main && git pull
    DO NOT trigger：后端（SQL / ORM / API 路由）、基础设施与脚本（CI/CD、Docker、Python/Go、
    Git）、纯工具与琐碎改动（Vite / tsconfig / ESLint / 测试 / 复制重命名）不调用。
 
+9. **Python 改动按 python-architect 规范**：`skills/.seed/python-architect/SKILL.md`
+   是本仓库 Python 代码的规范来源（ralvaskills `python-architect` v1.5.1）。修改
+   `src/devops_agent/**` 时：
+   1. 先读该 SKILL.md 的相关章节（§1 类型与领域安全、§3 数据结构、§4 接口与依赖注入、
+      §5 并发、§7 异常与测试）；
+   2. 跑 `python scripts/check_python_standards.py --strict`（CI 门禁，只拦 error 级）；
+   3. 报告里说明判定：哪些命中是**真实问题**、哪些是**有意偏离**（附理由）。
+   skill 面向 Python 3.14，本仓库 CI 跑 3.11：**3.12+ 才有的能力**（如
+   `typing.override`）只作提示不判违规；判定口径与检测器的边界见
+   `docs/wiki/Python-Standards.md`。
+   检测器只覆盖 skill 里**可机械判定**的子集；skill 的判断题（DTO 该不该 frozen、
+   依赖该不该注入）仍靠人工评审。
+
    **技能入库位置是 `skills/.seed/`，不是 `skills/` 顶层。** 执行目录就是仓库根，AgentScope
    把 `<workdir>/skills` 当技能分区根，首次调用技能时会把 `skills/<name>/`（含 `SKILL.md` 的目录）
    整体搬进 `skills/.seed/` 当模板；模板入库后这步就是空操作，否则每次启动都会让 214 个已跟踪

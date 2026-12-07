@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from devops_agent.config.store import health, schema
+from devops_agent.config.store import schema
 from devops_agent.config.store.errors import ConfigConflict as ConfigConflict
 from devops_agent.config.store.errors import ConfigUnavailable as ConfigUnavailable
 from devops_agent.config.store.errors import InvalidConfig as InvalidConfig
@@ -29,6 +29,7 @@ from devops_agent.config.store.layers import (
 )
 from devops_agent.config.store.layers import effective as effective
 from devops_agent.config.store.layers import invalidate as invalidate
+from devops_agent.config.store.layers import note_failure as note_failure
 from devops_agent.config.store.layers import (
     overrides as overrides,
 )
@@ -113,7 +114,7 @@ def audit(domain: str, limit: int = 50) -> list[dict[str, Any]]:
                 (domain, max(1, limit)),
             ).fetchall()
     except _DB_ERRORS as exc:
-        health.note_failure("db", f"audit {type(exc).__name__}: {exc}")
+        note_failure("db", f"audit {type(exc).__name__}: {exc}")
         raise ConfigUnavailable(f"配置库不可读：{type(exc).__name__}: {exc}") from exc
     return [
         {
@@ -234,7 +235,7 @@ def _transactional(domain: str, work: Any) -> None:
         with schema.transaction() as conn:
             work(conn)
     except _DB_ERRORS as exc:
-        health.note_failure("db", f"write {type(exc).__name__}: {exc}")
+        note_failure("db", f"write {type(exc).__name__}: {exc}")
         raise ConfigUnavailable(f"配置库不可写：{type(exc).__name__}: {exc}") from exc
     invalidate(domain)
 
@@ -387,7 +388,7 @@ def _strict_layer(domain: str) -> DbLayer:
         with schema.connect() as conn:
             return read_layer(conn, domain)
     except _DB_ERRORS as exc:
-        health.note_failure("db", f"export {type(exc).__name__}: {exc}")
+        note_failure("db", f"export {type(exc).__name__}: {exc}")
         raise ConfigUnavailable(f"配置库不可读：{type(exc).__name__}: {exc}") from exc
 
 

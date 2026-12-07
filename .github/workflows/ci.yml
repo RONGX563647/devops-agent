@@ -63,6 +63,9 @@ jobs:
       - name: config metadata gate
         # 域模型 / 可编辑字段 / env 取值各只有一份出处，不许有第二份副本。
         run: python scripts/check_config_metadata.py
+      - name: python standards gate
+        # 按 skills/.seed/python-architect 的硬规则检查业务源码（--strict 只拦 error）。
+        run: python scripts/check_python_standards.py --strict
       - name: type check
         run: mypy src
       - name: quality gates (config/gates.yaml)

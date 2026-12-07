@@ -25,16 +25,17 @@ _MODALITIES = {
 }
 
 
+def _positive(value: int | float) -> int | None:
+    return int(value) if value > 0 else None
+
+
 def _int(value: Any) -> int | None:
     if isinstance(value, bool) or value is None:
         return None
-    if isinstance(value, int):
-        return value if value > 0 else None
-    if isinstance(value, float):
-        return int(value) if value > 0 else None
+    if isinstance(value, (int, float)):
+        return _positive(value)
     if isinstance(value, str) and value.strip().isdigit():
-        parsed = int(value.strip())
-        return parsed if parsed > 0 else None
+        return _positive(int(value.strip()))
     return None
 
 
@@ -107,24 +108,24 @@ def _openai_like(payload: dict[str, Any], origin: str) -> list[DiscoveryItem] | 
     return items
 
 
+def _gemini_name(raw: Any) -> str:
+    if not isinstance(raw, dict):
+        return ""
+    name = str(raw.get("name") or "")
+    if not name:
+        return ""
+    methods = raw.get("supportedGenerationMethods")
+    if isinstance(methods, list) and methods and "generateContent" not in methods:
+        return ""
+    return name.split("/", 1)[-1]
+
+
 def _gemini(payload: dict[str, Any]) -> list[DiscoveryItem] | None:
     models = payload.get("models")
     if not isinstance(models, list):
         return None
-    items: list[DiscoveryItem] = []
-    for raw in models:
-        if not isinstance(raw, dict):
-            continue
-        name = str(raw.get("name") or "")
-        if not name:
-            continue
-        methods = raw.get("supportedGenerationMethods")
-
-        if isinstance(methods, list) and methods and "generateContent" not in methods:
-            continue
-
-        items.append(_item(raw, name.split("/", 1)[-1], "gemini"))
-    return items
+    names = [(_gemini_name(raw), raw) for raw in models]
+    return [_item(raw, name, "gemini") for name, raw in names if name]
 
 
 def _ollama(payload: dict[str, Any]) -> list[DiscoveryItem] | None:

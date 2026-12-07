@@ -66,6 +66,16 @@ def _constraint_reason(row: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def _ci_reason(gain: dict[str, Any], plan: MemoryPlan, threshold: float) -> dict[str, Any] | None:
+    p_value = gain.get("p")
+    ci = gain.get("ci")
+    if p_value is None or (ci is not None and ci[0] <= 0):
+        return _reason("gain_unvalidated", gain.get("gain_pp"), threshold, "增益未通过置信区间检验")
+    if float(p_value) >= plan.alpha:
+        return _reason("gain_unvalidated", p_value, plan.alpha, f"McNemar p={p_value:.3f} 未达显著")
+    return None
+
+
 def _gain_reason(gain: dict[str, Any], plan: MemoryPlan) -> tuple[dict[str, Any] | None, bool]:
     threshold = plan.thresholds.get("memory_gain_pp")
     if threshold is None or not gain.get("n"):
@@ -79,20 +89,9 @@ def _gain_reason(gain: dict[str, Any], plan: MemoryPlan) -> tuple[dict[str, Any]
             False,
         )
     if plan.require_ci:
-        p_value = gain.get("p")
-        ci = gain.get("ci")
-        if p_value is None or (ci is not None and ci[0] <= 0):
-            return (
-                _reason("gain_unvalidated", gain_pp, threshold, "增益未通过置信区间检验"),
-                True,
-            )
-        if float(p_value) >= plan.alpha:
-            return (
-                _reason(
-                    "gain_unvalidated", p_value, plan.alpha, f"McNemar p={p_value:.3f} 未达显著"
-                ),
-                True,
-            )
+        reason = _ci_reason(gain, plan, threshold)
+        if reason is not None:
+            return (reason, True)
     return (None, False)
 
 

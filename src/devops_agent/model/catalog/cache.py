@@ -51,27 +51,42 @@ def _to_disk(result: DiscoveryResult) -> dict[str, Any]:
     }
 
 
-def _from_disk(provider_id: str, raw: Any) -> DiscoveryResult | None:
-    if not isinstance(raw, dict):
+def _cache_item(item: Any, provider_id: str) -> DiscoveryItem | None:
+    if not isinstance(item, dict) or not item.get("id"):
         return None
+    return DiscoveryItem(
+        id=str(item["id"]),
+        label=str(item.get("label") or ""),
+        created_at=str(item.get("created_at") or ""),
+        origin=provider_id,
+    )
+
+
+def _as_mapping(raw: Any) -> dict[str, Any] | None:
+    return raw if isinstance(raw, dict) else None
+
+
+def _items_of(raw: dict[str, Any]) -> list[Any] | None:
     items = raw.get("items")
-    if not isinstance(items, list):
+    return items if isinstance(items, list) else None
+
+
+def _cache_items(items: list[Any], provider_id: str) -> tuple[DiscoveryItem, ...]:
+    parsed = [_cache_item(item, provider_id) for item in items]
+    return tuple(entry for entry in parsed if entry is not None)
+
+
+def _from_disk(provider_id: str, raw: Any) -> DiscoveryResult | None:
+    payload = _as_mapping(raw)
+    if payload is None:
         return None
-    parsed: list[DiscoveryItem] = []
-    for item in items:
-        if isinstance(item, dict) and item.get("id"):
-            parsed.append(
-                DiscoveryItem(
-                    id=str(item["id"]),
-                    label=str(item.get("label") or ""),
-                    created_at=str(item.get("created_at") or ""),
-                    origin=provider_id,
-                )
-            )
+    items = _items_of(payload)
+    if items is None:
+        return None
     return DiscoveryResult(
-        items=tuple(parsed),
-        code=str(raw.get("code") or "ok"),
-        fetched_at=str(raw.get("fetched_at") or ""),
+        items=_cache_items(items, provider_id),
+        code=str(payload.get("code") or "ok"),
+        fetched_at=str(payload.get("fetched_at") or ""),
         stale=True,
     )
 

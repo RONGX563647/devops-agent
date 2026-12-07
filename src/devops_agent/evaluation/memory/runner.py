@@ -43,6 +43,18 @@ def _selected(plan_variants: dict[str, VariantSpec], baseline: str, primary: str
     return order
 
 
+def _tier_cases(cases: list[MemoryCase], tier: str) -> list[MemoryCase]:
+    return [case for case in cases if case.tier == tier] if tier else cases
+
+
+def _variant_specs(
+    plan: MemoryPlan, selected: list[str]
+) -> tuple[dict[str, VariantSpec], dict[str, str]]:
+    specs = {name: plan.variants.get(name) or VariantSpec(name) for name in selected}
+    shas = {name: config_sha(name, spec.overrides) for name, spec in specs.items()}
+    return specs, shas
+
+
 def _prepare(
     target: Path, suite_tier: str, variants: list[str] | None
 ) -> tuple[MemoryPlan, list[MemoryCase], list[str], dict[str, VariantSpec], dict[str, str]]:
@@ -51,12 +63,11 @@ def _prepare(
     problems = validate(cases)
     if problems:
         raise BatchError("；".join(problems))
-    cases = [case for case in cases if case.tier == suite_tier] if suite_tier else cases
+    cases = _tier_cases(cases, suite_tier)
     if not cases:
         raise BatchError(f"没有 tier={suite_tier} 的用例")
     selected = variants or _selected(plan.variants, plan.baseline, plan.primary)
-    specs = {name: plan.variants.get(name) or VariantSpec(name) for name in selected}
-    shas = {name: config_sha(name, spec.overrides) for name, spec in specs.items()}
+    specs, shas = _variant_specs(plan, selected)
     return plan, cases, selected, specs, shas
 
 

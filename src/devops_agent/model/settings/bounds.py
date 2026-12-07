@@ -153,16 +153,28 @@ def _limit(raw: Any) -> float | None:
     return None
 
 
-def _check_schema_value(field: str, constraint: dict[str, Any], value: Any) -> None:
+def _check_maximum(field: str, constraint: dict[str, Any], value: Any) -> None:
     maximum = _limit(constraint.get("maximum"))
     if maximum is not None and value > maximum:
         raise InvalidConfig(field, f"该模型上限为 {int(maximum)}")
+
+
+def _check_minimum(field: str, constraint: dict[str, Any], value: Any) -> None:
     minimum = _limit(constraint.get("minimum"))
     if minimum is not None and value < minimum:
         raise InvalidConfig(field, f"该模型下限为 {int(minimum)}")
+
+
+def _check_choices(field: str, constraint: dict[str, Any], value: Any) -> None:
     choices = constraint.get("enum")
     if isinstance(choices, list) and choices and value not in choices:
         raise InvalidConfig(field, f"该模型可选值：{', '.join(str(item) for item in choices)}")
+
+
+def _check_schema_value(field: str, constraint: dict[str, Any], value: Any) -> None:
+    _check_maximum(field, constraint, value)
+    _check_minimum(field, constraint, value)
+    _check_choices(field, constraint, value)
 
 
 def _check_schema(values: dict[str, Any], schema: dict[str, Any] | None) -> None:

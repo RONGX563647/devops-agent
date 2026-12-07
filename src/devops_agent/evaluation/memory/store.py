@@ -134,6 +134,33 @@ def insert_variant(
     )
 
 
+def _flag(value: Any) -> int:
+    return 1 if value else 0
+
+
+def _case_values(batch_id: int, run: CaseRun) -> tuple[Any, ...]:
+    return (
+        batch_id,
+        run.case_id,
+        run.track,
+        run.tier,
+        run.variant,
+        run.trial,
+        _flag(run.passed),
+        _flag(run.rule_passed),
+        len(run.probes),
+        sum(1 for probe in run.probes if probe.correct),
+        int(run.cost.get("latency_ms", 0) or 0),
+        int(run.cost.get("input_tokens", 0) or 0),
+        _dumps([probe.as_dict() for probe in run.probes]),
+        _dumps(run.metrics),
+        _dumps(run.memory_events),
+        _dumps(run.trace),
+        run.run_id,
+        oj_store.now_iso(),
+    )
+
+
 def insert_case(conn: sqlite3.Connection, batch_id: int, run: CaseRun) -> int:
     cursor = conn.execute(
         """
@@ -143,26 +170,7 @@ def insert_case(conn: sqlite3.Connection, batch_id: int, run: CaseRun) -> int:
             memory_events_json, trace_json, run_id, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (
-            batch_id,
-            run.case_id,
-            run.track,
-            run.tier,
-            run.variant,
-            run.trial,
-            1 if run.passed else 0,
-            1 if run.rule_passed else 0,
-            len(run.probes),
-            sum(1 for probe in run.probes if probe.correct),
-            int(run.cost.get("latency_ms", 0) or 0),
-            int(run.cost.get("input_tokens", 0) or 0),
-            _dumps([probe.as_dict() for probe in run.probes]),
-            _dumps(run.metrics),
-            _dumps(run.memory_events),
-            _dumps(run.trace),
-            run.run_id,
-            oj_store.now_iso(),
-        ),
+        _case_values(batch_id, run),
     )
     return int(cursor.lastrowid or 0)
 

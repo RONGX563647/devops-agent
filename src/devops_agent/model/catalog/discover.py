@@ -166,37 +166,42 @@ async def _fetch(spec: ProviderSpec, cache: CatalogCache, key: CacheKey) -> Disc
     return _success(spec, cache, key, response)
 
 
+async def _fetch_guarded(spec: ProviderSpec, store: CatalogCache, key: CacheKey) -> DiscoveryResult:
+    try:
+        async with _semaphore:
+            return await _fetch(spec, store, key)
+    except httpx.HTTPError as exc:
+        logger.warning("模型发现失败 %s：%s: %s", spec.id, type(exc).__name__, exc)
+    except Exception:  # noqa: BLE001 - 发现永不抛：一个网关的异常不该让面板 500
+        logger.warning("模型发现异常 %s", spec.id, exc_info=True)
+    return DiscoveryResult(code="unavailable", fetched_at=now_iso())
+
+
+def _fallback(
+    store: CatalogCache, spec: ProviderSpec, key: CacheKey, result: DiscoveryResult
+) -> DiscoveryResult:
+    fallback = store.older(spec.id, key)
+    if fallback is not None and fallback.items:
+        return replace(fallback, code=result.code, stale=True, http_status=result.http_status)
+    return result
+
+
 async def discover(
     spec: ProviderSpec, *, force: bool = False, cache: CatalogCache | None = None
 ) -> DiscoveryResult:
     store = cache if cache is not None else shared()
     if not spec.configured:
         return DiscoveryResult(code="not_configured", fetched_at=now_iso())
-
     key: CacheKey = (spec.id, spec.base_url, spec.key_fingerprint)
     if not force:
         hit = store.fresh(key)
         if hit is not None:
             return hit
-
-    try:
-        async with _semaphore:
-            result = await _fetch(spec, store, key)
-    except httpx.HTTPError as exc:
-        logger.warning("模型发现失败 %s：%s: %s", spec.id, type(exc).__name__, exc)
-        result = DiscoveryResult(code="unavailable", fetched_at=now_iso())
-    except Exception:  # noqa: BLE001 - 发现永不抛：一个网关的异常不该让面板 500
-        logger.warning("模型发现异常 %s", spec.id, exc_info=True)
-        result = DiscoveryResult(code="unavailable", fetched_at=now_iso())
-
+    result = await _fetch_guarded(spec, store, key)
     store.put(key, result)
     if result.code in {"ok", "empty"}:
         return result
-
-    fallback = store.older(spec.id, key)
-    if fallback is not None and fallback.items:
-        return replace(fallback, code=result.code, stale=True, http_status=result.http_status)
-    return result
+    return _fallback(store, spec, key, result)
 
 
 async def probe(spec: ProviderSpec) -> DiscoveryResult:

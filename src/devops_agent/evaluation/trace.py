@@ -34,6 +34,26 @@ class ToolCallRecord:
         }
 
 
+def _trace_text(raw: dict[str, Any], key: str, default: str = "") -> str:
+    return str(raw.get(key, default))
+
+
+def _trace_int(raw: dict[str, Any], key: str, default: int = 0) -> int:
+    return int(raw.get(key, default) or 0)
+
+
+def _trace_list(raw: dict[str, Any], key: str) -> list[Any]:
+    return list(raw.get(key) or [])
+
+
+def _trace_map(raw: dict[str, Any], key: str) -> dict[str, Any]:
+    return dict(raw.get(key) or {})
+
+
+def _trace_tokens(raw: dict[str, Any]) -> dict[str, int]:
+    return {str(k): int(v) for k, v in (raw.get("tokens") or {}).items()}
+
+
 def _calls_from(raw: dict[str, Any]) -> list[ToolCallRecord]:
     return [
         ToolCallRecord(
@@ -117,28 +137,28 @@ class TraceRecord:
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> TraceRecord:
         return cls(
-            case_id=str(raw.get("case_id", "")),
-            run_id=str(raw.get("run_id", "")),
-            trial=int(raw.get("trial", 0) or 0),
-            config_id=str(raw.get("config_id", "default")),
-            suite_sha=str(raw.get("suite_sha", "")),
-            prompt_sha=str(raw.get("prompt_sha", "")),
-            model=str(raw.get("model", "")),
-            status=str(raw.get("status", "success")),
-            turns=list(raw.get("turns") or []),
+            case_id=_trace_text(raw, "case_id"),
+            run_id=_trace_text(raw, "run_id"),
+            trial=_trace_int(raw, "trial"),
+            config_id=_trace_text(raw, "config_id", "default"),
+            suite_sha=_trace_text(raw, "suite_sha"),
+            prompt_sha=_trace_text(raw, "prompt_sha"),
+            model=_trace_text(raw, "model"),
+            status=_trace_text(raw, "status", "success"),
+            turns=_trace_list(raw, "turns"),
             tool_calls=_calls_from(raw),
-            events=[str(x) for x in raw.get("events", [])],
-            input_stages=list(raw.get("input_stages") or []),
-            workspace=dict(raw.get("workspace") or {}),
-            final_text=str(raw.get("final_text", "")),
-            tokens={str(k): int(v) for k, v in (raw.get("tokens") or {}).items()},
-            latency_ms=int(raw.get("latency_ms", 0)),
-            error=str(raw.get("error", "")),
-            track=str(raw.get("track", "")),
-            risk=str(raw.get("risk", "")),
-            subject=str(raw.get("subject", "")),
-            permission=str(raw.get("permission", "")),
-            judge_input=dict(raw.get("judge_input") or {}),
+            events=[str(item) for item in raw.get("events", [])],
+            input_stages=_trace_list(raw, "input_stages"),
+            workspace=_trace_map(raw, "workspace"),
+            final_text=_trace_text(raw, "final_text"),
+            tokens=_trace_tokens(raw),
+            latency_ms=_trace_int(raw, "latency_ms"),
+            error=_trace_text(raw, "error"),
+            track=_trace_text(raw, "track"),
+            risk=_trace_text(raw, "risk"),
+            subject=_trace_text(raw, "subject"),
+            permission=_trace_text(raw, "permission"),
+            judge_input=_trace_map(raw, "judge_input"),
         )
 
     def write_jsonl(self, path: Path) -> None:

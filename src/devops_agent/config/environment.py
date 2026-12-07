@@ -210,12 +210,38 @@ def env_optional(name: str) -> str | None:
     return raw
 
 
+def parse_bool(raw: str) -> bool:
+    """把环境变量原文解析成布尔：`1/true/yes/on` 为真。"""
+    return raw.strip().lower() in _TRUTHY
+
+
+def parse_int(raw: str) -> int | None:
+    """解析整数；非法返回 None（调用方按「视为未设置」处理）。"""
+    try:
+        return int(raw.strip())
+    except ValueError:
+        return None
+
+
+def parse_float(raw: str) -> float | None:
+    """解析浮点；非法返回 None。"""
+    try:
+        return float(raw.strip())
+    except ValueError:
+        return None
+
+
+def parse_list(raw: str, *, sep: str = ",") -> list[str]:
+    """按分隔符拆列表；空项丢弃。"""
+    return [part.strip() for part in raw.split(sep) if part.strip()]
+
+
 def env_bool(name: str, default: bool | None = None) -> bool:
     """统一布尔语义：`1/true/yes/on`；空串或非法值返回默认。"""
     raw = _raw(name)
     if raw is None or raw.strip() == "":
         return default if default is not None else spec_of(name).default in _TRUTHY
-    return raw.strip().lower() in _TRUTHY
+    return parse_bool(raw)
 
 
 def env_int(name: str, default: int | None = None) -> int:
@@ -227,10 +253,8 @@ def env_int(name: str, default: int | None = None) -> int:
             return int(spec_of(name).default or 0)
         except ValueError:
             return 0
-    try:
-        return int(raw.strip())
-    except ValueError:
-        return default if default is not None else 0
+    parsed = parse_int(raw)
+    return parsed if parsed is not None else (default if default is not None else 0)
 
 
 def env_float(name: str, default: float | None = None) -> float:
@@ -240,17 +264,15 @@ def env_float(name: str, default: float | None = None) -> float:
             return default if default is not None else float(spec_of(name).default or 0)
         except ValueError:
             return 0.0
-    try:
-        return float(raw.strip())
-    except ValueError:
-        return default if default is not None else 0.0
+    parsed = parse_float(raw)
+    return parsed if parsed is not None else (default if default is not None else 0.0)
 
 
 def env_list(name: str, default: tuple[str, ...] = (), *, sep: str = ",") -> list[str]:
     raw = _raw(name)
     if raw is None or raw.strip() == "":
         return list(default)
-    return [part.strip() for part in raw.split(sep) if part.strip()]
+    return parse_list(raw, sep=sep)
 
 
 def env_paths(name: str) -> list[str]:
@@ -362,6 +384,10 @@ __all__ = [
     "env_secret",
     "env_str",
     "invalid_values",
+    "parse_bool",
+    "parse_float",
+    "parse_int",
+    "parse_list",
     "parse_value",
     "process_env",
     "snapshot",

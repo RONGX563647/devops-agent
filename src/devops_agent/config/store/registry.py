@@ -21,6 +21,7 @@ from typing import Any, Literal, cast, get_args
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
+from devops_agent.config import environment
 from devops_agent.config import schema as config_schema
 from devops_agent.config.environment import ENV_SPECS
 from devops_agent.config.registry import DOMAIN_META, ConfigClass
@@ -188,22 +189,20 @@ def _walk_bounds(model: type[BaseModel], prefix: str, out: dict[str, dict[str, A
 
 
 def _coerce_env(kind: str, raw: str, allowed: tuple[str, ...]) -> Any:
-    """把环境变量原文转成该字段类型；None 表示「视为未设置」。"""
+    """把环境变量原文转成该字段类型；None 表示「视为未设置」。
+
+    解析规则全部委托给 `config.environment` 的 `parse_*`：Broker 是环境变量语义
+    的唯一出处，这里不再抄第二份（布尔尤其要一致）。
+    """
     if kind == "bool":
-        return raw.strip().lower() in ("1", "true", "yes", "on")
+        return environment.parse_bool(raw)
     if kind == "list":
-        items = [part.strip() for part in raw.split(",") if part.strip()]
+        items = environment.parse_list(raw)
         return items or None
     if kind == "int":
-        try:
-            return int(raw)
-        except ValueError:
-            return None
+        return environment.parse_int(raw)
     if kind == "float":
-        try:
-            return float(raw)
-        except ValueError:
-            return None
+        return environment.parse_float(raw)
     if not allowed or raw in allowed:
         return raw
     return None

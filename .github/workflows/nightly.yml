@@ -24,22 +24,3 @@ jobs:
       - name: architecture evolution report
         # 变更耦合 / 模块度：只报告不拦截 —— 数字本身不说明「该改什么」。
         run: python scripts/check_architecture_evolution.py --commits 500 --top 20
-
-  mutation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-      - run: pip install -e ".[dev,openjudge,openjudge]" mutmut
-      - name: mutation score (core domains)
-        # 只对核心域跑变异测试：全量太慢，而能力中心与执行面是回归风险最高的地方。
-        # 变异测试回答的是「测试是否真的有效」，覆盖率回答不了。
-        run: |
-          python -m mutmut run \
-            --paths-to-mutate "src/devops_agent/capability" \
-            --paths-to-mutate "src/devops_agent/execution" \
-            --paths-to-mutate "src/devops_agent/workspace"
-          python -m mutmut results

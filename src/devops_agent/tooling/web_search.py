@@ -57,17 +57,25 @@ def _clean(text: object, limit: int = MAX_SNIPPET) -> str:
     return stripped[:limit]
 
 
+def _first_value(item: dict[str, Any], *keys: str) -> Any:
+    for key in keys:
+        value = item.get(key)
+        if value:
+            return value
+    return None
+
+
 def _hit_from(item: Any) -> SearchHit | None:
     if not isinstance(item, dict):
         return None
-    url = _safe_url(item.get("url") or item.get("link") or item.get("href"))
+    url = _safe_url(_first_value(item, "url", "link", "href"))
     if not url:
         return None
     return SearchHit(
-        title=_clean(item.get("title") or item.get("name"), 200) or url,
+        title=_clean(_first_value(item, "title", "name"), 200) or url,
         url=url,
-        snippet=_clean(item.get("snippet") or item.get("content") or item.get("summary")),
-        fetched_at=_clean(item.get("fetched_at") or item.get("date"), 40),
+        snippet=_clean(_first_value(item, "snippet", "content", "summary")),
+        fetched_at=_clean(_first_value(item, "fetched_at", "date"), 40),
     )
 
 

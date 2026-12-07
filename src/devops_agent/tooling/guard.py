@@ -27,6 +27,14 @@ _DENIED = (
 )
 
 
+def _with_grep_exclusions(input_kwargs: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(input_kwargs)
+    merged["glob"] = " ".join(
+        part for part in (merged.get("glob") or "", *paths.GREP_EXCLUSIONS) if part
+    )
+    return merged
+
+
 class SensitivePathGuard(ToolMiddlewareBase):
     def __init__(
         self,
@@ -45,6 +53,11 @@ class SensitivePathGuard(ToolMiddlewareBase):
 
         self._sink = sink
 
+    def _record_denied(self, tool_name: str, reason: str) -> None:
+        if self._sink is None:
+            return
+        self._sink.record(Decision(behavior=DENY, layer=LAYER_GUARD, tool=tool_name, reason=reason))
+
     async def on_tool_call(  # type: ignore[override]
         self,
         tool: Any,
@@ -52,26 +65,15 @@ class SensitivePathGuard(ToolMiddlewareBase):
         next_handler: Callable[..., AsyncGenerator[ToolChunk, None]],
     ) -> AsyncGenerator[ToolChunk, None]:
         verdict = self.verdict(tool.name, input_kwargs)
-        if verdict.denied and self._sink is not None:
-            self._sink.record(
-                Decision(
-                    behavior=DENY,
-                    layer=LAYER_GUARD,
-                    tool=tool.name,
-                    reason=verdict.reason,
-                )
-            )
         if verdict.denied:
+            self._record_denied(tool.name, verdict.reason)
             yield ToolChunk(
                 content=[TextBlock(text=_DENIED.format(reason=verdict.reason))],
                 state=ToolResultState.DENIED,
             )
             return
         if tool.name == "Grep":
-            input_kwargs = dict(input_kwargs)
-            input_kwargs["glob"] = " ".join(
-                part for part in (input_kwargs.get("glob") or "", *paths.GREP_EXCLUSIONS) if part
-            )
+            input_kwargs = _with_grep_exclusions(input_kwargs)
         async for chunk in next_handler(**input_kwargs):
             yield chunk
 

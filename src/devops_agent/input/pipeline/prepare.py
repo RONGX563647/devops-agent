@@ -16,27 +16,46 @@ from .redact import SecretSink, _redact, _redact_text, _SecretNamer
 from .render import _compose
 
 
+def _strip_bom(text: str) -> tuple[str, str]:
+    return (text[1:], "去除 BOM") if text.startswith("\ufeff") else (text, "")
+
+
+def _normalize_newlines(text: str) -> tuple[str, str]:
+    if "\r" not in text:
+        return text, ""
+    return text.replace("\r\n", "\n").replace("\r", "\n"), "CRLF → LF"
+
+
+def _normalize_spaces(text: str) -> tuple[str, str]:
+    if "\u3000" not in text:
+        return text, ""
+    return text.replace("\u3000", " "), "全角空格归一"
+
+
+def _strip_trailing(text: str) -> tuple[str, str]:
+    stripped = "\n".join(line.rstrip() for line in text.split("\n"))
+    return (stripped, "行尾空白") if stripped != text else (text, "")
+
+
+def _squeeze_blank_lines(text: str) -> tuple[str, str]:
+    squeezed = re.sub(r"\n{3,}", "\n\n", text)
+    return (squeezed, "连续空行压缩") if squeezed != text else (text, "")
+
+
 def _normalize(text: str) -> tuple[str, Stage]:
     start = time.perf_counter()
     out = text
     notes: list[str] = []
-    if out.startswith("\ufeff"):
-        out = out[1:]
-        notes.append("去除 BOM")
-    if "\r" in out:
-        out = out.replace("\r\n", "\n").replace("\r", "\n")
-        notes.append("CRLF → LF")
-    if "\u3000" in out:
-        out = out.replace("\u3000", " ")
-        notes.append("全角空格归一")
-    stripped = "\n".join(line.rstrip() for line in out.split("\n"))
-    if stripped != out:
-        notes.append("行尾空白")
-        out = stripped
-    squeezed = re.sub(r"\n{3,}", "\n\n", out)
-    if squeezed != out:
-        notes.append("连续空行压缩")
-        out = squeezed
+    for transform in (
+        _strip_bom,
+        _normalize_newlines,
+        _normalize_spaces,
+        _strip_trailing,
+        _squeeze_blank_lines,
+    ):
+        out, note = transform(out)
+        if note:
+            notes.append(note)
     out = out.strip()
     changed = out != text
     return out, _stage(

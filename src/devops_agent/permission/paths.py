@@ -113,6 +113,11 @@ def build_policy(roots: Iterable[str | Path] = (), *, real: bool = True) -> Poli
     return Policy(roots=resolved)
 
 
+def _within_roots(parts: tuple[str, ...], policy: Policy) -> bool:
+    roots = [_parts(root) for root in policy.roots]
+    return not roots or any(parts[: len(root)] == root for root in roots)
+
+
 def check(
     raw: str,
     *,
@@ -135,10 +140,8 @@ def check(
     if directory is not None:
         return Verdict(True, f"受保护目录 {directory}")
 
-    if within_root:
-        roots = [_parts(root) for root in policy.roots]
-        if roots and not any(parts[: len(root)] == root for root in roots):
-            return Verdict(True, "超出工作区范围")
+    if within_root and not _within_roots(parts, policy):
+        return Verdict(True, "超出工作区范围")
     return ALLOW
 
 

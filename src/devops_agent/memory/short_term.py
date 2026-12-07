@@ -215,11 +215,24 @@ def _span_of(block: Any, inputs: dict[str, dict[str, Any]]) -> _ReadSpan | None:
     return _ReadSpan(target, start, start + max(0, limit) - 1)
 
 
+def _supersede(
+    seen: dict[str, list[tuple[int, int, Any]]],
+    superseded: set[tuple[int, int]],
+    span: Any,
+    index: int,
+    pos: int,
+) -> None:
+    for prev_index, prev_pos, prev in seen.get(span.target, []):
+        if span.start <= prev.start and span.end >= prev.end:
+            superseded.add((prev_index, prev_pos))
+    seen.setdefault(span.target, []).append((index, pos, span))
+
+
 def _superseded_reads(
     messages: list[Msg], inputs: dict[str, dict[str, Any]]
 ) -> set[tuple[int, int]]:
     superseded: set[tuple[int, int]] = set()
-    seen: dict[str, list[tuple[int, int, _ReadSpan]]] = {}
+    seen: dict[str, list[tuple[int, int, Any]]] = {}
     for index, msg in enumerate(messages):
         if not isinstance(msg.content, list):
             continue
@@ -229,10 +242,7 @@ def _superseded_reads(
             span = _span_of(block, inputs)
             if span is None:
                 continue
-            for prev_index, prev_pos, prev in seen.get(span.target, []):
-                if span.start <= prev.start and span.end >= prev.end:
-                    superseded.add((prev_index, prev_pos))
-            seen.setdefault(span.target, []).append((index, pos, span))
+            _supersede(seen, superseded, span, index, pos)
     return superseded
 
 
@@ -331,50 +341,58 @@ def _close_report(report: TrimReport, trimmed: list[Msg], history_limit: int | N
     report.over_budget = history_limit is not None and report.tokens_after > history_limit
 
 
-def trim_messages(
+def _truncate_all(
     messages: list[Msg],
     policy: ShortTermPolicy,
-    history_limit: int | None = None,
-) -> tuple[list[Msg], TrimReport]:
-    report = _open_report(messages, history_limit)
-    if policy.trim_on_budget and history_limit is not None:
-        if report.tokens_before <= history_limit:
-            report.stage = "s0"
-            report.tokens_after = report.tokens_before
-            return list(messages), report
-    trimmed = list(messages)
-    exempt = _exempt_positions(trimmed, policy.recent_exempt_results)
-    report.exempt_results = len(exempt)
-    if policy.dedup_reads:
-        trimmed = _dedupe_reads(trimmed, report, exempt)
-    trimmed = [
+    report: TrimReport,
+    exempt: set[tuple[int, int]],
+    *,
+    recent: bool,
+) -> list[Msg]:
+    limit = policy.recent_output_chars if recent else policy.tool_output_chars
+    return [
         _truncate_blocks(
             msg,
             index,
             policy,
             report,
             exempt,
-            limit=policy.tool_output_chars,
-            only_exempt=False,
+            limit=limit,
+            only_exempt=recent,
         )
-        for index, msg in enumerate(trimmed)
+        for index, msg in enumerate(messages)
     ]
+
+
+def _within_budget(report: TrimReport, policy: ShortTermPolicy, history_limit: int | None) -> bool:
+    if not (policy.trim_on_budget and history_limit is not None):
+        return False
+    if report.tokens_before > history_limit:
+        return False
+    report.stage = "s0"
+    report.tokens_after = report.tokens_before
+    return True
+
+
+def trim_messages(
+    messages: list[Msg],
+    policy: ShortTermPolicy,
+    history_limit: int | None = None,
+) -> tuple[list[Msg], TrimReport]:
+    report = _open_report(messages, history_limit)
+    if _within_budget(report, policy, history_limit):
+        return list(messages), report
+    trimmed = list(messages)
+    exempt = _exempt_positions(trimmed, policy.recent_exempt_results)
+    report.exempt_results = len(exempt)
+    if policy.dedup_reads:
+        trimmed = _dedupe_reads(trimmed, report, exempt)
+    trimmed = _truncate_all(trimmed, policy, report, exempt, recent=False)
     trimmed = _drop_old_turns(trimmed, policy.max_turns, report)
     if history_limit is not None and estimate_messages(trimmed) > history_limit:
         fresh = _exempt_positions(trimmed, policy.recent_exempt_results)
         if fresh:
-            trimmed = [
-                _truncate_blocks(
-                    msg,
-                    index,
-                    policy,
-                    report,
-                    fresh,
-                    limit=policy.recent_output_chars,
-                    only_exempt=True,
-                )
-                for index, msg in enumerate(trimmed)
-            ]
+            trimmed = _truncate_all(trimmed, policy, report, fresh, recent=True)
             report.stage = "s5"
     _settle_stage(report)
     _close_report(report, trimmed, history_limit)

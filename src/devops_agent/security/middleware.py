@@ -97,16 +97,21 @@ def _base_program(token: str) -> str:
     return token.rsplit("/", 1)[-1]
 
 
+def _readonly_segments(command: str) -> list[list[str]]:
+    return [part.strip().split() for part in _SHELL_SPLIT.split(command) if part.strip()]
+
+
+def _all_readonly(segments: list[list[str]]) -> bool:
+    return all(seg and _base_program(seg[0]) in _READONLY_PROGRAMS for seg in segments)
+
+
 def _is_source_read(command: str) -> bool:
     if not command.strip() or ">" in command:
         return False
-    lowered = command.lower()
-    if any(mark in lowered for mark in _WRITE_MARKS):
+    if any(mark in command.lower() for mark in _WRITE_MARKS):
         return False
-    segments = [part.strip().split() for part in _SHELL_SPLIT.split(command) if part.strip()]
-    if not segments:
-        return False
-    return all(seg and _base_program(seg[0]) in _READONLY_PROGRAMS for seg in segments)
+    segments = _readonly_segments(command)
+    return bool(segments) and _all_readonly(segments)
 
 
 def _profile_for(tool: Any, input_kwargs: Mapping[str, Any] | None = None) -> str:
@@ -120,6 +125,29 @@ def _profile_for(tool: Any, input_kwargs: Mapping[str, Any] | None = None) -> st
     return rules.PROFILE_OUTPUT
 
 
+def _mask_text_block(
+    block: TextBlock, resolved: Mapping[str, str], capture: Capture, profile: str
+) -> tuple[Any, bool]:
+    text = mask(block.text, dict(resolved))
+    text, captured = capture_output(text, register=capture, profile=profile)
+    if captured:
+        logger.debug("输出捕获 %d 条凭据：%s", len(captured), [c.name for c in captured])
+    return block.model_copy(update={"text": text}), text != block.text
+
+
+def _mask_other_block(
+    block: Any, resolved: Mapping[str, str], capture: Capture, profile: str
+) -> tuple[Any, bool]:
+    raw = getattr(block, "text", None)
+    if not isinstance(raw, str):
+        return block, False
+    text = mask(raw, dict(resolved))
+    text, _ = capture_output(text, register=capture, profile=profile)
+    if text != raw:
+        return block.model_copy(update={"text": text}), True
+    return block, False
+
+
 def _mask_chunk(
     chunk: ToolChunk, resolved: Mapping[str, str], capture: Capture, profile: str
 ) -> ToolChunk:
@@ -127,22 +155,11 @@ def _mask_chunk(
     changed = False
     for block in chunk.content:
         if isinstance(block, TextBlock):
-            text = mask(block.text, dict(resolved))
-            text, captured = capture_output(text, register=capture, profile=profile)
-            if text != block.text:
-                changed = True
-            content.append(block.model_copy(update={"text": text}))
-            if captured:
-                logger.debug("输出捕获 %d 条凭据：%s", len(captured), [c.name for c in captured])
+            block, item_changed = _mask_text_block(block, resolved, capture, profile)
         else:
-            raw = getattr(block, "text", None)
-            if isinstance(raw, str):
-                text = mask(raw, dict(resolved))
-                text, _ = capture_output(text, register=capture, profile=profile)
-                if text != raw:
-                    changed = True
-                    block = block.model_copy(update={"text": text})
-            content.append(block)
+            block, item_changed = _mask_other_block(block, resolved, capture, profile)
+        changed = changed or item_changed
+        content.append(block)
     if not changed:
         return chunk
     return chunk.model_copy(update={"content": content})

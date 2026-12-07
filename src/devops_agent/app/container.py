@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from devops_agent.capability import CapabilityService, CapabilityServiceFactory
 from devops_agent.config import load_workspace
 from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
-from devops_agent.conversation.runtime.bootstrap import Settings
 from devops_agent.conversation.sessions import SessionRegistry
+from devops_agent.conversation.settings import Settings
 from devops_agent.execution import ExecutionTarget, SandboxManager, SandboxUnavailable
 from devops_agent.ports import (
     AppStatus,

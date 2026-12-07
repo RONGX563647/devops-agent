@@ -19,12 +19,7 @@ from devops_agent.config import (
 )
 from devops_agent.conversation.application.orchestrate import RunLimits
 from devops_agent.conversation.ports import EchoRuntime
-from devops_agent.conversation.runtime.bootstrap import (
-    DEFAULT_DOMAIN,
-    ENV_DOMAIN,
-    ENV_MODEL,
-    Settings,
-)
+from devops_agent.conversation.settings import DEFAULT_DOMAIN, ENV_DOMAIN, ENV_MODEL, Settings
 
 
 def test_gateway_loads_after_deployment_yaml_removed() -> None:

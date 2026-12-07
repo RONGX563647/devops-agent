@@ -1,21 +1,15 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
 from typing import Any
 
-from devops_agent.config import (
-    GatewayPolicy,
-    GatewayStreamPolicy,
-    env_dynamic,
-    env_str,
-    load_gateway,
-)
+from devops_agent.config import env_dynamic
 from devops_agent.conversation.ports import AgentRuntime, EchoRuntime
 from devops_agent.conversation.runtime.assembly import (
     build_agentscope_runtime,
     resolved_model_values,
 )
+from devops_agent.conversation.settings import Settings
 from devops_agent.execution import describe_failure
 from devops_agent.execution import report as subprocess_report
 from devops_agent.model import DEFAULT_ID, get_catalog
@@ -221,33 +215,3 @@ def warn_runtime(runtime: AgentRuntime) -> None:
     status = describe_runtime(runtime)
     if status["kind"] == KIND_ECHO:
         logger.warning("%s", status["notice"])
-
-
-ENV_API_KEY = "DEVOPS_AGENT_API_KEY"
-ENV_MODEL = "DEVOPS_AGENT_MODEL"
-ENV_DOMAIN = "DEVOPS_AGENT_DOMAIN"
-DEFAULT_DOMAIN = "debug"
-
-
-@dataclass(frozen=True, slots=True)
-class Settings:
-    policy: GatewayPolicy = field(default_factory=GatewayPolicy)
-
-    @classmethod
-    def load(cls) -> Settings:
-        return cls(policy=load_gateway())
-
-    @property
-    def stream(self) -> GatewayStreamPolicy:
-        return self.policy.stream
-
-    def domain(self) -> str:
-        return env_str(ENV_DOMAIN) or DEFAULT_DOMAIN
-
-    def model(self) -> str:
-        return env_str(ENV_MODEL, "")
-
-    def has_credentials(self) -> bool:
-        if env_str(ENV_API_KEY):
-            return True
-        return any(bool(item.api_key) for item in getattr(self.policy, "providers", ()))

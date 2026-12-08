@@ -14,6 +14,7 @@ from devops_agent.workflow.models import (
     TaskRecord,
     WorkflowError,
 )
+from devops_agent.workflow.project import ProjectService
 from devops_agent.workflow.states import (
     TERMINAL_STAGE_STATUSES,
     ArtifactKind,
@@ -73,6 +74,7 @@ class WorkflowService:
         self._store = WorkflowStore(db_path)
         self._approvals = ApprovalService(db_path)
         self._deploys = DeployService(db_path)
+        self._projects = ProjectService(db_path)
 
     def create_task(
         self,
@@ -274,6 +276,10 @@ class WorkflowService:
 
     def deploys(self) -> DeployService:
         return self._deploys
+
+    @property
+    def projects(self) -> ProjectService:
+        return self._projects
 
     def get_stage(self, stage_id: str) -> StageRecord:
         row = self._store.get_stage(stage_id)

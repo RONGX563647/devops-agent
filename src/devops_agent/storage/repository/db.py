@@ -536,6 +536,32 @@ CREATE TABLE IF NOT EXISTS workflow_deploys (
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_deploys_run
     ON workflow_deploys(run_id, created_at);
+
+CREATE TABLE IF NOT EXISTS workflow_projects (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE,
+    repo       TEXT NOT NULL DEFAULT '',
+    branch     TEXT NOT NULL DEFAULT '',
+    owner      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workflow_services (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    image       TEXT NOT NULL DEFAULT '',
+    ports       TEXT NOT NULL DEFAULT '[]',
+    depends_on  TEXT NOT NULL DEFAULT '[]',
+    health_path TEXT NOT NULL DEFAULT '',
+    env_json    TEXT NOT NULL DEFAULT '{{}}',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    UNIQUE (project_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_services_project
+    ON workflow_services(project_id);
 """
 _SCHEMA = _SCHEMA + _WORKFLOW_SQL
 

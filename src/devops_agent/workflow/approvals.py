@@ -1,16 +1,46 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 from uuid import uuid4
 
-from devops_agent.workflow.approval import approval_deadline, gate_for_stage, is_expired
 from devops_agent.workflow.models import ApprovalRecord, StageRecord, WorkflowError
 from devops_agent.workflow.states import ApprovalGate, ApprovalState
 from devops_agent.workflow.store import ApprovalStore, WorkflowStore
 
 _DEFAULT_APPROVAL_TTL_S = 600
+
+
+@dataclass(frozen=True, slots=True)
+class StageGate:
+    stage: str
+    gate: ApprovalGate
+    ttl_seconds: int = 3600
+
+
+STAGE_GATES: Final[dict[str, StageGate]] = {
+    "review": StageGate(stage="review", gate=ApprovalGate.PR),
+    "deploy": StageGate(stage="deploy", gate=ApprovalGate.PROD),
+}
+
+
+def stage_gate(stage: str) -> StageGate | None:
+    return STAGE_GATES.get(stage.strip().lower())
+
+
+def gate_for_stage(stage: str) -> ApprovalGate | None:
+    found = stage_gate(stage)
+    return found.gate if found is not None else None
+
+
+def approval_deadline(requested_at: str, ttl_seconds: int) -> str:
+    return (datetime.fromisoformat(requested_at) + timedelta(seconds=ttl_seconds)).isoformat()
+
+
+def is_expired(expires_at: str | None, now: str) -> bool:
+    return expires_at is not None and expires_at <= now
 
 
 def _now() -> str:
@@ -189,4 +219,12 @@ class ApprovalService:
             raise WorkflowError("workflow_stage_mismatch", "阶段不属于该运行", 409)
 
 
-__all__ = ["ApprovalService"]
+__all__ = [
+    "STAGE_GATES",
+    "ApprovalService",
+    "StageGate",
+    "approval_deadline",
+    "gate_for_stage",
+    "is_expired",
+    "stage_gate",
+]

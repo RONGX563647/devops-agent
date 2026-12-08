@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from devops_agent.workflow.approval import (
+from devops_agent.workflow.approvals import (
     StageGate as StageGate,
 )
-from devops_agent.workflow.approval import (
+from devops_agent.workflow.approvals import (
     gate_for_stage as gate_for_stage,
 )
-from devops_agent.workflow.approval import (
+from devops_agent.workflow.approvals import (
     stage_gate as stage_gate,
 )
 from devops_agent.workflow.models import (

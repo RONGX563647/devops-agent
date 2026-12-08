@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from devops_agent.workflow.approval import gate_for_stage
 from devops_agent.workflow.states import (
     ApprovalGate,
     ApprovalState,
@@ -121,10 +120,6 @@ class StageRecord:
             started_at=row["started_at"],
             ended_at=row["ended_at"],
         )
-
-    @property
-    def requires_approval(self) -> bool:
-        return gate_for_stage(self.name) is not None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

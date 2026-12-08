@@ -325,7 +325,7 @@ Agent 名是 `TeamMember` 的唯一键，也是 `TeamAssign.member` 的枚举值
 
 ### PR 6：`feat/stage-approval`
 
-- 文件：`workflow/approval.py`（新增）；`workflow/adapters/http.py`（审批端点）；`workflow/models.py`（审批状态）；`conversation/runtime/workflow_runner.py`（阶段边界挂起 / 恢复）；`tests/unit/test_stage_approval.py`
+- 文件：`workflow/approvals.py`（新增，含阶段门禁策略表）；`workflow/adapters/http.py`（审批端点）；`workflow/models.py`（审批状态）；`conversation/runtime/workflow_runner.py`（阶段边界挂起 / 恢复）；`tests/unit/test_stage_approval.py`
 - 验收：阶段结束进入 `awaiting_approval`；批准后推进，拒绝后停在当前阶段并记录原因；过期审批不可再批准；审批与 run 状态一致。
 
 ### PR 7：`feat/deploy-order`

@@ -126,7 +126,7 @@ CI 在 Ubuntu + Python 3.11 上跑，本地是 Windows + 3.12，**以 CI 结果�
 |---|---|
 | `complexity gate (PR diff)` | 要拿 merge-base 与 PR 基准分支比较；清单里写的是 `origin/${{ github.base_ref }}`，只有 CI 有该上下文（本地等价命令是 `python scripts/check_complexity.py --base origin/main`） |
 | `quality gates (config/gates.yaml)` | 覆盖率 + 死代码；全量 pytest 带覆盖率约 35 秒，放进 push 路径会让人 `--no-verify` |
-| `dependency scan` | 要联网查公告库，pip-audit 解析依赖树约 40 秒 |
+| `dependency scan` | 要联网查公告库（扫 `uv.lock` 导出的依赖清单 + `package-lock.json`），本地网络受限时无法完成 |
 | `web test` | Vitest 覆盖率版本 |
 | `web build` | 生产构建，慢 |
 
@@ -156,47 +156,107 @@ frontend_gates:           # web/
 `check_gates.py` 会把本次 checkout 的 `src` 插到 `sys.path` 最前，确保读到的是
 本仓库的配置层而非 editable install 指向的副本。
 
-## 4. CI：7 个 job（`.github/workflows/ci.yml`）
+## 4. CI 编排（`.github/workflows/ci.yml`）
 
-触发：push 到 `main` + 所有 `pull_request`；`permissions: contents: read`。
+触发：push 到 `main` + 所有 `pull_request`。`permissions` 收窄为
+`contents: read` + `pull-requests: read`（后者是 `paths-filter` 读 PR 改动文件所需）。
 
-| job | 内容 | 超时 |
-|---|---|---|
-| `lint` | 18 步静态门禁（顺序见下） | 15 |
-| `types` | `mypy src` 独占一个 job | 15 |
-| `test` | `python scripts/check_gates.py --only coverage --only dead_code` | 20 |
-| `eval` | 题库校验 → D 赛道 smoke → 记忆评测 → 提示词契约 lint | 15 |
-| `quality` | **汇总 job**：`needs: [lint, types, test, eval]`、`if: always()`，任一非 success 即 `exit 1` | 5 |
-| `dependencies` | 装 pip-audit + `npm ci`，跑 `check_dependencies.py` | 15 |
-| `frontend` | `npm ci` → lint → typecheck → `test:coverage` → build | 20 |
+### 4.1 九个 job
 
-分支保护要求的必需检查名是 **`quality`** —— 它是唯一的汇总点，子 job 的日志各自可查。
+| job | 何时跑 | 内容 | 超时 |
+|---|---|---|---|
+| `changes` | 总是 | `dorny/paths-filter` 判定 `code` / `frontend` / `deps` | 5 |
+| `policy` | 总是 | `uv lock --check` → 清单一致性 → 行尾 → 凭据 | 5 |
+| `lint` | 代码改动 | 静态门禁（步序见 4.4），需 `web/node_modules` | 15 |
+| `types` | 代码改动 | `mypy src` 独占一个 job | 15 |
+| `test` | 代码改动 | `check_gates.py --only coverage --only dead_code` | 20 |
+| `eval` | 代码改动 | 题库校验 → D 赛道 smoke → 记忆评测 → 提示词契约 lint | 15 |
+| `dependencies` | 依赖改动 | `uv export` → `pip-audit` + `npm audit` | 15 |
+| `frontend` | `web/**` 改动 | `npm ci` → lint → typecheck → `test:coverage` → build | 20 |
+| `quality` | 总是 | **汇总 job**：覆盖上述全部 8 个 job，任一不达标即 `exit 1` | 5 |
 
-`lint` job 的步序（**step 名必须与 `gate-plan.yaml` 的 `id` 逐字一致**，
-`scripts/check_gate_plan.py` 校验这一点）：
+分支保护要求的必需检查名是 **`quality`**，它是唯一的汇总点。
+
+### 4.2 改动分类：三个必须守住的点
+
+`changes` 的三个输出存在 job 级 `outputs` 里，下游用
+`if: "!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.<x> != 'false')"`
+取用：
+
+- **不在 workflow 触发层用 `paths-ignore`。** 整条 workflow 被跳过时不会给必需检查
+  `quality` 上报任何结论，PR 会永远卡在 pending（GitHub 把「没有结论」当未完成）。
+- **fail-open，且只认明确的 `false`。** 分类 job 失败、输出为空、键缺失时下游全部
+  照常运行；只有 paths-filter 明确判定「没改这块」才跳过。写 `== 'true'` 会漏掉
+  「成功但输出为空」，等于静默少跑门禁。
+- **必须带 `!cancelled()`。** GitHub 对带 `needs` 的 job 隐式追加 `success()`；
+  不写这个从句，`changes` 一失败下游就全被跳过，fail-open 根本不成立。
+  YAML 标量用**双引号**：表达式含 `'success'`，单引号包裹会被提前截断。
+
+只改 `docs/`、`README.md` 的 PR 因此只跑 `changes` + `policy`，但锁文件新鲜度、
+行尾、凭据扫描这些与代码内容无关的门禁仍然每条 PR 都跑。
+
+### 4.3 汇总规则由门禁脚本强制
+
+`quality` 用 `always()`，`changes` 与 `policy` 必须 `success`（分类或廉价门禁不可信时
+宁可不放行），其余子 job 允许 `success` 或 `skipped`。
+
+两条规则写在 `scripts/check_gate_plan.py` 里，改 `ci.yml` 时自动校验：
+
+| 函数 | 拦什么 |
+|---|---|
+| `_aggregation_problems` | 任一 job 没进 `quality.needs`；`needs` 指向不存在的 job |
+| `_gating_problems` | 分类条件缺 `!cancelled()`，或写成 `== 'true'` |
+| `_output_problems` | `changes.outputs` 与 paths-filter 的分类键对不上，或 `if` 引用了未声明的分类（未声明的输出恒为空，条件会退化成永远跑） |
+
+这不是形式主义：`frontend` 与 `dependencies` 此前就不在 `needs` 里，前端门禁全红、
+依赖出现新漏洞时 `quality` 依然绿——两道门禁等于没有。
+
+### 4.4 `lint` 的步序
+
+**step 名必须与 `gate-plan.yaml` 的 `id` 逐字一致**，`check_gate_plan.py` 校验这一点：
 
 ```
-gate plan consistency → line endings → lint → format → architecture contracts →
-legacy import guard → file size ratchet → architecture ratchet → cohesion ratchet →
-maintainability gate → comment gate → env read gate → baseline duplicate gate →
-config metadata gate → python standards gate → complexity gate →
-complexity gate (PR diff, 仅 pull_request) → secret scan
+lint → format → architecture contracts → legacy import guard → file size ratchet →
+architecture ratchet → cohesion ratchet → maintainability gate → comment gate →
+env read gate → baseline duplicate gate → config metadata gate →
+python standards gate → complexity gate → complexity gate (PR diff, 仅 pull_request)
 ```
 
 两个易踩点：
 
-- `complexity gate` 会调 ESLint 探前端认知复杂度，所以 `lint` job 要额外装
-  `web/node_modules`（`npm ci`）—— 其余 Python job 不装。
+- `complexity gate` 会调 ESLint 探前端认知复杂度，`comment gate` 要 typescript 解析
+  `web/src`，所以 `lint` job 要额外装 `web/node_modules`（`npm ci`）—— 其余 Python job 不装。
 - `checkout` 用 `fetch-depth: 0`：PR 级复杂度门禁靠 merge-base 找「本次改动触及的
   函数」，浅克隆会静默退化成「只看全局最大值」。
 
-`test` job 只跑覆盖率与死代码：圈复杂度已由 `check_complexity.py` 负责，两边各跑一次
-radon 是重复。
+### 4.5 `test` / `eval` 的依赖与取舍
 
-`dependencies` 的两侧各有坑：
+`test` 只跑覆盖率与死代码：圈复杂度已由 `check_complexity.py` 负责，两边各跑一次
+radon 是重复。`test` 与 `eval` 都需要 `openjudge` extra，各自 `uv sync` 装。
+
+### 4.6 `dependencies` 扫锁文件
+
+只在 `pyproject.toml` / `uv.lock` / `package*.json` / 依赖基线变化时跑：
+
+```bash
+uv venv .audit-venv
+uv pip install --python .audit-venv/bin/python pip-audit
+.audit-venv/bin/python scripts/check_dependencies.py
+```
+
+扫描对象是 **`uv.lock`**（`uv export --frozen` 导出 → `pip-audit --no-deps --disable-pip -r`），
+不是 `pip install .` 现场解析：扫的必须是 CI 真正装上的那棵树。`--no-deps` 让
+pip-audit 不再起临时环境重解析（导出文件已钉死全部传递依赖），`--disable-pip`
+让它在没有 `pip` 的 venv 里也能跑，扫描器因此可以装进精简的 `.audit-venv`，
+不污染项目的 `[dev]` 依赖。
+
+不再 `npm ci`：`npm audit` 只读 `package-lock.json`，空 `node_modules` 下结果一致
+（实测在只含 `package.json` + `package-lock.json` 的空目录里能正常返回漏洞列表）。
+
+两侧各有坑：
 
 - **pip-audit** 不带参数会扫整个环境，把 `pip` / `setuptools` 自身的漏洞算进来
-  （实测 15 条全是这两个）；脚本只扫项目声明的依赖。
+  （实测 15 条全是这两个）；脚本只扫锁文件里项目声明的依赖。
 - **npm audit** 默认 registry 走 `npmmirror` 时该镜像不实现 audit API
   （返回 `NOT_IMPLEMENTED`），脚本显式指向 `registry.npmjs.org`。
 
@@ -204,6 +264,24 @@ radon 是重复。
 （`GHSA-wrjc-x8rr-h8h6` / `GHSA-337j-9hxr-rhxg` / `GHSA-7m2v-44vx-v55w` /
 `GHSA-x8j4-g9rr-8j87`），修复需 `react-router-dom` 6 → 7（semver major），单独排期；
 条目修好后必须从基线删除，否则脚本会报 stale 并失败。
+
+### 4.7 依赖安装统一走 `uv sync --frozen`
+
+`uv.lock` 入库，各 Python job 用 `uv sync --frozen [--extra ...]` 安装：
+
+- 锁文件钉死版本，四个 Python job 装到同一棵树；`--frozen` 不解析依赖，只下载
+  已缓存的 wheel，「同一 PR 两次跑出不同结果」的概率归零。
+- 顺带消掉 worktree 陷阱：`uv sync` 的 editable 指向**当前** checkout 的 `src/`，
+  而 `pip install -e` 的 `.pth` 指向主仓库。
+- **改依赖必须 `uv lock` 并一起提交**，否则 `policy` 的 `lockfile freshness`
+  在 5 秒内失败。这是有意的摩擦，比对不上锁文件的隐式漂移便宜。
+
+背景与取舍见 ADR-0012。
+
+### 4.8 并发
+
+PR 上 `cancel-in-progress`：连续 push 时旧 run 的结论没有意义，取消它省整套 runner
+时间。`main` 上不取消 —— 合并后的验证必须完整跑完。
 
 ## 5. 两个 nightly（不改 PR 门禁）
 

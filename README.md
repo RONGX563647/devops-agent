@@ -29,10 +29,11 @@
 
 ## 快速开始
 
+依赖锁在 `uv.lock`（入库），本地与 CI 用同一份：
+
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+uv sync --extra dev --extra openjudge   # 建 .venv 并装到锁文件指定的版本
+source .venv/bin/activate               # Windows: .venv\Scripts\activate
 
 # 未配模型凭据时自动走 EchoRuntime，便于自检
 uvicorn devops_agent.app:app --port 8000
@@ -41,6 +42,10 @@ uvicorn devops_agent.app:app --port 8000
 # POST http://127.0.0.1:8000/run/stream    {"session_id":"s1","user_input":"hello"}
 #   → SSE 事件流；Echo 模式回显 "[s1] hello"
 ```
+
+没有 `uv` 时退回 `python3 -m venv .venv && pip install -e ".[dev]"`，但**改依赖后必须
+用 `uv lock` 同步锁文件**，否则 CI 的 `uv lock --check` 会失败（锁文件是各 job
+安装依赖的唯一输入）。
 
 未安装包时可临时用 `PYTHONPATH=src uvicorn devops_agent.app:app`。前端：
 
@@ -422,7 +427,7 @@ React 18 + TypeScript + Vite 6 + Recharts + TanStack Query。14 条路由：
 ### CLI
 
 ```bash
-pip install -e ".[dev,openjudge]"               # py-openjudge 是可选依赖
+pip install -e ".[dev,openjudge]"               # py-openjudge 是可选依赖；用 uv 则 uv sync --extra dev --extra openjudge
 python -m devops_agent.evaluation validate --strict
 python -m devops_agent.evaluation run --concurrency 4 --timeout 180 \
     --db workspace/evals/openjudge.db --out-dir workspace/evals/nightly
@@ -521,21 +526,25 @@ python scripts/local_gate.py fast        # 等价 pre-commit
 python scripts/local_gate.py full        # 等价 pre-push
 ```
 
-> **worktree 陷阱**：`pip install -e` 的 `.pth` 指向主仓库 `src/`，直接跑 pytest 测的是主仓库源码。在 worktree 里要显式覆盖：`PYTHONPATH=src <venv>/python -m pytest ...`。全量 pytest 约两分半，所以不在本地门禁里，用 `python scripts/run_affected_tests.py` 按改动挑子集。
+> **worktree 陷阱**：`pip install -e` 的 `.pth` 指向主仓库 `src/`，直接跑 pytest 测的是主仓库源码。在 worktree 里要显式覆盖：`PYTHONPATH=src <venv>/python -m pytest ...`（或在 worktree 内 `uv sync`，它的 editable 指向当前 checkout）。全量 pytest 约两分半，所以不在本地门禁里，用 `python scripts/run_affected_tests.py` 按改动挑子集。
 
 ### CI（`.github/workflows/`）
 
-`ci.yml` 7 个 job：
+`ci.yml` 9 个 job，PR 上开并发取消，依赖按 `uv.lock` 安装：
 
-| Job | 内容 |
-|---|---|
-| `lint` | gate-plan 一致性、行尾、ruff、format、lint-imports、各类棘轮、python standards、复杂度（含 PR diff）、secret scan（需前端依赖：复杂度门禁调 ESLint 测认知复杂度） |
-| `types` | `mypy src` |
-| `test` | 全量 pytest + 覆盖率 80 + vulture（`check_gates.py --only coverage --only dead_code`） |
-| `eval` | 题库 validate、D-track 冒烟、记忆评测、提示词 lint |
-| `quality` | 汇总上述四个 job 的结论（**必过**，`required_approving_review_count=0`） |
-| `dependencies` | `pip-audit` + npm 漏洞扫描（要联网，单独 job） |
-| `frontend` | `npm run lint` / `typecheck` / `test:coverage` / `build` |
+| Job | 何时跑 | 内容 |
+|---|---|---|
+| `changes` | 总是 | `dorny/paths-filter` 判定本轮改到的是代码 / 前端 / 依赖；分类失败时下游一律照常跑（fail-open） |
+| `policy` | 总是 | `uv lock --check`、gate-plan 一致性、行尾、secret scan。只改文档的 PR 也保留凭据与行尾检查 |
+| `lint` | 代码改动 | ruff、format、lint-imports、各类棘轮、python standards、复杂度（含 PR diff）（需前端依赖：复杂度门禁调 ESLint 测认知复杂度） |
+| `types` | 代码改动 | `mypy src` |
+| `test` | 代码改动 | 全量 pytest + 覆盖率 80 + vulture（`check_gates.py --only coverage --only dead_code`） |
+| `eval` | 代码改动 | 题库 validate、D-track 冒烟、记忆评测、提示词 lint |
+| `dependencies` | 依赖改动 | `uv export` 出锁文件依赖 → `pip-audit --no-deps` + npm 漏洞扫描（要联网，扫描器装在独立的 `.audit-venv`） |
+| `frontend` | `web/**` 改动 | `npm run lint` / `typecheck` / `test:coverage` / `build` |
+| `quality` | 总是 | 汇总上述全部 job 的结论（**必过**，`required_approving_review_count=0`）：`changes` / `policy` 必须成功，其余 `success` 或 `skipped` |
+
+> 为什么不在 workflow 触发层用 `paths-ignore`：被整条跳过的 workflow 不会给必需检查 `quality` 上报结论，PR 会永远卡在 pending。改动分类必须放在 job 里做。
 
 夜间任务：
 

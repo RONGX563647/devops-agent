@@ -12,7 +12,7 @@
 | [Permissions.md](Permissions.md) | 5 档权限的构成、确认挂起与续跑协议、`prefix` 沉淀规则、会话隔离 |
 | [Observability-and-Eval.md](Observability-and-Eval.md) | SQLite 表结构、健康分口径、评测子命令、规则门禁六类检查、P1–P4 lint |
 | [Frontend.md](Frontend.md) | 前端口径：API 错误形状、null-vs-0、会话状态与看门狗、轨迹 / 质量 / 设置页的取舍、可访问性约定 |
-| [Development-Workflow.md](Development-Workflow.md) | worktree + PR 流程、fast / full 两档本地门禁、CI 七个 job、nightly 评测 |
+| [Development-Workflow.md](Development-Workflow.md) | worktree + PR 流程、fast / full 两档本地门禁、CI 编排（changes/policy/子 job/quality）、nightly 评测 |
 | [Quality-Gates.md](Quality-Gates.md) | 各门禁脚本的口径与取舍（代码里读不出的「为什么」）、阈值唯一来源 |
 | [Testing.md](Testing.md) | 每个测试文件钉住的不变量、失败矩阵（现象→根因→用例）、SPEC 锚点 |
 | [Python-Standards.md](Python-Standards.md) | python-architect 检测报告：0 error / 10 warning / 41 info 的逐条判定 |
@@ -22,6 +22,7 @@
 - [ADR-0002 权限模型](../adr/0002-permission-model.md)
 - [ADR-0006 模块化单体](../adr/0006-hybrid-architecture.md)
 - [ADR-0007 内聚优先于行数](../adr/0007-cohesion-over-line-count.md)
+- [ADR-0012 CI 关键路径](../adr/0012-ci-critical-path.md)
 - [SPEC-0010 权限单一事实源](../specs/0010-permission-single-source.md)
 - [SPEC-0028 注释规范](../specs/0028-comment-discipline.md)
 

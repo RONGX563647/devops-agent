@@ -23,6 +23,7 @@ def _load(name: str) -> ModuleType:
 
 gate_plan = _load("gate_plan")
 local_gate = _load("local_gate")
+gate_plan_check = _load("check_gate_plan")
 
 
 def _plan() -> list:
@@ -111,3 +112,174 @@ def test_staged_files_filters_by_pattern(tmp_path: Path, monkeypatch: pytest.Mon
     )
     files = local_gate.staged_files(tmp_path, "*.py")
     assert files == ["a.py", "c.py"]
+
+
+def test_install_steps_are_not_gate_steps() -> None:
+    for name, run in (
+        ("setup", "uv sync --frozen --extra dev"),
+        ("setup", "uv venv .audit-venv"),
+        ("setup", "uv pip install --python .audit-venv/bin/python pip-audit"),
+        ("lockfile freshness", "uv lock --check"),
+        ("install frontend deps", "npm ci"),
+    ):
+        assert not gate_plan_check._is_gate_step(name, run), run
+
+
+def test_aggregation_requires_quality_job() -> None:
+    problems = gate_plan_check._aggregation_problems({"jobs": {"lint": {"steps": []}}})
+    assert any("quality" in item for item in problems)
+
+
+def test_aggregation_flags_unaggregated_job() -> None:
+    raw = {
+        "jobs": {
+            "lint": {"steps": []},
+            "frontend": {"steps": []},
+            "quality": {"needs": ["lint"], "steps": []},
+        }
+    }
+    problems = gate_plan_check._aggregation_problems(raw)
+    assert problems == ["CI job 'frontend' 没有被 quality 汇总，它的失败不会拦住合并"]
+
+
+def test_aggregation_treats_every_job_as_required() -> None:
+    raw = {
+        "jobs": {
+            "lint": {"steps": []},
+            "dependencies": {"steps": []},
+            "quality": {"needs": ["lint"], "steps": []},
+        }
+    }
+    problems = gate_plan_check._aggregation_problems(raw)
+    assert problems == ["CI job 'dependencies' 没有被 quality 汇总，它的失败不会拦住合并"]
+
+
+def test_aggregation_rejects_unknown_needs() -> None:
+    raw = {
+        "jobs": {
+            "lint": {"steps": []},
+            "quality": {"needs": ["lint", "ghost"], "steps": []},
+        }
+    }
+    problems = gate_plan_check._aggregation_problems(raw)
+    assert problems == ["quality.needs 里的 'ghost' 不是 CI job"]
+
+
+def test_workflow_aggregates_every_required_job() -> None:
+    import yaml
+
+    raw = yaml.safe_load(gate_plan_check.WORKFLOW.read_text(encoding="utf-8")) or {}
+    assert gate_plan_check._aggregation_problems(raw) == []
+
+
+def test_gating_flags_requires_true_conditions() -> None:
+    raw = {
+        "jobs": {
+            "lint": {
+                "if": (
+                    "!cancelled() && (needs.changes.result != 'success' "
+                    "|| needs.changes.outputs.code == 'true')"
+                )
+            }
+        }
+    }
+    problems = gate_plan_check._gating_problems(raw)
+    assert len(problems) == 1
+    assert "'lint'" in problems[0]
+
+
+def test_gating_flags_missing_cancelled_guard() -> None:
+    raw = {
+        "jobs": {
+            "lint": {
+                "if": "needs.changes.result != 'success' || needs.changes.outputs.code != 'false'"
+            }
+        }
+    }
+    problems = gate_plan_check._gating_problems(raw)
+    assert len(problems) == 1
+    assert "!cancelled()" in problems[0]
+
+
+def test_gating_accepts_fail_open_conditions() -> None:
+    raw = {
+        "jobs": {
+            "lint": {
+                "if": (
+                    "!cancelled() && (needs.changes.result != 'success' "
+                    "|| needs.changes.outputs.code != 'false')"
+                )
+            },
+            "policy": {"steps": []},
+        }
+    }
+    assert gate_plan_check._gating_problems(raw) == []
+
+
+def test_workflow_gating_is_fail_open() -> None:
+    import yaml
+
+    raw = yaml.safe_load(gate_plan_check.WORKFLOW.read_text(encoding="utf-8")) or {}
+    assert gate_plan_check._gating_problems(raw) == []
+
+
+def _workflow_with_changes(outputs: dict, filters: str, condition: str) -> dict:
+    return {
+        "jobs": {
+            "changes": {
+                "outputs": outputs,
+                "steps": [
+                    {
+                        "uses": "dorny/paths-filter@v3",
+                        "with": {"filters": filters},
+                    }
+                ],
+            },
+            "lint": {"if": condition},
+        }
+    }
+
+
+def test_outputs_must_match_filter_keys() -> None:
+    raw = _workflow_with_changes(
+        {"code": "${{ steps.filter.outputs.code }}"}, "code:\n  - 'src/**'\n", ""
+    )
+    assert gate_plan_check._output_problems(raw) == []
+
+    raw = _workflow_with_changes(
+        {"code": "${{ steps.filter.outputs.code }}"}, "docs:\n  - 'docs/**'\n", ""
+    )
+    assert gate_plan_check._output_problems(raw) == [
+        "changes.outputs 里的 'code' 没有对应的 paths-filter 分类",
+        "paths-filter 的 'docs' 分类没有从 changes.outputs 暴露",
+    ]
+
+
+def test_outputs_must_expose_every_filter() -> None:
+    raw = _workflow_with_changes(
+        {"code": "${{ steps.filter.outputs.code }}"},
+        "code:\n  - 'src/**'\nfrontend:\n  - 'web/**'\n",
+        "",
+    )
+    assert gate_plan_check._output_problems(raw) == [
+        "paths-filter 的 'frontend' 分类没有从 changes.outputs 暴露"
+    ]
+
+
+def test_gating_must_only_reference_declared_outputs() -> None:
+    raw = _workflow_with_changes(
+        {"code": "${{ steps.filter.outputs.code }}"},
+        "code:\n  - 'src/**'\n",
+        "!cancelled() && (needs.changes.result != 'success' "
+        "|| needs.changes.outputs.backend != 'false')",
+    )
+    problems = gate_plan_check._output_problems(raw)
+    assert len(problems) == 1
+    assert "'backend'" in problems[0]
+
+
+def test_workflow_outputs_are_wired() -> None:
+    import yaml
+
+    raw = yaml.safe_load(gate_plan_check.WORKFLOW.read_text(encoding="utf-8")) or {}
+    assert gate_plan_check._output_problems(raw) == []

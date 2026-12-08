@@ -40,11 +40,14 @@ class EvidenceWriter:
         digest = _sha256(body)
         path = self._write(run_id, stage_id, kind, body)
         try:
-            return self._service.append_artifact(
+            record = self._service.append_artifact(
                 run_id, stage_id, kind, path=str(path), sha256=digest, summary=summary
             )
         except WorkflowError:
             return None
+        if not record.path or not record.sha256:
+            return None
+        return record
 
     def _write(self, run_id: str, stage_id: str, kind: str, body: str) -> Path:
         target = self._root / _safe(run_id) / f"{_safe(stage_id)}-{_safe(kind)}.json"

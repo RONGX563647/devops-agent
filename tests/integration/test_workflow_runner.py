@@ -23,6 +23,7 @@ from devops_agent.conversation.runtime.supervisor import PipelineSpec
 from devops_agent.conversation.runtime.workflow_runner import WorkflowExecutor, summarize_frames
 from devops_agent.workflow import RunStatus, StageStatus, WorkflowError, WorkflowService
 from devops_agent.workflow.adapters.http import router
+from devops_agent.workflow.evidence import EvidenceWriter
 
 
 class FakeRuntime:
@@ -316,3 +317,22 @@ def test_failed_stage_also_leaves_evidence(
     artifacts = [row for row in detail["artifacts"] if isinstance(row, dict)]
     assert len(artifacts) == 1
     assert artifacts[0]["kind"] == "report"
+
+
+def test_missing_stage_artifact_blocks_downstream_stages(
+    service: WorkflowService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(EvidenceWriter, "record_stage", lambda *_args, **_kwargs: None)
+    run_id = _run(service, pipeline="team")
+    launcher = _launcher(service, FakeRuntime([{"type": "REPLY_END", "text": "ok"}]))
+
+    outcome = _drive(launcher, run_id)
+
+    assert outcome.status is RunState.FAILED
+    assert "产物缺失" in outcome.error
+    stages = service.list_stages(run_id)
+    assert stages[0].status is StageStatus.FAILED
+    assert "产物缺失" in stages[0].output
+    assert all(stage.status is StageStatus.QUEUED for stage in stages[1:])
+    assert service.run_detail(run_id)["artifacts"] == []
+    assert service.get_run(run_id).status is RunStatus.FAILED

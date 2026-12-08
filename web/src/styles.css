@@ -9,50 +9,55 @@
 :root {
   color-scheme: light;
 
-  /* ---- 文字（四级；正文对比度 ≥ 4.5:1，弱文字只用于装饰性提示） ---- */
-  --ink: #14171c;
-  --ink-soft: #3f4650;
-  --ink-muted: #626b78;
-  --ink-faint: #8d96a3;
+  /* ---- 文字：纯黑打头，灰阶只承担弱提示 ---- */
+  --ink: #000000;
+  --ink-soft: #17181a;
+  --ink-muted: #43464b;
+  --ink-faint: #6b6f76;
   --ink-inverse: #ffffff;
 
-  /* ---- 表面 ---- */
-  --bg: #eceef2;
+  /* ---- 表面：纸白内容 + 水泥灰画布 ---- */
+  --bg: #d7d7d1;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --surface-muted: #f2f4f7;
-  --surface-hover: rgb(15 23 42 / 5%);
-  --surface-active: rgb(15 23 42 / 9%);
-  --sidebar-bg: #f5f6f8;
-  --code-bg: #f3f5f8;
+  --surface-muted: #ebebe6;
+  --surface-hover: #e4e4de;
+  --surface-active: #d9d9d2;
+  --sidebar-bg: #f0f0ec;
+  --code-bg: #edede8;
 
-  /* ---- 线条（三档；分区比旧版更实，避免灰成一片） ---- */
-  --line-soft: rgb(15 23 42 / 8%);
-  --line: rgb(15 23 42 / 14%);
-  --line-strong: rgb(15 23 42 / 26%);
+  /* ---- 线条：内部分区仍克制，容器级用 --line-hard 纯黑 ---- */
+  --line-soft: rgb(0 0 0 / 10%);
+  --line: rgb(0 0 0 / 24%);
+  --line-strong: rgb(0 0 0 / 55%);
+  --line-hard: #000000;
+  /* 容器边框宽度：粗犷主义里「一条实边」是结构，不是装饰 */
+  --border-w: 2px;
 
   /* ---- 品牌标记：只用于 Logo 方块 ---- */
-  --brand-mark-bg: #1f2329;
+  --brand-mark-bg: #000000;
 
-  /* ---- 强调色：全站唯一彩色主体 ---- */
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-ink: #1d4ed8;
-  --accent-soft: rgb(37 99 235 / 10%);
-  --accent-soft-strong: rgb(37 99 235 / 18%);
-  --accent-faint: rgb(37 99 235 / 5%);
-  --accent-ring: rgb(37 99 235 / 45%);
+  /* ---- 强调色：电蓝做主体，警示黄只做高亮块 ---- */
+  --accent: #0047ff;
+  --accent-hover: #0033cc;
+  --accent-ink: #0033cc;
+  --accent-soft: rgb(0 71 255 / 12%);
+  --accent-soft-strong: rgb(0 71 255 / 22%);
+  --accent-faint: rgb(0 71 255 / 6%);
+  --accent-ring: rgb(0 71 255 / 55%);
+  --highlight: #ffd400;
+  --highlight-ink: #000000;
 
-  /* ---- 语义色 ---- */
-  --ok: #2ea36b;
-  --ok-ink: #1b7a4f;
-  --ok-soft: rgb(46 163 107 / 11%);
-  --warn: #b8821b;
+  /* ---- 语义色：边缘拉硬，对比度维持原有口径 ---- */
+  --ok: #0f9d58;
+  --ok-ink: #0a6b3d;
+  --ok-soft: rgb(15 157 88 / 14%);
+  --warn: #c98a06;
   --warn-ink: #8a5a12;
-  --warn-soft: rgb(217 164 65 / 12%);
-  --danger: #e54d4d;
-  --danger-ink: #c0392b;
-  --danger-soft: rgb(239 107 107 / 11%);
+  --warn-soft: rgb(201 138 6 / 16%);
+  --danger: #e02b1d;
+  --danger-ink: #b0201a;
+  --danger-soft: rgb(224 43 29 / 14%);
 
   /* ---- 事件类型色：只落在「行首符号 + 类型标签」上，正文与参数保持中性 ----
    * 取值全部按白底 11.5px 小字校过，对比度 4.7:1 起步，不靠饱和度抢注意力。 */
@@ -90,30 +95,34 @@
   --border-strong: var(--line-strong);
   --accent-weak: var(--accent-soft);
 
-  /* ---- 圆角：工具型界面收小，卡片与控件控制在 4–8px ---- */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-pill: 999px;
+  /* ---- 圆角：粗犷主义一律 0 ----
+   * 圆角是「友好」的信号；这里要的是机械感：直角、实边、硬阴影。 */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-pill: 0px;
 
-  /* ---- 阴影：只有浮层才用，静态分区一律 1px 实线 ---- */
-  --shadow-1: 0 1px 2px rgb(15 23 42 / 6%);
-  --shadow-2: 0 6px 18px rgb(15 23 42 / 12%);
-  --shadow-3: 0 18px 48px rgb(15 23 42 / 16%);
-  --shadow-composer: 0 1px 2px rgb(15 23 42 / 4%);
-  --shadow-focus: 0 0 0 3px var(--accent-soft);
+  /* ---- 阴影：硬偏移，没有模糊 ---- */
+  --shadow-1: 2px 2px 0 var(--ink);
+  --shadow-2: 4px 4px 0 var(--ink);
+  --shadow-3: 8px 8px 0 var(--ink);
+  --shadow-composer: 3px 3px 0 var(--ink);
+  --shadow-focus: none;
 
-  /* ---- 动效 ---- */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 140ms;
-  --dur-base: 260ms;
+  /* ---- 动效：短、硬，不做柔和缓动 ---- */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 80ms;
+  --dur-base: 120ms;
 
-  /* ---- 字体：系统栈，不加载外部字体 ---- */
+  /* ---- 字体：界面 chrome 用等宽（拉丁字形机械感），中文回落无衬线 ---- */
   --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system,
     sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, 'Courier New', monospace;
+  /* 界面字体栈：拉丁与数字走等宽，中文自动回落到无衬线 */
+  --font-ui: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, 'PingFang SC', 'Microsoft YaHei',
+    monospace;
 
   /* ---- 字号：UI 12 为基准；对话 / 表单正文单独用 --text-reading ---- */
   --text-2xs: 10.5px;
@@ -11676,14 +11685,14 @@ a.workspace-chip:hover {
   border-block-end: 1px solid var(--line-soft);
 }
 .cfg-table thead th {
-  background: var(--surface-2);
+  background: var(--surface-muted);
   color: var(--ink-muted);
   font-weight: 600;
 }
 .cfg-table tbody th {
   position: sticky;
   inset-inline-start: 0;
-  background: var(--surface-1);
+  background: var(--surface);
   font-weight: 500;
 }
 .cfg-table tbody tr:hover td,
@@ -11736,8 +11745,11 @@ a.workspace-chip:hover {
     content: attr(data-label) ": ";
     color: var(--ink-faint);
   }
-=======
-/* 回灌补丁：一行一个文件，右边是「应用」。文件名可能很长，中间省略而不是换行 */
+}
+
+/* ============================================================
+ * 回灌补丁：一行一个文件，右边是「应用」。文件名可能很长，中间省略而不是换行
+ * ============================================================ */
 .wsp-artifacts {
   padding: 0;
   margin: var(--sp-5) 0 0;
@@ -11770,4 +11782,410 @@ a.workspace-chip:hover {
 .wsp-artifact-meta {
   font-size: var(--text-2xs);
   color: var(--ink-faint);
+}
+
+/* ============================================================
+ * 粗犷主义层（brutal）
+ *
+ * 方向：纸白 + 水泥灰画布、纯黑实边、零圆角、硬偏移阴影、等宽字前置。
+ * 这层是**追加**在原样式之后的覆盖层：设计令牌已经改掉圆角 / 阴影 / 线条，
+ * 这里再把「容器感」最强的几个原语按粗犷主义重画一遍 —— 面板、按钮、表单、
+ * 表格、徽标、对话框、焦点环。
+ *
+ * 覆盖而非改写原规则，是为了不动 11k 行既有选择器：原规则继续负责结构与
+ * 排布，这层只负责「看起来像什么」。
+ * ============================================================ */
+
+/* ---- 画布：水泥灰 + 可见网格 ----
+ * 网格用 repeating-linear-gradient 而不是图片：零请求、可跟随主题色。 */
+body {
+  font-family: var(--font-ui);
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      rgb(0 0 0 / 4%) 0,
+      rgb(0 0 0 / 4%) 1px,
+      transparent 1px,
+      transparent 28px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 4%) 0,
+      rgb(0 0 0 / 4%) 1px,
+      transparent 1px,
+      transparent 28px
+    );
+}
+
+/* ---- 焦点环：粗黑实线 + 偏移，不再是柔和光晕 ---- */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---- 滚动条：方块、粗、无圆角 ---- */
+html {
+  scrollbar-color: var(--ink) var(--surface-muted);
+}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--ink);
+    border: 2px solid var(--surface-muted);
+    border-radius: 0;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--accent);
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--surface-muted);
+  }
+}
+
+/* ---- 顶栏：黑底白字，等宽大写式导航 ---- */
+.app-header {
+  background: var(--ink);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.brand {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-inverse);
+}
+.app-header nav {
+  font-family: var(--font-ui);
+  letter-spacing: 0.04em;
+}
+.app-header nav a {
+  color: var(--ink-inverse);
+}
+.app-header nav a:hover {
+  color: var(--highlight);
+}
+
+/* ---- 面板 / 卡片：纯黑实边 + 硬阴影 ---- */
+.panel,
+.metric-card {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-2);
+}
+.panel h2,
+.page h1 {
+  font-family: var(--font-ui);
+  letter-spacing: 0.02em;
+}
+.panel h2 {
+  padding-bottom: var(--sp-3);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+
+/* ---- 按钮族：直角、实边、按下时「陷进去」 ---- */
+.wsp-btn,
+.primary-btn,
+.ghost-btn,
+.perm-btn,
+.send-btn,
+.session-icon-btn,
+.attach-btn {
+  border-radius: 0;
+  font-family: var(--font-ui);
+  letter-spacing: 0.03em;
+  transition: transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.wsp-btn,
+.primary-btn,
+.ghost-btn,
+.perm-btn {
+  border: var(--border-w) solid var(--ink);
+  box-shadow: var(--shadow-1);
+}
+.wsp-btn:hover:not(:disabled),
+.primary-btn:hover:not(:disabled),
+.ghost-btn:hover:not(:disabled),
+.perm-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.wsp-btn:active:not(:disabled),
+.primary-btn:active:not(:disabled),
+.ghost-btn:active:not(:disabled),
+.perm-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.wsp-btn.is-primary,
+.primary-btn {
+  background: var(--accent);
+  border-color: var(--ink);
+  color: var(--ink-inverse);
+}
+.wsp-btn.is-danger {
+  background: var(--danger);
+  border-color: var(--ink);
+  color: var(--ink-inverse);
+}
+
+/* ---- 表单：实边、直角、聚焦时黑框 ---- */
+input,
+textarea,
+select {
+  border-radius: 0;
+  font-family: var(--font-ui);
+}
+input:not([type='checkbox']):not([type='radio']),
+textarea,
+select {
+  border: var(--border-w) solid var(--ink);
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+  border-color: var(--ink);
+}
+
+/* ---- 表格：外框实黑，表头反白 ---- */
+.data-table {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+}
+.data-table th,
+.data-table td {
+  border-bottom: 1px solid var(--line);
+}
+.data-table th {
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font-family: var(--font-ui);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ---- 徽标 / 芯片：直角、描边、等宽 ---- */
+.badge,
+.tag-chip,
+.cap-chip,
+.exec-badge {
+  border-radius: 0;
+  font-family: var(--font-ui);
+  letter-spacing: 0.04em;
+  border: 1px solid var(--line-strong);
+}
+
+/* ---- 侧栏：与主区之间一条纯黑实边 ---- */
+.session-sidebar {
+  border-right: var(--border-w) solid var(--ink);
+  background: var(--sidebar-bg);
+}
+
+/* ---- 对话框：实边 + 大硬阴影 ---- */
+.wsp-dlg,
+.deliver-modal,
+.mcd {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-3);
+}
+.wsp-dlg::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+/* ---- 代码块：实边，不圆 ---- */
+pre,
+code,
+.cap-doc {
+  border-radius: 0;
+}
+pre {
+  border: var(--border-w) solid var(--ink);
+}
+
+/* ---- 工作台外壳：顶栏压成黑条，视图切换变实边 tab ---- */
+.workspace-header {
+  background: var(--surface);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.workspace-topline {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+}
+.workspace-tabs {
+  font-family: var(--font-ui);
+  letter-spacing: 0.04em;
+}
+.workspace-chip {
+  border-radius: 0;
+  font-family: var(--font-ui);
+}
+
+/* ---- 页面级：标题压成一条粗规则，内容浮在网格画布上 ---- */
+.app-main {
+  padding: var(--sp-8) var(--sp-9) 64px;
+}
+.page h1 {
+  padding-bottom: var(--sp-3);
+  margin-bottom: var(--sp-5);
+  border-bottom: var(--border-w) solid var(--ink);
+  font-family: var(--font-ui);
+  text-transform: uppercase;
+}
+.subtitle,
+.hint,
+.muted {
+  font-family: var(--font-ui);
+}
+
+/* ---- 指标卡：数字放大到等宽粗体 ---- */
+.metric-value {
+  font-family: var(--font-ui);
+  font-weight: 700;
+}
+
+/* ---- 粗犷主义补强：顶栏压黑、容器加实边、画布露网格 ---- */
+
+/* 顶栏：黑条 + 白字，等宽大写；标签行用反白 tab */
+.workspace-header {
+  background: var(--ink);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.workspace-header .workspace-topline,
+.workspace-header .workspace-tabs {
+  border-color: var(--line-strong);
+}
+.workspace-header .workspace-tabs {
+  color: var(--ink-inverse);
+}
+.workspace-header .workspace-tabs .workspace-tab {
+  color: rgb(255 255 255 / 72%);
+  font-family: var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.workspace-header .workspace-tabs .workspace-tab[aria-current='page'] {
+  color: var(--highlight);
+}
+.workspace-header .workspace-tabs .workspace-tab[aria-current='page']::after {
+  background: var(--highlight);
+  height: 3px;
+}
+.workspace-header .workspace-chip {
+  background: rgb(255 255 255 / 8%);
+  border-color: rgb(255 255 255 / 30%);
+  color: var(--ink-inverse);
+}
+
+/* 侧栏条目：左粗标线 + 等宽 */
+.session-item {
+  border-radius: 0;
+  font-family: var(--font-ui);
+  border-left: 3px solid transparent;
+}
+.session-item.active {
+  border-left-color: var(--accent);
+  background: var(--surface);
+}
+.session-item:hover {
+  background: var(--surface-muted);
+}
+
+/* 错误 / 告警条：实边 + 硬阴影，不再是软底色块 */
+.exec-banner,
+.exec-blocked {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-2);
+  background: var(--surface);
+}
+.exec-badge {
+  border: var(--border-w) solid var(--ink);
+  background: var(--surface-muted);
+}
+
+/* 空态与场景卡：实边 + 硬阴影 */
+.chat-empty,
+.chat-sample {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+}
+.chat-sample:hover {
+  box-shadow: var(--shadow-2);
+  transform: translate(-2px, -2px);
+}
+.chat-empty-title {
+  font-family: var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+/* 输入区：黑框 + 硬阴影 */
+.composer-bar {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-2);
+  background: var(--surface);
+}
+
+/* 视图切换 tab：实边块，不是柔和下划线 */
+.workspace-tabs button {
+  border: var(--border-w) solid transparent;
+  border-bottom-width: 3px;
+}
+
+/* ---- 独立页外壳（运行 / 质量 / 成本等）：黑顶栏 + 网格画布 ---- */
+.standalone {
+  background: transparent;
+}
+.standalone-bar {
+  background: var(--ink);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.standalone-brand {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-inverse);
+}
+.standalone-mark {
+  background: var(--highlight);
+  color: var(--highlight-ink);
+  border-radius: 0;
+}
+.standalone-nav {
+  font-family: var(--font-ui);
+  letter-spacing: 0.05em;
+}
+.standalone-link {
+  color: rgb(255 255 255 / 72%);
+}
+.standalone-link:hover {
+  color: var(--ink-inverse);
+}
+.standalone-link.active {
+  color: var(--highlight);
+}
+.standalone-link.active::after {
+  background: var(--highlight);
+  height: 3px;
+}
+.standalone-back {
+  border-radius: 0;
+  border: 1px solid rgb(255 255 255 / 45%);
+  background: transparent;
+  color: var(--ink-inverse);
+}
+.standalone-back:hover {
+  border-color: var(--highlight);
+  color: var(--highlight);
+}
+.standalone-body {
+  padding: var(--sp-8) var(--sp-9) 64px;
 }

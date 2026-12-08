@@ -151,5 +151,32 @@ concurrency:
 - 改动依赖的步骤多了一道：`uv lock`。忘记时 `policy` 的 `lockfile freshness` 失败并指名。
 - 新增 CI job 必须同步 `quality.needs`，否则 `gate plan consistency` 失败；新增改动分类
   必须在 `changes.outputs` 暴露才可用，`_output_problems` 会拦下「`if` 引用未声明分类」。
-- 安装耗时是否真的下降，以合并后的 run 为准（`gh run view <id> --json jobs` 对比
-  `test` job 的安装 step 时长）；本 ADR 不预设收益数字。
+## 落地复核（2026-12-08）
+
+ADR 合并为 `307f337`（PR #298）。取合并前后同在 `main` 上的 push run，按 job 与
+step 的实际起止时间统计（`gh api .../actions/runs/<id>/jobs`）。统计口径：
+`toolchain` = `setup-python` / `setup-node` / `setup uv`；`deps` = `pip install` /
+`install` / `install scanners` / `install frontend deps`；两者相加为 `install`，
+余下为门禁本身。只计未跳过的 job。
+
+| run | 提交 | 事件 | job 秒 | toolchain | deps | install 合计 | 门禁 | 墙钟 |
+|---|---|---|---|---|---|---|---|---|
+| 47993617589 | `a08c533` | push | 401 | 22 | 186 | **208** | 193 | 115 s |
+| 47998438482 | `3eee328` | push | 410 | 17 | 193 | **210** | 200 | 132 s |
+| 48002694186 | `307f337` | push | 195 | 13 | 20 | **33** | 162 | 82 s |
+| 48004005564 | `72a6419` | push | 178 | 17 | 19 | **36** | 142 | 82 s |
+| 48001329619 | `ce46108` | PR | 175 | 14 | 20 | **34** | 141 | 88 s |
+
+结论：
+
+- **依赖安装合计从 ~209 s 降到 ~34 s**（-84%）。降幅来自 `uv sync --frozen`
+  直接取锁文件 wheel：`test` job 的安装 step 从 49 s 降到 4 s，`eval` 从 56 s 降到 4 s。
+- **job 秒合计从 ~405 s 降到 ~180 s**（-55%），墙钟从 115–132 s 降到 82 s（-30%）。
+  墙钟降幅小于 job 秒，因为门禁本身的绝对时长没变（`quality gates` 仍是 55 s 左右），
+  而它是关键路径上最长的 job。
+- 门禁秒数同步下降（193→142）是预期外的正收益：`types` 的 `pip install` 曾把它推到
+  64 s，安装变快后同类 job 的排队与 setup 开销也一并缩短；不作为主要论证。
+
+即前提「安装占一半以上」与决策「锁文件安装能吃掉这部分」都得到实际 run 支持。
+`test` job 现在是关键路径（67 s 中门禁占 55 s），后续优化空间在覆盖率跑法而不是安装。
+

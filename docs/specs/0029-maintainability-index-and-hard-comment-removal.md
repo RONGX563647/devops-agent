@@ -1,6 +1,6 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：Phase A + B1 + B2 + B3 + C + E 已实施；Phase D1 已实施（D2–D5 待做）
+- 状态：Phase A + B1 + B2 + B3 + C + E 已实施；Phase D1、D2 已实施（D3–D5 待做）
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
@@ -280,10 +280,10 @@ B3（`web/src`，已实施）：
 - **基线写盘固定 LF**：`--write-baseline` 在 Windows 上默认写 CRLF，会让 `line endings`
   门禁失败；写盘显式传 `newline="\n"`。
 
-方法数这一条没有停在 warning：`method_limit_exempt` 只登记当前 4 个存量类
-（`CapabilityService` 45、`SandboxManager` 41、`WorkspaceService` 29、`RunRecorder` 26），
-新增类一旦超过 20 直接失败，存量类拆分后必须从豁免里删除。这样 Phase D 的收敛
-有门禁托底，而不是靠人记得。
+方法数这一条没有停在 warning：`method_limit_exempt` 只登记尚未拆完的存量类（起草时
+4 个：`CapabilityService` 45、`SandboxManager` 41、`WorkspaceService` 29、`RunRecorder` 26；
+D1 / D2 拆完后剩 2 个），新增类一旦超过 20 直接失败，存量类拆分后必须从豁免里删除。
+这样 Phase D 的收敛有门禁托底，而不是靠人记得。
 
 接入（已落地）：
 
@@ -347,17 +347,57 @@ B3（`web/src`，已实施）：
   `capability/adapters/http.py` 与 `tooling/capability_manager.py` 的调用点零改动。
 - 覆盖：5 个既有能力测试文件全绿；`--cov=devops_agent` 整体 89.51%（下限 80 未放宽）。
 
-#### D2 `execution/manager.py`（MI 0.00 → 预计 26）
+#### D2 `execution/manager.py`（已实施：MI 0.00 → 30–55，732 → 151 行）
 
-| 新文件 | 方法 | 方法数 | 行数 |
-|---|---|---:|---:|
-| `execution/resolve.py` | `ensure ensure_local _record_failure _cached_or_create _resolve_mode _resolve_uncached _apply_required _resolve_auto _probe_for _required_code _create _key` | 12 | 170 |
-| `execution/reaper.py` | `close _safe_close close_all reap_idle start_reaper stop_reaper retry` | 7 | 66 |
-| `execution/status.py` | `status _status_of _base_status _effective_mode _isolation_for _failure_fields _target_scalars _failure_status _entry_payload _primary_entry _entry_for _first_failure _aggregate_state _drop_degraded _clear_failure _stage _progress_payload _image_for _bootstrap_skipped` | 19 | 169 |
+原定拆分（起草时按方法分组，实际落点见下方「实施记录」）：
 
-`SandboxManager` 保留编排与 `__init__/workspace/set_primary`，内部持有三者。
-`_status_of` 的 19 个方法可进一步按「状态组装 / 失败归因」二分，若单文件公开符号
-仍超 8 则必须再分。
+| 新文件 | 职责 |
+|---|---|
+| `execution/resolver.py` | `ModeResolver`：`auto` / docker / opensandbox 选择、负缓存、`required` 与 `bound` 的拒绝语义 |
+| `execution/creation.py` | `WorkspaceCreator` + `default_factory` / `cache_key` / `safe_close`：建工作区、初始化失败分类与回落 |
+| `execution/pool.py` | `SandboxPool` + `Entry`：实例缓存、按 host 关闭、空闲回收、失败记录 |
+| `execution/status.py` | `StatusReporter`：`/health` 与 `/api/sandbox` 的状态组装、失败归因、进度 |
+| `execution/failures.py` | `FailureCode` / `SandboxUnavailable` / `describe_failure` / `code_of` / `detail_of` |
+| `execution/probes.py` | `docker_available` / `opensandbox_available` / `classify` |
+
+`SandboxManager`（151 行、13 个方法）保留编排与 `ensure/ensure_local/close/close_all/
+reap_idle/start_reaper/stop_reaper/retry/workspace/set_primary/status`，内部持有三者。
+
+实施记录（本 PR）：
+
+| 新文件 | 结构 MI | 公开符号 | 导入边 |
+|---|---:|---:|---:|
+| `execution/failures.py` | 54.60 | 6 | 2 |
+| `execution/probes.py` | 46.15 | 3 | 6 |
+| `execution/creation.py` | 42.62 | 6 | 8 |
+| `execution/manager.py`（门面） | 40.89 | 2 | 9 |
+| `execution/resolver.py` | 38.59 | 2 | 6 |
+| `execution/pool.py` | 34.14 | 2 | 8 |
+| `execution/status.py` | 30.18 | 1 | 4 |
+
+与预估的差异及原因：
+
+- **未单独建 `reaper.py`**。回收逻辑只有 7 个短方法，且全部围绕实例缓存；
+  与 `pool.py` 共用 `_entries` / `_clock` 才能避免把内部字典暴露成公开 API。
+  回收线程（`start_reaper` / `stop_reaper`）留在门面，因为它依赖 `asyncio` 任务生命周期。
+- **`failures.py` 引入 `FailureCode(StrEnum)`**。原文件有 13 个 `CODE_*` 顶层常量
+  （`check_cohesion` 的公开符号上限 8），合并成枚举后公开符号降到 6；`StrEnum`
+  与裸字符串比较、拼接、作为 dict 键都等价，`SandboxUnavailable.code` 仍接收 `str`。
+- **`resolver.py` 保留 `async def resolve`**。虽然内部没有 `await`，保留异步签名
+  是为了让 `ensure` 的调用点不因拆分而改变；后续要加 I/O 探测时无需再改签名。
+- **`SandboxManager 41` 已从 `method_limit_exempt` 消失**（方法数 13）；豁免只剩
+  `WorkspaceService 29`、`RunRecorder 26`。
+- **测试随拆分迁移内部符号**：`test_sandbox_manager.py` 里针对 `shutil` / `subprocess` /
+  `importlib.util` 的 monkeypatch 改指向 `probes`；`_FAILURE_HINTS` 改用
+  `failures.hint_for`（不把内部字典变成契约）；`_default_factory` / `_key` /
+  `_bootstrap_skipped` 改调 `creation.default_factory` / `creation.cache_key` /
+  `StatusReporter._bootstrap_skipped`。`test_workspace_sandbox_runtime.py` 的
+  `CODE_WORKSPACE_SANDBOX_REQUIRED` 与 `build_target` 打桩改指 `failures` / `creation`。
+- 公开 API 未变：`execution.__all__` 的 13 个导出、`SandboxManager` 的方法签名、
+  `app/container.py` / `app/lifecycle.py` / `capability/adapters/http.py` 调用点零改动。
+- 覆盖：7 个相关测试文件全绿（`test_sandbox_manager` / `test_sandbox_api` /
+  `test_workspace_sandbox_runtime` / `test_app_lifecycle` / `test_health_sandbox` /
+  `test_sandbox_doctor` / `test_execution_target`）。
 
 #### D3 `workspace/adapters/sandbox_runtime.py`（MI 3.24 → 预计 26）
 
@@ -484,7 +524,7 @@ B3 已落地（见 §4 实施记录）：`web/src` 219 文件 `+48 / -2,131` 行
 - [x] `src` / `tests` / `scripts` 的非契约注释为 0（基线清空后 `scripts/check_comments.py` 仍退出码 0）；
 - [ ] `web/src` 导出的 JSDoc 保留且只含签名事实，非导出注释为 0；
 - [ ] 14 个 <20 文件全部 ≥ 20；`min(mi_structural) >= 20`；
-- [ ] 单类方法数最大值 ≤ 20（`CapabilityService` 45 → 21 已完成；`SandboxManager` 41 → ≤20 待 D2）；
+- [ ] 单类方法数最大值 ≤ 20（`CapabilityService` 45 → 21、`SandboxManager` 41 → 13 已完成；`WorkspaceService` 29、`RunRecorder` 26 待 D4 / D5）；
 - [ ] 后端函数复杂度零回归（最大 ≤ 8，基线仍为空）；
 - [ ] `python scripts/check_gate_plan.py` 三处一致；
 - [ ] `coverage >= 80` 未放宽；新增脚本均有单测；

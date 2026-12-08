@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { runTestAgent } from '../demoStore';
 import type { Container } from '../types';
+import { useDeliveryActions } from '../useDeliveryActions';
 import { ContainerBadge } from './StatusBadge';
 import { Modal } from './Modal';
 
@@ -13,13 +13,22 @@ interface Props {
 }
 
 export function TestAgentModal({ open, projectId, projectName, testContainers, onClose }: Props) {
+  const actions = useDeliveryActions();
   const [result, setResult] = useState<number | null>(null);
   const blocked = testContainers.some(
     (item) => item.state === 'unhealthy' || item.state === 'exited',
   );
 
   function run() {
-    setResult(runTestAgent(projectId));
+    actions.task.mutate(
+      {
+        projectId,
+        title: `${projectName} · 测试 Agent 巡检`,
+        description: '测试 Agent 手工触发一轮巡检；具体用例与证据由执行器回填。',
+        priority: 'P1',
+      },
+      { onSuccess: () => setResult(1) },
+    );
   }
 
   return (

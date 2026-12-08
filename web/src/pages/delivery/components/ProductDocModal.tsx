@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { confirmProductDrafts } from '../demoStore';
 import type { Priority } from '../types';
+import { useDeliveryActions } from '../useDeliveryActions';
 import { Modal } from './Modal';
 
 interface DraftRow {
@@ -36,6 +36,7 @@ interface Props {
 }
 
 export function ProductDocModal({ open, projectId, onClose }: Props) {
+  const actions = useDeliveryActions();
   const [link, setLink] = useState('');
   const [rows, setRows] = useState<DraftRow[]>([]);
 
@@ -55,15 +56,15 @@ export function ProductDocModal({ open, projectId, onClose }: Props) {
 
   function confirm() {
     const picked = rows.filter((item) => item.checked);
-    confirmProductDrafts(
+    actions.drafts.mutate({
       projectId,
-      picked.map((item) => ({
+      drafts: picked.map((item) => ({
         title: item.title,
         description: item.description,
         priority: item.priority,
       })),
-      link || 'feishu-doc:demo',
-    );
+      sourceRef: link || 'feishu-doc:manual',
+    });
     setRows([]);
     setLink('');
     onClose();

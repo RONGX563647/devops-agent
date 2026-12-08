@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { useDeliveryData } from './demoStore';
+import { useDeliveryData } from './useDeliveryData';
 import type { DeliveryState, EnvName, Project } from './types';
 
 export interface DeliveryContextValue {
@@ -7,11 +7,15 @@ export interface DeliveryContextValue {
   project: Project | undefined;
   projectId: string;
   env: EnvName;
+  isLoading: boolean;
+  error: string;
+  reload: () => void;
   setContext: (next: { projectId?: string; env?: EnvName }) => void;
 }
 
 export function useDeliveryContext(): DeliveryContextValue {
-  const data = useDeliveryData();
+  const query = useDeliveryData();
+  const data = query.data;
   const [params, setParams] = useSearchParams();
   const projectId = params.get('project') ?? data.projects[0]?.id ?? '';
   const project = data.projects.find((item) => item.id === projectId) ?? data.projects[0];
@@ -24,5 +28,14 @@ export function useDeliveryContext(): DeliveryContextValue {
     setParams(search, { replace: true });
   }
 
-  return { data, project, projectId: project?.id ?? '', env, setContext };
+  return {
+    data,
+    project,
+    projectId: project?.id ?? '',
+    env,
+    isLoading: query.isLoading,
+    error: query.error,
+    reload: query.reload,
+    setContext,
+  };
 }

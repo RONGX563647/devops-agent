@@ -4,9 +4,11 @@ import { ContainerDetailPanel } from './components/ContainerDetailPanel';
 import { ContainerBadge } from './components/StatusBadge';
 import { DeliveryShell } from './DeliveryShell';
 import { useDeliveryContext } from './useDeliveryContext';
+import { useDeliveryActions } from './useDeliveryActions';
 
 export function Containers() {
   const ctx = useDeliveryContext();
+  const actions = useDeliveryActions();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [onlyProblem, setOnlyProblem] = useState(false);
   const [query, setQuery] = useState('');
@@ -113,6 +115,10 @@ export function Containers() {
           <ContainerDetailPanel
             container={active}
             variables={environment?.variables ?? []}
+            probing={actions.probe.isPending}
+            onProbe={(container) =>
+              actions.probe.mutate({ id: container.id.split('-')[0], baseUrl: '' })
+            }
           />
         ) : (
           <section className="cockpit-detail is-empty">

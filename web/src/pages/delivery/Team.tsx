@@ -22,15 +22,15 @@ export function Team() {
   return (
     <DeliveryShell
       title="编队"
-      subtitle="M3 先上测试与运维（不改代码），M4 再上开发与评审；角色之间只交接可校验的产物"
+      subtitle="五个角色只交接可校验的产物；阶段审批与生产门禁是仅有的人工介入点"
       context={false}
     >
       <div className="role-grid">
         {ctx.data.roles.map((role) => (
-          <article key={role.key} className={`role-card${role.phase === 'M4' ? ' is-planned' : ''}`}>
+          <article key={role.key} className="role-card">
             <header className="role-card-head">
               <h3>{role.name}</h3>
-              <span className={`delivery-chip${role.phase === 'M4' ? '' : ' is-info'}`}>{role.phase}</span>
+              <span className="delivery-chip is-info">已接入</span>
             </header>
             <span
               className={`delivery-badge is-${role.status === 'running' ? 'info' : role.status === 'waiting' ? 'warn' : 'muted'}`}
@@ -77,12 +77,12 @@ export function Team() {
           <strong>运维 Agent</strong>
           <span>告警 / 探活异常 → 诊断与建议动作 → 人确认</span>
         </li>
-        <li className="is-planned">
-          <strong>开发 Agent · M4</strong>
+        <li>
+          <strong>开发 Agent</strong>
           <span>任务单 + 仓库 → 代码改动 + PR</span>
         </li>
-        <li className="is-planned">
-          <strong>评审 Agent · M4</strong>
+        <li>
+          <strong>评审 Agent</strong>
           <span>待评审 diff → 评审意见 + 是否放行</span>
         </li>
       </ol>

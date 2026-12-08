@@ -18,7 +18,7 @@ export type TriggerKind = 'feature' | 'main' | 'tag' | 'manual';
 
 export type ContainerState = 'running' | 'restarting' | 'unhealthy' | 'exited';
 
-export type TaskStatus = 'todo' | 'doing' | 'review' | 'done';
+export type TaskStatus = 'todo' | 'doing' | 'review' | 'done' | 'blocked';
 export type Priority = 'P0' | 'P1' | 'P2' | 'P3';
 export type ActorType = 'human' | 'agent';
 export type TaskSource = 'manual' | 'agent_test' | 'agent_pm' | 'import';
@@ -93,6 +93,9 @@ export interface Deployment {
   snapshot: ConfigSnapshot;
   tasks: string[];
   rollbackOf?: string;
+  rollbackPoint?: string;
+  approvalId?: string;
+  runId?: string;
 }
 
 export interface Container {
@@ -111,6 +114,7 @@ export interface Container {
   ports: number[];
   healthPath: string;
   healthNote: string;
+  logs: string;
 }
 
 export interface Task {
@@ -137,7 +141,6 @@ export interface Task {
 export interface AgentRole {
   key: 'product' | 'test' | 'ops' | 'dev' | 'review';
   name: string;
-  phase: 'M3' | 'M4';
   status: 'idle' | 'running' | 'waiting';
   input: string;
   output: string;

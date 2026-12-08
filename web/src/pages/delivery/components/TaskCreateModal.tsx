@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { createTask } from '../demoStore';
 import type { Priority } from '../types';
+import { useDeliveryActions } from '../useDeliveryActions';
 import { Modal } from './Modal';
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
 }
 
 export function TaskCreateModal({ open, projectId, onClose }: Props) {
+  const actions = useDeliveryActions();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<Priority>('P2');
@@ -17,12 +18,12 @@ export function TaskCreateModal({ open, projectId, onClose }: Props) {
 
   function submit() {
     if (!title.trim()) return;
-    createTask({
+    actions.task.mutate({
       projectId,
       title: title.trim(),
       description: description.trim() || '（未填写描述）',
       priority,
-      assignee: assignee.trim() || '未指派',
+      assignee: assignee.trim(),
     });
     setTitle('');
     setDescription('');

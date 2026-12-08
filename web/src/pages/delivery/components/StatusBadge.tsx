@@ -27,6 +27,7 @@ const TASK: Record<TaskStatus, { label: string; tone: Tone }> = {
   doing: { label: '进行中', tone: 'info' },
   review: { label: '待验收', tone: 'warn' },
   done: { label: '已发布', tone: 'ok' },
+  blocked: { label: '阻塞', tone: 'danger' },
 };
 
 const PRIORITY: Record<Priority, Tone> = {

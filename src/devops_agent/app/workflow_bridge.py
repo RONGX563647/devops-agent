@@ -17,8 +17,14 @@ from devops_agent.conversation.runtime.workflow_runner import WorkflowExecutor
 from devops_agent.workflow import WorkflowError, WorkflowService, gate_for_stage
 from devops_agent.workflow.evidence import EvidenceWriter, stage_payload
 from devops_agent.workflow.health import HealthService
+from devops_agent.workflow.models import RunRecord, StageRecord
+from devops_agent.workflow.sequence import (
+    StageSpec,
+    carry_input,
+    index_of_next_runnable,
+    stage_plan,
+)
 from devops_agent.workflow.states import (
-    TERMINAL_STAGE_STATUSES,
     DeployStatus,
     RunStatus,
     StageStatus,
@@ -32,9 +38,6 @@ _VERIFIABLE = frozenset({DeployStatus.DEPLOYING, DeployStatus.APPROVED})
 
 _TERMINAL_RUNS = frozenset(
     {RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
-)
-_RUNNING_STAGES = frozenset(
-    {StageStatus.QUEUED, StageStatus.RUNNING, StageStatus.PARKED, StageStatus.AWAITING_APPROVAL}
 )
 _STAGE_BY_OUTCOME = {
     "succeeded": StageStatus.SUCCEEDED,
@@ -63,22 +66,26 @@ class WorkflowJournal:
             return None
         if run.status is not RunStatus.QUEUED:
             return None
-        stage = self._service.append_stage(
-            run.id, self._stage_name(run.task_id), agent_key=run.agent_key, input=run.input
-        )
+        plan = self._plan(run)
+        stages = [
+            self._service.append_stage(run.id, spec.name, agent_key=spec.agent_key, input=run.input)
+            for spec in plan
+        ]
         self._service.transition_run(run.id, RunStatus.RUNNING.value)
-        self._service.transition_stage(stage.id, StageStatus.RUNNING.value)
-        return RunSeed(
-            run_id=run.id,
-            pipeline=run.pipeline,
-            agent_key=run.agent_key or _FALLBACK_AGENT_KEYS.get(run.pipeline, "dev"),
-            input=run.input,
-            stage_id=stage.id,
-        )
+        self._service.transition_stage(stages[0].id, StageStatus.RUNNING.value)
+        return self._seed(run, stages[0], run.input)
+
+    def resume(self, run_id: str) -> RunSeed | None:
+        try:
+            run = self._service.get_run(run_id)
+            stages = self._service.list_stages(run_id)
+        except WorkflowError:
+            return None
+        if run.status not in (RunStatus.PARKED, RunStatus.RUNNING):
+            return None
+        return self._start_next(run, stages)
 
     def settle(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> None:
-        if seed is not None:
-            self._settle_stage(seed.stage_id, outcome)
         try:
             run = self._service.get_run(run_id)
         except WorkflowError:
@@ -88,6 +95,44 @@ class WorkflowJournal:
         self._service.transition_run(
             run_id, outcome.status.value, output=outcome.text, error=outcome.error
         )
+
+    def settle_stage(self, seed: RunSeed, outcome: RunOutcome) -> None:
+        try:
+            stage = self._service.get_stage(seed.stage_id)
+        except WorkflowError:
+            return
+        if stage.status is not StageStatus.RUNNING:
+            return
+        target = _STAGE_BY_OUTCOME.get(outcome.status.value, StageStatus.FAILED)
+        if not stage_transition_allowed(stage.status, target):
+            return
+        try:
+            settled = self._service.transition_stage(
+                seed.stage_id, target.value, output=outcome.text, error=outcome.error
+            )
+        except WorkflowError:
+            logger.warning("阶段 %s 收尾失败", seed.stage_id, exc_info=True)
+            return
+        self._write_evidence(settled, outcome)
+
+    def advance(self, run_id: str, seed: RunSeed) -> RunSeed | None:
+        try:
+            run = self._service.get_run(run_id)
+            stages = self._service.list_stages(run_id)
+        except WorkflowError:
+            return None
+        return self._start_next(run, stages)
+
+    def _start_next(self, run: RunRecord, stages: list[StageRecord]) -> RunSeed | None:
+        index = index_of_next_runnable([stage.status for stage in stages])
+        if index is None:
+            return None
+        if run.status is RunStatus.PARKED:
+            self._service.transition_run(run.id, RunStatus.RUNNING.value)
+        stage = stages[index]
+        payload = carry_input(run.input, stage.seq, stages)
+        started = self._service.transition_stage(stage.id, StageStatus.RUNNING.value, input=payload)
+        return self._seed(run, started, payload)
 
     def suspend(self, stage_id: str, text: str) -> bool:
         try:
@@ -99,26 +144,7 @@ class WorkflowJournal:
         self._service.approvals().open_stage(stage_id, output=text)
         return True
 
-    def _settle_stage(self, stage_id: str, outcome: RunOutcome) -> None:
-        try:
-            stage = self._service.get_stage(stage_id)
-        except WorkflowError:
-            return
-        if stage.status in TERMINAL_STAGE_STATUSES or stage.status not in _RUNNING_STAGES:
-            return
-        target = _STAGE_BY_OUTCOME.get(outcome.status.value, StageStatus.FAILED)
-        if not stage_transition_allowed(stage.status, target):
-            return
-        try:
-            settled = self._service.transition_stage(
-                stage_id, target.value, output=outcome.text, error=outcome.error
-            )
-        except WorkflowError:
-            logger.warning("阶段 %s 收尾失败", stage_id, exc_info=True)
-            return
-        self._write_evidence(stage, settled, outcome)
-
-    def _write_evidence(self, stage: Any, settled: Any, outcome: RunOutcome) -> None:
+    def _write_evidence(self, settled: StageRecord, outcome: RunOutcome) -> None:
         try:
             self._evidence.record_stage(
                 settled.run_id,
@@ -138,6 +164,23 @@ class WorkflowJournal:
             )
         except Exception:  # noqa: BLE001 - 证据写入失败不能改变运行结论，但必须留痕
             logger.warning("阶段 %s 证据写入失败", settled.id, exc_info=True)
+
+    def _plan(self, run: RunRecord) -> tuple[StageSpec, ...]:
+        return stage_plan(
+            run.pipeline,
+            fallback_name=self._stage_name(run.task_id),
+            fallback_agent=run.agent_key or _FALLBACK_AGENT_KEYS.get(run.pipeline, "dev"),
+        )
+
+    def _seed(self, run: RunRecord, stage: StageRecord, payload: str) -> RunSeed:
+        return RunSeed(
+            run_id=run.id,
+            pipeline=run.pipeline,
+            agent_key=stage.agent_key or _FALLBACK_AGENT_KEYS.get(run.pipeline, "dev"),
+            input=payload,
+            stage_id=stage.id,
+            stage_name=stage.name,
+        )
 
     def _stage_name(self, task_id: str) -> str:
         if not task_id:

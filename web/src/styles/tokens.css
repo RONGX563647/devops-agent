@@ -1,0 +1,333 @@
+/* ============================================================
+ * 设计令牌（tokens）
+ *
+ * 这里是**颜色的唯一出处**。所有颜色都以变量形式声明，组件与皮肤层
+ * 只能引用 var(--xxx)，不得再写死 #hex / rgb()。
+ *
+ * 分层（由具体到抽象）：
+ *   1. 基础层   —— 具体色值（--palette-*），只被语义层引用
+ *   2. 语义层   —— 用途命名（--ink / --accent / --ok / --ev-tool）
+ *   3. 场景层   —— 具体位置（--code-bg / --lane-tool-soft）
+ *
+ * 改色只改本文件；改布局只改 styles.css。两者互不牵连。
+ * ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* ---- 调色板：具体色值，只被下方语义层引用 ---- */
+  --palette-black: #000000;
+  --palette-white: #ffffff;
+  --palette-ink-900: #17181a;
+  --palette-ink-600: #43464b;
+  --palette-ink-400: #6b6f76;
+  --palette-concrete: #d7d7d1;
+  --palette-paper: #ffffff;
+  --palette-paper-dim: #ebebe6;
+  --palette-paper-hover: #e4e4de;
+  --palette-paper-active: #d9d9d2;
+  --palette-sidebar: #f0f0ec;
+  --palette-accent: #0047ff;
+  --palette-accent-deep: #0033cc;
+  --palette-highlight: #ffd400;
+  --palette-ok: #0f9d58;
+  --palette-ok-deep: #0a6b3d;
+  --palette-warn: #c98a06;
+  --palette-warn-deep: #8a5a12;
+  --palette-danger: #e02b1d;
+  --palette-danger-deep: #b0201a;
+  --palette-think: #6b5ac9;
+  --palette-think-deep: #5747b3;
+  --palette-tool: #2f5fcc;
+  --palette-parse: #0f6e56;
+  --palette-lane-model: #7f77dd;
+  --palette-lane-tool: #ef9f27;
+  --palette-lane-memory: #2f9e6e;
+  --palette-lane-error: #e24b4a;
+  --palette-violet: #6d28d9;
+  --palette-violet-soft: #f5f3ff;
+  --palette-violet-line: #ddd6fe;
+  --palette-teal: #0f6e56;
+  --palette-slate-050: #f8fafc;
+  --palette-slate-100: #f1f5f9;
+  --palette-slate-200: #e2e8f0;
+  --palette-slate-300: #cbd5e1;
+  --palette-slate-400: #94a3b8;
+  --palette-slate-500: #64748b;
+  --palette-slate-600: #475569;
+  --palette-slate-800: #1f2937;
+  --palette-slate-900: #0f172a;
+  --palette-green-100: #dcfce7;
+  --palette-green-300: #86efac;
+  --palette-green-700: #15803d;
+  --palette-green-900: #14532d;
+  --palette-lime-100: #ecfccb;
+  --palette-amber-100: #fef3c7;
+  --palette-amber-200: #fde68a;
+  --palette-amber-700: #b45309;
+  --palette-amber-900: #78350f;
+  --palette-orange-100: #ffedd5;
+  --palette-orange-900: #7c2d12;
+  --palette-red-100: #fee2e2;
+  --palette-red-200: #fecaca;
+  --palette-red-700: #b91c1c;
+  --palette-red-800: #991b1b;
+  --palette-red-900: #7f1d1d;
+  --palette-indigo-500: #6366f1;
+  --palette-sky-500: #0ea5e9;
+  --palette-purple-500: #7c66d4;
+
+  /* ---- 文字：纯黑打头，灰阶只承担弱提示 ---- */
+  --ink: var(--palette-black);
+  --ink-soft: var(--palette-ink-900);
+  --ink-muted: var(--palette-ink-600);
+  --ink-faint: var(--palette-ink-400);
+  --ink-inverse: var(--palette-white);
+
+  /* ---- 表面：纸白内容 + 水泥灰画布 ---- */
+  --bg: var(--palette-concrete);
+  --surface: var(--palette-paper);
+  --surface-raised: var(--palette-paper);
+  --surface-muted: var(--palette-paper-dim);
+  --surface-hover: var(--palette-paper-hover);
+  --surface-active: var(--palette-paper-active);
+  --sidebar-bg: var(--palette-sidebar);
+
+  /* ---- 代码板：机器输出与人类正文分色 ----
+   * 日志 / diff / JSON 这类「机器写的」统一暗底，人写的正文留纸白。
+   * 一屏之内两种材质，比任何图标都更快让人分清哪段是数据、哪段是人话。 */
+  --code-bg: #16181d;
+  --code-ink: #e7e9ee;
+  --code-dim: #9aa1ad;
+  --code-line: #2b2f38;
+  --code-accent: var(--palette-highlight);
+
+  /* ---- 线条：内部分区仍克制，容器级用 --line-hard 纯黑 ---- */
+  --line-soft: rgb(0 0 0 / 10%);
+  --line: rgb(0 0 0 / 24%);
+  --line-strong: rgb(0 0 0 / 55%);
+  --line-hard: var(--palette-black);
+  /* 容器边框宽度：粗犷主义里「一条实边」是结构，不是装饰 */
+  --border-w: 2px;
+
+  /* ---- 品牌标记：只用于 Logo 方块 ---- */
+  --brand-mark-bg: var(--palette-black);
+
+  /* ---- 强调色：电蓝做主体，警示黄只做高亮块 ---- */
+  --accent: var(--palette-accent);
+  --accent-hover: var(--palette-accent-deep);
+  --accent-ink: var(--palette-accent-deep);
+  --accent-soft: rgb(0 71 255 / 12%);
+  --accent-soft-strong: rgb(0 71 255 / 22%);
+  --accent-faint: rgb(0 71 255 / 6%);
+  --accent-ring: rgb(0 71 255 / 55%);
+  --highlight: var(--palette-highlight);
+  --highlight-ink: var(--palette-black);
+  --highlight-soft: #fff2c2;
+
+  /* ---- 状态色：边缘拉硬，对比度维持原有口径 ---- */
+  --ok: var(--palette-ok);
+  --ok-ink: var(--palette-ok-deep);
+  --ok-soft: rgb(15 157 88 / 14%);
+  --warn: var(--palette-warn);
+  --warn-ink: var(--palette-warn-deep);
+  --warn-soft: rgb(201 138 6 / 16%);
+  --danger: var(--palette-danger);
+  --danger-ink: var(--palette-danger-deep);
+  --danger-soft: rgb(224 43 29 / 14%);
+
+  /* ---- 实色块上的文字色 ----
+   * 状态徽标做成实色块后，文字色要逐个底色算过，不能一律用白：
+   * 琥珀底配白字只有 2.95:1（不达 4.5:1），配黑字 7.12:1 才够。
+   * 深底（红/绿）白字够用，但黑字对比更高，两组统一走各自的最优值。 */
+  --on-ok: var(--palette-black);
+  --on-warn: var(--palette-black);
+  --on-danger: var(--palette-white);
+
+  /* ---- 信息色：与交互蓝分工 ----
+   * 电蓝 = 「你可以按的」，这组青 = 「这是告诉你一件事的」。
+   * 两者同屏不混淆：饱和度接近但色相分离。 */
+  --info: var(--palette-teal);
+  --info-ink: #0b5442;
+  --info-soft: rgb(15 110 86 / 12%);
+  --info-line: rgb(15 110 86 / 30%);
+
+  /* ---- 健康分档位：把「好 / 中 / 差」拆成可读的五档 ----
+   * 原来 A/B/C/D/F 用的是另一套 Tailwind 色，跟语义色不在同一体系，
+   * 换肤时对不上。统一到同一套语义的明度阶梯上。 */
+  --grade-a-ink: var(--palette-green-900);
+  --grade-a-bg: var(--palette-green-100);
+  --grade-b-ink: var(--palette-green-900);
+  --grade-b-bg: var(--palette-lime-100);
+  --grade-c-ink: var(--palette-amber-900);
+  --grade-c-bg: var(--palette-amber-100);
+  --grade-d-ink: var(--palette-orange-900);
+  --grade-d-bg: var(--palette-orange-100);
+  --grade-f-ink: var(--palette-red-900);
+  --grade-f-bg: var(--palette-red-100);
+  /* 档位实色块上的文字色：跟状态色同理，逐档算过对比度 */
+  --grade-a-on: var(--palette-black);
+  --grade-b-on: var(--palette-black);
+  --grade-c-on: var(--palette-black);
+  --grade-d-on: var(--palette-black);
+  --grade-f-on: var(--palette-white);
+
+  /* ---- 事件类型色：只落在「行首符号 + 类型标签」上，正文与参数保持中性 ----
+   * 取值全部按白底 11.5px 小字校过，对比度 4.7:1 起步，不靠饱和度抢注意力。 */
+  --ev-log: #6f757e; /* 运行日志：最弱的中性灰 */
+  --ev-text: #4a505a; /* 正文：中性深灰，比日志重一档 */
+  --ev-think: var(--palette-think); /* 思考：紫，表示「内部、未成文」 */
+  --ev-think-strong: var(--palette-think-deep);
+  --ev-think-line: rgb(107 90 201 / 30%);
+  --ev-tool: var(--palette-tool); /* 工具：沿用交互蓝，表示「对外动作」 */
+  --ev-tool-line: rgb(77 130 247 / 32%);
+  --ev-control: var(--palette-warn-deep); /* 待确认 / 外部执行：琥珀，表示「卡住等人」 */
+  --ev-control-line: rgb(217 164 65 / 38%);
+  --ev-error: #c0392b; /* 异常：红，只给真正出错的行 */
+  --ev-error-line: rgb(229 77 77 / 38%);
+  --ev-parse: var(--palette-parse); /* 输入解析：青绿，表示「进模型之前的预处理」这一层 */
+  --ev-parse-line: rgb(29 158 117 / 34%);
+
+  /* ---- 泳道资源色：与上面的事件类型色分开用 ----
+   * 类型色回答「这是什么事件」，资源色回答「谁在占时间」。
+   * 模型紫 / 工具琥珀 是耗时归因要用的第二套编码，空隙留白不占色。 */
+  --lane-model: var(--palette-lane-model);
+  --lane-model-soft: #cecbf6;
+  --lane-tool: var(--palette-lane-tool);
+  --lane-tool-soft: #faeeda;
+  --lane-memory: var(--palette-lane-memory);
+  --lane-memory-soft: #dff3e9;
+  --lane-error: var(--palette-lane-error);
+
+  /* ---- 覆盖层与投影：把散落的 rgba 收进令牌 ---- */
+  --overlay-soft: rgb(15 23 42 / 32%);
+  --overlay-strong: rgb(0 0 0 / 55%);
+  --overlay-drawer: rgb(15 23 42 / 42%);
+  --shadow-menu: 0 8px 24px rgb(15 23 42 / 12%);
+  --shadow-drawer: -8px 0 28px rgb(15 23 42 / 18%);
+  --shadow-panel: 0 12px 32px rgb(15 23 42 / 16%);
+  --shadow-subtle: 0 1px 2px rgb(15 23 42 / 10%);
+  --grid-line: rgb(0 0 0 / 4%);
+  --on-dark-text: rgb(255 255 255 / 72%);
+  --on-dark-fill: rgb(255 255 255 / 8%);
+  --on-dark-line: rgb(255 255 255 / 30%);
+  --on-dark-line-strong: rgb(255 255 255 / 45%);
+  --danger-line: rgb(229 77 77 / 24%);
+  --danger-line-strong: rgb(229 77 77 / 40%);
+  --danger-wash: rgb(229 77 77 / 5%);
+
+  /* ---- 视图色相：每个工作区视图一个专属色 ----
+ * 颜色在这里承载「现在看的是哪一块」，而不只是装饰：
+ * 对话=蓝、轨迹=紫、能力=青、详情=墨、指标=绿、质量=琥珀、成本=橙、密钥=粉、设置=灰。
+ * 选中态的 tab 文字与下划线都染上该色，切换视图时颜色跟着换。 */
+--view-chat: #4d8bff;
+--view-trace: #9b7bff;
+--view-capability: #2fb6c4;
+--view-overview: #b9c0cc;
+--view-metrics: #3fbf7f;
+--view-quality: #e0a92b;
+--view-cost: #ef7a3d;
+--view-secrets: #e05fa8;
+--view-settings: #8a9099;
+
+  /* ---- 兼容性色阶：旧组件按 Tailwind 色号取值时走这里 ---- */
+  --slate-050: var(--palette-slate-050);
+  --slate-100: var(--palette-slate-100);
+  --slate-200: var(--palette-slate-200);
+  --slate-400: var(--palette-slate-400);
+  --slate-500: var(--palette-slate-500);
+  --slate-600: var(--palette-slate-600);
+  --slate-800: var(--palette-slate-800);
+  --violet-700: var(--palette-violet);
+  --violet-soft: var(--palette-violet-soft);
+  --violet-line: var(--palette-violet-line);
+
+  /* ---- 局部色相钩子：默认中性，由 skin.css 按区块覆盖 ----
+   * 皮肤层给某个区块染色时只改这两个变量，
+   * 组件本身不必知道「自己属于哪一类」。 */
+  --cap-hue: var(--ink);
+  --panel-hue: var(--ink);
+
+  /* ---- 兼容旧 token 名（指标 / 质量 / 成本页仍在用） ---- */
+  --text-1: var(--ink);
+  --text-2: var(--ink-soft);
+  --text-3: var(--ink-muted);
+  --text-4: var(--ink-faint);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --accent-weak: var(--accent-soft);
+
+  /* ---- 圆角：粗犷主义一律 0 ----
+   * 圆角是「友好」的信号；这里要的是机械感：直角、实边、硬阴影。 */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-pill: 0px;
+
+  /* ---- 阴影：硬偏移，没有模糊 ---- */
+  --shadow-1: 2px 2px 0 var(--ink);
+  --shadow-2: 4px 4px 0 var(--ink);
+  --shadow-3: 8px 8px 0 var(--ink);
+  --shadow-composer: 3px 3px 0 var(--ink);
+  --shadow-focus: none;
+
+  /* ---- 动效：短、硬，不做柔和缓动 ---- */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 80ms;
+  --dur-base: 120ms;
+
+  /* ---- 字体：界面 chrome 用等宽（拉丁字形机械感），中文回落无衬线 ---- */
+  --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system,
+    sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, 'Courier New', monospace;
+  /* 界面字体栈：拉丁与数字走等宽，中文自动回落到无衬线 */
+  --font-ui: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, 'PingFang SC', 'Microsoft YaHei',
+    monospace;
+
+  /* ---- 字号：UI 12 为基准；对话 / 表单正文单独用 --text-reading ---- */
+  --text-2xs: 10.5px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-lg: 14px;
+  --text-xl: 16px;
+  --text-2xl: 19px;
+  --text-reading: 14px;
+  /* 旧名兼容 */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+
+  /* ---- 行高：界面紧凑，阅读区放宽 ---- */
+  --leading-tight: 1.3;
+  --leading-base: 1.5;
+  --leading-relaxed: 1.7;
+
+  /* ---- 间距刻度（4 的倍数） ---- */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 10px;
+  --sp-6: 12px;
+  --sp-7: 16px;
+  --sp-8: 20px;
+  --sp-9: 24px;
+  --sp-10: 32px;
+  --sp-11: 40px;
+
+  /* ---- 控件高度：比旧版各收 4px，工具栏与表格行对齐 ---- */
+  --control-xs: 18px;
+  --control-sm: 22px;
+  --control-md: 26px;
+  --control-lg: 30px;
+
+  /* ---- 布局骨架 ---- */
+  --sidebar-width: 272px;
+  --header-height: 44px;
+  --reading-max: 780px;
+  --content-max: 1320px;
+}

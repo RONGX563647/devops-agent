@@ -75,6 +75,7 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 | `file size ratchet` | `python scripts/check_file_size.py` | 后端软 800 / 硬 1200，前端 500（ADR-0007） |
 | `architecture ratchet` | `python scripts/check_architecture.py` | 模块图 / 深导入 / HTTP 归属（ADR-0006） |
 | `cohesion ratchet` | `python scripts/check_cohesion.py` | 公开符号 / 导入边 / 碎片文件（ADR-0007） |
+| `css theme gate` | `python scripts/check_css_theme.py` | 颜色只在 tokens.css、皮肤层不改布局、同一属性不写两遍 |
 | `maintainability gate` | `python scripts/check_maintainability.py` | 结构可维护性指数（注释不参与评分）与单类方法数，只允许上升（SPEC-0029） |
 | `comment gate` | `python scripts/check_comments.py` | 非契约注释（docstring / 行内注释）棘轮，新文件必须零注释（SPEC-0028 / SPEC-0029） |
 | `env read gate` | `python scripts/check_env_reads.py` | 业务模块直读 `os.environ` |

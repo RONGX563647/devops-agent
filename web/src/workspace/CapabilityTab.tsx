@@ -119,19 +119,21 @@ function NavItem({
 
 function NavGroup({
   id,
+  kind,
   title,
   count,
   empty,
   children,
 }: {
   id: string;
+  kind: 'tool' | 'skill' | 'mcp';
   title: string;
   count: number;
   empty: string;
   children: ReactNode;
 }) {
   return (
-    <section className="cap-group" aria-labelledby={id}>
+    <section className="cap-group" data-kind={kind} aria-labelledby={id}>
       <h3 id={id}>
         {title}
         <span className="cap-count">{count}</span>
@@ -324,6 +326,7 @@ export function CapabilityTab({ session }: { session: string | null }) {
           <nav className="cap-nav" aria-label="能力清单">
             <NavGroup
               id="cap-group-tools"
+              kind="tool"
               title="工具"
               count={toolList.length}
               empty={toolEmptyText(schemas.isLoading, schemas.isError)}
@@ -339,6 +342,7 @@ export function CapabilityTab({ session }: { session: string | null }) {
               <>
                 <NavGroup
                   id="cap-group-skills"
+                  kind="skill"
                   title="技能"
                   count={skills.length}
                   empty={capabilities.isLoading ? '正在读取…' : '还没有技能。'}
@@ -347,6 +351,7 @@ export function CapabilityTab({ session }: { session: string | null }) {
                 </NavGroup>
                 <NavGroup
                   id="cap-group-mcp"
+                  kind="mcp"
                   title="MCP"
                   count={servers.length}
                   empty={capabilities.isLoading ? '正在读取…' : '还没有 MCP 服务器。'}

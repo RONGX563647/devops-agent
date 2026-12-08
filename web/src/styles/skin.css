@@ -1,0 +1,547 @@
+/* ============================================================
+ * 粗犷主义层（brutal）
+ *
+ * 方向：纸白 + 水泥灰画布、纯黑实边、零圆角、硬偏移阴影、等宽字前置。
+ * 这层是**追加**在原样式之后的覆盖层：设计令牌已经改掉圆角 / 阴影 / 线条，
+ * 这里再把「容器感」最强的几个原语按粗犷主义重画一遍 —— 面板、按钮、表单、
+ * 表格、徽标、对话框、焦点环。
+ *
+ * 覆盖而非改写原规则，是为了不动 11k 行既有选择器：原规则继续负责结构与
+ * 排布，这层只负责「看起来像什么」。
+ * ============================================================ */
+
+/* ---- 画布：水泥灰 + 可见网格 ----
+ * 网格用 repeating-linear-gradient 而不是图片：零请求、可跟随主题色。 */
+body {
+  font-family: var(--font-ui);
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      var(--grid-line) 0,
+      var(--grid-line) 1px,
+      transparent 1px,
+      transparent 28px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      var(--grid-line) 0,
+      var(--grid-line) 1px,
+      transparent 1px,
+      transparent 28px
+    );
+}
+
+/* ---- 焦点环：粗黑实线 + 偏移，不再是柔和光晕 ---- */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---- 滚动条：方块、粗、无圆角 ---- */
+html {
+  scrollbar-color: var(--ink) var(--surface-muted);
+}
+@supports not (scrollbar-color: auto) {
+  
+  ::-webkit-scrollbar-thumb {
+    background: var(--ink);
+    border: 2px solid var(--surface-muted);
+    border-radius: 0;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--accent);
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--surface-muted);
+  }
+}
+
+/* ---- 顶栏：黑底白字，等宽大写式导航 ---- */
+.app-header {
+  background: var(--ink);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.brand {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-inverse);
+}
+.app-header nav {
+  font-family: var(--font-ui);
+  letter-spacing: 0.04em;
+}
+.app-header nav a {
+  color: var(--ink-inverse);
+}
+.app-header nav a:hover {
+  color: var(--highlight);
+}
+
+/* ---- 面板 / 卡片：纯黑实边 + 硬阴影 ---- */
+.panel,
+.metric-card {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-2);
+}
+.panel h2,
+.page h1 {
+  font-family: var(--font-ui);
+  letter-spacing: 0.02em;
+}
+.panel h2 {
+  border-bottom: var(--border-w) solid var(--ink);
+}
+
+/* ---- 能力清单：工具 / 技能 / MCP 三类各一个色相 ----
+ * 左栏三组并排时，颜色直接说明「这一组是哪类能力」，
+ * 不用逐组读标题。色值来自 tokens.css。 */
+.cap-group[data-kind='tool'] {
+  --cap-hue: var(--view-chat);
+}
+.cap-group[data-kind='skill'] {
+  --cap-hue: var(--view-trace);
+}
+.cap-group[data-kind='mcp'] {
+  --cap-hue: var(--view-capability);
+}
+.cap-group ul .cap-nav-item {
+  border-left: 3px solid transparent;
+}
+.cap-group ul .cap-nav-item.is-active {
+  border-left-color: var(--cap-hue, var(--accent));
+}
+
+/* ---- 面板色带：标题下的粗线染上面板色相 ----
+ * 颜色承担信息：一屏里多个面板并排时，靠色带就能分清
+ * 「这块是指标 / 质量 / 成本 / 轨迹」，不必逐块读标题。
+ * 默认取中性墨色，具体区块用 --panel-hue 覆盖。 */
+.page.quality-page .panel h2 {
+  --panel-hue: var(--view-quality);
+}
+.panel-grid .panel:first-child h2 {
+  --panel-hue: var(--view-metrics);
+}
+.panel-grid .panel:nth-child(2n) h2 {
+  --panel-hue: var(--view-overview);
+}
+.panel h2 {
+  border-bottom-color: var(--panel-hue, var(--ink));
+}
+
+/* ---- 按钮族：直角、实边、按下时「陷进去」 ---- */
+.wsp-btn,
+.primary-btn,
+.ghost-btn,
+.perm-btn,
+.send-btn,
+.session-icon-btn,
+.attach-btn {
+  border-radius: 0;
+  font-family: var(--font-ui);
+  letter-spacing: 0.03em;
+  transition: transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.wsp-btn,
+.primary-btn,
+.ghost-btn,
+.perm-btn {
+  border: var(--border-w) solid var(--ink);
+  box-shadow: var(--shadow-1);
+}
+.wsp-btn:hover:not(:disabled),
+.primary-btn:hover:not(:disabled),
+.ghost-btn:hover:not(:disabled),
+.perm-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.wsp-btn:active:not(:disabled),
+.primary-btn:active:not(:disabled),
+.ghost-btn:active:not(:disabled),
+.perm-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.wsp-btn.is-primary,
+.primary-btn {
+  background: var(--accent);
+  border-color: var(--ink);
+  color: var(--ink-inverse);
+}
+.wsp-btn.is-danger {
+  background: var(--danger);
+  border-color: var(--ink);
+  color: var(--ink-inverse);
+}
+
+/* ---- 表单：实边、直角、聚焦时黑框 ---- */
+input,
+textarea,
+select {
+  border-radius: 0;
+  font-family: var(--font-ui);
+}
+input:not([type='checkbox']):not([type='radio']),
+textarea,
+select {
+  border: var(--border-w) solid var(--ink);
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+  border-color: var(--ink);
+}
+
+/* ---- 表格：外框实黑，表头反白 ---- */
+.data-table {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+}
+.data-table th,
+.data-table td {
+  border-bottom: 1px solid var(--line);
+}
+.data-table th {
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font-family: var(--font-ui);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ---- 徽标 / 芯片：直角、描边、等宽 ---- */
+.badge,
+.tag-chip,
+.cap-chip,
+.exec-badge {
+  border-radius: 0;
+  font-family: var(--font-ui);
+  letter-spacing: 0.04em;
+  border: 1px solid var(--line-strong);
+}
+
+/* ---- 侧栏：与主区之间一条纯黑实边 ---- */
+.session-sidebar {
+  border-right: var(--border-w) solid var(--ink);
+  background: var(--sidebar-bg);
+}
+
+/* ---- 对话框：实边 + 大硬阴影 ---- */
+.wsp-dlg,
+.deliver-modal,
+.mcd {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-3);
+}
+.wsp-dlg::backdrop {
+  background: var(--overlay-strong);
+}
+
+/* ---- 代码块：实边，不圆 ---- */
+pre,
+code,
+.cap-doc {
+  border-radius: 0;
+}
+pre {
+  border: var(--border-w) solid var(--ink);
+}
+
+/* ---- 工作台外壳：顶栏压成黑条，视图切换变实边 tab ---- */
+.workspace-header {
+  background: var(--surface);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.workspace-topline {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+}
+.workspace-tabs {
+  font-family: var(--font-ui);
+  letter-spacing: 0.04em;
+}
+.workspace-chip {
+  border-radius: 0;
+  font-family: var(--font-ui);
+}
+
+/* ---- 页面级：标题压成一条粗规则，内容浮在网格画布上 ---- */
+
+.page h1 {
+  border-bottom: var(--border-w) solid var(--ink);
+  font-family: var(--font-ui);
+  text-transform: uppercase;
+}
+.subtitle,
+.hint,
+.muted {
+  font-family: var(--font-ui);
+}
+
+/* ---- 指标卡：数字放大到等宽粗体 ---- */
+.metric-value {
+  font-family: var(--font-ui);
+  font-weight: 700;
+}
+
+/* ---- 粗犷主义补强：顶栏压黑、容器加实边、画布露网格 ---- */
+
+/* 顶栏：黑条 + 白字，等宽大写；标签行用反白 tab */
+.workspace-header {
+  background: var(--ink);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.workspace-header .workspace-topline,
+.workspace-header .workspace-tabs {
+  border-color: var(--line-strong);
+}
+.workspace-header .workspace-tabs {
+  color: var(--ink-inverse);
+}
+.workspace-header .workspace-tabs .workspace-tab {
+  color: var(--on-dark-text);
+  font-family: var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.workspace-header .workspace-tabs .workspace-tab[aria-current='page'] {
+  color: var(--highlight);
+}
+.workspace-header .workspace-tabs .workspace-tab[aria-current='page']::after {
+  background: var(--highlight);
+}
+
+/* ---- 视图色相：选中态染上该视图的专属色 ----
+ * 颜色承担信息而不只是装饰：切换视图时，tab 文字与下划线一起换色，
+ * 一眼就知道「现在看的是哪一块」。色值全部来自 tokens.css。 */
+.workspace-header .workspace-tabs .workspace-tab[data-view='chat'][aria-current='page'] {
+  color: var(--view-chat);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='chat'][aria-current='page']::after {
+  background: var(--view-chat);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='trace'][aria-current='page'] {
+  color: var(--view-trace);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='trace'][aria-current='page']::after {
+  background: var(--view-trace);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='capability'][aria-current='page'] {
+  color: var(--view-capability);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='capability'][aria-current='page']::after {
+  background: var(--view-capability);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='overview'][aria-current='page'] {
+  color: var(--view-overview);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='overview'][aria-current='page']::after {
+  background: var(--view-overview);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='metrics'][aria-current='page'] {
+  color: var(--view-metrics);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='metrics'][aria-current='page']::after {
+  background: var(--view-metrics);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='quality'][aria-current='page'] {
+  color: var(--view-quality);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='quality'][aria-current='page']::after {
+  background: var(--view-quality);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='cost'][aria-current='page'] {
+  color: var(--view-cost);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='cost'][aria-current='page']::after {
+  background: var(--view-cost);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='secrets'][aria-current='page'] {
+  color: var(--view-secrets);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='secrets'][aria-current='page']::after {
+  background: var(--view-secrets);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='settings'][aria-current='page'] {
+  color: var(--view-settings);
+}
+.workspace-header .workspace-tabs .workspace-tab[data-view='settings'][aria-current='page']::after {
+  background: var(--view-settings);
+}
+.workspace-header .workspace-chip {
+  background: var(--on-dark-fill);
+  border-color: var(--on-dark-line);
+  color: var(--ink-inverse);
+}
+
+/* 侧栏条目：左粗标线 + 等宽 */
+.session-item {
+  border-radius: 0;
+  font-family: var(--font-ui);
+  border-left: 3px solid transparent;
+}
+.session-item.active {
+  border-left-color: var(--accent);
+  background: var(--surface);
+}
+.session-item:hover {
+  background: var(--surface-muted);
+}
+
+/* 错误 / 告警条：实边 + 硬阴影，不再是软底色块 */
+.exec-banner,
+.exec-blocked {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-2);
+  background: var(--surface);
+}
+.exec-badge {
+  border: var(--border-w) solid var(--ink);
+  background: var(--surface-muted);
+}
+
+/* 空态与场景卡：实边 + 硬阴影 */
+.chat-empty,
+.chat-sample {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+}
+.chat-sample:hover {
+  box-shadow: var(--shadow-2);
+  transform: translate(-2px, -2px);
+}
+.chat-empty-title {
+  font-family: var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+/* 输入区：黑框 + 硬阴影 */
+.composer-bar {
+  border: var(--border-w) solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--shadow-2);
+  background: var(--surface);
+}
+
+/* 视图切换 tab：实边块，不是柔和下划线 */
+.workspace-tabs button {
+  border: var(--border-w) solid transparent;
+  border-bottom-width: 3px;
+}
+
+/* ---- 独立页外壳（运行 / 质量 / 成本等）：黑顶栏 + 网格画布 ---- */
+.standalone {
+  background: transparent;
+}
+.standalone-bar {
+  background: var(--ink);
+  border-bottom: var(--border-w) solid var(--ink);
+}
+.standalone-brand {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-inverse);
+}
+.standalone-mark {
+  background: var(--highlight);
+  color: var(--highlight-ink);
+  border-radius: 0;
+}
+.standalone-nav {
+  font-family: var(--font-ui);
+  letter-spacing: 0.05em;
+}
+.standalone-link {
+  color: var(--on-dark-text);
+}
+.standalone-link:hover {
+  color: var(--ink-inverse);
+}
+.standalone-link.active {
+  color: var(--highlight);
+}
+.standalone-link.active::after {
+  background: var(--highlight);
+}
+.standalone-back {
+  border-radius: 0;
+  border: 1px solid var(--on-dark-line-strong);
+  background: transparent;
+  color: var(--ink-inverse);
+}
+.standalone-back:hover {
+  border-color: var(--highlight);
+  color: var(--highlight);
+}
+
+/* ---- 事件类型色落到轨迹行首竖线上 ----
+ * 「这一步是工具调用 / 是思考 / 出错了」在轨迹列表里最该一眼可辨，
+ * 颜色只落在行首竖线与类型徽标上，正文保持中性。 */
+.trace-step[data-kind='tool'] {
+  border-left-color: var(--ev-tool);
+}
+.trace-step[data-kind='error'] {
+  border-left-color: var(--ev-error);
+}
+.trace-step[data-kind='parse'] {
+  border-left-color: var(--ev-parse);
+}
+.trace-step[data-kind='memory'] {
+  border-left-color: var(--lane-memory);
+}
+.trace-step[data-kind='model'],
+.trace-step[data-kind='text'] {
+  border-left-color: var(--ev-think);
+}
+
+/* ---- 事件类型色落到轨迹行首竖线上 ----
+ * 「这一步是工具调用 / 是思考 / 出错了」在轨迹列表里最该一眼可辨，
+ * 颜色只落在行首竖线与类型徽标上，正文保持中性。 */
+.trace-step[data-kind='tool'] {
+  border-left-color: var(--ev-tool);
+}
+.trace-step[data-kind='error'] {
+  border-left-color: var(--ev-error);
+}
+.trace-step[data-kind='parse'] {
+  border-left-color: var(--ev-parse);
+}
+.trace-step[data-kind='memory'] {
+  border-left-color: var(--lane-memory);
+}
+.trace-step[data-kind='model'],
+.trace-step[data-kind='text'] {
+  border-left-color: var(--ev-think);
+}
+
+/* ---- 说明性区块：青色左边线，与错误红 / 警告琥珀区分 ----
+ * 页面里的第三类语气：「不是错，也不是警告，只是解释」。
+ * 用信息色（青）单独标出来，三类语气不再靠语气词猜。 */
+.inspect-note,
+.health-dim-note {
+  border-left: 3px solid var(--info);
+  color: var(--info-ink);
+}
+
+/* ---- 暗底代码区：分隔线与强调 ----
+ * 代码块是深色板，内部再分一层：分隔线用 code-line，
+ * 命中/强调用 code-accent（安全黄），与页面高亮色同源。 */
+.md pre,
+.deliver-log,
+.inspect-code {
+  border-color: var(--code-line);
+}
+.code-accent {
+  color: var(--code-accent);
+}

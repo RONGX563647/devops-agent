@@ -87,6 +87,13 @@ def _opensandbox_domain(policy: SandboxPolicy) -> dict[str, str]:
 
 
 def _opensandbox_endpoint(policy: SandboxPolicy) -> dict[str, str]:
+    if policy.mode not in ("opensandbox", "auto"):
+        return _item(
+            "osb_endpoint",
+            "OpenSandbox 服务端",
+            "skip",
+            f"当前执行模式为 {policy.mode}，不使用 OpenSandbox",
+        )
     domain = policy.opensandbox.domain
     if not domain:
         return _item("osb_endpoint", "OpenSandbox 服务端", "skip", "未配置 domain")
@@ -99,8 +106,8 @@ def _opensandbox_endpoint(policy: SandboxPolicy) -> dict[str, str]:
             "osb_endpoint",
             "OpenSandbox 服务端",
             "fail",
-            f"{type(exc).__name__}: {exc}",
-            "启动 OpenSandbox 服务端（opensandbox-server），或检查 domain 配置",
+            f"无法连接 {url}（{type(exc).__name__}: {exc}）",
+            "确认 opensandbox-server 已启动，且 protocol/domain 与它实际监听的地址一致",
         )
     if response.text.lstrip()[:1] not in ("{", "["):
         return _item(

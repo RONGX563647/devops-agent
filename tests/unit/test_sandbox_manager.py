@@ -426,6 +426,19 @@ def test_opensandbox_unreachable_server_classified(tmp_path: Path) -> None:
     assert retryable is True
 
 
+def test_opensandbox_windows_refused_classified(tmp_path: Path) -> None:
+    sandbox = SandboxManager(
+        SandboxPolicy(mode="opensandbox", required=True),
+        workspace_factory=_Factory(
+            fail="ConnectError: [WinError 10061] 由于目标计算机积极拒绝，无法连接。"
+        ),
+        opensandbox_probe=_osb_probe(True),
+    )
+    with pytest.raises(SandboxUnavailable) as info:
+        _run(sandbox.ensure(tmp_path))
+    assert info.value.code == "sandbox_endpoint_unreachable"
+
+
 def test_opensandbox_port_taken_by_another_service_classified(tmp_path: Path) -> None:
     sandbox = SandboxManager(
         SandboxPolicy(mode="opensandbox", required=True),

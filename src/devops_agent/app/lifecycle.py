@@ -176,9 +176,20 @@ class ExecutionLifecycle:
             logger.error("%s", self.state.workflow_refusal)
             return
         self.state.workflow_launcher = build_workflow_launcher(service, self.state)
+        self._reap_expired_approvals(service)
         interrupted = service.reap_interrupted_runs()
         if interrupted:
             logger.warning("标记 %d 条 running/parked 工作流运行为 interrupted", interrupted)
+
+    @staticmethod
+    def _reap_expired_approvals(service: WorkflowService) -> None:
+        try:
+            expired = service.approvals().lapse()
+        except Exception:  # noqa: BLE001 - 启动期回收失败不得阻断启动，但必须留痕
+            logger.warning("回收过期审批失败，启动继续", exc_info=True)
+            return
+        if expired:
+            logger.warning("标记 %d 条超时未处理的审批为 expired", expired)
 
     def _stop_workflow(self) -> None:
         launcher = self.state.workflow_launcher

@@ -405,6 +405,68 @@ _WORKFLOW_RUNS_COLUMNS = (
 )
 
 
+_WORKFLOW_STAGES_DDL = """
+CREATE TABLE IF NOT EXISTS workflow_stages (
+    id         TEXT PRIMARY KEY,
+    run_id     TEXT NOT NULL,
+    seq        INTEGER NOT NULL,
+    name       TEXT NOT NULL,
+    agent_key  TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL
+               CHECK (status IN ('queued','running','parked','awaiting_approval',
+                                 'succeeded','failed','skipped')),
+    attempt    INTEGER NOT NULL DEFAULT 1,
+    input      TEXT NOT NULL DEFAULT '',
+    output     TEXT NOT NULL DEFAULT '',
+    started_at TEXT,
+    ended_at   TEXT
+);
+"""
+
+_WORKFLOW_STAGES_COLUMNS = (
+    "id",
+    "run_id",
+    "seq",
+    "name",
+    "agent_key",
+    "status",
+    "attempt",
+    "input",
+    "output",
+    "started_at",
+    "ended_at",
+)
+
+_WORKFLOW_APPROVALS_DDL = """
+CREATE TABLE IF NOT EXISTS workflow_approvals (
+    id           TEXT PRIMARY KEY,
+    run_id       TEXT NOT NULL,
+    stage_id     TEXT NOT NULL DEFAULT '',
+    gate         TEXT NOT NULL CHECK (gate IN ('pr','test','prod')),
+    state        TEXT NOT NULL CHECK (state IN ('pending','approved','rejected','expired')),
+    requested_at TEXT NOT NULL,
+    decided_at   TEXT,
+    decided_by   TEXT NOT NULL DEFAULT '',
+    note         TEXT NOT NULL DEFAULT '',
+    expires_at   TEXT
+);
+"""
+
+_WORKFLOW_APPROVALS_COLUMNS = (
+    "id",
+    "run_id",
+    "stage_id",
+    "gate",
+    "state",
+    "requested_at",
+    "decided_at",
+    "decided_by",
+    "note",
+)
+
+_WORKFLOW_APPROVALS_EXTRAS: tuple[tuple[str, str], ...] = (("expires_at", "TEXT"),)
+
+
 _WORKFLOW_SQL = f"""
 CREATE TABLE IF NOT EXISTS workflow_tasks (
     id           TEXT PRIMARY KEY,
@@ -425,20 +487,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_tasks_status
 {_WORKFLOW_RUNS_DDL}
 CREATE INDEX IF NOT EXISTS idx_workflow_runs_task ON workflow_runs(task_id);
 
-CREATE TABLE IF NOT EXISTS workflow_stages (
-    id         TEXT PRIMARY KEY,
-    run_id     TEXT NOT NULL,
-    seq        INTEGER NOT NULL,
-    name       TEXT NOT NULL,
-    agent_key  TEXT NOT NULL DEFAULT '',
-    status     TEXT NOT NULL
-               CHECK (status IN ('queued','running','parked','succeeded','failed','skipped')),
-    attempt    INTEGER NOT NULL DEFAULT 1,
-    input      TEXT NOT NULL DEFAULT '',
-    output     TEXT NOT NULL DEFAULT '',
-    started_at TEXT,
-    ended_at   TEXT
-);
+{_WORKFLOW_STAGES_DDL}
 CREATE INDEX IF NOT EXISTS idx_workflow_stages_run ON workflow_stages(run_id, seq);
 
 CREATE TABLE IF NOT EXISTS workflow_artifacts (
@@ -459,11 +508,12 @@ CREATE TABLE IF NOT EXISTS workflow_approvals (
     run_id       TEXT NOT NULL,
     stage_id     TEXT NOT NULL DEFAULT '',
     gate         TEXT NOT NULL CHECK (gate IN ('pr','test','prod')),
-    state        TEXT NOT NULL CHECK (state IN ('pending','approved','rejected')),
+    state        TEXT NOT NULL CHECK (state IN ('pending','approved','rejected','expired')),
     requested_at TEXT NOT NULL,
     decided_at   TEXT,
     decided_by   TEXT NOT NULL DEFAULT '',
-    note         TEXT NOT NULL DEFAULT ''
+    note         TEXT NOT NULL DEFAULT '',
+    expires_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_approvals_run
     ON workflow_approvals(run_id, state);
@@ -572,6 +622,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
     _ensure_repository_sources(conn)
     _ensure_workflow_run_status(conn)
+    _ensure_workflow_stage_status(conn)
+    _ensure_workflow_approval_state(conn)
+    _ensure_columns(conn, "workflow_approvals", _WORKFLOW_APPROVALS_EXTRAS)
 
     _ensure_columns(conn, "long_term_memories", _LONG_TERM_COLUMNS)
 
@@ -612,6 +665,45 @@ def _ensure_workflow_run_status(conn: sqlite3.Connection) -> None:
     )
     conn.execute("DROP TABLE workflow_runs_legacy")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_workflow_runs_task ON workflow_runs(task_id)")
+
+
+def _ensure_workflow_stage_status(conn: sqlite3.Connection) -> None:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='workflow_stages'"
+    ).fetchone()
+    if row is None or "'awaiting_approval'" in str(row["sql"] or ""):
+        return
+    conn.execute("ALTER TABLE workflow_stages RENAME TO workflow_stages_legacy")
+    conn.execute("DROP INDEX IF EXISTS idx_workflow_stages_run")
+    conn.execute(_WORKFLOW_STAGES_DDL)
+    columns = ", ".join(_WORKFLOW_STAGES_COLUMNS)
+    conn.execute(
+        f"INSERT INTO workflow_stages ({columns}) SELECT {columns} FROM workflow_stages_legacy"
+    )
+    conn.execute("DROP TABLE workflow_stages_legacy")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_workflow_stages_run ON workflow_stages(run_id, seq)"
+    )
+
+
+def _ensure_workflow_approval_state(conn: sqlite3.Connection) -> None:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='workflow_approvals'"
+    ).fetchone()
+    if row is None or "'expired'" in str(row["sql"] or ""):
+        return
+    conn.execute("ALTER TABLE workflow_approvals RENAME TO workflow_approvals_legacy")
+    conn.execute("DROP INDEX IF EXISTS idx_workflow_approvals_run")
+    conn.execute(_WORKFLOW_APPROVALS_DDL)
+    columns = ", ".join(_WORKFLOW_APPROVALS_COLUMNS)
+    conn.execute(
+        f"INSERT INTO workflow_approvals ({columns}) "
+        f"SELECT {columns} FROM workflow_approvals_legacy"
+    )
+    conn.execute("DROP TABLE workflow_approvals_legacy")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_workflow_approvals_run ON workflow_approvals(run_id, state)"
+    )
 
 
 def _ensure_span_types(conn: sqlite3.Connection) -> None:

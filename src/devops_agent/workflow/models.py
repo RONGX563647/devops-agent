@@ -161,6 +161,7 @@ class ApprovalRecord:
     gate: ApprovalGate
     state: ApprovalState
     requested_at: str
+    expires_at: str | None
     decided_at: str | None
     decided_by: str
     note: str
@@ -174,6 +175,7 @@ class ApprovalRecord:
             gate=ApprovalGate(row["gate"]),
             state=ApprovalState(row["state"]),
             requested_at=str(row["requested_at"]),
+            expires_at=None if row["expires_at"] is None else str(row["expires_at"]),
             decided_at=row["decided_at"],
             decided_by=str(row["decided_by"]),
             note=str(row["note"]),

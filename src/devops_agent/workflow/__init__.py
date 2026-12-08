@@ -1,5 +1,14 @@
 from __future__ import annotations
 
+from devops_agent.workflow.approvals import (
+    StageGate as StageGate,
+)
+from devops_agent.workflow.approvals import (
+    gate_for_stage as gate_for_stage,
+)
+from devops_agent.workflow.approvals import (
+    stage_gate as stage_gate,
+)
 from devops_agent.workflow.models import (
     ApprovalRecord as ApprovalRecord,
 )
@@ -51,6 +60,7 @@ __all__ = [
     "ArtifactRecord",
     "RunRecord",
     "RunStatus",
+    "StageGate",
     "StageRecord",
     "StageStatus",
     "TaskRecord",
@@ -58,4 +68,6 @@ __all__ = [
     "WorkflowError",
     "WorkflowService",
     "WorkflowServiceFactory",
+    "gate_for_stage",
+    "stage_gate",
 ]

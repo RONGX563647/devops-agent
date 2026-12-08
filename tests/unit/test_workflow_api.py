@@ -65,11 +65,15 @@ def test_full_lifecycle(client: TestClient, service: WorkflowService) -> None:
     assert body["stages"][0]["status"] == "succeeded"
     assert body["artifacts"][0]["kind"] == "report"
 
+    gate_stage = service.append_stage(str(run_id), "review")
+    service.transition_stage(gate_stage.id, "running")
+
     approval = client.post(
-        f"/api/workflow/runs/{run_id}/approvals", json={"gate": "pr", "stage_id": stage.id}
+        f"/api/workflow/runs/{run_id}/approvals", json={"gate": "pr", "stage_id": gate_stage.id}
     )
     assert approval.status_code == 201
     approval_id = approval.json()["id"]
+    assert approval.json()["expires_at"] is not None
 
     decided = client.post(
         f"/api/workflow/approvals/{approval_id}/decision",

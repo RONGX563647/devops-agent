@@ -46,6 +46,7 @@ ENV_SPECS: tuple[EnvSpec, ...] = (
     _spec("DEVOPS_AGENT_WORKSPACE", scope="bootstrap"),
     _spec("DEVOPS_AGENT_API_KEY", secret=True, scope="secret"),
     _spec("DEVOPS_AGENT_BASE_URL", scope="cluster"),
+    _spec("DEVOPS_AGENT_DEPLOY_BASE_URL", scope="cluster"),
     _spec("DEVOPS_AGENT_PROVIDER_KIND", scope="cluster"),
     _spec("DEVOPS_AGENT_DISCOVER", default="models", scope="cluster"),
     _spec("DEVOPS_AGENT_SEARCH_API_KEY", secret=True, scope="secret"),

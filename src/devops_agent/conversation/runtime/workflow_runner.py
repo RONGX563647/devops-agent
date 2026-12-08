@@ -31,6 +31,10 @@ class GateKeeper(Protocol):
     def suspend(self, stage_id: str, text: str) -> bool: ...
 
 
+class HealthLoop(Protocol):
+    def verify(self, run_id: str) -> None: ...
+
+
 RuntimeBuilder = Callable[[PipelineSpec, str], PipelineRuntime]
 
 
@@ -73,11 +77,13 @@ class WorkflowExecutor:
         runtime_builder: RuntimeBuilder,
         *,
         gates: GateKeeper | None = None,
+        health: HealthLoop | None = None,
         session_prefix: str = "workflow",
     ) -> None:
         self._journal = journal
         self._builder = runtime_builder
         self._gates = gates
+        self._health = health
         self._session_prefix = session_prefix
 
     async def execute(self, run_id: str) -> RunOutcome:
@@ -93,9 +99,14 @@ class WorkflowExecutor:
         except Exception as exc:  # noqa: BLE001 - 离屏任务必须把异常落库，不能只留日志
             logger.exception("离屏运行 %s 出现未预期异常", run_id)
             outcome = RunOutcome(status=RunState.FAILED, error=f"{type(exc).__name__}: {exc}")
+        return self._finish(run_id, seed, outcome)
+
+    def _finish(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> RunOutcome:
         if seed is not None and self._successful(outcome) and self._suspend(seed, outcome.text):
             outcome = RunOutcome(status=RunState.PARKED, text=outcome.text)
         self._settle(run_id, seed, outcome)
+        if seed is not None and outcome.status is RunState.SUCCEEDED:
+            self._verify(run_id)
         return outcome
 
     async def _execute(self, seed: RunSeed) -> RunOutcome:
@@ -118,6 +129,14 @@ class WorkflowExecutor:
 
     def _session(self, seed: RunSeed) -> str:
         return f"{self._session_prefix}:{seed.run_id}"
+
+    def _verify(self, run_id: str) -> None:
+        if self._health is None:
+            return
+        try:
+            self._health.verify(run_id)
+        except Exception:  # noqa: BLE001 - 探活失败不得改变运行结论，但必须留痕
+            logger.warning("运行 %s 探活失败", run_id, exc_info=True)
 
     def _settle(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> None:
         try:

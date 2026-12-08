@@ -421,7 +421,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_deployments_run
 - [x] **V-7 部署单完整**：部署单含 `commit_sha / image / env / rollback_point`，缺字段拒绝落库。
 - [x] **V-8 生产门禁硬拦**：`env='prod'` 无 `gate='prod'` 的 `approved` 审批时不能进入 `deploying`；Agent 自批被拒（409）。
 - [x] **V-9 回滚点正确**：失败部署不覆盖上一张 `succeeded` 单的 `rollback_point`；回滚单可通过 `rollback_of` 反查目标。
-- [ ] **V-10 探活闭环**：部署后按 `health_path` 探活，结果落 `evidence` 产物；失败时运维阶段产出诊断与建议，不执行生产动作。
+- [x] **V-10 探活闭环**：部署后按 `health_path` 探活，结果落 `evidence` 产物；失败时运维阶段产出诊断与建议，不执行生产动作。
 - [ ] **V-11 断连不中止**：客户端断开后 run 继续跑完（`tests/integration/test_workflow_runner.py:154` 的行为保持）。
 - [ ] **V-12 重启可复原**：进程重启把 `running/parked` 标 `interrupted`，`run_detail` 仍能取到全部阶段 / 产物 / 审批。
 - [ ] **V-13 表归属合规**：八张 workflow 表全部登记在 `config/architecture.yaml:tables.workflow`，`python scripts/check_architecture.py` 通过。

@@ -16,7 +16,7 @@ from devops_agent.conversation.runtime.workflow_runner import WorkflowExecutor
 from devops_agent.workflow import RunStatus, WorkflowService
 from devops_agent.workflow.adapters.http import router
 from devops_agent.workflow.health import HealthService, resolve_url
-from devops_agent.workflow.states import ArtifactKind, DeployStatus, HealthState
+from devops_agent.workflow.states import ArtifactKind, DeployStatus, HealthState, StageStatus
 
 
 @pytest.fixture()
@@ -214,8 +214,9 @@ def test_executor_runs_health_loop_after_success(service: WorkflowService) -> No
     seen: list[str] = []
 
     class Loop:
-        def verify(self, run_id: str) -> None:
+        def verify(self, run_id: str) -> str:
             seen.append(run_id)
+            return ""
 
     def build(_spec: PipelineSpec, _agent_key: str) -> _Runtime:
         return _Runtime()
@@ -238,8 +239,9 @@ def test_executor_skips_health_loop_when_parked(service: WorkflowService) -> Non
     seen: list[str] = []
 
     class Loop:
-        def verify(self, run_id: str) -> None:
+        def verify(self, run_id: str) -> str:
             seen.append(run_id)
+            return ""
 
     def build(_spec: PipelineSpec, _agent_key: str) -> _Runtime:
         return _Runtime()
@@ -280,8 +282,71 @@ def test_health_loop_without_base_url_is_noop(
     monkeypatch.delenv("DEVOPS_AGENT_DEPLOY_BASE_URL", raising=False)
     deploy_id = _deploying(service)
 
-    WorkflowHealthLoop(service, transport=_transport(200)).verify(
+    report = WorkflowHealthLoop(service, transport=_transport(200)).verify(
         service.deploys().get(deploy_id).run_id
     )
 
+    assert report == ""
     assert service.deploys().get(deploy_id).health_state is HealthState.UNKNOWN
+
+
+def test_health_loop_reports_failure(service: WorkflowService) -> None:
+    deploy_id = _deploying(service)
+    run_id = service.deploys().get(deploy_id).run_id
+
+    report = WorkflowHealthLoop(
+        service, base_url="http://svc:8080", transport=_transport(503, "boom")
+    ).verify(run_id)
+
+    assert deploy_id in report
+    assert "探活失败" in report
+
+
+def _launch_with_deploy(service: WorkflowService, loop: WorkflowHealthLoop) -> tuple[str, str]:
+    run = service.create_run("", "single", input="ship")
+    deploy = service.deploys().order(run.id, "test", commit="abc123", image="img:1")
+    service.deploys().start(deploy.id)
+    journal = WorkflowJournal(service)
+
+    def build(_spec: PipelineSpec, _agent_key: str) -> _Runtime:
+        return _Runtime()
+
+    launcher = WorkflowLauncher(WorkflowExecutor(journal, build, gates=journal, health=loop))
+
+    async def scenario() -> None:
+        launcher.launch(run.id)
+        await launcher.drain(timeout=5)
+
+    asyncio.run(scenario())
+    return run.id, deploy.id
+
+
+def test_failed_probe_runs_ops_stage_and_fails_run(service: WorkflowService) -> None:
+    loop = WorkflowHealthLoop(
+        service, base_url="http://svc:8080", transport=_transport(503, "boom")
+    )
+    run_id, _ = _launch_with_deploy(service, loop)
+
+    assert service.get_run(run_id).status is RunStatus.FAILED
+    stages = service.list_stages(run_id)
+    assert stages[-1].name == "ops"
+    assert stages[-1].agent_key == "ops"
+    assert stages[-1].status is StageStatus.FAILED
+    assert "探活失败" in stages[-1].output
+    artifacts = service.run_detail(run_id)["artifacts"]
+    ops_reports = [
+        item
+        for item in artifacts
+        if item["kind"] == ArtifactKind.REPORT.value and item["stage_id"] == stages[-1].id
+    ]
+    assert len(ops_reports) == 1
+    assert "探活失败" in Path(ops_reports[0]["path"]).read_text(encoding="utf-8")
+    assert all(item["sha256"] for item in artifacts)
+
+
+def test_healthy_probe_keeps_run_succeeded(service: WorkflowService) -> None:
+    loop = WorkflowHealthLoop(service, base_url="http://svc:8080", transport=_transport(200))
+    run_id, deploy_id = _launch_with_deploy(service, loop)
+    assert service.get_run(run_id).status is RunStatus.SUCCEEDED
+    assert [stage.name for stage in service.list_stages(run_id)] == ["run"]
+    assert service.deploys().get(deploy_id).status is DeployStatus.SUCCEEDED

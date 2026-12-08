@@ -9,6 +9,7 @@ from devops_agent.config import env_str
 from devops_agent.conversation.application.workflow_launch import (
     RunOutcome,
     RunSeed,
+    RunState,
     WorkflowLauncher,
 )
 from devops_agent.conversation.runtime.assembly import build_agentscope_runtime
@@ -26,6 +27,7 @@ from devops_agent.workflow.sequence import (
 )
 from devops_agent.workflow.states import (
     DeployStatus,
+    HealthState,
     RunStatus,
     StageStatus,
     stage_transition_allowed,
@@ -144,6 +146,18 @@ class WorkflowJournal:
         self._service.approvals().open_stage(stage_id, output=text)
         return True
 
+    def record_health_failure(self, run_id: str, report: str) -> None:
+        try:
+            run = self._service.get_run(run_id)
+        except WorkflowError:
+            return
+        if run.status is not RunStatus.RUNNING:
+            return
+        stage = self._service.append_stage(run_id, "ops", agent_key="ops")
+        self._service.transition_stage(stage.id, StageStatus.RUNNING.value)
+        settled = self._service.transition_stage(stage.id, StageStatus.FAILED.value, error=report)
+        self._write_evidence(settled, RunOutcome(status=RunState.FAILED, error=report))
+
     def _write_evidence(self, settled: StageRecord, outcome: RunOutcome) -> None:
         try:
             self._evidence.record_stage(
@@ -216,12 +230,13 @@ class WorkflowHealthLoop:
         self._base_url = base_url
         self._transport = transport
 
-    def verify(self, run_id: str) -> None:
+    def verify(self, run_id: str) -> str:
         base_url = self._base_url or env_str(DEPLOY_BASE_URL_ENV)
         if not base_url:
             logger.info("未配置 %s，跳过运行 %s 的部署探活", DEPLOY_BASE_URL_ENV, run_id)
-            return
+            return ""
         service = HealthService(self._service, transport=self._transport)
+        failures: list[str] = []
         for deploy in self._service.deploys().list(run_id):
             if deploy.status not in _VERIFIABLE:
                 continue
@@ -233,6 +248,16 @@ class WorkflowHealthLoop:
                 check.state.value,
                 check.suggestion or "通过",
             )
+            failures.extend(self._failure_lines(check))
+        return "\n".join(failures)
+
+    def _failure_lines(self, check: Any) -> list[str]:
+        if check.state is not HealthState.FAILING:
+            return []
+        return [
+            f"部署 {check.deploy.id} 探活失败：{check.probe.detail}",
+            check.suggestion,
+        ]
 
 
 def build_workflow_launcher(service: WorkflowService, state: AppState) -> WorkflowLauncher:

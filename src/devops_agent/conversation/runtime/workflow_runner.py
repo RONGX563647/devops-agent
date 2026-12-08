@@ -32,7 +32,7 @@ class GateKeeper(Protocol):
 
 
 class HealthLoop(Protocol):
-    def verify(self, run_id: str) -> None: ...
+    def verify(self, run_id: str) -> str: ...
 
 
 RuntimeBuilder = Callable[[PipelineSpec, str], PipelineRuntime]
@@ -115,12 +115,19 @@ class WorkflowExecutor:
         return outcome
 
     def _finish(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> RunOutcome:
+        if outcome.status is RunState.SUCCEEDED:
+            report = self._verify(run_id)
+            if report:
+                self._record_health_failure(run_id, report)
+                outcome = RunOutcome(status=RunState.FAILED, text=outcome.text, error=report)
         self._settle(run_id, seed, outcome)
-        if seed is not None and outcome.status is RunState.PARKED:
-            return outcome
-        if seed is not None and outcome.status is RunState.SUCCEEDED:
-            self._verify(run_id)
         return outcome
+
+    def _record_health_failure(self, run_id: str, report: str) -> None:
+        try:
+            self._journal.record_health_failure(run_id, report)
+        except Exception:  # noqa: BLE001 - 运维阶段落库失败不能盖掉探活结论
+            logger.warning("运行 %s 运维诊断阶段落库失败", run_id, exc_info=True)
 
     async def _execute(self, seed: RunSeed) -> RunOutcome:
         runtime = self._builder(default_pipeline_spec(seed.pipeline), seed.agent_key)
@@ -139,13 +146,14 @@ class WorkflowExecutor:
     def _session(self, seed: RunSeed) -> str:
         return f"{self._session_prefix}:{seed.run_id}"
 
-    def _verify(self, run_id: str) -> None:
+    def _verify(self, run_id: str) -> str:
         if self._health is None:
-            return
+            return ""
         try:
-            self._health.verify(run_id)
+            return self._health.verify(run_id)
         except Exception:  # noqa: BLE001 - 探活失败不得改变运行结论，但必须留痕
             logger.warning("运行 %s 探活失败", run_id, exc_info=True)
+            return ""
 
     def _settle(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> None:
         try:

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createProject } from '../demoStore';
+import { useDeliveryActions } from '../useDeliveryActions';
 import { Modal } from './Modal';
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
 }
 
 export function ProjectCreateModal({ open, onClose, onCreated }: Props) {
+  const actions = useDeliveryActions();
   const [name, setName] = useState('');
   const [repo, setRepo] = useState('');
   const [branch, setBranch] = useState('main');
@@ -21,15 +22,15 @@ export function ProjectCreateModal({ open, onClose, onCreated }: Props) {
 
   function submit() {
     if (!valid) return;
-    const project = createProject({
-      name: name.trim(),
-      repo: repo.trim(),
-      branch: branch.trim() || 'main',
-      owner: owner.trim() || '未指派',
-      testDomain: testDomain.trim() || `${name.trim()}-test.internal`,
-      prodDomain: prodDomain.trim() || `${name.trim()}.internal`,
-    });
-    onCreated(project.id);
+    actions.project.mutate(
+      {
+        name: name.trim(),
+        repo: repo.trim(),
+        branch: branch.trim() || 'main',
+        owner: owner.trim() || '未指派',
+      },
+      { onSuccess: (projectId) => onCreated(projectId) },
+    );
     setName('');
     setRepo('');
     setOwner('');

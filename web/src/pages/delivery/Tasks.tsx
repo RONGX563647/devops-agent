@@ -45,7 +45,7 @@ export function Tasks() {
   return (
     <DeliveryShell
       title="任务"
-      subtitle="M3 规划预览：四态看板，状态由部署推进；测试自动建单，产品文档需人确认"
+      subtitle="状态由部署推进；测试 Agent 自动建单，产品文档草稿经人确认后建单"
       showEnv={false}
       actions={
         <div className="delivery-head-actions">

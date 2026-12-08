@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
-import { formatAgo, formatDateTime } from '../../../workspace/time';
-import { cancelDeployment, confirmDeployment, rollbackDeployment } from '../demoStore';
+import { formatAgo } from '../../../workspace/time';
 import type { Deployment, Task } from '../types';
+import { useDeliveryActions } from '../useDeliveryActions';
 import { DeployBadge, TaskBadge } from './StatusBadge';
 
 const STAGES = [
@@ -185,13 +185,14 @@ function DeployCallouts({
   canConfirm,
   failed,
   rolled,
+  actions,
 }: {
   deployment: Deployment;
   canConfirm: boolean;
   failed: boolean;
   rolled: boolean;
+  actions: ReturnType<typeof useDeliveryActions>;
 }) {
-  const expiresAt = new Date(new Date(deployment.createdAt).getTime() + 15 * 60_000);
   return (
     <>
       {canConfirm && (
@@ -199,10 +200,18 @@ function DeployCallouts({
           <div>
             <strong>等待人工确认</strong>
             <span>
-              有效至 {formatDateTime(expiresAt.toISOString())}；15 分钟内未确认自动过期，不自动放行。
+              注意：审批单会按服务端 TTL 过期，过期后需重新发起；平台不会自动放行。
             </span>
           </div>
-          <button type="button" className="d-btn is-primary" onClick={() => confirmDeployment(deployment.id)}>
+          <button type="button" className="d-btn is-primary" onClick={() =>
+            deployment.approvalId
+              ? actions.approve.mutate({
+                  id: deployment.approvalId,
+                  approved: true,
+                  decidedBy: 'console',
+                })
+              : actions.startDeploy.mutate(deployment.id)
+          }>
             确认执行
           </button>
         </div>
@@ -213,7 +222,7 @@ function DeployCallouts({
             <strong>部署失败</strong>
             <span>{deployment.verify.note} · 旧容器保持原状，失败现场已保留。</span>
           </div>
-          <button type="button" className="d-btn is-danger" onClick={() => rollbackDeployment(deployment.id)}>
+          <button type="button" className="d-btn is-danger" onClick={() => actions.rollback.mutate(deployment.id)}>
             回滚到上一版本
           </button>
         </div>
@@ -293,6 +302,7 @@ export function DeployDetailPanel({
   tasks: Task[];
   versions: Deployment[];
 }) {
+  const actions = useDeliveryActions();
   const [tab, setTab] = useState<TabKey>('overview');
   const panelId = useId();
   const current = stageIndex(deployment);
@@ -323,7 +333,7 @@ export function DeployDetailPanel({
             <button
               type="button"
               className="d-btn is-sm"
-              onClick={() => cancelDeployment(deployment.id)}
+              onClick={() => actions.failDeploy.mutate({ id: deployment.id, reason: '人工取消' })}
             >
               取消
             </button>
@@ -332,7 +342,7 @@ export function DeployDetailPanel({
             <button
               type="button"
               className="d-btn is-sm is-danger"
-              onClick={() => rollbackDeployment(deployment.id)}
+              onClick={() => actions.rollback.mutate(deployment.id)}
             >
               回滚
             </button>
@@ -347,6 +357,7 @@ export function DeployDetailPanel({
         canConfirm={canConfirm}
         failed={failed}
         rolled={rolled}
+        actions={actions}
       />
 
       <TabBar tab={tab} linkedCount={linked.length} panelId={panelId} onSelect={setTab} />

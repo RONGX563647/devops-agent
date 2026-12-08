@@ -426,7 +426,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_deployments_run
 - [ ] **V-12 重启可复原**：进程重启把 `running/parked` 标 `interrupted`，`run_detail` 仍能取到全部阶段 / 产物 / 审批。
 - [ ] **V-13 表归属合规**：八张 workflow 表全部登记在 `config/architecture.yaml:tables.workflow`，`python scripts/check_architecture.py` 通过。
 - [ ] **V-14 门禁全绿**：`ruff`、`mypy`、`lint-imports`、文件行数 / 内聚 / 复杂度 / 注释棘轮、`python scripts/check_gate_plan.py` 全部通过，覆盖率不低于 80%。
-- [ ] **V-15 前端接真数据**：`web/src/pages/delivery/**` 从 `/api/workflow/*` 读数据，`npm run lint` / `npm run typecheck` / `npm run test` 绿，页面无写死的示例项目。
+- [x] **V-15 前端接真数据**：`web/src/pages/delivery/**` 从 `/api/workflow/*` 读数据，`npm run lint` / `npm run typecheck` / `npm run test` 绿，页面无写死的示例项目。
 - [ ] **V-16 dogfooding 自举**：一条本仓库真实小任务走完 M1–M5 全链路，PR 号、合并提交、部署单 `commit_sha`、产物 `sha256` 四者互相可核对。
 
 其中 V-1 / V-2 / V-3 / V-4 / V-5 / V-6 / V-11 在 M1 结束时即可勾选，V-7 / V-8 / V-9 属 M3，V-10 属 M4，V-15 属 M5，V-16 属 M6。任何一个里程碑验收未过，不进入下一个。

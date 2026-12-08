@@ -13,6 +13,15 @@ const NAV = [
   { to: '/assistant', label: '助手' },
 ];
 
+function DataStatus({ ctx }: { ctx: ReturnType<typeof useDeliveryContext> }) {
+  if (ctx.error) return <span className="delivery-demo-badge">读取失败</span>;
+  return (
+    <span className="delivery-demo-badge" title={ctx.isLoading ? '正在读取接口' : '来自 /api/workflow'}>
+      {ctx.isLoading ? '加载中' : '实时数据'}
+    </span>
+  );
+}
+
 interface Props {
   title: string;
   subtitle: string;
@@ -66,15 +75,21 @@ export function DeliveryShell({
             </div>
             <div className="delivery-head-tools">
               {context && <ContextBar ctx={ctx} showEnv={showEnv} />}
-              <span
-                className="delivery-demo-badge"
-                title="接口未接入；字段按 PRD v4.2 构造，操作只在演示 store 内生效"
-              >
-                示例数据
-              </span>
+              <DataStatus ctx={ctx} />
               {actions}
             </div>
           </div>
+          {ctx.error && (
+            <div className="cockpit-callout is-danger" role="alert">
+              <div>
+                <strong>接口不可达</strong>
+                <span>未能读取 /api/workflow：{ctx.error}。页面展示空态，而不是示例数据。</span>
+              </div>
+              <button type="button" className="d-btn is-sm" onClick={ctx.reload}>
+                重试
+              </button>
+            </div>
+          )}
           {children}
         </div>
       </main>

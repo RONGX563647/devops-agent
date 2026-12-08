@@ -1,6 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { formatDateTime } from '../../../workspace/time';
-import { deleteContainer, restartContainer } from '../demoStore';
 import type { Container, EnvVar } from '../types';
 import { ContainerBadge } from './StatusBadge';
 
@@ -12,35 +11,26 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]['key'];
 
-const LOG_LINES = [
-  '2026-12-03T09:12:01Z INFO  server starting on :8000',
-  '2026-12-03T09:12:01Z INFO  loaded config from /app/config/config.yaml',
-  '2026-12-03T09:12:02Z INFO  connected to redis 6379',
-  '2026-12-03T09:12:02Z INFO  health endpoint ready at /health',
-  '2026-12-03T09:14:10Z INFO  GET /health 200 38ms',
-  '2026-12-03T09:16:22Z WARN  slow upstream /api/orders 812ms',
-  '2026-12-03T09:18:03Z INFO  GET /api/orders 200 96ms',
-  '2026-12-03T09:20:41Z INFO  scheduler tick: probes ok',
-  '2026-12-03T09:22:12Z INFO  GET /health 200 41ms',
-];
-
 export function ContainerDetailPanel({
   container,
   variables,
+  onProbe,
+  probing,
 }: {
   container: Container;
   variables: EnvVar[];
+  onProbe: (container: Container) => void;
+  probing: boolean;
 }) {
   const [tab, setTab] = useState<TabKey>('overview');
   const [query, setQuery] = useState('');
-  const [confirming, setConfirming] = useState<'restart' | 'delete' | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const panelId = useId();
-  const prod = container.env === 'prod';
+  const logLines = useMemo(() => container.logs.split('\n'), [container.logs]);
   const lines = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return text ? LOG_LINES.filter((line) => line.toLowerCase().includes(text)) : LOG_LINES;
-  }, [query]);
+    return text ? logLines.filter((line) => line.toLowerCase().includes(text)) : logLines;
+  }, [logLines, query]);
 
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number | null = null;
@@ -55,30 +45,13 @@ export function ContainerDetailPanel({
   }
 
   function downloadLogs() {
-    const blob = new Blob([LOG_LINES.join('\n')], { type: 'text/plain' });
+    const blob = new Blob([logLines.join('\n')], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `${container.service}-${container.env}.log`;
     link.click();
     URL.revokeObjectURL(url);
-  }
-
-  function restart() {
-    if (prod && confirming !== 'restart') {
-      setConfirming('restart');
-      return;
-    }
-    restartContainer(container.id);
-    setConfirming(null);
-  }
-
-  function remove() {
-    if (confirming !== 'delete') {
-      setConfirming('delete');
-      return;
-    }
-    deleteContainer(container.id);
   }
 
   return (
@@ -92,56 +65,34 @@ export function ContainerDetailPanel({
           </span>
         </div>
         <div className="cockpit-detail-actions">
-          <button type="button" className="d-btn is-sm is-danger" onClick={remove}>
-            删除
-          </button>
-          <button type="button" className="d-btn is-sm is-primary" onClick={restart}>
-            重启
+          <button
+            type="button"
+            className="d-btn is-sm is-primary"
+            disabled={probing}
+            onClick={() => onProbe(container)}
+          >
+            {probing ? '探活中…' : '立即探活'}
           </button>
         </div>
       </header>
 
-      {container.state === 'unhealthy' && !confirming && (
+      {container.state === 'unhealthy' && (
         <div className="cockpit-callout is-danger" role="note">
           <div>
             <strong>容器不健康</strong>
             <span>
               {container.healthPath} · {container.healthNote}
-              {container.restarts > 0 ? ` · 已重启 ${container.restarts} 次` : ''}
-              ，建议先看日志，再决定重启。
+              ，建议先看日志，再决定是否回滚部署单。
             </span>
           </div>
-          <button type="button" className="d-btn is-sm is-primary" onClick={restart}>
-            重启容器
+          <button
+            type="button"
+            className="d-btn is-sm is-primary"
+            disabled={probing}
+            onClick={() => onProbe(container)}
+          >
+            {probing ? '探活中…' : '重新探活'}
           </button>
-        </div>
-      )}
-
-      {confirming && (
-        <div
-          className={`cockpit-callout ${confirming === 'delete' ? 'is-danger' : 'is-warn'}`}
-          role="note"
-        >
-          <div>
-            <strong>{confirming === 'delete' ? '删除容器' : '生产环境重启'}</strong>
-            <span>
-              {confirming === 'delete'
-                ? '删除会停止服务；Agent 没有这个权限，只有显式操作才会执行。确认删除？'
-                : '生产环境重启会短暂中断服务，确认现在重启？'}
-            </span>
-          </div>
-          <div className="cockpit-detail-actions">
-            <button type="button" className="d-btn is-sm" onClick={() => setConfirming(null)}>
-              取消
-            </button>
-            <button
-              type="button"
-              className={confirming === 'delete' ? 'd-btn is-sm is-danger' : 'd-btn is-sm is-primary'}
-              onClick={confirming === 'delete' ? remove : restart}
-            >
-              确认{confirming === 'delete' ? '删除' : '重启'}
-            </button>
-          </div>
         </div>
       )}
 
@@ -218,7 +169,7 @@ export function ContainerDetailPanel({
             </dl>
             <h4 className="deliver-section-title">最近日志</h4>
             <pre className="deliver-log is-compact" aria-label="最近容器日志">
-              {LOG_LINES.slice(-5).join('\n')}
+              {logLines.slice(-5).join('\n') || '暂无日志。'}
             </pre>
           </>
         )}

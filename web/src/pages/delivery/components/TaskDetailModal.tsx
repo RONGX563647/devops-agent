@@ -1,4 +1,4 @@
-import { moveTask } from '../demoStore';
+import { useDeliveryActions } from '../useDeliveryActions';
 import type { Deployment, Task } from '../types';
 import { DeployBadge, PriorityBadge, TaskBadge } from './StatusBadge';
 import { Modal } from './Modal';
@@ -19,6 +19,7 @@ export function TaskDetailModal({
   deployments: Deployment[];
   onClose: () => void;
 }) {
+  const actions = useDeliveryActions();
   return (
     <Modal open title={`任务 ${task.id}`} onClose={onClose} wide>
       <div className="delivery-detail-head">
@@ -94,12 +95,12 @@ export function TaskDetailModal({
           关闭
         </button>
         {task.status === 'todo' && (
-          <button type="button" className="d-btn is-primary" onClick={() => moveTask(task.id, 'doing')}>
+          <button type="button" className="d-btn is-primary" onClick={() => actions.moveTask.mutate({ id: task.id, status: 'doing' })}>
             开始处理
           </button>
         )}
         {task.status === 'doing' && (
-          <button type="button" className="d-btn" onClick={() => moveTask(task.id, 'todo')}>
+          <button type="button" className="d-btn" onClick={() => actions.moveTask.mutate({ id: task.id, status: 'todo' })}>
             退回待办
           </button>
         )}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { createDeployment } from '../demoStore';
 import type { EnvName, Project, Task, TriggerKind } from '../types';
+import { useDeliveryActions } from '../useDeliveryActions';
 import { Modal } from './Modal';
 
 interface Props {
@@ -13,6 +13,7 @@ interface Props {
 }
 
 export function DeployCreateModal({ open, project, env, tasks, onClose, onCreated }: Props) {
+  const actions = useDeliveryActions();
   const [trigger, setTrigger] = useState<TriggerKind>(env === 'prod' ? 'tag' : 'manual');
   const [version, setVersion] = useState('');
   const [commit, setCommit] = useState('');
@@ -25,15 +26,15 @@ export function DeployCreateModal({ open, project, env, tasks, onClose, onCreate
 
   function submit() {
     if (!project || !valid) return;
-    const deployment = createDeployment({
-      projectId: project.id,
-      env,
-      version: version.trim(),
-      commit: commit.trim(),
-      trigger,
-      tasks: picked,
-    });
-    if (deployment) onCreated(deployment.id);
+    actions.deploy.mutate(
+      {
+        projectId: project.id,
+        env,
+        commit: commit.trim(),
+        image: `${project.name}:${commit.trim()}`,
+      },
+      { onSuccess: (deployId) => onCreated(deployId) },
+    );
     setVersion('');
     setCommit('');
     setPicked([]);

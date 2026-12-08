@@ -9,6 +9,7 @@ from devops_agent.workflow.approvals import ApprovalService
 from devops_agent.workflow.deploy import DeployService
 from devops_agent.workflow.health import HealthService
 from devops_agent.workflow.models import WorkflowError
+from devops_agent.workflow.project import ProjectService
 from devops_agent.workflow.service import WorkflowService
 
 router = APIRouter(prefix="/api/workflow", tags=["workflow"])
@@ -53,6 +54,22 @@ class _StageGateBody(BaseModel):
     ttl_seconds: int = Field(default=600, gt=0, le=86400)
 
 
+class _ProjectBody(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    repo: str = ""
+    branch: str = "main"
+    owner: str = ""
+
+
+class _ServiceBody(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    image: str = ""
+    ports: list[int] = Field(default_factory=list)
+    depends_on: list[str] = Field(default_factory=list)
+    health_path: str = ""
+    env: dict[str, str] = Field(default_factory=dict)
+
+
 class _DeployBody(BaseModel):
     run_id: str = Field(min_length=1, max_length=100)
     env: Literal["test", "staging", "prod"]
@@ -86,6 +103,10 @@ def _approvals() -> ApprovalService:
 
 def _deploys() -> DeployService:
     return DeployService()
+
+
+def _projects() -> ProjectService:
+    return ProjectService()
 
 
 def _fail(exc: WorkflowError) -> HTTPException:
@@ -286,6 +307,77 @@ def _rollback_deploy(deploy_id: str, body: _RollbackBody) -> dict[str, Any]:
     """按部署单的回滚点新建回滚部署单，原部署单标 rolled_back。"""
     try:
         return _deploys().rollback(deploy_id, reason=body.reason).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/projects")
+def _list_projects() -> list[dict[str, Any]]:
+    return [project.to_dict() for project in _projects().list_all()]
+
+
+@router.post("/projects", status_code=201)
+def _create_project(body: _ProjectBody) -> dict[str, Any]:
+    """建项目。"""
+    try:
+        return (
+            _projects()
+            .create(body.name, repo_url=body.repo, branch=body.branch, owner=body.owner)
+            .to_dict()
+        )
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/projects/{project_id}")
+def _get_project(project_id: str) -> dict[str, Any]:
+    try:
+        return _projects().get(project_id).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/projects/{project_id}/services")
+def _list_services(project_id: str) -> list[dict[str, Any]]:
+    try:
+        return [service.to_dict() for service in _projects().services(project_id)]
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/projects/{project_id}/order")
+def _service_order(project_id: str) -> dict[str, Any]:
+    try:
+        return {"order": _projects().service_order(project_id)}
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/projects/{project_id}/services", status_code=201)
+def _create_service(project_id: str, body: _ServiceBody) -> dict[str, Any]:
+    """建服务；ports/depends_on/env 描述容器与依赖拓扑。"""
+    try:
+        return (
+            _projects()
+            .add_service(
+                project_id,
+                body.name,
+                image=body.image,
+                ports=body.ports,
+                depends_on=body.depends_on,
+                health_path=body.health_path,
+                env=body.env,
+            )
+            .to_dict()
+        )
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.delete("/services/{service_id}", status_code=204)
+def _delete_service(service_id: str) -> None:
+    try:
+        _projects().remove_service(service_id)
     except WorkflowError as exc:
         raise _fail(exc) from None
 

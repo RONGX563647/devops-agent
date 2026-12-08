@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -228,6 +229,67 @@ class DeployRecord:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class ProjectRecord:
+    id: str
+    name: str
+    repo: str
+    branch: str
+    owner: str
+    created_at: str
+    updated_at: str
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> ProjectRecord:
+        return cls(
+            id=str(row["id"]),
+            name=str(row["name"]),
+            repo=str(row["repo"]),
+            branch=str(row["branch"]),
+            owner=str(row["owner"]),
+            created_at=str(row["created_at"]),
+            updated_at=str(row["updated_at"]),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class ServiceRecord:
+    id: str
+    project_id: str
+    name: str
+    image: str
+    ports: tuple[int, ...]
+    depends_on: tuple[str, ...]
+    health_path: str
+    env: dict[str, str]
+    created_at: str
+    updated_at: str
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> ServiceRecord:
+        return cls(
+            id=str(row["id"]),
+            project_id=str(row["project_id"]),
+            name=str(row["name"]),
+            image=str(row["image"]),
+            ports=tuple(json.loads(row["ports"] or "[]")),
+            depends_on=tuple(json.loads(row["depends_on"] or "[]")),
+            health_path=str(row["health_path"]),
+            env=dict(json.loads(row["env_json"] or "{}")),
+            created_at=str(row["created_at"]),
+            updated_at=str(row["updated_at"]),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["ports"] = list(self.ports)
+        data["depends_on"] = list(self.depends_on)
+        return data
 
 
 @dataclass(frozen=True, slots=True)

@@ -71,6 +71,17 @@ from .memory import (
     touch_long_term,
     update_long_term_text,
 )
+from .projects import (
+    delete_service,
+    find_project_by_name,
+    find_service_by_name,
+    get_project,
+    get_service,
+    insert_project,
+    insert_service,
+    list_projects,
+    list_services,
+)
 from .runs import (
     active_run_for_session,
     bump_asks,
@@ -191,6 +202,15 @@ from .workspaces import (
 )
 
 __all__ = [
+    "delete_service",
+    "find_project_by_name",
+    "find_service_by_name",
+    "get_project",
+    "get_service",
+    "insert_project",
+    "insert_service",
+    "list_projects",
+    "list_services",
     "DB_PATH_ENV",
     "MODEL_CONFIG_KEY",
     "add_audit",

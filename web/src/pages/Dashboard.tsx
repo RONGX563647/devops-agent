@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { fetchBreakdown, fetchMetricsHealth, fetchRuns, fetchSummary, fetchTimeseries } from '../api/client';
 import { MetricCard } from '../components/MetricCard';
+import { CHART_TONE, SERIES } from '../components/chartTone';
 import { Skeleton } from '../components/Skeleton';
 import { AverageRadar, DeficitChart, ScoreHistogram } from '../components/HealthCharts';
 import { StatusBadge } from '../components/StatusBadge';
@@ -111,12 +112,12 @@ export function Dashboard({ workspaceId = null }: Props = {}) {
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height={260}>
                 <AreaChart data={points}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_TONE.grid} />
                   <XAxis dataKey="date" fontSize={12} />
                   <YAxis fontSize={12} allowDecimals={false} />
                   <Tooltip />
-                  <Area type="monotone" dataKey="success" name="成功" stroke="#16a34a" fill="#bbf7d0" />
-                  <Area type="monotone" dataKey="failed" name="失败" stroke="#dc2626" fill="#fecaca" />
+                  <Area type="monotone" dataKey="success" name="成功" stroke={SERIES.success} fill={SERIES.successFill} />
+                  <Area type="monotone" dataKey="failed" name="失败" stroke={SERIES.failed} fill={SERIES.failedFill} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

@@ -92,6 +92,7 @@ export function HeaderTabs({
             to={tabHref(item.key)}
             replace
             className="workspace-tab"
+            data-view={item.key}
             aria-current={active ? 'page' : undefined}
           >
             {item.label}

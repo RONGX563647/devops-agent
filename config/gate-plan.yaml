@@ -79,6 +79,12 @@ gates:
     local: full
     description: 公开符号 / 导入边 / 碎片文件（ADR-0007）
 
+  - id: css theme gate
+    argv: [python, scripts/check_css_theme.py]
+    ci: true
+    local: full
+    description: 颜色只在 tokens.css、皮肤层不改布局、同一属性不写两遍
+
   - id: maintainability gate
     argv: [python, scripts/check_maintainability.py]
     ci: true

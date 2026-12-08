@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { fetchCostMetrics, fetchRuns, fetchSummary, fetchTimeseries } from '../api/client';
 import { MetricCard } from '../components/MetricCard';
+import { CHART_TONE, SERIES } from '../components/chartTone';
 import { Skeleton } from '../components/Skeleton';
 import { formatDuration } from '../workspace/time';
 
@@ -195,11 +196,11 @@ export function Cost({ workspaceId = null }: Props = {}) {
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={timeseries.data ?? []}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_TONE.grid} />
                   <XAxis dataKey="date" fontSize={12} />
                   <YAxis fontSize={12} allowDecimals={false} />
                   <Tooltip />
-                  <Bar dataKey="total" name="运行数" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="total" name="运行数" fill={SERIES.total} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -211,11 +212,11 @@ export function Cost({ workspaceId = null }: Props = {}) {
           <div className="chart-wrap">
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={durationBuckets}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART_TONE.grid} />
                 <XAxis dataKey="label" fontSize={12} />
                 <YAxis fontSize={12} allowDecimals={false} />
                 <Tooltip />
-                <Bar dataKey="count" name="次数" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="count" name="次数" fill={SERIES.count} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

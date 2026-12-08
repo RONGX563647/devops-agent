@@ -1,6 +1,6 @@
 # SPEC-0029：以结构（而非注释）提升可维护性指数，并硬删除非契约注释
 
-- 状态：Phase A + B1 + B2 + B3 + C + E 已实施；Phase D 待做
+- 状态：Phase A + B1 + B2 + B3 + C + E 已实施；Phase D1 已实施（D2–D5 待做）
 - 日期：2026-12-07
 - 基线：`main@11bedf7`（撰写时 `origin/main`）
 - 关系：承接 SPEC-0028（源码零解释性注释）与 ADR-0007（内聚优先于行数）；
@@ -300,9 +300,9 @@ B3（`web/src`，已实施）：
 拆分原则：**不按行数切，按职责切**；每个新文件的公开符号 ≤ 8、导入边 ≤ 12
 （`check_cohesion.py` 的上限不变）。下面给出每个文件的目标边界与预估 MI。
 
-#### D1 `capability/service.py`（MI 0.00 → 预计 21–27）
+#### D1 `capability/service.py`（已实施：MI 0.00 → 33–52）
 
-`CapabilityService` 的单类拆分（分组已在源码上核对，无遗漏方法）：
+原定拆分（起草时按方法分组，实际落点见下方「实施记录」）：
 
 | 新文件 | 方法 | 方法数 | 行数 |
 |---|---|---:|---:|
@@ -312,14 +312,40 @@ B3（`web/src`，已实施）：
 | `capability/install.py` | `import_skill install_link _install_skill_link _install_mcp_link _install_mcp_entry _link_placement _finish_link` | 7 | 177 |
 | `capability/validation.py` | `_mcp_value _mcp_fields _check_local_exec _check_tool_limits _validate_scope` | 5 | 58 |
 
-保留 `CapabilityService` 作为**组合根/门面**（`catalog` + 委托），公开 API
+目标形态：`CapabilityService` 作为**组合根/门面**（`catalog` + 委托），公开 API
 `capability.__init__.__all__` 不变——`app/container.py`、`adapters/http.py`
-的调用点零改动。
+的调用点零改动。这一条按原计划落地。
 
-MI 预估（按体积等分模型，实测公式）：拆 3 份 → 21.55，拆 4 份 → 27.40。
+实施记录（本 PR）：
 
-风险：`capability/validation.py` 58 行会成为**新碎片**（<60 行）。处理：并入
-`lifecycle.py`，或把 `_mcp_value/_mcp_fields` 移到已有的 `models.py`。
+| 新文件 | 职责 | 结构 MI | 公开符号 | 导入边 |
+|---|---|---:|---:|---:|
+| `capability/service.py` | 组合根 / 门面（21 个公开方法全部委托） | 51.92 | 4 | 6 |
+| `capability/store.py` | 连接、行→领域对象、审计 / 探测落盘、绑定读写（`CapabilityStore` + `seed_builtins` / `check_registration`） | 33.55 | 5 | 12 |
+| `capability/spec.py` | 纯函数：名称 / 传输 / 位置校验、MCP spec 组装、`McpServerSpec` 映射 | 30.44 | 8 | 8 |
+| `capability/probe.py` | 探测、工具上限、沙箱物化（`CapabilityProber`） | 40.23 | 1 | 5 |
+| `capability/catalog.py` | 只读目录：列表 / 详情 / 健康 / 审计 / 生效集合（`CapabilityCatalog`） | 36.76 | 2 | 5 |
+| `capability/lifecycle.py` | MCP 增改、启停、绑定、删除（`CapabilityLifecycle`） | 35.72 | 2 | 5 |
+| `capability/installer.py` | 技能导入与链接安装（`CapabilityInstaller`） | 33.46 | 1 | 6 |
+
+与预估的差异及原因：
+
+- **未新建 `binding.py` / `validation.py`**。绑定只有 6 个方法且与启停共用同一事务与
+  审计动作，单独拆会把 `enable` / `disable` 与 `set_binding` 的 scope 语义拆到两处；
+  `validation.py` 按预估是 58 行，会直接命中 `<60 行` 的碎片规则。名称 / 传输校验
+  并入纯函数模块 `spec.py`，scope 校验并入 `lifecycle.py`，方法仍全部 ≤ 20。
+- **`store.py` 是唯一拿 `repository` 的文件**。`check_architecture.py` 的
+  `max_repository_files: 2`（每模块最多 2 个文件 import repository）在第一次拆分后
+  实测为 6 —— 拆分本身会把「每文件各自 import repository」放大成架构回退。
+  因此 `catalog` / `lifecycle` / `probe` / `installer` 一律经 `CapabilityStore`
+  的窄方法访问持久层，`max_repository_files` 保持 2。
+- **`_reload` 已删除**：源码里无调用点，`grep` 确认后随拆分移除。
+- `CapabilityService` 从 45 个方法降到 21 个，`method_limit_exempt` 中的
+  `CapabilityService 45` 已随 `--write-baseline` 消失；现存豁免只剩
+  `SandboxManager` 41、`WorkspaceService` 29、`RunRecorder` 26。
+- 公开 API 未变：`capability.__init__.__all__` 的 11 个导出、`app/container.py`、
+  `capability/adapters/http.py` 与 `tooling/capability_manager.py` 的调用点零改动。
+- 覆盖：5 个既有能力测试文件全绿；`--cov=devops_agent` 整体 89.51%（下限 80 未放宽）。
 
 #### D2 `execution/manager.py`（MI 0.00 → 预计 26）
 
@@ -458,7 +484,7 @@ B3 已落地（见 §4 实施记录）：`web/src` 219 文件 `+48 / -2,131` 行
 - [x] `src` / `tests` / `scripts` 的非契约注释为 0（基线清空后 `scripts/check_comments.py` 仍退出码 0）；
 - [ ] `web/src` 导出的 JSDoc 保留且只含签名事实，非导出注释为 0；
 - [ ] 14 个 <20 文件全部 ≥ 20；`min(mi_structural) >= 20`；
-- [ ] 单类方法数最大值 ≤ 20（`CapabilityService` 45 → ≤20，`SandboxManager` 41 → ≤20）；
+- [ ] 单类方法数最大值 ≤ 20（`CapabilityService` 45 → 21 已完成；`SandboxManager` 41 → ≤20 待 D2）；
 - [ ] 后端函数复杂度零回归（最大 ≤ 8，基线仍为空）；
 - [ ] `python scripts/check_gate_plan.py` 三处一致；
 - [ ] `coverage >= 80` 未放宽；新增脚本均有单测；

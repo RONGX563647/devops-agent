@@ -1,17 +1,11 @@
 {
   "description": "结构可维护性指数基线（注释不参与评分）：MI 只允许上升；达到下限的文件从基线删除，防止基线腐烂。",
   "files": {
-    "src/devops_agent/capability/service.py": {
-      "complexity": 201,
-      "mi": 0.0,
-      "sloc": 530,
-      "volume": 2477
-    },
     "src/devops_agent/evaluation/benchmark.py": {
-      "complexity": 90,
-      "mi": 11.28,
-      "sloc": 330,
-      "volume": 1248
+      "complexity": 92,
+      "mi": 11.32,
+      "sloc": 328,
+      "volume": 1148
     },
     "src/devops_agent/evaluation/cli.py": {
       "complexity": 75,
@@ -88,11 +82,6 @@
   },
   "max_methods_per_class": 20,
   "method_limit_exempt": [
-    {
-      "class": "CapabilityService",
-      "file": "src/devops_agent/capability/service.py",
-      "methods": 45
-    },
     {
       "class": "SandboxManager",
       "file": "src/devops_agent/execution/manager.py",

@@ -467,6 +467,7 @@ _WORKFLOW_APPROVALS_COLUMNS = (
 _WORKFLOW_APPROVALS_EXTRAS: tuple[tuple[str, str], ...] = (("expires_at", "TEXT"),)
 
 _WORKFLOW_DEPLOY_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("project_id", "TEXT NOT NULL DEFAULT ''"),
     ("health_path", "TEXT NOT NULL DEFAULT ''"),
     (
         "health_state",
@@ -531,6 +532,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_approvals_run
 CREATE TABLE IF NOT EXISTS workflow_deploys (
     id             TEXT PRIMARY KEY,
     run_id         TEXT NOT NULL,
+    project_id     TEXT NOT NULL DEFAULT '',
     env            TEXT NOT NULL CHECK (env IN ('test','staging','prod')),
     status         TEXT NOT NULL
                    CHECK (status IN ('pending','approved','deploying',
@@ -550,6 +552,8 @@ CREATE TABLE IF NOT EXISTS workflow_deploys (
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_deploys_run
     ON workflow_deploys(run_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_workflow_deploys_project
+    ON workflow_deploys(project_id, env, created_at);
 
 CREATE TABLE IF NOT EXISTS workflow_projects (
     id         TEXT PRIMARY KEY,

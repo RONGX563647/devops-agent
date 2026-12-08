@@ -197,12 +197,21 @@ class HealthService:
             return ""
         if state is HealthState.SKIPPED:
             return "探活未执行：部署环境未提供可访问的探活地址；补齐探活基址后重试。"
-        if deploy.rollback_point:
+        target = self._rollback_target(deploy)
+        if target is not None:
             return (
-                f"建议回滚到上一个成功提交 {deploy.rollback_point}"
-                f"（部署单 {deploy.id}）；执行前需通过 deploy_gate 审批。"
+                f"建议回滚到部署单 {target.id}（提交 {target.commit}）；"
+                "执行前需通过 deploy_gate 审批。"
             )
         return f"建议人工排查后重试；{_NO_ROLLBACK_POINT}。"
+
+    def _rollback_target(self, deploy: DeployRecord) -> DeployRecord | None:
+        if not deploy.rollback_point:
+            return None
+        try:
+            return self._service.deploys().get(deploy.rollback_point)
+        except WorkflowError:
+            return None
 
     def _diagnosis(self, probe: HealthProbe, state: HealthState) -> str:
         if state is HealthState.PASSING:

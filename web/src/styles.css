@@ -167,7 +167,6 @@
   --sidebar-width: 272px;
   --header-height: 44px;
   --reading-max: 780px;
-  --content-max: 1320px;
 }
 
 * {
@@ -275,13 +274,12 @@ html {
   font-size: var(--text-sm);
 }
 .app-main {
-  max-width: 1360px;
   padding: var(--sp-7) var(--sp-9) 48px;
   margin: 0 auto;
 }
 
 .page {
-  max-width: var(--content-max);
+  width: 100%;
   margin: 0 auto;
 }
 .page h1 {
@@ -961,6 +959,43 @@ body.is-resizing-sidebar {
   -webkit-user-select: none;
   user-select: none;
 }
+/* ---- 分栏拖拽手柄：8px 命中区，视觉只在悬停 / 拖拽时亮一条 2px 强调线 ---- */
+.pane-resizer {
+  position: relative;
+  align-self: stretch;
+  min-inline-size: 8px;
+  cursor: col-resize;
+  background: transparent;
+  border: 0;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pane-resizer::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 50%;
+  width: 1px;
+  background: transparent;
+  transform: translateX(-50%);
+  transition: width var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.pane-resizer:hover::before,
+.pane-resizer.is-dragging::before,
+.pane-resizer:focus-visible::before {
+  width: 2px;
+  background: var(--accent);
+}
+.pane-resizer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+body.is-resizing-pane {
+  cursor: col-resize;
+  -webkit-user-select: none;
+  user-select: none;
+}
 @media (pointer: coarse) {
   .sidebar-resizer {
     flex-basis: 24px;
@@ -1585,9 +1620,6 @@ a.workspace-chip:hover {
   margin: 0;
   border: 0;
   border-radius: 0;
-}
-.workspace-body .page {
-  max-width: var(--content-max);
 }
 
 /* ============================================================
@@ -3991,7 +4023,7 @@ a.workspace-chip:hover {
 
 /* ---- 密钥保险箱 ---- */
 .secrets-panel {
-  max-width: var(--reading-max);
+  width: 100%;
 }
 .secrets-table td:last-child {
   width: 112px;
@@ -6245,8 +6277,8 @@ a.workspace-chip:hover {
 }
 .cfg-body {
   display: grid;
-  grid-template-columns: 192px minmax(0, 1fr);
-  gap: var(--sp-3);
+  grid-template-columns: 192px 8px minmax(0, 1fr);
+  gap: 0;
   min-height: 0;
 }
 .cfg-tree {
@@ -6469,8 +6501,12 @@ a.workspace-chip:hover {
 }
 
 @media (max-width: 860px) {
-  .cfg-body {
+  .cfg-body,
+  .settings-panel .cfg-body {
     grid-template-columns: 1fr;
+  }
+  .cfg-body > .pane-resizer {
+    display: none;
   }
   .cfg-tree {
     display: flex;
@@ -6544,7 +6580,7 @@ a.workspace-chip:hover {
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: var(--pane-width, 280px) 8px minmax(0, 1fr);
 }
 
 /* ---- 左栏 ---- */
@@ -6783,8 +6819,8 @@ a.workspace-chip:hover {
 .wsp-detail,
 .wsp-empty,
 .wsp-offline {
-  max-width: 960px;
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
 }
 .wsp-detail-head {
   display: flex;
@@ -7537,6 +7573,9 @@ a.workspace-chip:hover {
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: 1fr;
   }
+  .wsp-body > .pane-resizer {
+    display: none;
+  }
   .wsp-rail {
     max-height: 42vh;
     border-right: none;
@@ -7685,7 +7724,7 @@ a.workspace-chip:hover {
 
 .settings-panel .cfg-body {
   flex: 1;
-  grid-template-columns: 184px minmax(0, 1fr);
+  grid-template-columns: var(--pane-width, 184px) 8px minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -11137,15 +11176,15 @@ a.workspace-chip:hover {
 
 /* ── 会话能力页：只读清单，折叠卡沿用原生 details ─────────────────── */
 .cap-page {
-  max-width: 1180px;
+  width: 100%;
 }
-/* 左简介 / 右详情：左栏固定窄、右栏吃掉余量；窄屏按 DOM 顺序堆叠。
+/* 左简介 / 右详情：左栏宽度由拖拽手柄决定（--pane-width），右栏吃掉余量；窄屏按 DOM 顺序堆叠。
    `minmax(0, …)` 与两栏的 `min-inline-size: 0` 让长工具名 / 说明在栏内截断或换行，
    而不是把栅格撑破（响应式表格指南：滚动容器自己负责 overflow）。 */
 .cap-split {
   display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-  gap: var(--sp-5);
+  grid-template-columns: var(--pane-width, 300px) 8px minmax(0, 1fr);
+  gap: 0;
   align-items: start;
   margin-bottom: var(--sp-6);
 }
@@ -11256,6 +11295,9 @@ a.workspace-chip:hover {
 @media (max-width: 1000px) {
   .cap-split {
     grid-template-columns: 1fr;
+  }
+  .cap-split > .pane-resizer {
+    display: none;
   }
 }
 .cap-stats {

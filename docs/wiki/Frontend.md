@@ -407,6 +407,10 @@ query + mutation，类型不用改。
   roving tabindex；`focusgroup` 目前只有 Chromium 支持。
 - **原生 `<dialog>`** 承担焦点陷阱、Esc、顶层与背景 inert；**原生 `[popover]`** 承担
   轻层、外点关闭与 top layer。两者都要能力检测，且检测在渲染前。
+- **分栏拖拽手柄用 `role="separator"` + `aria-valuenow`**：拖动改 `--pane-width`，键盘
+  ←/→ 每次 16px、Home/End 到边界、双击复位；宽度存 `localStorage`，窄屏改为堆叠并移除手柄。
+- **内容页满宽铺开**：工作台与独立页的 `.page` 不再有最大宽度上限；对话正文与输入框
+  保留 `--reading-max`，行宽上限是阅读测量而不是布局留白。
 - **图表的结论必须是文字**（`figcaption`），图表不能是唯一信息载体。
 - **破坏性确认的热键与默认焦点**落在安全一侧（取消 `autofocus`）。
 - **折叠 / 选中拆成两个按钮**：一件操作一个控件，避免「点标题到底做了什么」要靠猜。

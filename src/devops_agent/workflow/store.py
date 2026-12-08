@@ -168,4 +168,50 @@ class ApprovalStore:
             )
 
 
-__all__ = ["ApprovalStore", "WorkflowStore"]
+class DeployStore:
+    def __init__(self, db_path: Path | None = None) -> None:
+        self._db_path = db_path
+
+    def insert(self, record: dict[str, Any]) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.insert_deploy(conn, record)
+
+    def get(self, deploy_id: str) -> dict[str, Any] | None:
+        with _conn(self._db_path) as conn:
+            return repo.get_deploy(conn, deploy_id)
+
+    def list(self, run_id: str = "", env: str | None = None) -> list[dict[str, Any]]:
+        with _conn(self._db_path) as conn:
+            return repo.list_deploys(conn, run_id, env=env)
+
+    def last_commit(self, env: str) -> str:
+        with _conn(self._db_path) as conn:
+            return repo.last_deployed_commit(conn, env)
+
+    def finish(
+        self, deploy_id: str, *, status: str, reason: str, commit: str, ended_at: str
+    ) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.finish_deploy(
+                conn,
+                deploy_id,
+                status=status,
+                reason=reason,
+                commit=commit,
+                ended_at=ended_at,
+            )
+
+    def set_status(self, deploy_id: str, status: str) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.set_deploy_status(conn, deploy_id, status)
+
+    def attach_approval(self, deploy_id: str, approval_id: str) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.attach_deploy_approval(conn, deploy_id, approval_id)
+
+    def rollback(self, *, source: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.insert_rollback_deploy(conn, source=source, record=record)
+
+
+__all__ = ["ApprovalStore", "DeployStore", "WorkflowStore"]

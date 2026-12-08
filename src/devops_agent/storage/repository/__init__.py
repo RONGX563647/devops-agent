@@ -40,6 +40,16 @@ from .db import (
     init_db,
     logger,
 )
+from .deploys import (
+    attach_deploy_approval,
+    finish_deploy,
+    get_deploy,
+    insert_deploy,
+    insert_rollback_deploy,
+    last_deployed_commit,
+    list_deploys,
+    set_deploy_status,
+)
 from .inputs import add_input_stages, list_input_stages
 from .memory import (
     active_memory,
@@ -252,8 +262,16 @@ __all__ = [
     "get_worktree",
     "get_workspace_session",
     "init_db",
+    "attach_deploy_approval",
+    "finish_deploy",
+    "set_deploy_status",
+    "get_deploy",
     "insert_approval",
     "insert_artifact",
+    "insert_deploy",
+    "insert_rollback_deploy",
+    "last_deployed_commit",
+    "list_deploys",
     "insert_stage",
     "insert_task",
     "insert_workflow_run",

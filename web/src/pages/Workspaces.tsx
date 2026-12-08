@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { fetchWorkspaceControl, fetchWorkspaces } from '../api/client';
 import { toast } from '../components/Toast';
+import { usePaneResize } from '../components/usePaneResize';
 import type { WorkspaceStatus, WorkspaceSummary } from '../types';
 import { NewWorkspaceDialog, type SourceKind } from './workspaces/NewWorkspaceDialog';
 import { WorkspaceList } from './workspaces/WorkspaceList';
@@ -87,6 +88,19 @@ export function Workspaces() {
   const [creating, setCreating] = useState<SourceKind | null>(null);
   const [createSeq, setCreateSeq] = useState(0);
   const queryClient = useQueryClient();
+  const {
+    resizing: paneResizing,
+    containerRef: paneRef,
+    handleProps: paneHandleProps,
+    style: paneStyle,
+  } = usePaneResize({
+    storageKey: 'devops-agent:workspace-list-width',
+    label: '调整工作区列表宽度',
+    defaultWidth: 280,
+    minWidth: 220,
+    maxWidth: 480,
+    reserve: 480,
+  });
 
   const control = useQuery({
     queryKey: ['workspace-control'],
@@ -151,7 +165,7 @@ export function Workspaces() {
         </div>
       </header>
 
-      <div className="wsp-body">
+      <div className="wsp-body" ref={paneRef} style={paneStyle}>
         <WorkspaceList
           items={shown}
           activeId={activeId}
@@ -168,6 +182,11 @@ export function Workspaces() {
           counts={counts}
           quota={control.data ? { used: counts.active, max: control.data.max_workspaces } : null}
           onCreate={() => openCreate(localBlocked ? 'git' : 'local')}
+        />
+
+        <div
+          className={`pane-resizer${paneResizing ? ' is-dragging' : ''}`}
+          {...paneHandleProps}
         />
 
         <main className="wsp-main">

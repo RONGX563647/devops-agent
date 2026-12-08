@@ -6,6 +6,7 @@ import {
   fetchEffectiveCapabilities,
   fetchToolPreflight,
 } from '../api/capabilities';
+import { usePaneResize } from '../components/usePaneResize';
 import type { CapabilityItem, ToolPreflight, ToolReadiness } from '../types';
 import { AddCapability } from './capabilities/AddCapability';
 import {
@@ -212,6 +213,19 @@ export function CapabilityTab({ session }: { session: string | null }) {
     retry: 0,
   });
   const [selected, setSelected] = useState<Selection | null>(null);
+  const {
+    resizing: paneResizing,
+    containerRef: paneRef,
+    handleProps: paneHandleProps,
+    style: paneStyle,
+  } = usePaneResize({
+    storageKey: 'devops-agent:capability-list-width',
+    label: '调整能力列表宽度',
+    defaultWidth: 300,
+    minWidth: 220,
+    maxWidth: 720,
+    reserve: 420,
+  });
 
   const items = capabilities.data?.items ?? [];
   const skills = items.filter((item) => item.kind === 'skill');
@@ -284,7 +298,7 @@ export function CapabilityTab({ session }: { session: string | null }) {
     <div className="cap-page">
       <AddCapability session={session} />
 
-      <div className="cap-split">
+      <div className="cap-split" ref={paneRef} style={paneStyle}>
         <aside className="cap-list-pane" aria-label="能力简介">
           <section className="panel cap-summary">
             <h2>本轮装备</h2>
@@ -361,6 +375,11 @@ export function CapabilityTab({ session }: { session: string | null }) {
             </section>
           )}
         </aside>
+
+        <div
+          className={`pane-resizer${paneResizing ? ' is-dragging' : ''}`}
+          {...paneHandleProps}
+        />
 
         <section className="panel cap-detail-pane" aria-label={activeTitle}>
           <p className="sr-only" aria-live="polite">

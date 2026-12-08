@@ -189,7 +189,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_approvals_pending
 | 项 | 内容 |
 |---|---|
 | 模块 | `config/architecture.yaml` 增加 `workflow: {ring: 2, deps: [contract, config, ports, storage]}` |
-| 表归属 | `tables.workflow: [workflow_tasks, workflow_runs, workflow_stages, workflow_artifacts, workflow_approvals]` |
+| 表归属 | `tables.workflow: [workflow_tasks, workflow_runs, workflow_stages, workflow_artifacts, workflow_approvals, workflow_deploys]` |
 | 为什么必须登记 | `scripts/arch_metrics.py:359-369` 的 `table_write_violations` 从 `storage/repository/*.py` 解析「仓储函数 → 表」，再按 `config/architecture.yaml` 的 `tables` 反查归属；未登记的表写不会得到归属，登记错则跨模块写直接失败 |
 | 写入约束 | `WorkflowService` 是唯一写方；`conversation/runtime/workflow_runner.py` 只能调 service，不能直接 `repo.*` 写表，否则 source=`conversation`、owner=`workflow`，CI 判越权 |
 | 读取约束 | 其他模块只经 `WorkflowService` 查询；跨模块读表不触发写门禁，但仍不得绕过 service 的字段校验 |
@@ -330,7 +330,7 @@ Agent 名是 `TeamMember` 的唯一键，也是 `TeamAssign.member` 的枚举值
 
 ### PR 7：`feat/deploy-order`
 
-- 文件：`workflow/deploy.py`（新增）；`workflow/adapters/http.py`（部署单端点）；`storage/repository/workflow.py`（部署单读写）；`workspace/git.py`（记录回滚点所需的提交 / diff）；`tests/unit/test_deploy_order.py`
+- 文件：`workflow/deploy.py`（新增）；`workflow/adapters/http.py`（部署单端点）；`storage/repository/deploys.py`（部署单读写）；`workspace/git.py`（`detect()` / `diff()` 提供回滚点所需的提交 / diff）；`tests/unit/test_deploy_order.py`
 - 验收：部署单含 `commit / image / env / rollback_point`；`prod` 必须 `deploy_gate` 批准；回滚点可从部署单直接取出；失败部署不覆盖上一个成功回滚点。
 
 ### PR 8：`feat/health-loop`

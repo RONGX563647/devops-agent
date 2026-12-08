@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from devops_agent.app.container import AppState
+from devops_agent.config import env_str
 from devops_agent.conversation.application.workflow_launch import (
     RunOutcome,
     RunSeed,
@@ -14,14 +15,19 @@ from devops_agent.conversation.runtime.assembly import build_agentscope_runtime
 from devops_agent.conversation.runtime.supervisor import PipelineSpec
 from devops_agent.conversation.runtime.workflow_runner import WorkflowExecutor
 from devops_agent.workflow import WorkflowError, WorkflowService, gate_for_stage
+from devops_agent.workflow.health import HealthService
 from devops_agent.workflow.states import (
     TERMINAL_STAGE_STATUSES,
+    DeployStatus,
     RunStatus,
     StageStatus,
     stage_transition_allowed,
 )
 
 logger = logging.getLogger(__name__)
+
+DEPLOY_BASE_URL_ENV = "DEVOPS_AGENT_DEPLOY_BASE_URL"
+_VERIFIABLE = frozenset({DeployStatus.DEPLOYING, DeployStatus.APPROVED})
 
 _TERMINAL_RUNS = frozenset(
     {RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
@@ -130,10 +136,52 @@ def _runtime_builder(state: AppState) -> Callable[[PipelineSpec, str], Any]:
     return build
 
 
+class WorkflowHealthLoop:
+    def __init__(
+        self,
+        service: WorkflowService,
+        *,
+        base_url: str = "",
+        transport: Any = None,
+    ) -> None:
+        self._service = service
+        self._base_url = base_url
+        self._transport = transport
+
+    def verify(self, run_id: str) -> None:
+        base_url = self._base_url or env_str(DEPLOY_BASE_URL_ENV)
+        if not base_url:
+            logger.info("未配置 %s，跳过运行 %s 的部署探活", DEPLOY_BASE_URL_ENV, run_id)
+            return
+        service = HealthService(self._service, transport=self._transport)
+        for deploy in self._service.deploys().list(run_id):
+            if deploy.status not in _VERIFIABLE:
+                continue
+            check = service.check(deploy.id, base_url=base_url)
+            logger.info(
+                "运行 %s 部署 %s 探活 %s：%s",
+                run_id,
+                deploy.id,
+                check.state.value,
+                check.suggestion or "通过",
+            )
+
+
 def build_workflow_launcher(service: WorkflowService, state: AppState) -> WorkflowLauncher:
     journal = WorkflowJournal(service)
-    executor = WorkflowExecutor(journal, _runtime_builder(state), gates=journal)
+    executor = WorkflowExecutor(
+        journal,
+        _runtime_builder(state),
+        gates=journal,
+        health=WorkflowHealthLoop(service),
+    )
     return WorkflowLauncher(executor)
 
 
-__all__ = ["WorkflowJournal", "build_workflow_launcher", "reaper_notice"]
+__all__ = [
+    "DEPLOY_BASE_URL_ENV",
+    "WorkflowHealthLoop",
+    "WorkflowJournal",
+    "build_workflow_launcher",
+    "reaper_notice",
+]

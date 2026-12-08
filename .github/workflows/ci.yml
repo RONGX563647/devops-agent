@@ -5,31 +5,94 @@ on:
     branches: [main]
   pull_request:
 
-# 本 workflow 只读代码：显式收窄默认继承的 GITHUB_TOKEN 权限，
-# 避免第三方 action / 构建脚本拿到可写 token。
 permissions:
   contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # 静态门禁：ruff / 分层契约 / 棘轮 / 复杂度。
-  # 单独一个 job 是因为它需要 web/node_modules（复杂度门禁调 ESLint 探前端认知复杂度），
-  # 而其余 job 不需要装前端依赖。
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      deps: ${{ steps.filter.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: classify changes
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - 'src/**'
+              - 'tests/**'
+              - 'scripts/**'
+              - 'web/**'
+              - 'eval/**'
+              - 'config/**'
+              - 'skills/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.importlinter'
+              - '.gitattributes'
+              - '.github/workflows/**'
+            frontend:
+              - 'web/**'
+            deps:
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'web/package.json'
+              - 'web/package-lock.json'
+              - 'config/dependency-baseline.json'
+
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: setup uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+          enable-cache: true
+          activate-environment: true
+          cache-dependency-glob: uv.lock
+      - name: lockfile freshness
+        run: uv lock --check
+      - name: install
+        run: uv sync --frozen
+      - name: gate plan consistency
+        run: python scripts/check_gate_plan.py
+      - name: line endings
+        run: python scripts/check_line_endings.py
+      - name: secret scan
+        run: python scripts/check_secrets.py
+
   lint:
+    needs: changes
+    if: "!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-        # 取完整历史：PR 级复杂度门禁要靠 merge-base 找出「本次改动触及的函数」。
-        # 浅克隆拿不到 merge-base，diff 判定会静默退化成「只看全局最大值」。
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - name: setup uv
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.11"
-          # pip 缓存：editable 安装要解析整棵依赖树，每次重装是纯浪费。
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev]"
+          enable-cache: true
+          activate-environment: true
+          cache-dependency-glob: uv.lock
+      - name: install
+        run: uv sync --frozen --extra dev
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -37,11 +100,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: install frontend deps
         working-directory: web
-        run: npm ci
-      - name: gate plan consistency
-        run: python scripts/check_gate_plan.py
-      - name: line endings
-        run: python scripts/check_line_endings.py
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: lint
         run: ruff check .
       - name: format
@@ -73,54 +132,61 @@ jobs:
       - name: complexity gate (PR diff)
         if: github.event_name == 'pull_request'
         run: python scripts/check_complexity.py --base "origin/${{ github.base_ref }}"
-      - name: secret scan
-        run: python scripts/check_secrets.py
 
-  # 类型检查单独成 job：mypy 独占 CPU，与其它门禁并行时墙钟由最慢的那个决定。
   types:
+    needs: changes
+    if: "!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - name: setup uv
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev]"
+          enable-cache: true
+          activate-environment: true
+          cache-dependency-glob: uv.lock
+      - name: install
+        run: uv sync --frozen --extra dev
       - name: type check
         run: mypy src
 
-  # 全量测试 + 覆盖率：仓库里最慢的一步（本地约 2.5 分钟），必须独占一个 job。
   test:
+    needs: changes
+    if: "!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false')"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - name: setup uv
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev,openjudge]"
+          enable-cache: true
+          activate-environment: true
+          cache-dependency-glob: uv.lock
+      - name: install
+        run: uv sync --frozen --extra dev --extra openjudge
       - name: quality gates (config/gates.yaml)
-        # 只跑覆盖率与死代码：圈复杂度由 lint job 的 check_complexity.py 负责，
-        # 两处各跑一次 radon 是纯重复。
         run: python scripts/check_gates.py --only coverage --only dead_code
 
-  # 评测侧门禁：题库结构、离线 D 赛道真跑、确定性记忆评测、提示词契约。
-  # 需要 openjudge 依赖，与其它 job 的依赖集不同，所以单独装。
   eval:
+    needs: changes
+    if: "!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - name: setup uv
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev,openjudge]"
+          enable-cache: true
+          activate-environment: true
+          cache-dependency-glob: uv.lock
+      - name: install
+        run: uv sync --frozen --extra dev --extra openjudge
       - name: openjudge suite validate
         run: python -m devops_agent.evaluation validate --strict
       - name: openjudge D-track smoke
@@ -136,57 +202,33 @@ jobs:
       - name: prompt contract lint
         run: python -m devops_agent.devtools.prompt_lint --known-issues eval/lint-baseline.json
 
-  # 汇总 job：分支保护要求的必需检查名是 `quality`，四个子 job 并行跑完后在这里汇合。
-  # 子 job 的日志各自可查；这里只保证「有一个红了，quality 就红」。
-  quality:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    needs: [lint, types, test, eval]
-    if: always()
-    steps:
-      - name: 汇总子门禁
-        env:
-          LINT: ${{ needs.lint.result }}
-          TYPES: ${{ needs.types.result }}
-          TEST: ${{ needs.test.result }}
-          EVAL: ${{ needs.eval.result }}
-        run: |
-          # 汇总子门禁：这里没有独立检查，只把子 job 的结论合并成一个结论。
-          failed=0
-          for job in LINT TYPES TEST EVAL; do
-            result="${!job}"
-            echo "  $job: $result"
-            [ "$result" = "success" ] || failed=1
-          done
-          exit $failed
-
   dependencies:
+    needs: changes
+    if: "!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.deps != 'false')"
     runs-on: ubuntu-latest
-    # 依赖漏洞扫描要联网查公告库，且 pip-audit 解析依赖树要 40 秒 —— 单独一个 job，
-    # 不拖慢 quality（后者是每个 PR 的必经之路）。
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - name: setup uv
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
       - name: install scanners
-        # pip-audit 只在扫描时用，不进项目的 [dev] 依赖：它会把 pip/setuptools
-        # 自身的漏洞也算进来，必须用 `pip-audit .` 只扫项目声明的依赖。
         run: |
-          pip install pip-audit
-          npm ci --prefix web
+          uv venv .audit-venv
+          uv pip install --python .audit-venv/bin/python pip-audit
       - name: dependency scan
-        # 基线里的已知漏洞放行，新增漏洞阻断。npmmirror 不实现 audit API，
-        # 所以脚本显式指向 registry.npmjs.org。
-        run: python scripts/check_dependencies.py
+        run: .audit-venv/bin/python scripts/check_dependencies.py
 
   frontend:
+    needs: changes
+    if: "!cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend != 'false')"
     runs-on: ubuntu-latest
-    # npm ci + lint/typecheck/coverage/build；只在 npm 镜像慢时才会接近上限。
     timeout-minutes: 20
     defaults:
       run:
@@ -199,7 +241,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: install
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: web lint
         run: npm run lint
       - name: web typecheck
@@ -208,3 +250,42 @@ jobs:
         run: npm run test:coverage
       - name: web build
         run: npm run build
+
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [changes, policy, lint, types, test, eval, dependencies, frontend]
+    if: always()
+    steps:
+      - name: 汇总子门禁
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          POLICY: ${{ needs.policy.result }}
+          LINT: ${{ needs.lint.result }}
+          TYPES: ${{ needs.types.result }}
+          TEST: ${{ needs.test.result }}
+          EVAL: ${{ needs.eval.result }}
+          DEPENDENCIES: ${{ needs.dependencies.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+        run: |
+          failed=0
+          required() {
+            echo "$1: $2"
+            [ "$2" = "success" ] || failed=1
+          }
+          optional() {
+            echo "$1: $2"
+            case "$2" in
+              success|skipped) ;;
+              *) failed=1 ;;
+            esac
+          }
+          required CHANGES "$CHANGES"
+          required POLICY "$POLICY"
+          optional LINT "$LINT"
+          optional TYPES "$TYPES"
+          optional TEST "$TEST"
+          optional EVAL "$EVAL"
+          optional DEPENDENCIES "$DEPENDENCIES"
+          optional FRONTEND "$FRONTEND"
+          exit $failed

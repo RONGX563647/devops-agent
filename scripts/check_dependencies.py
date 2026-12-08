@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "config" / "dependency-baseline.json"
 NPM_REGISTRY = "https://registry.npmjs.org"
+AUDITED_EXTRAS = ("dev", "openjudge")
 
 Finding = tuple[str, str]
 
@@ -42,13 +45,57 @@ def _json_payload(stdout: str) -> dict[str, object]:
     return payload
 
 
-def scan_python(root: Path) -> list[Finding]:
-    code, stdout, stderr = _run(
-        [sys.executable, "-m", "pip_audit", "--progress-spinner", "off", "--format", "json", "."],
-        root,
+def _export_requirements(root: Path) -> Path:
+    handle = tempfile.NamedTemporaryFile(
+        "w", suffix="-requirements.txt", delete=False, encoding="utf-8"
     )
+    handle.close()
+    target = Path(handle.name)
+    argv = [
+        "uv",
+        "export",
+        "--frozen",
+        "--no-emit-project",
+        "--no-hashes",
+        "--format",
+        "requirements-txt",
+        "-o",
+        str(target),
+    ]
+    for extra in AUDITED_EXTRAS:
+        argv.extend(["--extra", extra])
+    code, stdout, stderr = _run(argv, root)
+    if code != 0 or not target.exists():
+        target.unlink(missing_ok=True)
+        raise DependencyScanError(
+            f"uv export 失败（需要 uv 在 PATH 上）：{stderr.strip()[:300] or stdout.strip()[:300]}"
+        )
+    return target
+
+
+def scan_python(root: Path) -> list[Finding]:
+    requirements = _export_requirements(root)
+    try:
+        code, stdout, stderr = _run(
+            [
+                sys.executable,
+                "-m",
+                "pip_audit",
+                "--progress-spinner",
+                "off",
+                "--format",
+                "json",
+                "--no-deps",
+                "--disable-pip",
+                "-r",
+                str(requirements),
+            ],
+            root,
+        )
+    finally:
+        requirements.unlink(missing_ok=True)
     if "No module named pip_audit" in stderr:
-        raise DependencyScanError("没装 pip-audit：pip install pip-audit")
+        raise DependencyScanError("没装 pip-audit：uv pip install pip-audit")
     if not stdout.strip():
         if code != 0 and stderr.strip():
             raise DependencyScanError(f"pip-audit 执行失败：{stderr.strip()[:200]}")
@@ -66,10 +113,13 @@ def scan_npm(root: Path) -> list[Finding]:
     web = root / "web"
     if not (web / "package-lock.json").exists():
         return []
-    code, stdout, stderr = _run(["npm", "audit", f"--registry={NPM_REGISTRY}", "--json"], web)
+    npm = shutil.which("npm")
+    if npm is None:
+        raise DependencyScanError("npm 不在 PATH 上：前端依赖无法扫描")
+    code, stdout, stderr = _run([npm, "audit", f"--registry={NPM_REGISTRY}", "--json"], web)
     if not stdout.strip():
         raise DependencyScanError(
-            f"npm audit 没有输出（退出码 {code}）：{stderr.strip()[:300] or '可能是 npm 不在 PATH'}"
+            f"npm audit 没有输出（退出码 {code}）：{stderr.strip()[:300] or 'npm audit 拒绝执行'}"
         )
     payload = _json_payload(stdout)
     findings: list[Finding] = []

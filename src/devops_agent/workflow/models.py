@@ -10,6 +10,7 @@ from devops_agent.workflow.states import (
     ArtifactKind,
     DeployEnv,
     DeployStatus,
+    HealthState,
     RunStatus,
     StageStatus,
     TaskStatus,
@@ -200,6 +201,9 @@ class DeployRecord:
     rollback_of: str
     approval_id: str
     reason: str
+    health_path: str
+    health_state: HealthState
+    health_checked_at: str | None
     created_at: str
     ended_at: str | None
 
@@ -216,6 +220,9 @@ class DeployRecord:
             rollback_of=str(row["rollback_of"]),
             approval_id=str(row["approval_id"]),
             reason=str(row["reason"]),
+            health_path=str(row.get("health_path") or ""),
+            health_state=HealthState(str(row.get("health_state") or HealthState.UNKNOWN)),
+            health_checked_at=row.get("health_checked_at"),
             created_at=str(row["created_at"]),
             ended_at=None if row["ended_at"] is None else str(row["ended_at"]),
         )
@@ -283,3 +290,22 @@ class ServiceRecord:
         data["ports"] = list(self.ports)
         data["depends_on"] = list(self.depends_on)
         return data
+
+
+@dataclass(frozen=True, slots=True)
+class HealthProbe:
+    healthy: bool
+    status_code: int
+    latency_ms: int
+    url: str
+    detail: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def evidence(self) -> str:
+        verdict = "passing" if self.healthy else "failing"
+        return (
+            f"health {verdict} · {self.url} · HTTP {self.status_code} · "
+            f"{self.latency_ms}ms · {self.detail}"
+        )

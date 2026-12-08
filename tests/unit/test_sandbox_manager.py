@@ -9,7 +9,10 @@ from agentscope.tool import LocalBackend
 from agentscope.workspace import DockerWorkspace, LocalWorkspace, OpenSandboxWorkspace
 
 from devops_agent.config import SandboxPolicy
-from devops_agent.execution import manager as manager_mod
+from devops_agent.execution import creation as creation_mod
+from devops_agent.execution import failures as failures_mod
+from devops_agent.execution import probes as probes_mod
+from devops_agent.execution import status as status_mod
 from devops_agent.execution.boundary import (
     build_opensandbox_workspace,
     opensandbox_workspace_id,
@@ -292,16 +295,16 @@ def test_status_reports_effective_mode(tmp_path: Path) -> None:
 
 
 def test_docker_available_without_cli(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(manager_mod.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(probes_mod.shutil, "which", lambda _name: None)
     ok, reason = docker_available()
     assert ok is False
     assert reason.startswith("docker_unavailable")
 
 
 def test_docker_available_reports_daemon_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(manager_mod.shutil, "which", lambda _name: "/usr/bin/docker")
+    monkeypatch.setattr(probes_mod.shutil, "which", lambda _name: "/usr/bin/docker")
     monkeypatch.setattr(
-        manager_mod.subprocess,
+        probes_mod.subprocess,
         "run",
         lambda *a, **k: SimpleNamespace(returncode=1, stderr="Cannot connect", stdout=""),
     )
@@ -311,9 +314,9 @@ def test_docker_available_reports_daemon_error(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_docker_available_ok(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(manager_mod.shutil, "which", lambda _name: "/usr/bin/docker")
+    monkeypatch.setattr(probes_mod.shutil, "which", lambda _name: "/usr/bin/docker")
     monkeypatch.setattr(
-        manager_mod.subprocess,
+        probes_mod.subprocess,
         "run",
         lambda *a, **k: SimpleNamespace(returncode=0, stderr="", stdout=""),
     )
@@ -321,21 +324,21 @@ def test_docker_available_ok(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_opensandbox_available_reports_missing_package(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(manager_mod.importlib.util, "find_spec", lambda _name: None)
+    monkeypatch.setattr(probes_mod.importlib.util, "find_spec", lambda _name: None)
     ok, reason = opensandbox_available(SandboxPolicy(mode="opensandbox"))
     assert ok is False
     assert "sandbox_package_missing" in reason
 
 
 def test_opensandbox_available_requires_domain(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(manager_mod.importlib.util, "find_spec", lambda _name: object())
+    monkeypatch.setattr(probes_mod.importlib.util, "find_spec", lambda _name: object())
     ok, reason = opensandbox_available(SandboxPolicy(mode="opensandbox"))
     assert ok is False
     assert "sandbox_endpoint_missing" in reason
 
 
 def test_opensandbox_available_ok(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(manager_mod.importlib.util, "find_spec", lambda _name: object())
+    monkeypatch.setattr(probes_mod.importlib.util, "find_spec", lambda _name: object())
     policy = SandboxPolicy(mode="opensandbox", opensandbox={"domain": "osb.example.com"})
     assert opensandbox_available(policy) == (True, "")
 
@@ -421,7 +424,7 @@ def test_opensandbox_unreachable_server_classified(tmp_path: Path) -> None:
     with pytest.raises(SandboxUnavailable) as info:
         _run(sandbox.ensure(tmp_path))
     assert info.value.code == "sandbox_endpoint_unreachable"
-    hint, retryable = manager_mod._FAILURE_HINTS["sandbox_endpoint_unreachable"]
+    hint, retryable = failures_mod.hint_for("sandbox_endpoint_unreachable")
     assert "服务端" in hint
     assert retryable is True
 
@@ -453,7 +456,7 @@ def test_opensandbox_port_taken_by_another_service_classified(tmp_path: Path) ->
     with pytest.raises(SandboxUnavailable) as info:
         _run(sandbox.ensure(tmp_path))
     assert info.value.code == "sandbox_endpoint_conflict"
-    hint, retryable = manager_mod._FAILURE_HINTS["sandbox_endpoint_conflict"]
+    hint, retryable = failures_mod.hint_for("sandbox_endpoint_conflict")
     assert "占用" in hint
     assert retryable is True
 
@@ -473,16 +476,15 @@ def test_opensandbox_bootstrap_failure_falls_back(tmp_path: Path) -> None:
 
 def test_opensandbox_image_participates_in_cache_key(tmp_path: Path) -> None:
     policy = SandboxPolicy(mode="opensandbox", opensandbox={"image": "img:a"})
-    sandbox = SandboxManager(policy, workspace_factory=_Factory())
-    assert sandbox._key("opensandbox", tmp_path)[2] == "img:a"
-    assert sandbox._key("local", tmp_path)[2] == ""
+    assert creation_mod.cache_key(policy, "opensandbox", tmp_path)[2] == "img:a"
+    assert creation_mod.cache_key(policy, "local", tmp_path)[2] == ""
 
 
 def test_bootstrap_skipped_uses_init_threshold() -> None:
-    assert SandboxManager._bootstrap_skipped("opensandbox", 1200) is True
-    assert SandboxManager._bootstrap_skipped("opensandbox", 35_000) is False
-    assert SandboxManager._bootstrap_skipped("opensandbox", 0) is None
-    assert SandboxManager._bootstrap_skipped("docker", 1200) is None
+    assert status_mod.StatusReporter._bootstrap_skipped("opensandbox", 1200) is True
+    assert status_mod.StatusReporter._bootstrap_skipped("opensandbox", 35_000) is False
+    assert status_mod.StatusReporter._bootstrap_skipped("opensandbox", 0) is None
+    assert status_mod.StatusReporter._bootstrap_skipped("docker", 1200) is None
 
 
 def test_status_reports_opensandbox_fields(tmp_path: Path) -> None:
@@ -518,7 +520,7 @@ def test_default_factory_builds_opensandbox(
             "resource": {"cpu": "1"},
         },
     )
-    workspace = manager_mod._default_factory("opensandbox", tmp_path, policy)
+    workspace = creation_mod.default_factory("opensandbox", tmp_path, policy)
 
     assert isinstance(workspace, OpenSandboxWorkspace)
     assert workspace.workspace_id == opensandbox_workspace_id(str(tmp_path))

@@ -48,6 +48,7 @@ from .deploys import (
     insert_rollback_deploy,
     last_deployed_commit,
     list_deploys,
+    set_deploy_health,
     set_deploy_status,
 )
 from .inputs import add_input_stages, list_input_stages
@@ -285,6 +286,7 @@ __all__ = [
     "attach_deploy_approval",
     "finish_deploy",
     "set_deploy_status",
+    "set_deploy_health",
     "get_deploy",
     "insert_approval",
     "insert_artifact",

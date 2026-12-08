@@ -25,12 +25,6 @@
       "sloc": 205,
       "volume": 1180
     },
-    "src/devops_agent/execution/manager.py": {
-      "complexity": 159,
-      "mi": 0.0,
-      "sloc": 430,
-      "volume": 2036
-    },
     "src/devops_agent/memory/observer.py": {
       "complexity": 73,
       "mi": 19.05,
@@ -82,11 +76,6 @@
   },
   "max_methods_per_class": 20,
   "method_limit_exempt": [
-    {
-      "class": "SandboxManager",
-      "file": "src/devops_agent/execution/manager.py",
-      "methods": 41
-    },
     {
       "class": "RunRecorder",
       "file": "src/devops_agent/telemetry/adapters/sqlite/recorder/recorder.py",

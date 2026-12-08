@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from devops_agent.workflow.approvals import ApprovalService
 from devops_agent.workflow.deploy import DeployService
+from devops_agent.workflow.health import HealthService
 from devops_agent.workflow.models import WorkflowError
 from devops_agent.workflow.project import ProjectService
 from devops_agent.workflow.service import WorkflowService
@@ -75,6 +76,7 @@ class _DeployBody(BaseModel):
     commit: str = ""
     image: str = ""
     reason: str = ""
+    health_path: str = ""
 
 
 class _DeployFailBody(BaseModel):
@@ -83,6 +85,12 @@ class _DeployFailBody(BaseModel):
 
 class _RollbackBody(BaseModel):
     reason: str = ""
+
+
+class _HealthBody(BaseModel):
+    base_url: str = ""
+    path: str = ""
+    timeout_s: float = Field(default=3.0, gt=0, le=60)
 
 
 def _service() -> WorkflowService:
@@ -246,7 +254,12 @@ def _create_deploy(body: _DeployBody) -> dict[str, Any]:
     """建部署单；prod 会同时生成 pending 的 deploy_gate 审批。"""
     try:
         deploy = _deploys().order(
-            body.run_id, body.env, commit=body.commit, image=body.image, reason=body.reason
+            body.run_id,
+            body.env,
+            commit=body.commit,
+            image=body.image,
+            reason=body.reason,
+            health_path=body.health_path,
         )
     except WorkflowError as exc:
         raise _fail(exc) from None
@@ -367,3 +380,16 @@ def _delete_service(service_id: str) -> None:
         _projects().remove_service(service_id)
     except WorkflowError as exc:
         raise _fail(exc) from None
+
+
+@router.post("/deploys/{deploy_id}/health")
+def _probe_deploy(deploy_id: str, body: _HealthBody, request: Request) -> dict[str, Any]:
+    """按探活路径检查已部署服务；结果写 evidence 产物，失败时产出诊断与回滚建议。"""
+    transport = getattr(request.app.state, "workflow_health_transport", None)
+    try:
+        check = HealthService(_service(), transport=transport).check(
+            deploy_id, base_url=body.base_url, path=body.path, timeout_s=body.timeout_s
+        )
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return check.to_dict()

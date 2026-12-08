@@ -209,6 +209,14 @@ class DeployStore:
         with _conn(self._db_path) as conn:
             return repo.attach_deploy_approval(conn, deploy_id, approval_id)
 
+    def set_health(
+        self, deploy_id: str, *, state: str, path: str, checked_at: str
+    ) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.set_deploy_health(
+                conn, deploy_id, state=state, path=path, checked_at=checked_at
+            )
+
     def rollback(self, *, source: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
         with _conn(self._db_path) as conn:
             return repo.insert_rollback_deploy(conn, source=source, record=record)

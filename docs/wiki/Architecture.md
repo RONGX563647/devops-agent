@@ -283,9 +283,12 @@ toolkit 里的是同一个。
 
 ### execution/ 与 workspace/
 
-`execution/manager.py` 是执行面选择器（`Mode = Literal["local","docker","opensandbox"]`
-+ `auto` 策略），`execution/boundary.py` 只有工厂：`build_local_workspace` /
-`build_docker_workspace` / `build_opensandbox_workspace`；`execution/target.py` 做
+`execution/manager.py` 是执行面门面（`Mode = Literal["local","docker","opensandbox"]`），
+实际职责拆在 5 个协作者：`resolver.py`（模式解析 + 负缓存 + 必选兜底）、`creation.py`
+（工作区工厂与失败分类）、`pool.py`（按 host/bind_key 的实例缓存与回收）、`status.py`
+（`/health` 状态组装）、`failures.py`（错误码与提示）。`execution/boundary.py` 只有工厂：
+`build_local_workspace` / `build_docker_workspace` / `build_opensandbox_workspace`；
+`execution/probes.py` 探测 docker CLI / opensandbox 包，`execution/target.py` 做
 框架工作区类型识别，`execution/subprocess_compat.py` 补 Windows 事件循环的子进程
 兼容层。三种模式都**已接线**，`/ready` 如实报告初始化与失败码。
 
@@ -328,7 +331,7 @@ patch 回灌（`sandbox_runtime.py` 是其中最大的一块）、会话绑定�
 
 | 现象 | 位置 | 影响 |
 |---|---|---|
-| 单文件偏大 | `workspace/adapters/sandbox_runtime.py` 907、`execution/manager.py` 732、`storage/repository/workspaces.py` 645、`storage/repository/db.py` 604、`telemetry/adapters/http.py` 511 | 都在软线 800 以下或刚过软线；超过 1200 硬线才失败，且须在 `config/size-baseline.json` 登记 |
+| 单文件偏大 | `workspace/adapters/sandbox_runtime.py` 907、`storage/repository/workspaces.py` 645、`storage/repository/db.py` 604、`telemetry/adapters/http.py` 511 | 都在软线 800 以下或刚过软线；超过 1200 硬线才失败，且须在 `config/size-baseline.json` 登记。`execution/manager.py` 已由 SPEC-0029 Phase D2 从 732 行拆到 151 行（门面 + 5 个协作者） |
 | 只装配未接线 | `memory/ledger.py`；`supervisor.py` 的编队能力（HTTP 入口不传 `pipeline`，`workflow_runs` 无执行器） | 架构图上有、运行链路上没有，容易误判能力 |
 | 模块依赖超目标 | 实测 `max_module_deps: 13`（目标 8） | `config/arch-baseline.json` 棘轮只允许下降 |
 | 碎片文件超目标 | 实测 28 个（目标 25） | 同上；`__main__.py` 不计入（SPEC-0028） |

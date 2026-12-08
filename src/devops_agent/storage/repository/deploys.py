@@ -10,8 +10,9 @@ def insert_deploy(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[str,
     conn.execute(
         """INSERT INTO workflow_deploys
            (id, run_id, env, status, commit_sha, image, rollback_point,
-            rollback_of, approval_id, reason, created_at, ended_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            rollback_of, approval_id, reason, health_path, health_state,
+            created_at, ended_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             record["id"],
             record["run_id"],
@@ -23,6 +24,8 @@ def insert_deploy(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[str,
             record["rollback_of"],
             record["approval_id"],
             record["reason"],
+            record.get("health_path", ""),
+            record.get("health_state", "unknown"),
             record["created_at"],
             record["ended_at"],
         ),
@@ -122,3 +125,22 @@ def insert_rollback_deploy(
     if closed.rowcount == 0:
         raise ValueError("workflow_deploy_not_rollbackable")
     return insert_deploy(conn, record)
+
+
+def set_deploy_health(
+    conn: sqlite3.Connection,
+    deploy_id: str,
+    *,
+    state: str,
+    path: str,
+    checked_at: str,
+) -> dict[str, Any]:
+    cursor = conn.execute(
+        """UPDATE workflow_deploys
+           SET health_state = ?, health_path = ?, health_checked_at = ?
+           WHERE id = ?""",
+        (state, path, checked_at, deploy_id),
+    )
+    if cursor.rowcount == 0:
+        raise ValueError("workflow_deploy_not_found")
+    return get_deploy(conn, deploy_id) or {}

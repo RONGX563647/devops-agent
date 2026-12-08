@@ -68,6 +68,13 @@ class DeployStatus(StrEnum):
     ROLLED_BACK = "rolled_back"
 
 
+class HealthState(StrEnum):
+    UNKNOWN = "unknown"
+    PASSING = "passing"
+    FAILING = "failing"
+    SKIPPED = "skipped"
+
+
 _TASK_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
     TaskStatus.TODO: frozenset({TaskStatus.DOING, TaskStatus.BLOCKED}),
     TaskStatus.DOING: frozenset({TaskStatus.REVIEW, TaskStatus.BLOCKED}),

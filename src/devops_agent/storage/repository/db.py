@@ -466,6 +466,16 @@ _WORKFLOW_APPROVALS_COLUMNS = (
 
 _WORKFLOW_APPROVALS_EXTRAS: tuple[tuple[str, str], ...] = (("expires_at", "TEXT"),)
 
+_WORKFLOW_DEPLOY_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("health_path", "TEXT NOT NULL DEFAULT ''"),
+    (
+        "health_state",
+        "TEXT NOT NULL DEFAULT 'unknown'"
+        " CHECK (health_state IN ('unknown','passing','failing','skipped'))",
+    ),
+    ("health_checked_at", "TEXT"),
+)
+
 
 _WORKFLOW_SQL = f"""
 CREATE TABLE IF NOT EXISTS workflow_tasks (
@@ -531,6 +541,10 @@ CREATE TABLE IF NOT EXISTS workflow_deploys (
     rollback_of    TEXT NOT NULL DEFAULT '',
     approval_id    TEXT NOT NULL DEFAULT '',
     reason         TEXT NOT NULL DEFAULT '',
+    health_path    TEXT NOT NULL DEFAULT '',
+    health_state   TEXT NOT NULL DEFAULT 'unknown'
+                   CHECK (health_state IN ('unknown','passing','failing','skipped')),
+    health_checked_at TEXT,
     created_at     TEXT NOT NULL,
     ended_at       TEXT
 );
@@ -670,6 +684,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     _ensure_workflow_stage_status(conn)
     _ensure_workflow_approval_state(conn)
     _ensure_columns(conn, "workflow_approvals", _WORKFLOW_APPROVALS_EXTRAS)
+    _ensure_columns(conn, "workflow_deploys", _WORKFLOW_DEPLOY_COLUMNS)
 
     _ensure_columns(conn, "long_term_memories", _LONG_TERM_COLUMNS)
 

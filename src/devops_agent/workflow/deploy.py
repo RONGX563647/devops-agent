@@ -6,11 +6,18 @@ from uuid import uuid4
 
 from devops_agent.workflow.approvals import approval_deadline
 from devops_agent.workflow.models import DeployRecord, WorkflowError
-from devops_agent.workflow.states import ApprovalGate, ApprovalState, DeployEnv, DeployStatus
+from devops_agent.workflow.states import (
+    ApprovalGate,
+    ApprovalState,
+    DeployEnv,
+    DeployStatus,
+    HealthState,
+)
 from devops_agent.workflow.store import ApprovalStore, DeployStore, WorkflowStore
 
 _GATED_ENVS = frozenset({DeployEnv.PROD})
 _DEFAULT_DEPLOY_TTL_S = 3600
+_DEFAULT_HEALTH_PATH = "/health"
 
 
 def _now() -> str:
@@ -50,6 +57,7 @@ class DeployService:
         commit: str = "",
         image: str = "",
         reason: str = "",
+        health_path: str = "",
         ttl_seconds: int = _DEFAULT_DEPLOY_TTL_S,
     ) -> DeployRecord:
         if self._runs.get_run(run_id) is None:
@@ -72,6 +80,8 @@ class DeployService:
             "rollback_of": "",
             "approval_id": approval_id,
             "reason": reason,
+            "health_path": _text(health_path) or _DEFAULT_HEALTH_PATH,
+            "health_state": HealthState.UNKNOWN.value,
             "created_at": created_at,
             "ended_at": None,
         }
@@ -132,6 +142,8 @@ class DeployService:
             "rollback_of": source.id,
             "approval_id": "",
             "reason": reason or f"rollback of {source.id}",
+            "health_path": source.health_path,
+            "health_state": HealthState.UNKNOWN.value,
             "created_at": ended_at,
             "ended_at": ended_at,
         }
@@ -153,6 +165,12 @@ class DeployService:
 
     def rollback_point(self, deploy_id: str) -> str:
         return self.get(deploy_id).rollback_point
+
+    def record_health(
+        self, deploy_id: str, *, state: str, path: str, checked_at: str
+    ) -> DeployRecord:
+        row = self._store.set_health(deploy_id, state=state, path=path, checked_at=checked_at)
+        return DeployRecord.from_row(row)
 
     def _approved(self, deploy: DeployRecord) -> bool:
         if not deploy.approval_id:

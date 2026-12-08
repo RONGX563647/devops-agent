@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { fetchConfigIndex } from '../../api/client';
+import { usePaneResize } from '../../components/usePaneResize';
 import { ConfigOverview } from './ConfigOverview';
 import { DomainEditor } from './DomainEditor';
 import { ModelPanel } from './model/ModelPanel';
@@ -27,6 +28,19 @@ export function SettingsTab({ initialSection, initialField }: Props) {
   const session = params.get('session') ?? '';
 
   const dirty = useRef(false);
+  const {
+    resizing: paneResizing,
+    containerRef: paneRef,
+    handleProps: paneHandleProps,
+    style: paneStyle,
+  } = usePaneResize({
+    storageKey: 'devops-agent:settings-tree-width',
+    label: '调整设置分区宽度',
+    defaultWidth: 184,
+    minWidth: 150,
+    maxWidth: 420,
+    reserve: 520,
+  });
   const [, forceRender] = useState(0);
   const markDirty = (value: boolean) => {
     if (dirty.current === value) return;
@@ -68,8 +82,12 @@ export function SettingsTab({ initialSection, initialField }: Props) {
 
       <Tour />
 
-      <div className="cfg-body">
+      <div className="cfg-body" ref={paneRef} style={paneStyle}>
         <SectionTree domains={domains} section={section} onSelect={select} />
+        <div
+          className={`pane-resizer${paneResizing ? ' is-dragging' : ''}`}
+          {...paneHandleProps}
+        />
         <div className="cfg-main">
           {section === 'model' && (
             <ModelPanel

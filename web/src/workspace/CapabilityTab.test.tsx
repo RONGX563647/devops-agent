@@ -93,6 +93,7 @@ function renderTab() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 describe('会话能力页', () => {
@@ -229,6 +230,25 @@ describe('会话能力页', () => {
     expect(screen.getByRole('region', { name: 'xmind' })).toBeTruthy();
     expect(screen.getByText('内置')).toBeTruthy();
     expect(screen.getByText('画脑图')).toBeTruthy();
+  });
+
+  it('分栏手柄可用键盘调宽，双击恢复默认', async () => {
+    vi.mocked(fetchContext).mockResolvedValue({ profile: 'workspace', profile_label: '' } as never);
+    vi.mocked(fetchToolSchemas).mockResolvedValue([tool('Bash')]);
+    vi.mocked(fetchToolPreflight).mockResolvedValue({ ok: true, tools: [], missing: [] });
+    vi.mocked(fetchCapabilities).mockResolvedValue({ items: [] });
+    vi.mocked(fetchEffectiveCapabilities).mockResolvedValue({ tools: [], skills: [], hidden: [] });
+
+    renderTab();
+
+    const handle = await screen.findByRole('separator', { name: '调整能力列表宽度' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('300');
+
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('316');
+
+    fireEvent.doubleClick(handle);
+    expect(handle.getAttribute('aria-valuenow')).toBe('300');
   });
 
   it('能力中心不可用时只降级技能与 MCP，工具照常可用', async () => {

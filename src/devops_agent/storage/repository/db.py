@@ -521,6 +521,68 @@ CREATE INDEX IF NOT EXISTS idx_workflow_approvals_run
 _SCHEMA = _SCHEMA + _WORKFLOW_SQL
 
 
+_WORKFLOW_DELIVERY_SQL = """
+CREATE TABLE IF NOT EXISTS workflow_projects (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    repo         TEXT NOT NULL DEFAULT '',
+    branch       TEXT NOT NULL DEFAULT 'main',
+    owner        TEXT NOT NULL DEFAULT '',
+    workspace_id TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workflow_projects_name ON workflow_projects(name);
+
+CREATE TABLE IF NOT EXISTS workflow_services (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    image       TEXT NOT NULL DEFAULT '',
+    ports       TEXT NOT NULL DEFAULT '[]',
+    depends_on  TEXT NOT NULL DEFAULT '[]',
+    health_path TEXT NOT NULL DEFAULT '/health',
+    resources   TEXT NOT NULL DEFAULT '',
+    env_json    TEXT NOT NULL DEFAULT '{}',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workflow_services_project
+    ON workflow_services(project_id, name);
+
+CREATE TABLE IF NOT EXISTS workflow_deployments (
+    id             TEXT PRIMARY KEY,
+    project_id     TEXT NOT NULL,
+    env            TEXT NOT NULL CHECK (env IN ('test','prod')),
+    status         TEXT NOT NULL CHECK (status IN (
+                       'queued','awaiting_confirm','building','deploying','verifying',
+                       'succeeded','failed','rolling_back','rolled_back','cancelled')),
+    trigger        TEXT NOT NULL CHECK (trigger IN ('feature','main','tag','manual')),
+    version        TEXT NOT NULL DEFAULT '',
+    commit_sha     TEXT NOT NULL DEFAULT '',
+    image          TEXT NOT NULL DEFAULT '',
+    digest         TEXT NOT NULL DEFAULT '',
+    message        TEXT NOT NULL DEFAULT '',
+    operator       TEXT NOT NULL DEFAULT '',
+    rollback_point TEXT NOT NULL DEFAULT '',
+    rollback_of    TEXT NOT NULL DEFAULT '',
+    config_hash    TEXT NOT NULL DEFAULT '',
+    verify_json    TEXT NOT NULL DEFAULT '{}',
+    error          TEXT NOT NULL DEFAULT '',
+    run_id         TEXT NOT NULL DEFAULT '',
+    approval_id    TEXT NOT NULL DEFAULT '',
+    created_at     TEXT NOT NULL,
+    started_at     TEXT,
+    ended_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_deployments_project
+    ON workflow_deployments(project_id, env, created_at);
+CREATE INDEX IF NOT EXISTS idx_workflow_deployments_status
+    ON workflow_deployments(status, created_at);
+"""
+_SCHEMA = _SCHEMA + _WORKFLOW_DELIVERY_SQL
+
+
 _RUN_COLUMNS: tuple[tuple[str, str], ...] = (
     ("permission", "TEXT NOT NULL DEFAULT ''"),
     ("parked", "INTEGER NOT NULL DEFAULT 0"),

@@ -53,6 +53,31 @@ class ApprovalState(StrEnum):
     EXPIRED = "expired"
 
 
+class DeployStatus(StrEnum):
+    QUEUED = "queued"
+    AWAITING_CONFIRM = "awaiting_confirm"
+    BUILDING = "building"
+    DEPLOYING = "deploying"
+    VERIFYING = "verifying"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    ROLLING_BACK = "rolling_back"
+    ROLLED_BACK = "rolled_back"
+    CANCELLED = "cancelled"
+
+
+class EnvName(StrEnum):
+    TEST = "test"
+    PROD = "prod"
+
+
+class DeployTrigger(StrEnum):
+    FEATURE = "feature"
+    MAIN = "main"
+    TAG = "tag"
+    MANUAL = "manual"
+
+
 _TASK_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
     TaskStatus.TODO: frozenset({TaskStatus.DOING, TaskStatus.BLOCKED}),
     TaskStatus.DOING: frozenset({TaskStatus.REVIEW, TaskStatus.BLOCKED}),
@@ -108,6 +133,28 @@ _STAGE_TRANSITIONS: dict[StageStatus, frozenset[StageStatus]] = {
 }
 
 
+_DEPLOY_TRANSITIONS: dict[DeployStatus, frozenset[DeployStatus]] = {
+    DeployStatus.QUEUED: frozenset(
+        {DeployStatus.AWAITING_CONFIRM, DeployStatus.BUILDING, DeployStatus.CANCELLED}
+    ),
+    DeployStatus.AWAITING_CONFIRM: frozenset({DeployStatus.BUILDING, DeployStatus.CANCELLED}),
+    DeployStatus.BUILDING: frozenset(
+        {DeployStatus.DEPLOYING, DeployStatus.FAILED, DeployStatus.CANCELLED}
+    ),
+    DeployStatus.DEPLOYING: frozenset(
+        {DeployStatus.VERIFYING, DeployStatus.FAILED, DeployStatus.ROLLING_BACK}
+    ),
+    DeployStatus.VERIFYING: frozenset(
+        {DeployStatus.SUCCEEDED, DeployStatus.FAILED, DeployStatus.ROLLING_BACK}
+    ),
+    DeployStatus.SUCCEEDED: frozenset({DeployStatus.ROLLING_BACK}),
+    DeployStatus.FAILED: frozenset({DeployStatus.ROLLING_BACK}),
+    DeployStatus.ROLLING_BACK: frozenset({DeployStatus.ROLLED_BACK, DeployStatus.FAILED}),
+    DeployStatus.ROLLED_BACK: frozenset(),
+    DeployStatus.CANCELLED: frozenset(),
+}
+
+
 def task_transition_allowed(current: TaskStatus, target: TaskStatus) -> bool:
     if current == target:
         return True
@@ -124,3 +171,9 @@ def run_transition_allowed(current: RunStatus, target: RunStatus) -> bool:
     if current == target:
         return True
     return target in _RUN_TRANSITIONS[current]
+
+
+def deploy_transition_allowed(current: DeployStatus, target: DeployStatus) -> bool:
+    if current == target:
+        return True
+    return target in _DEPLOY_TRANSITIONS[current]

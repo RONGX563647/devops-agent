@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from devops_agent.workflow.approvals import ApprovalService
@@ -24,6 +24,10 @@ from devops_agent.workflow.states import (
     task_transition_allowed,
 )
 from devops_agent.workflow.store import WorkflowStore
+
+if TYPE_CHECKING:
+    from devops_agent.workflow.deploy import DeployService
+    from devops_agent.workflow.project import ProjectService
 
 _EnumT = TypeVar("_EnumT")
 
@@ -69,8 +73,11 @@ def _stage_text(output: str, error: str) -> str:
 
 class WorkflowService:
     def __init__(self, db_path: Path | None = None) -> None:
+        self._db_path = db_path
         self._store = WorkflowStore(db_path)
         self._approvals = ApprovalService(db_path)
+        self._projects: ProjectService | None = None
+        self._deployments: DeployService | None = None
 
     def create_task(
         self,
@@ -297,6 +304,26 @@ class WorkflowService:
             raise WorkflowError("workflow_stage_not_found", "阶段不存在", 404)
         if row["run_id"] != run_id:
             raise WorkflowError("workflow_stage_mismatch", "阶段不属于该运行", 409)
+
+    @property
+    def projects(self) -> ProjectService:
+        from devops_agent.workflow.delivery_store import DeliveryStore
+        from devops_agent.workflow.project import ProjectService
+
+        if self._projects is None:
+            self._projects = ProjectService(DeliveryStore(self._db_path))
+        return self._projects
+
+    @property
+    def deployments(self) -> DeployService:
+        from devops_agent.workflow.delivery_store import DeliveryStore
+        from devops_agent.workflow.deploy import DeployService
+
+        if self._deployments is None:
+            self._deployments = DeployService(
+                DeliveryStore(self._db_path), projects=self.projects, workflow=self
+            )
+        return self._deployments
 
 
 class WorkflowServiceFactory(Protocol):

@@ -53,7 +53,7 @@ tables:
   capability: [capabilities, capability_bindings, mcp_tools, capability_audit]
   # settings 是模型参数的 KV 账本，归属 model.settings，不是独立的 settings 模块。
   model: [settings]
-  workflow: [workflow_tasks, workflow_runs, workflow_stages, workflow_artifacts, workflow_approvals]
+  workflow: [workflow_tasks, workflow_runs, workflow_stages, workflow_artifacts, workflow_approvals, workflow_projects, workflow_services, workflow_deployments]
 
 # 子包级扇出：模块级 max_module_deps 会把 adapters 的合法组合算到 conversation
 # 头上。application 应只依赖端口与共享内核；runtime / http 各自度量。

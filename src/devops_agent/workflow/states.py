@@ -25,6 +25,7 @@ class StageStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
     PARKED = "parked"
+    AWAITING_APPROVAL = "awaiting_approval"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     SKIPPED = "skipped"
@@ -49,6 +50,7 @@ class ApprovalState(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
+    EXPIRED = "expired"
 
 
 _TASK_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
@@ -83,10 +85,23 @@ _RUN_TRANSITIONS: dict[RunStatus, frozenset[RunStatus]] = {
 }
 
 
+TERMINAL_STAGE_STATUSES: frozenset[StageStatus] = frozenset(
+    {StageStatus.SUCCEEDED, StageStatus.FAILED, StageStatus.SKIPPED}
+)
+
+
 _STAGE_TRANSITIONS: dict[StageStatus, frozenset[StageStatus]] = {
     StageStatus.QUEUED: frozenset({StageStatus.RUNNING}),
-    StageStatus.RUNNING: frozenset({StageStatus.SUCCEEDED, StageStatus.FAILED, StageStatus.PARKED}),
-    StageStatus.PARKED: frozenset({StageStatus.RUNNING}),
+    StageStatus.RUNNING: frozenset(
+        {
+            StageStatus.SUCCEEDED,
+            StageStatus.FAILED,
+            StageStatus.PARKED,
+            StageStatus.AWAITING_APPROVAL,
+        }
+    ),
+    StageStatus.PARKED: frozenset({StageStatus.RUNNING, StageStatus.AWAITING_APPROVAL}),
+    StageStatus.AWAITING_APPROVAL: frozenset({StageStatus.SUCCEEDED, StageStatus.FAILED}),
     StageStatus.SUCCEEDED: frozenset(),
     StageStatus.FAILED: frozenset(),
     StageStatus.SKIPPED: frozenset(),

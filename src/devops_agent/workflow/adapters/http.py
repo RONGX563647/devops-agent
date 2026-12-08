@@ -5,6 +5,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from devops_agent.workflow.approvals import ApprovalService
 from devops_agent.workflow.models import WorkflowError
 from devops_agent.workflow.service import WorkflowService
 
@@ -36,6 +37,7 @@ class _RunBody(BaseModel):
 class _ApprovalBody(BaseModel):
     gate: Literal["pr", "test", "prod"]
     stage_id: str = ""
+    ttl_seconds: int = 600
 
 
 class _DecisionBody(BaseModel):
@@ -44,8 +46,17 @@ class _DecisionBody(BaseModel):
     note: str = ""
 
 
+class _StageGateBody(BaseModel):
+    gate: Literal["pr", "test", "prod"] | None = None
+    ttl_seconds: int = Field(default=600, gt=0, le=86400)
+
+
 def _service() -> WorkflowService:
     return WorkflowService()
+
+
+def _approvals() -> ApprovalService:
+    return ApprovalService()
 
 
 def _fail(exc: WorkflowError) -> HTTPException:
@@ -140,9 +151,29 @@ def _run_detail(run_id: str) -> dict[str, Any]:
 
 @router.post("/runs/{run_id}/approvals", status_code=201)
 def _request_approval(run_id: str, body: _ApprovalBody) -> dict[str, Any]:
-    """发起人工审批，初始状态 pending。"""
+    """发起人工审批；带 stage_id 时阶段先停在 awaiting_approval。"""
     try:
-        approval = _service().request_approval(run_id, body.gate, body.stage_id)
+        approval = _approvals().request(run_id, body.gate, body.stage_id, body.ttl_seconds)
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return approval.to_dict()
+
+
+@router.get("/approvals")
+def _list_approvals(run_id: str = "", state: str | None = None) -> list[dict[str, Any]]:
+    """审批列表；可按运行与状态过滤，requested_at 倒序。"""
+    try:
+        approvals = _approvals().list(run_id, state)
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return [approval.to_dict() for approval in approvals]
+
+
+@router.post("/stages/{stage_id}/approval", status_code=201)
+def _open_stage_approval(stage_id: str, body: _StageGateBody) -> dict[str, Any]:
+    """在阶段边界开审批；阶段转 awaiting_approval，运行转 parked 等待人工决策。"""
+    try:
+        approval = _approvals().open_stage(stage_id, gate=body.gate, ttl_seconds=body.ttl_seconds)
     except WorkflowError as exc:
         raise _fail(exc) from None
     return approval.to_dict()
@@ -150,11 +181,9 @@ def _request_approval(run_id: str, body: _ApprovalBody) -> dict[str, Any]:
 
 @router.post("/approvals/{approval_id}/decision")
 def _decide_approval(approval_id: str, body: _DecisionBody) -> dict[str, Any]:
-    """决策审批；重复决策返回 409。"""
+    """决策审批；批准推进阶段到 succeeded，拒绝打回 failed 并写入原因。"""
     try:
-        approval = _service().decide_approval(
-            approval_id, body.approved, body.decided_by, body.note
-        )
+        approval = _approvals().decide(approval_id, body.approved, body.decided_by, body.note)
     except WorkflowError as exc:
         raise _fail(exc) from None
     return approval.to_dict()

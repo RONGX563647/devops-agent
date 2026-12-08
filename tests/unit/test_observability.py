@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 from devops_agent.records import EvalScoreRecord, RunRecord, SpanRecord
@@ -45,6 +46,50 @@ def test_init_db_is_idempotent(tmp_path: Path) -> None:
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
     assert {"runs", "spans", "eval_scores"} <= tables
+
+
+_LEGACY_DEPLOY_DDL = """
+CREATE TABLE workflow_deploys (
+    id             TEXT PRIMARY KEY,
+    run_id         TEXT NOT NULL,
+    env            TEXT NOT NULL CHECK (env IN ('test','staging','prod')),
+    status         TEXT NOT NULL
+                   CHECK (status IN ('pending','approved','deploying',
+                                     'succeeded','failed','rolled_back')),
+    commit_sha     TEXT NOT NULL DEFAULT '',
+    image          TEXT NOT NULL DEFAULT '',
+    rollback_point TEXT NOT NULL DEFAULT '',
+    rollback_of    TEXT NOT NULL DEFAULT '',
+    approval_id    TEXT NOT NULL DEFAULT '',
+    reason         TEXT NOT NULL DEFAULT '',
+    created_at     TEXT NOT NULL,
+    ended_at       TEXT
+);
+"""
+
+
+def test_init_db_upgrades_legacy_deploy_table(tmp_path: Path) -> None:
+    db = tmp_path / "legacy.db"
+    legacy = sqlite3.connect(db)
+    legacy.executescript(_LEGACY_DEPLOY_DDL)
+    legacy.execute(
+        "INSERT INTO workflow_deploys (id, run_id, env, status, created_at)"
+        " VALUES ('d1', 'r1', 'test', 'succeeded', '2026-12-01T00:00:00Z')"
+    )
+    legacy.commit()
+    legacy.close()
+
+    with repo.connect(db) as conn:
+        repo.init_db(conn)
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(workflow_deploys)")}
+        indexes = {
+            row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")
+        }
+        kept = [row["id"] for row in conn.execute("SELECT id FROM workflow_deploys")]
+
+    assert {"project_id", "health_path", "health_state", "health_checked_at"} <= columns
+    assert "idx_workflow_deploys_project" in indexes
+    assert kept == ["d1"]
 
 
 def test_run_crud_and_finish(tmp_path: Path) -> None:

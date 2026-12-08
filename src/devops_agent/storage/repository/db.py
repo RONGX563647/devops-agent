@@ -477,6 +477,11 @@ _WORKFLOW_DEPLOY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("health_checked_at", "TEXT"),
 )
 
+_WORKFLOW_DEPLOY_PROJECT_INDEX = """
+CREATE INDEX IF NOT EXISTS idx_workflow_deploys_project
+    ON workflow_deploys(project_id, env, created_at)
+""".strip()
+
 
 _WORKFLOW_SQL = f"""
 CREATE TABLE IF NOT EXISTS workflow_tasks (
@@ -552,8 +557,6 @@ CREATE TABLE IF NOT EXISTS workflow_deploys (
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_deploys_run
     ON workflow_deploys(run_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_workflow_deploys_project
-    ON workflow_deploys(project_id, env, created_at);
 
 CREATE TABLE IF NOT EXISTS workflow_projects (
     id         TEXT PRIMARY KEY,
@@ -689,6 +692,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     _ensure_workflow_approval_state(conn)
     _ensure_columns(conn, "workflow_approvals", _WORKFLOW_APPROVALS_EXTRAS)
     _ensure_columns(conn, "workflow_deploys", _WORKFLOW_DEPLOY_COLUMNS)
+    conn.execute(_WORKFLOW_DEPLOY_PROJECT_INDEX)
 
     _ensure_columns(conn, "long_term_memories", _LONG_TERM_COLUMNS)
 

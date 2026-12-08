@@ -215,6 +215,24 @@ def test_reaper_marks_running_and_parked_interrupted(service: WorkflowService) -
     assert service.reap_interrupted_runs() == 0
 
 
+def test_run_detail_survives_restart_reap(service: WorkflowService) -> None:
+    run_id = _run(service)
+    service.transition_run(run_id, RunStatus.RUNNING.value)
+    stage = service.append_stage(run_id, "review")
+    service.transition_stage(stage.id, StageStatus.RUNNING.value)
+    artifact = service.append_artifact(run_id, stage.id, "report", path="a.json", sha256="abc")
+    approval = service.approvals().open_stage(stage.id)
+
+    service.reap_interrupted_runs()
+
+    detail = service.run_detail(run_id)
+    assert detail["run"]["status"] == RunStatus.INTERRUPTED.value  # type: ignore[index]
+    assert [row["id"] for row in detail["stages"]] == [stage.id]  # type: ignore[index]
+    assert [row["id"] for row in detail["artifacts"]] == [artifact.id]  # type: ignore[index]
+    assert [row["id"] for row in detail["approvals"]] == [approval.id]  # type: ignore[index]
+    assert detail["stages"][0]["ended_at"]  # type: ignore[index]
+
+
 def test_run_transition_rejects_illegal_move(service: WorkflowService) -> None:
     run_id = _run(service)
     service.transition_run(run_id, RunStatus.RUNNING.value)

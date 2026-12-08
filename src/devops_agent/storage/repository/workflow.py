@@ -227,6 +227,14 @@ def update_stage(
     return cursor.rowcount > 0
 
 
+def set_stage_input(conn: sqlite3.Connection, stage_id: str, value: str) -> bool:
+    cursor = conn.execute(
+        "UPDATE workflow_stages SET input = ? WHERE id = ?",
+        (value, stage_id),
+    )
+    return cursor.rowcount > 0
+
+
 def insert_artifact(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[str, Any]:
     conn.execute(
         """INSERT INTO workflow_artifacts

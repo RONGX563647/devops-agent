@@ -107,6 +107,10 @@ class WorkflowStore:
                 ended_at=ended_at,
             )
 
+    def set_stage_input(self, stage_id: str, value: str) -> bool:
+        with _conn(self._db_path) as conn:
+            return repo.set_stage_input(conn, stage_id, value)
+
     def insert_artifact(self, record: dict[str, Any]) -> dict[str, Any]:
         with _conn(self._db_path) as conn:
             return repo.insert_artifact(conn, record)

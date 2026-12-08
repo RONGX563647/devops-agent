@@ -89,10 +89,10 @@ class WorkflowExecutor:
     async def execute(self, run_id: str) -> RunOutcome:
         seed: RunSeed | None = None
         try:
-            seed = self._journal.claim(run_id)
+            seed = self._journal.claim(run_id) or self._journal.resume(run_id)
             if seed is None:
                 return RunOutcome(status=RunState.FAILED, error="workflow_run_not_queued")
-            outcome = await self._execute(seed)
+            outcome = await self._run_stages(seed)
         except asyncio.CancelledError:
             self._settle(run_id, seed, RunOutcome(status=RunState.CANCELLED, error="Cancelled"))
             raise
@@ -101,10 +101,23 @@ class WorkflowExecutor:
             outcome = RunOutcome(status=RunState.FAILED, error=f"{type(exc).__name__}: {exc}")
         return self._finish(run_id, seed, outcome)
 
+    async def _run_stages(self, seed: RunSeed) -> RunOutcome:
+        current: RunSeed | None = seed
+        outcome = RunOutcome(status=RunState.SUCCEEDED)
+        while current is not None:
+            outcome = await self._execute(current)
+            if outcome.status is RunState.SUCCEEDED and self._suspend(current, outcome.text):
+                return RunOutcome(status=RunState.PARKED, text=outcome.text)
+            self._journal.settle_stage(current, outcome)
+            if outcome.status is not RunState.SUCCEEDED:
+                return outcome
+            current = self._journal.advance(seed.run_id, current)
+        return outcome
+
     def _finish(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> RunOutcome:
-        if seed is not None and self._successful(outcome) and self._suspend(seed, outcome.text):
-            outcome = RunOutcome(status=RunState.PARKED, text=outcome.text)
         self._settle(run_id, seed, outcome)
+        if seed is not None and outcome.status is RunState.PARKED:
+            return outcome
         if seed is not None and outcome.status is RunState.SUCCEEDED:
             self._verify(run_id)
         return outcome
@@ -113,10 +126,6 @@ class WorkflowExecutor:
         runtime = self._builder(default_pipeline_spec(seed.pipeline), seed.agent_key)
         frames = [dict(frame) async for frame in runtime.stream(self._session(seed), seed.input)]
         return summarize_frames(frames)
-
-    @staticmethod
-    def _successful(outcome: RunOutcome) -> bool:
-        return outcome.status is RunState.SUCCEEDED
 
     def _suspend(self, seed: RunSeed, text: str) -> bool:
         if self._gates is None:

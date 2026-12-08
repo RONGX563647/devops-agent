@@ -126,6 +126,12 @@ def _launch(request: Request, run_id: str) -> None:
         launcher.launch(run_id)
 
 
+def _resume(request: Request, run_id: str) -> None:
+    if getattr(request.app.state, "workflow_refusal", ""):
+        return
+    _launch(request, run_id)
+
+
 @router.get("/tasks")
 def _list_tasks(
     status: str | None = None,
@@ -230,12 +236,16 @@ def _open_stage_approval(stage_id: str, body: _StageGateBody) -> dict[str, Any]:
 
 
 @router.post("/approvals/{approval_id}/decision")
-def _decide_approval(approval_id: str, body: _DecisionBody) -> dict[str, Any]:
+async def _decide_approval(
+    approval_id: str, body: _DecisionBody, request: Request
+) -> dict[str, Any]:
     """决策审批；批准推进阶段到 succeeded，拒绝打回 failed 并写入原因。"""
     try:
         approval = _approvals().decide(approval_id, body.approved, body.decided_by, body.note)
     except WorkflowError as exc:
         raise _fail(exc) from None
+    if body.approved:
+        _resume(request, approval.run_id)
     return approval.to_dict()
 
 

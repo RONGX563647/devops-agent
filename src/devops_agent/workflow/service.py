@@ -221,7 +221,12 @@ class WorkflowService:
         return StageRecord.from_row(self._store.insert_stage(record))
 
     def transition_stage(
-        self, stage_id: str, status: str, output: str = "", error: str = ""
+        self,
+        stage_id: str,
+        status: str,
+        output: str = "",
+        error: str = "",
+        input: str | None = None,
     ) -> StageRecord:
         row = self._store.get_stage(stage_id)
         if row is None:
@@ -234,6 +239,7 @@ class WorkflowService:
                 f"阶段不能从 {current} 迁移到 {target}",
                 409,
             )
+        self._apply_stage_input(stage_id, current, input)
         now = _now()
         started_at = row["started_at"] or (now if target == StageStatus.RUNNING else None)
         ended_at = now if target in TERMINAL_STAGE_STATUSES else row["ended_at"]
@@ -247,6 +253,13 @@ class WorkflowService:
         updated = self._store.get_stage(stage_id)
         return StageRecord.from_row(updated or {})
 
+    def _apply_stage_input(self, stage_id: str, current: StageStatus, input: str | None) -> None:
+        if input is None:
+            return
+        if current is not StageStatus.QUEUED:
+            raise WorkflowError("workflow_stage_not_queued", "只有待执行的阶段可以改输入", 409)
+        self._store.set_stage_input(stage_id, input)
+
     def append_artifact(
         self,
         run_id: str,
@@ -258,7 +271,12 @@ class WorkflowService:
     ) -> ArtifactRecord:
         self.get_run(run_id)
         parsed_kind = _parse_enum(ArtifactKind, kind, "kind")
-        self._check_stage_belongs(run_id, stage_id)
+        if stage_id:
+            owner = self._store.get_stage(stage_id)
+            if owner is None:
+                raise WorkflowError("workflow_stage_not_found", "阶段不存在", 404)
+            if owner["run_id"] != run_id:
+                raise WorkflowError("workflow_stage_mismatch", "阶段不属于该运行", 409)
         record = {
             "id": _new_id("wfa"),
             "run_id": run_id,
@@ -287,6 +305,10 @@ class WorkflowService:
             raise WorkflowError("workflow_stage_not_found", "阶段不存在", 404)
         return StageRecord.from_row(row)
 
+    def list_stages(self, run_id: str) -> list[StageRecord]:
+        self.get_run(run_id)
+        return [StageRecord.from_row(row) for row in self._store.list_stages(run_id)]
+
     def run_detail(self, run_id: str) -> dict[str, object]:
         run = self.get_run(run_id)
         return {
@@ -300,15 +322,6 @@ class WorkflowService:
             "approvals": [approval.to_dict() for approval in self._approvals.list(run_id)],
             "deploys": [deploy.to_dict() for deploy in self._deploys.list(run_id)],
         }
-
-    def _check_stage_belongs(self, run_id: str, stage_id: str) -> None:
-        if not stage_id:
-            return
-        row = self._store.get_stage(stage_id)
-        if row is None:
-            raise WorkflowError("workflow_stage_not_found", "阶段不存在", 404)
-        if row["run_id"] != run_id:
-            raise WorkflowError("workflow_stage_mismatch", "阶段不属于该运行", 409)
 
 
 class WorkflowServiceFactory(Protocol):

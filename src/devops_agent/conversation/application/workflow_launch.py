@@ -25,6 +25,7 @@ class RunSeed:
     agent_key: str
     input: str
     stage_id: str
+    stage_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +38,13 @@ class RunOutcome:
 class RunJournal(Protocol):
     def claim(self, run_id: str) -> RunSeed | None: ...
 
+    def resume(self, run_id: str) -> RunSeed | None: ...
+
     def settle(self, run_id: str, seed: RunSeed | None, outcome: RunOutcome) -> None: ...
+
+    def settle_stage(self, seed: RunSeed, outcome: RunOutcome) -> None: ...
+
+    def advance(self, run_id: str, seed: RunSeed) -> RunSeed | None: ...
 
 
 class RunExecutor(Protocol):

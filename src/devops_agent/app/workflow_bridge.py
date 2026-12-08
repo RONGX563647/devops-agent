@@ -47,6 +47,7 @@ _STAGE_BY_OUTCOME = {
 }
 _FALLBACK_AGENT_KEYS = {"single": "dev", "team": "orchestrator", "goal": "dev"}
 _STAGE_NAME = "run"
+_MISSING_ARTIFACT = "阶段产物缺失，不进入下游阶段"
 
 
 def reaper_notice(workers: int) -> str:
@@ -98,24 +99,27 @@ class WorkflowJournal:
             run_id, outcome.status.value, output=outcome.text, error=outcome.error
         )
 
-    def settle_stage(self, seed: RunSeed, outcome: RunOutcome) -> None:
+    def settle_stage(self, seed: RunSeed, outcome: RunOutcome) -> bool:
         try:
             stage = self._service.get_stage(seed.stage_id)
         except WorkflowError:
-            return
+            return True
         if stage.status is not StageStatus.RUNNING:
-            return
+            return True
         target = _STAGE_BY_OUTCOME.get(outcome.status.value, StageStatus.FAILED)
         if not stage_transition_allowed(stage.status, target):
-            return
+            return True
+        recorded = self._write_evidence(stage, target, outcome)
+        final = target if recorded else StageStatus.FAILED
+        error = outcome.error if recorded else _MISSING_ARTIFACT
         try:
-            settled = self._service.transition_stage(
-                seed.stage_id, target.value, output=outcome.text, error=outcome.error
+            self._service.transition_stage(
+                seed.stage_id, final.value, output=outcome.text, error=error
             )
         except WorkflowError:
             logger.warning("阶段 %s 收尾失败", seed.stage_id, exc_info=True)
-            return
-        self._write_evidence(settled, outcome)
+            return True
+        return recorded
 
     def advance(self, run_id: str, seed: RunSeed) -> RunSeed | None:
         try:
@@ -156,28 +160,34 @@ class WorkflowJournal:
         stage = self._service.append_stage(run_id, "ops", agent_key="ops")
         self._service.transition_stage(stage.id, StageStatus.RUNNING.value)
         settled = self._service.transition_stage(stage.id, StageStatus.FAILED.value, error=report)
-        self._write_evidence(settled, RunOutcome(status=RunState.FAILED, error=report))
+        self._write_evidence(
+            settled,
+            StageStatus.FAILED,
+            RunOutcome(status=RunState.FAILED, error=report),
+        )
 
-    def _write_evidence(self, settled: StageRecord, outcome: RunOutcome) -> None:
+    def _write_evidence(self, stage: StageRecord, target: StageStatus, outcome: RunOutcome) -> bool:
         try:
-            self._evidence.record_stage(
-                settled.run_id,
-                settled.id,
+            recorded = self._evidence.record_stage(
+                stage.run_id,
+                stage.id,
                 kind="report",
                 payload=stage_payload(
-                    run_id=settled.run_id,
-                    stage_id=settled.id,
-                    name=settled.name,
-                    status=settled.status.value,
-                    agent_key=settled.agent_key,
+                    run_id=stage.run_id,
+                    stage_id=stage.id,
+                    name=stage.name,
+                    status=target.value,
+                    agent_key=stage.agent_key,
                     output=outcome.text,
                     error=outcome.error,
-                    ended_at=settled.ended_at,
+                    ended_at=stage.ended_at,
                 ),
-                summary=f"{settled.name} · {settled.status.value}",
+                summary=f"{stage.name} · {target.value}",
             )
-        except Exception:  # noqa: BLE001 - 证据写入失败不能改变运行结论，但必须留痕
-            logger.warning("阶段 %s 证据写入失败", settled.id, exc_info=True)
+        except Exception:  # noqa: BLE001 - 证据写入失败要落成阶段失败，不能只留日志
+            logger.warning("阶段 %s 证据写入失败", stage.id, exc_info=True)
+            return False
+        return recorded is not None
 
     def _plan(self, run: RunRecord) -> tuple[StageSpec, ...]:
         return stage_plan(

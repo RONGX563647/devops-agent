@@ -15,6 +15,8 @@ from devops_agent.conversation.runtime.supervisor import PipelineSpec
 
 logger = logging.getLogger(__name__)
 
+_MISSING_ARTIFACT: Final[str] = "阶段产物缺失，不进入下游阶段"
+
 _TEXT_EVENTS: Final[frozenset[str]] = frozenset({"TEXT_BLOCK_DELTA", "REPLY_END"})
 _KINDS: Final[dict[str, Literal["single", "team", "goal"]]] = {
     "single": "single",
@@ -108,9 +110,13 @@ class WorkflowExecutor:
             outcome = await self._execute(current)
             if outcome.status is RunState.SUCCEEDED and self._suspend(current, outcome.text):
                 return RunOutcome(status=RunState.PARKED, text=outcome.text)
-            self._journal.settle_stage(current, outcome)
+            recorded = self._journal.settle_stage(current, outcome)
             if outcome.status is not RunState.SUCCEEDED:
                 return outcome
+            if not recorded:
+                return RunOutcome(
+                    status=RunState.FAILED, text=outcome.text, error=_MISSING_ARTIFACT
+                )
             current = self._journal.advance(seed.run_id, current)
         return outcome
 

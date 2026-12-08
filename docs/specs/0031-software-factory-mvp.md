@@ -416,7 +416,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_deployments_run
 - [ ] **V-2 任务单闭环**：一条 `workflow_tasks` 记录带 `project_id`、优先级、来源，能从 `todo` 走到 `done`，非法迁移返回 409。
 - [x] **V-3 多阶段推进**：一个 run 至少产生 `需求 → 开发 → 测试 → 评审` 四个 `workflow_stages` 行，顺序与 `seq` 一致。
 - [x] **V-4 阶段审批生效**：阶段结束进入 `awaiting_approval`，run 为 `parked`；批准推进、拒绝停留并记录 `note`；重复请求幂等。
-- [ ] **V-5 产物可校验**：每阶段至少一条 `workflow_artifacts`，带 `path` 与 `sha256`；缺最小字段的阶段不进入下游。
+- [x] **V-5 产物可校验**：每阶段至少一条 `workflow_artifacts`，带 `path` 与 `sha256`；缺最小字段的阶段不进入下游。
 - [ ] **V-6 PR 交付**：开发阶段产出分支与 PR，`git_push` 未被用来推 `main`，PR base 为 `main`。
 - [x] **V-7 部署单完整**：部署单含 `commit_sha / image / env / rollback_point`，缺字段拒绝落库。
 - [x] **V-8 生产门禁硬拦**：`env='prod'` 无 `gate='prod'` 的 `approved` 审批时不能进入 `deploying`；Agent 自批被拒（409）。

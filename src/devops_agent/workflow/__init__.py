@@ -9,11 +9,17 @@ from devops_agent.workflow.approvals import (
 from devops_agent.workflow.approvals import (
     stage_gate as stage_gate,
 )
+from devops_agent.workflow.deploy import (
+    DeployService as DeployService,
+)
 from devops_agent.workflow.models import (
     ApprovalRecord as ApprovalRecord,
 )
 from devops_agent.workflow.models import (
     ArtifactRecord as ArtifactRecord,
+)
+from devops_agent.workflow.models import (
+    DeployRecord as DeployRecord,
 )
 from devops_agent.workflow.models import (
     RunRecord as RunRecord,
@@ -58,6 +64,8 @@ __all__ = [
     "ApprovalState",
     "ArtifactKind",
     "ArtifactRecord",
+    "DeployRecord",
+    "DeployService",
     "RunRecord",
     "RunStatus",
     "StageGate",

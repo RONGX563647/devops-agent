@@ -517,6 +517,25 @@ CREATE TABLE IF NOT EXISTS workflow_approvals (
 );
 CREATE INDEX IF NOT EXISTS idx_workflow_approvals_run
     ON workflow_approvals(run_id, state);
+
+CREATE TABLE IF NOT EXISTS workflow_deploys (
+    id             TEXT PRIMARY KEY,
+    run_id         TEXT NOT NULL,
+    env            TEXT NOT NULL CHECK (env IN ('test','staging','prod')),
+    status         TEXT NOT NULL
+                   CHECK (status IN ('pending','approved','deploying',
+                                     'succeeded','failed','rolled_back')),
+    commit_sha     TEXT NOT NULL DEFAULT '',
+    image          TEXT NOT NULL DEFAULT '',
+    rollback_point TEXT NOT NULL DEFAULT '',
+    rollback_of    TEXT NOT NULL DEFAULT '',
+    approval_id    TEXT NOT NULL DEFAULT '',
+    reason         TEXT NOT NULL DEFAULT '',
+    created_at     TEXT NOT NULL,
+    ended_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_workflow_deploys_run
+    ON workflow_deploys(run_id, created_at);
 """
 _SCHEMA = _SCHEMA + _WORKFLOW_SQL
 

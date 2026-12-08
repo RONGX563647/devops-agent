@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from devops_agent.workflow.approvals import ApprovalService
+from devops_agent.workflow.deploy import DeployService
 from devops_agent.workflow.models import WorkflowError
 from devops_agent.workflow.service import WorkflowService
 
@@ -51,12 +52,32 @@ class _StageGateBody(BaseModel):
     ttl_seconds: int = Field(default=600, gt=0, le=86400)
 
 
+class _DeployBody(BaseModel):
+    run_id: str = Field(min_length=1, max_length=100)
+    env: Literal["test", "staging", "prod"]
+    commit: str = ""
+    image: str = ""
+    reason: str = ""
+
+
+class _DeployFailBody(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class _RollbackBody(BaseModel):
+    reason: str = ""
+
+
 def _service() -> WorkflowService:
     return WorkflowService()
 
 
 def _approvals() -> ApprovalService:
     return ApprovalService()
+
+
+def _deploys() -> DeployService:
+    return DeployService()
 
 
 def _fail(exc: WorkflowError) -> HTTPException:
@@ -187,3 +208,70 @@ def _decide_approval(approval_id: str, body: _DecisionBody) -> dict[str, Any]:
     except WorkflowError as exc:
         raise _fail(exc) from None
     return approval.to_dict()
+
+
+@router.get("/deploys")
+def _list_deploys(run_id: str = "", env: str = "") -> list[dict[str, Any]]:
+    """部署单列表；可按运行与环境过滤，created_at 倒序。"""
+    try:
+        deploys = _deploys().list(run_id, env)
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return [deploy.to_dict() for deploy in deploys]
+
+
+@router.post("/deploys", status_code=201)
+def _create_deploy(body: _DeployBody) -> dict[str, Any]:
+    """建部署单；prod 会同时生成 pending 的 deploy_gate 审批。"""
+    try:
+        deploy = _deploys().order(
+            body.run_id, body.env, commit=body.commit, image=body.image, reason=body.reason
+        )
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+    return deploy.to_dict()
+
+
+@router.get("/deploys/{deploy_id}")
+def _deploy_detail(deploy_id: str) -> dict[str, Any]:
+    """部署单详情，含可直接用于回滚的 rollback_point。"""
+    try:
+        return _deploys().get(deploy_id).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/deploys/{deploy_id}/start")
+def _start_deploy(deploy_id: str) -> dict[str, Any]:
+    """开始执行部署；prod 未获批时返回 409。"""
+    try:
+        return _deploys().start(deploy_id).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/deploys/{deploy_id}/succeed")
+def _succeed_deploy(deploy_id: str) -> dict[str, Any]:
+    """标记部署成功；部署单记录的 commit 成为下一个回滚点。"""
+    try:
+        return _deploys().succeed(deploy_id).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/deploys/{deploy_id}/fail")
+def _fail_deploy(deploy_id: str, body: _DeployFailBody) -> dict[str, Any]:
+    """标记部署失败并记录原因；不覆盖上一个成功回滚点。"""
+    try:
+        return _deploys().fail(deploy_id, body.reason).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/deploys/{deploy_id}/rollback", status_code=201)
+def _rollback_deploy(deploy_id: str, body: _RollbackBody) -> dict[str, Any]:
+    """按部署单的回滚点新建回滚部署单，原部署单标 rolled_back。"""
+    try:
+        return _deploys().rollback(deploy_id, reason=body.reason).to_dict()
+    except WorkflowError as exc:
+        raise _fail(exc) from None

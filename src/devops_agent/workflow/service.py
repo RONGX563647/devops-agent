@@ -6,6 +6,7 @@ from typing import Protocol, TypeVar, cast
 from uuid import uuid4
 
 from devops_agent.workflow.approvals import ApprovalService
+from devops_agent.workflow.deploy import DeployService
 from devops_agent.workflow.models import (
     ArtifactRecord,
     RunRecord,
@@ -71,6 +72,7 @@ class WorkflowService:
     def __init__(self, db_path: Path | None = None) -> None:
         self._store = WorkflowStore(db_path)
         self._approvals = ApprovalService(db_path)
+        self._deploys = DeployService(db_path)
 
     def create_task(
         self,
@@ -270,6 +272,9 @@ class WorkflowService:
     def approvals(self) -> ApprovalService:
         return self._approvals
 
+    def deploys(self) -> DeployService:
+        return self._deploys
+
     def get_stage(self, stage_id: str) -> StageRecord:
         row = self._store.get_stage(stage_id)
         if row is None:
@@ -287,6 +292,7 @@ class WorkflowService:
                 ArtifactRecord.from_row(row).to_dict() for row in self._store.list_artifacts(run_id)
             ],
             "approvals": [approval.to_dict() for approval in self._approvals.list(run_id)],
+            "deploys": [deploy.to_dict() for deploy in self._deploys.list(run_id)],
         }
 
     def _check_stage_belongs(self, run_id: str, stage_id: str) -> None:

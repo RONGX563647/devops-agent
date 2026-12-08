@@ -145,6 +145,14 @@ def interrupt_runs(conn: sqlite3.Connection, *, ended_at: str, reason: str) -> i
             WHERE state = 'pending' AND run_id IN ({marks})""",
         (ended_at, *alive),
     )
+    conn.execute(
+        f"""UPDATE workflow_deploys
+            SET status = 'failed', ended_at = ?,
+                reason = CASE WHEN reason = '' THEN ? ELSE reason END
+            WHERE status IN ('pending', 'approved', 'deploying')
+              AND run_id IN ({marks})""",
+        (ended_at, reason, *alive),
+    )
     cursor = conn.execute(
         f"""UPDATE workflow_runs
             SET status = 'interrupted',
@@ -310,6 +318,11 @@ def reap_expired_approvals(conn: sqlite3.Connection, *, now: str) -> int:
         "UPDATE workflow_approvals SET state = 'expired', decided_at = ? WHERE id = ?",
         [(now, str(row["id"])) for row in stale],
     )
+    conn.executemany(
+        """UPDATE workflow_deploys SET status = 'failed', ended_at = ?, reason = '部署审批已过期'
+           WHERE approval_id = ? AND status = 'pending'""",
+        [(now, str(row["id"])) for row in stale],
+    )
     for row in stale:
         if not row["stage_id"]:
             continue
@@ -346,7 +359,37 @@ def decide_approval(
            WHERE id = ? AND state = 'pending'""",
         (state, decided_at, decided_by, note, approval_id),
     )
-    return cursor.rowcount > 0
+    if cursor.rowcount == 0:
+        return False
+    _settle_deploy_by_approval(conn, approval_id, state, decided_at, decided_by, note)
+    return True
+
+
+def _settle_deploy_by_approval(
+    conn: sqlite3.Connection,
+    approval_id: str,
+    state: str,
+    decided_at: str,
+    decided_by: str,
+    note: str,
+) -> None:
+    if state == "approved":
+        conn.execute(
+            """UPDATE workflow_deploys SET status = 'approved'
+               WHERE approval_id = ? AND status = 'pending'""",
+            (approval_id,),
+        )
+        return
+    reason = f"部署审批被 {decided_by} 拒绝"
+    text = str(note or "").strip()
+    if text:
+        reason = f"{reason}：{text}"
+    conn.execute(
+        """UPDATE workflow_deploys
+           SET status = 'failed', ended_at = ?, reason = ?
+           WHERE approval_id = ? AND status = 'pending'""",
+        (decided_at, reason, approval_id),
+    )
 
 
 def open_stage_approval(

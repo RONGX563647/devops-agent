@@ -92,9 +92,11 @@ radon 默认的注释加分最高 +50 分（注释占比约 11% 时），把 18 
 - **写盘显式 `newline="\n"`**：`Path.write_text` 在 Windows 默认 CRLF，会把基线文件
   写坏 `check_line_endings.py`。
 
-**单类方法数只报告、存量豁免.** `method_limit_exempt` 登记当前 4 个超限类
-（`CapabilityService` 45、`SandboxManager` 41、`WorkspaceService` 29、`RunRecorder` 26），
-新增类超过 20 直接失败；存量类拆分后必须从豁免里删。
+**单类方法数只报告、存量豁免.** `method_limit_exempt` 只登记尚未拆完的 3 个类
+（`SandboxManager` 41、`WorkspaceService` 29、`RunRecorder` 26），新增类超过 20
+直接失败；存量类拆分后必须从豁免里删。`CapabilityService` 已由 SPEC-0029 Phase D1
+从 45 个方法降到 21 个（门面 + `store` / `spec` / `probe` / `catalog` / `lifecycle` /
+`installer` 六个协作者），豁免项随之删除。
 
 ---
 

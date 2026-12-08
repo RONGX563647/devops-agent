@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Protocol, TypeVar, cast
 from uuid import uuid4
 
+from devops_agent.workflow.approvals import ApprovalService
 from devops_agent.workflow.models import (
-    ApprovalRecord,
     ArtifactRecord,
     RunRecord,
     StageRecord,
@@ -14,8 +14,7 @@ from devops_agent.workflow.models import (
     WorkflowError,
 )
 from devops_agent.workflow.states import (
-    ApprovalGate,
-    ApprovalState,
+    TERMINAL_STAGE_STATUSES,
     ArtifactKind,
     RunStatus,
     StageStatus,
@@ -33,7 +32,6 @@ _PIPELINES = frozenset({"single", "team", "goal"})
 _TERMINAL_RUNS = frozenset(
     {RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
 )
-_TERMINAL_STAGES = frozenset({StageStatus.SUCCEEDED, StageStatus.FAILED, StageStatus.SKIPPED})
 
 _INTERRUPTED_REASON = "Interrupted: 进程重启，运行未收尾"
 
@@ -72,6 +70,7 @@ def _stage_text(output: str, error: str) -> str:
 class WorkflowService:
     def __init__(self, db_path: Path | None = None) -> None:
         self._store = WorkflowStore(db_path)
+        self._approvals = ApprovalService(db_path)
 
     def create_task(
         self,
@@ -233,7 +232,7 @@ class WorkflowService:
             )
         now = _now()
         started_at = row["started_at"] or (now if target == StageStatus.RUNNING else None)
-        ended_at = now if target in _TERMINAL_STAGES else row["ended_at"]
+        ended_at = now if target in TERMINAL_STAGE_STATUSES else row["ended_at"]
         self._store.update_stage(
             stage_id,
             status=target.value,
@@ -268,44 +267,8 @@ class WorkflowService:
         }
         return ArtifactRecord.from_row(self._store.insert_artifact(record))
 
-    def request_approval(self, run_id: str, gate: str, stage_id: str = "") -> ApprovalRecord:
-        self.get_run(run_id)
-        parsed_gate = _parse_enum(ApprovalGate, gate, "gate")
-        self._check_stage_belongs(run_id, stage_id)
-        record = {
-            "id": _new_id("wfp"),
-            "run_id": run_id,
-            "stage_id": stage_id,
-            "gate": parsed_gate.value,
-            "state": ApprovalState.PENDING.value,
-            "requested_at": _now(),
-            "decided_at": None,
-            "decided_by": "",
-            "note": "",
-        }
-        return ApprovalRecord.from_row(self._store.insert_approval(record))
-
-    def decide_approval(
-        self, approval_id: str, approved: bool, decided_by: str, note: str = ""
-    ) -> ApprovalRecord:
-        row = self._store.get_approval(approval_id)
-        if row is None:
-            raise WorkflowError("workflow_approval_not_found", "审批不存在", 404)
-        if row["state"] != ApprovalState.PENDING.value:
-            raise WorkflowError("workflow_approval_decided", "审批已决策", 409)
-        reviewer = _require_text(decided_by, "decided_by")
-        state = ApprovalState.APPROVED if approved else ApprovalState.REJECTED
-        decided = self._store.decide_approval(
-            approval_id,
-            state=state.value,
-            decided_at=_now(),
-            decided_by=reviewer,
-            note=note,
-        )
-        if not decided:
-            raise WorkflowError("workflow_approval_decided", "审批已决策", 409)
-        updated = self._store.get_approval(approval_id)
-        return ApprovalRecord.from_row(updated or {})
+    def approvals(self) -> ApprovalService:
+        return self._approvals
 
     def get_stage(self, stage_id: str) -> StageRecord:
         row = self._store.get_stage(stage_id)
@@ -323,9 +286,7 @@ class WorkflowService:
             "artifacts": [
                 ArtifactRecord.from_row(row).to_dict() for row in self._store.list_artifacts(run_id)
             ],
-            "approvals": [
-                ApprovalRecord.from_row(row).to_dict() for row in self._store.list_approvals(run_id)
-            ],
+            "approvals": [approval.to_dict() for approval in self._approvals.list(run_id)],
         }
 
     def _check_stage_belongs(self, run_id: str, stage_id: str) -> None:

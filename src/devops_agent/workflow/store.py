@@ -115,19 +115,40 @@ class WorkflowStore:
         with _conn(self._db_path) as conn:
             return repo.list_artifacts(conn, run_id)
 
-    def insert_approval(self, record: dict[str, Any]) -> dict[str, Any]:
+
+class ApprovalStore:
+    def __init__(self, db_path: Path | None = None) -> None:
+        self._db_path = db_path
+
+    def insert(self, record: dict[str, Any]) -> dict[str, Any]:
         with _conn(self._db_path) as conn:
             return repo.insert_approval(conn, record)
 
-    def get_approval(self, approval_id: str) -> dict[str, Any] | None:
+    def get(self, approval_id: str) -> dict[str, Any] | None:
         with _conn(self._db_path) as conn:
             return repo.get_approval(conn, approval_id)
 
-    def list_approvals(self, run_id: str) -> list[dict[str, Any]]:
+    def list(self, run_id: str = "", state: str | None = None) -> list[dict[str, Any]]:
         with _conn(self._db_path) as conn:
-            return repo.list_approvals(conn, run_id)
+            return repo.list_approvals(conn, run_id, state=state)
 
-    def decide_approval(
+    def reap_expired(self, *, now: str) -> int:
+        with _conn(self._db_path) as conn:
+            return repo.reap_expired_approvals(conn, now=now)
+
+    def open_stage(
+        self, *, stage_id: str, approval: dict[str, Any], output: str = ""
+    ) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.open_stage_approval(
+                conn, stage_id=stage_id, approval=approval, output=output
+            )
+
+    def settle_stage(self, *, stage_id: str, approval: dict[str, Any]) -> dict[str, Any]:
+        with _conn(self._db_path) as conn:
+            return repo.settle_stage_approval(conn, stage_id=stage_id, approval=approval)
+
+    def decide(
         self,
         approval_id: str,
         *,
@@ -147,4 +168,4 @@ class WorkflowStore:
             )
 
 
-__all__ = ["WorkflowStore"]
+__all__ = ["ApprovalStore", "WorkflowStore"]

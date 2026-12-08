@@ -202,14 +202,14 @@ def test_append_artifact_invalid_kind(service: WorkflowService) -> None:
 
 def test_approval_decide_once(service: WorkflowService) -> None:
     run = service.create_run("", "single")
-    approval = service.request_approval(run.id, "pr")
+    approval = service.approvals().request(run.id, "pr")
     assert approval.state.value == "pending"
-    decided = service.decide_approval(approval.id, True, "alice", note="ok")
+    decided = service.approvals().decide(approval.id, True, "alice", note="ok")
     assert decided.state.value == "approved"
     assert decided.decided_by == "alice"
     assert decided.decided_at is not None
     with pytest.raises(WorkflowError) as info:
-        service.decide_approval(approval.id, False, "bob")
+        service.approvals().decide(approval.id, False, "bob")
     assert info.value.code == "workflow_approval_decided"
     assert info.value.status_code == 409
 
@@ -218,45 +218,45 @@ def test_approval_lost_race_is_409(
     service: WorkflowService, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = service.create_run("", "single")
-    approval = service.request_approval(run.id, "pr")
-    monkeypatch.setattr(service._store, "decide_approval", lambda *args, **kwargs: False)
+    approval = service.approvals().request(run.id, "pr")
+    monkeypatch.setattr(service._approvals._store, "decide", lambda *args, **kwargs: False)
     with pytest.raises(WorkflowError) as info:
-        service.decide_approval(approval.id, True, "alice")
+        service.approvals().decide(approval.id, True, "alice")
     assert info.value.code == "workflow_approval_decided"
 
 
 def test_approval_reject(service: WorkflowService) -> None:
     run = service.create_run("", "single")
-    approval = service.request_approval(run.id, "prod")
-    rejected = service.decide_approval(approval.id, False, "bob")
+    approval = service.approvals().request(run.id, "prod")
+    rejected = service.approvals().decide(approval.id, False, "bob")
     assert rejected.state.value == "rejected"
 
 
 def test_approval_unknown(service: WorkflowService) -> None:
     with pytest.raises(WorkflowError) as info:
-        service.decide_approval("wfp_missing", True, "alice")
+        service.approvals().decide("wfp_missing", True, "alice")
     assert info.value.status_code == 404
 
 
 def test_request_approval_invalid_gate(service: WorkflowService) -> None:
     run = service.create_run("", "single")
     with pytest.raises(WorkflowError) as info:
-        service.request_approval(run.id, "deploy")
+        service.approvals().request(run.id, "deploy")
     assert info.value.status_code == 422
 
 
 def test_request_approval_unknown_stage(service: WorkflowService) -> None:
     run = service.create_run("", "single")
     with pytest.raises(WorkflowError) as info:
-        service.request_approval(run.id, "pr", stage_id="wfs_missing")
+        service.approvals().request(run.id, "pr", stage_id="wfs_missing")
     assert info.value.status_code == 404
 
 
 def test_decide_approval_blank_actor(service: WorkflowService) -> None:
     run = service.create_run("", "single")
-    approval = service.request_approval(run.id, "test")
+    approval = service.approvals().request(run.id, "test")
     with pytest.raises(WorkflowError) as info:
-        service.decide_approval(approval.id, True, "  ")
+        service.approvals().decide(approval.id, True, "  ")
     assert info.value.status_code == 422
 
 
@@ -265,12 +265,13 @@ def test_run_detail_aggregates(service: WorkflowService) -> None:
     run = service.create_run(task.id, "goal", input="目标")
     stage = service.append_stage(run.id, "plan")
     service.append_artifact(run.id, stage.id, "note", summary="记录")
-    service.request_approval(run.id, "test", stage_id=stage.id)
+    service.approvals().request(run.id, "test")
     detail = service.run_detail(run.id)
     assert detail["run"]["id"] == run.id  # type: ignore[index]
     assert len(detail["stages"]) == 1  # type: ignore[arg-type]
     assert detail["artifacts"][0]["stage_id"] == stage.id  # type: ignore[index]
     assert detail["approvals"][0]["gate"] == "test"  # type: ignore[index]
+    assert detail["approvals"][0]["expires_at"] is not None  # type: ignore[index]
 
 
 def test_run_detail_missing(service: WorkflowService) -> None:

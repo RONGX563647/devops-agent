@@ -109,7 +109,11 @@ def _head_sha() -> str:
 
 def _write_baseline(metrics: dict) -> None:
     payload = {"measured_at": f"main@{_head_sha()}", "architecture": metrics}
-    BASELINE.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    BASELINE.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     print(f"wrote {BASELINE.relative_to(ROOT)}")
 
 

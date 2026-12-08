@@ -12,7 +12,8 @@ import pytest
 
 from devops_agent.app.container import ApplicationContainer
 from devops_agent.config import SandboxPolicy, WorkspacePolicy
-from devops_agent.execution import manager as manager_module
+from devops_agent.execution import creation as creation_module
+from devops_agent.execution import failures as failures_module
 from devops_agent.execution.manager import SandboxManager, SandboxUnavailable
 from devops_agent.permission import paths
 from devops_agent.tooling.guard import build_guard
@@ -97,7 +98,7 @@ def test_bound_workspace_never_falls_back_in_local_mode(tmp_path: Path) -> None:
     manager = _manager(mode="local", factory=factory)
     with pytest.raises(SandboxUnavailable) as exc:
         asyncio.run(manager.ensure(tmp_path, bind_key="ws_a", sandbox_state="ready", binding=True))
-    assert exc.value.code == manager_module.CODE_WORKSPACE_SANDBOX_REQUIRED
+    assert exc.value.code == failures_module.FailureCode.WORKSPACE_SANDBOX_REQUIRED
     assert factory.calls == []
 
 
@@ -106,7 +107,7 @@ def test_bound_workspace_never_falls_back_on_init_failure(tmp_path: Path) -> Non
     manager = _manager(mode="opensandbox", factory=factory)
     with pytest.raises(SandboxUnavailable) as exc:
         asyncio.run(manager.ensure(tmp_path, bind_key="ws_a", sandbox_state="ready", binding=True))
-    assert exc.value.code == manager_module.CODE_WORKSPACE_SANDBOX_REQUIRED
+    assert exc.value.code == failures_module.FailureCode.WORKSPACE_SANDBOX_REQUIRED
     assert "local" not in factory.modes
 
 
@@ -125,7 +126,7 @@ def test_auto_with_bound_state_refuses_local(tmp_path: Path) -> None:
     manager = _manager(mode="auto", factory=factory, osb_ok=False)
     with pytest.raises(SandboxUnavailable) as exc:
         asyncio.run(manager.ensure(tmp_path, bind_key="ws_a", sandbox_state="paused", binding=True))
-    assert exc.value.code == manager_module.CODE_WORKSPACE_SANDBOX_REQUIRED
+    assert exc.value.code == failures_module.FailureCode.WORKSPACE_SANDBOX_REQUIRED
     assert factory.calls == []
 
 
@@ -159,7 +160,7 @@ def test_tool_workdir_is_threaded_into_target(
             backend=None,
         )
 
-    monkeypatch.setattr(manager_module, "build_target", fake_target)
+    monkeypatch.setattr(creation_module, "build_target", fake_target)
     factory = _Factory()
     manager = _manager(mode="opensandbox", factory=factory)
     target = asyncio.run(

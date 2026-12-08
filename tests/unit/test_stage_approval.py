@@ -153,6 +153,24 @@ def test_reap_expired_marks_pending(
     assert info.value.code == "workflow_approval_expired"
 
 
+def test_stage_gate_rejects_participant_self_approval(service: WorkflowService) -> None:
+    run = service.create_run("", "team", agent_key="product")
+    service.transition_run(run.id, RunStatus.RUNNING.value)
+    stage = service.append_stage(run.id, "review", agent_key="review")
+    service.transition_stage(stage.id, StageStatus.RUNNING.value)
+    approval = service.approvals().open_stage(stage.id)
+
+    with pytest.raises(WorkflowError) as info:
+        service.approvals().decide(approval.id, True, "review")
+
+    assert info.value.code == "workflow_approval_self"
+    assert info.value.status_code == 409
+    assert service.get_stage(stage.id).status is StageStatus.AWAITING_APPROVAL
+
+    settled = service.approvals().decide(approval.id, True, "alice")
+    assert settled.state is ApprovalState.APPROVED
+
+
 def test_ungated_stage_cannot_open_approval(service: WorkflowService) -> None:
     _, stage_id = _gated_run(service, "plan")
     with pytest.raises(WorkflowError) as info:

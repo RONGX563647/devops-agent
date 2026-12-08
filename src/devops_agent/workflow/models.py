@@ -193,6 +193,7 @@ class ApprovalRecord:
 class DeployRecord:
     id: str
     run_id: str
+    project_id: str
     env: DeployEnv
     status: DeployStatus
     commit: str
@@ -212,6 +213,7 @@ class DeployRecord:
         return cls(
             id=str(row["id"]),
             run_id=str(row["run_id"]),
+            project_id=str(row.get("project_id") or ""),
             env=DeployEnv(row["env"]),
             status=DeployStatus(row["status"]),
             commit=str(row["commit_sha"]),

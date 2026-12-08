@@ -46,7 +46,9 @@ def _running_run(service: WorkflowService) -> str:
 
 def _deploying(service: WorkflowService, *, commit: str = "abc123") -> str:
     run_id = _running_run(service)
-    deploy = service.deploys().order(run_id, "test", commit=commit, health_path="/healthz")
+    deploy = service.deploys().order(
+        run_id, "test", commit=commit, image="img:1", health_path="/healthz"
+    )
     return service.deploys().start(deploy.id).id
 
 
@@ -85,11 +87,13 @@ def test_failing_probe_writes_diagnosis_and_rollback_suggestion(
 ) -> None:
     deploy_id = _deploying(service)
     previous = service.deploys().order(
-        service.deploys().get(deploy_id).run_id, "test", commit="prev"
+        service.deploys().get(deploy_id).run_id, "test", commit="prev", image="img:prev"
     )
     service.deploys().start(previous.id)
     service.deploys().succeed(previous.id, commit="prev")
-    target = service.deploys().order(service.deploys().get(deploy_id).run_id, "test", commit="bad")
+    target = service.deploys().order(
+        service.deploys().get(deploy_id).run_id, "test", commit="bad", image="img:bad"
+    )
     service.deploys().start(target.id)
 
     health = HealthService(service, transport=_transport(503, "boom"))
@@ -98,7 +102,7 @@ def test_failing_probe_writes_diagnosis_and_rollback_suggestion(
     assert check.state is HealthState.FAILING
     assert check.diagnosis_id
     assert "prev" in check.suggestion
-    assert target.id in check.suggestion
+    assert previous.id in check.suggestion
     deploy = service.deploys().get(target.id)
     assert deploy.status is DeployStatus.DEPLOYING
     assert deploy.health_state is HealthState.FAILING
@@ -255,9 +259,11 @@ def test_health_loop_verifies_deploying_deploys_only(
     service: WorkflowService, db_path: Path
 ) -> None:
     run_id = _running_run(service)
-    target = service.deploys().order(run_id, "test", commit="aaa", health_path="/healthz")
+    target = service.deploys().order(
+        run_id, "test", commit="aaa", image="img:a", health_path="/healthz"
+    )
     service.deploys().start(target.id)
-    done = service.deploys().order(run_id, "test", commit="bbb")
+    done = service.deploys().order(run_id, "test", commit="bbb", image="img:b")
     service.deploys().start(done.id)
     service.deploys().succeed(done.id, commit="bbb")
 

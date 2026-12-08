@@ -73,8 +73,9 @@ class _ServiceBody(BaseModel):
 class _DeployBody(BaseModel):
     run_id: str = Field(min_length=1, max_length=100)
     env: Literal["test", "staging", "prod"]
-    commit: str = ""
-    image: str = ""
+    commit: str = Field(min_length=1, max_length=100)
+    image: str = Field(min_length=1, max_length=200)
+    project_id: str = ""
     reason: str = ""
     health_path: str = ""
 
@@ -268,6 +269,7 @@ def _create_deploy(body: _DeployBody) -> dict[str, Any]:
             body.env,
             commit=body.commit,
             image=body.image,
+            project_id=body.project_id,
             reason=body.reason,
             health_path=body.health_path,
         )

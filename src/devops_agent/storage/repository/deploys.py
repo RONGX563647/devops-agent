@@ -9,13 +9,14 @@ from .workflow import _workflow_row
 def insert_deploy(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[str, Any]:
     conn.execute(
         """INSERT INTO workflow_deploys
-           (id, run_id, env, status, commit_sha, image, rollback_point,
+           (id, run_id, project_id, env, status, commit_sha, image, rollback_point,
             rollback_of, approval_id, reason, health_path, health_state,
             created_at, ended_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             record["id"],
             record["run_id"],
+            record.get("project_id", ""),
             record["env"],
             record["status"],
             record["commit_sha"],
@@ -56,15 +57,15 @@ def list_deploys(
     return [_workflow_row(row) for row in conn.execute(sql, params)]
 
 
-def last_deployed_commit(conn: sqlite3.Connection, env: str) -> str:
+def last_succeeded_deploy(conn: sqlite3.Connection, project_id: str, env: str) -> str:
     row = conn.execute(
-        """SELECT commit_sha FROM workflow_deploys
-           WHERE env = ? AND status = 'succeeded'
+        """SELECT id FROM workflow_deploys
+           WHERE project_id = ? AND env = ? AND status = 'succeeded'
            ORDER BY ended_at DESC, created_at DESC, id DESC
            LIMIT 1""",
-        (env,),
+        (project_id, env),
     ).fetchone()
-    return "" if row is None else str(row["commit_sha"])
+    return "" if row is None else str(row["id"])
 
 
 def finish_deploy(
@@ -89,11 +90,20 @@ def finish_deploy(
     return get_deploy(conn, deploy_id) or {}
 
 
-def set_deploy_status(conn: sqlite3.Connection, deploy_id: str, status: str) -> dict[str, Any]:
+def begin_deploy(
+    conn: sqlite3.Connection, deploy_id: str, *, project_id: str, env: str
+) -> dict[str, Any]:
+    previous = conn.execute(
+        """SELECT id FROM workflow_deploys
+           WHERE project_id = ? AND env = ? AND status = 'succeeded' AND id != ?
+           ORDER BY ended_at DESC, created_at DESC, id DESC
+           LIMIT 1""",
+        (project_id, env, deploy_id),
+    ).fetchone()
     cursor = conn.execute(
-        """UPDATE workflow_deploys SET status = ?
-           WHERE id = ? AND status IN ('pending','approved','deploying')""",
-        (status, deploy_id),
+        """UPDATE workflow_deploys SET status = 'deploying', rollback_point = ?
+           WHERE id = ? AND status IN ('pending','approved')""",
+        ("" if previous is None else str(previous["id"]), deploy_id),
     )
     if cursor.rowcount == 0:
         raise ValueError("workflow_deploy_closed")

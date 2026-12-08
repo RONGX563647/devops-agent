@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from devops_agent.config import env_bool
 from devops_agent.workflow.approvals import approval_deadline
 from devops_agent.workflow.models import DeployRecord, WorkflowError
 from devops_agent.workflow.states import (
@@ -16,8 +17,18 @@ from devops_agent.workflow.states import (
 from devops_agent.workflow.store import ApprovalStore, DeployStore, WorkflowStore
 
 _GATED_ENVS = frozenset({DeployEnv.PROD})
+_POLICY_ENVS = frozenset({DeployEnv.TEST})
+_POLICY_ACTOR = "policy:test"
+_POLICY_NOTE = "test 环境按策略自动通过"
+_TEST_AUTO_APPROVE_ENV = "DEVOPS_AGENT_DEPLOY_TEST_AUTO_APPROVE"
 _DEFAULT_DEPLOY_TTL_S = 3600
 _DEFAULT_HEALTH_PATH = "/health"
+
+
+def env_policy_auto_approve(env: DeployEnv) -> bool:
+    if env not in _POLICY_ENVS:
+        return False
+    return env_bool(_TEST_AUTO_APPROVE_ENV, True)
 
 
 def _now() -> str:
@@ -56,27 +67,34 @@ class DeployService:
         *,
         commit: str = "",
         image: str = "",
+        project_id: str = "",
         reason: str = "",
         health_path: str = "",
         ttl_seconds: int = _DEFAULT_DEPLOY_TTL_S,
     ) -> DeployRecord:
-        if self._runs.get_run(run_id) is None:
+        run = self._runs.get_run(run_id)
+        if run is None:
             raise WorkflowError("workflow_run_not_found", "运行不存在", 404)
+        clean_commit = _text(commit)
+        clean_image = _text(image)
+        if not clean_commit or not clean_image:
+            raise WorkflowError(
+                "workflow_deploy_incomplete", "部署单必须同时包含 commit 与 image", 422
+            )
         parsed_env = _parse_env(env)
+        scope = _text(project_id) or self._project_of(run)
         created_at = _now()
-        approval_id = ""
-        status = DeployStatus.APPROVED
-        if parsed_env in _GATED_ENVS:
-            status = DeployStatus.PENDING
-            approval_id = self._open_approval(run_id, created_at, ttl_seconds)
+        approval_id = self._deploy_approval(run_id, parsed_env, created_at, ttl_seconds)
+        status = DeployStatus.APPROVED if parsed_env not in _GATED_ENVS else DeployStatus.PENDING
         record = {
             "id": _new_id("wfd"),
             "run_id": run_id,
+            "project_id": scope,
             "env": parsed_env.value,
             "status": status.value,
-            "commit_sha": _text(commit),
-            "image": _text(image),
-            "rollback_point": self._store.last_commit(parsed_env.value),
+            "commit_sha": clean_commit,
+            "image": clean_image,
+            "rollback_point": self._store.last_succeeded_deploy(scope, parsed_env.value),
             "rollback_of": "",
             "approval_id": approval_id,
             "reason": reason,
@@ -95,7 +113,11 @@ class DeployService:
             )
         if deploy.status not in (DeployStatus.PENDING, DeployStatus.APPROVED):
             raise WorkflowError("workflow_deploy_closed", "部署单已结束", 409)
-        return DeployRecord.from_row(self._store.set_status(deploy_id, DeployStatus.DEPLOYING))
+        try:
+            row = self._store.begin(deploy_id, project_id=deploy.project_id, env=deploy.env.value)
+        except ValueError as exc:
+            raise WorkflowError("workflow_deploy_closed", "部署单已结束", 409) from exc
+        return DeployRecord.from_row(row)
 
     def succeed(self, deploy_id: str, *, commit: str = "") -> DeployRecord:
         deploy = self.get(deploy_id)
@@ -130,15 +152,21 @@ class DeployService:
         source = self.get(deploy_id)
         if not source.rollback_point:
             raise WorkflowError("workflow_deploy_no_rollback_point", "部署单没有回滚点", 409)
+        target = self._store.get(source.rollback_point)
+        if target is None:
+            raise WorkflowError(
+                "workflow_deploy_no_rollback_point", "回滚点指向的部署单不存在", 409
+            )
         ended_at = _now()
         record = {
             "id": _new_id("wfd"),
             "run_id": source.run_id,
+            "project_id": source.project_id,
             "env": source.env.value,
             "status": DeployStatus.SUCCEEDED.value,
-            "commit_sha": source.rollback_point,
-            "image": source.image,
-            "rollback_point": source.commit,
+            "commit_sha": str(target["commit_sha"]),
+            "image": str(target["image"]),
+            "rollback_point": source.id,
             "rollback_of": source.id,
             "approval_id": "",
             "reason": reason or f"rollback of {source.id}",
@@ -178,20 +206,45 @@ class DeployService:
         row = self._approvals.get(deploy.approval_id)
         return row is not None and str(row["state"]) == ApprovalState.APPROVED.value
 
-    def _open_approval(self, run_id: str, requested_at: str, ttl_seconds: int) -> str:
+    def _project_of(self, run: dict[str, object]) -> str:
+        task_id = str(run.get("task_id") or "")
+        if not task_id:
+            return ""
+        task = self._runs.get_task(task_id)
+        return "" if task is None else str(task["project_id"])
+
+    def _deploy_approval(
+        self,
+        run_id: str,
+        env: DeployEnv,
+        requested_at: str,
+        ttl_seconds: int,
+    ) -> str:
+        if env in _GATED_ENVS or env in _POLICY_ENVS:
+            return self._open_approval(run_id, env, requested_at, ttl_seconds)
+        return ""
+
+    def _open_approval(
+        self,
+        run_id: str,
+        env: DeployEnv,
+        requested_at: str,
+        ttl_seconds: int,
+    ) -> str:
         if ttl_seconds <= 0:
             raise WorkflowError("workflow_invalid", "ttl_seconds 必须为正整数", 422)
+        policy = env in _POLICY_ENVS and env_policy_auto_approve(env)
         record = {
             "id": _new_id("wfp"),
             "run_id": run_id,
             "stage_id": "",
-            "gate": ApprovalGate.PROD.value,
-            "state": ApprovalState.PENDING.value,
+            "gate": ApprovalGate.PROD.value if env in _GATED_ENVS else ApprovalGate.TEST.value,
+            "state": ApprovalState.APPROVED.value if policy else ApprovalState.PENDING.value,
             "requested_at": requested_at,
             "expires_at": approval_deadline(requested_at, ttl_seconds),
-            "decided_at": None,
-            "decided_by": "",
-            "note": "",
+            "decided_at": requested_at if policy else None,
+            "decided_by": _POLICY_ACTOR if policy else "",
+            "note": _POLICY_NOTE if policy else "",
         }
         return str(self._approvals.insert(record)["id"])
 

@@ -188,9 +188,9 @@ class DeployStore:
         with _conn(self._db_path) as conn:
             return repo.list_deploys(conn, run_id, env=env)
 
-    def last_commit(self, env: str) -> str:
+    def last_succeeded_deploy(self, project_id: str, env: str) -> str:
         with _conn(self._db_path) as conn:
-            return repo.last_deployed_commit(conn, env)
+            return repo.last_succeeded_deploy(conn, project_id, env)
 
     def finish(
         self, deploy_id: str, *, status: str, reason: str, commit: str, ended_at: str
@@ -205,9 +205,9 @@ class DeployStore:
                 ended_at=ended_at,
             )
 
-    def set_status(self, deploy_id: str, status: str) -> dict[str, Any]:
+    def begin(self, deploy_id: str, *, project_id: str, env: str) -> dict[str, Any]:
         with _conn(self._db_path) as conn:
-            return repo.set_deploy_status(conn, deploy_id, status)
+            return repo.begin_deploy(conn, deploy_id, project_id=project_id, env=env)
 
     def attach_approval(self, deploy_id: str, approval_id: str) -> dict[str, Any]:
         with _conn(self._db_path) as conn:

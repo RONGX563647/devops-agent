@@ -74,6 +74,7 @@ npm run lint / typecheck / test:coverage / build
 | `DEVOPS_AGENT_PERMISSION_PROFILES` / `DEVOPS_AGENT_DEFAULT_PROFILE` | 覆盖开放档位 / 默认档位 |
 | `DEVOPS_AGENT_SANDBOX_MODE` / `_REQUIRED` | 执行面模式与是否允许降级 |
 | `DEVOPS_AGENT_DEPLOY_BASE_URL` | 部署探活基址；为空时跳过运行结束后的自动探活 |
+| `DEVOPS_AGENT_DEPLOY_TEST_AUTO_APPROVE` | test 环境部署单是否按策略自动通过（默认 1，记 `decided_by='policy:test'`）；设为 0 则改走人工审批 |
 | `DEVOPS_AGENT_SANDBOX_OSB_*` | OpenSandbox 域名、镜像、协议、凭据 |
 | `DEVOPS_AGENT_WORKSPACES_ENABLED` / `_ALLOW_LOCAL` / `_ALLOW_GIT` | 工作区开关 |
 | `DEVOPS_AGENT_WORKSPACE_LOCAL_ROOTS` | 允许导入的本地目录白名单（为空即拒绝本地导入） |

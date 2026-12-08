@@ -143,9 +143,7 @@ class ApprovalService:
         if not str(row["stage_id"]):
             raise WorkflowError("workflow_approval_not_stage_gate", "该审批不挂在阶段上", 409)
         self._require_pending(row)
-        reviewer = decided_by.strip()
-        if not reviewer:
-            raise WorkflowError("workflow_invalid", "decided_by 不能为空", 422)
+        reviewer = self._reviewer(str(row["run_id"]), decided_by)
         decision = {
             "id": approval_id,
             "state": (ApprovalState.APPROVED if approved else ApprovalState.REJECTED).value,
@@ -168,9 +166,7 @@ class ApprovalService:
         if str(row["stage_id"]):
             return self.settle(approval_id, approved, decided_by, note)
         self._require_pending(row)
-        reviewer = decided_by.strip()
-        if not reviewer:
-            raise WorkflowError("workflow_invalid", "decided_by 不能为空", 422)
+        reviewer = self._reviewer(str(row["run_id"]), decided_by)
         state = ApprovalState.APPROVED if approved else ApprovalState.REJECTED
         decided = self._store.decide(
             approval_id,
@@ -206,6 +202,27 @@ class ApprovalService:
         if is_expired(None if expires_at is None else str(expires_at), _now()):
             self.lapse()
             raise WorkflowError("workflow_approval_expired", "审批已过期", 409)
+
+    def _reviewer(self, run_id: str, decided_by: str) -> str:
+        reviewer = decided_by.strip()
+        if not reviewer:
+            raise WorkflowError("workflow_invalid", "decided_by 不能为空", 422)
+        if reviewer in self._participants(run_id):
+            raise WorkflowError(
+                "workflow_approval_self",
+                f"参与者 {reviewer} 不能审批自己的请求",
+                409,
+            )
+        return reviewer
+
+    def _participants(self, run_id: str) -> frozenset[str]:
+        keys: set[str] = set()
+        run = self._runs.get_run(run_id)
+        if run is not None:
+            keys.add(str(run["agent_key"]).strip())
+        keys.update(str(row["agent_key"]).strip() for row in self._runs.list_stages(run_id))
+        keys.discard("")
+        return frozenset(keys)
 
     def _stage(self, stage_id: str) -> StageRecord:
         row = self._runs.get_stage(stage_id)

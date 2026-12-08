@@ -42,14 +42,14 @@ from .db import (
 )
 from .deploys import (
     attach_deploy_approval,
+    begin_deploy,
     finish_deploy,
     get_deploy,
     insert_deploy,
     insert_rollback_deploy,
-    last_deployed_commit,
+    last_succeeded_deploy,
     list_deploys,
     set_deploy_health,
-    set_deploy_status,
 )
 from .inputs import add_input_stages, list_input_stages
 from .memory import (
@@ -286,14 +286,14 @@ __all__ = [
     "init_db",
     "attach_deploy_approval",
     "finish_deploy",
-    "set_deploy_status",
+    "begin_deploy",
     "set_deploy_health",
     "get_deploy",
     "insert_approval",
     "insert_artifact",
     "insert_deploy",
     "insert_rollback_deploy",
-    "last_deployed_commit",
+    "last_succeeded_deploy",
     "list_deploys",
     "insert_stage",
     "insert_task",

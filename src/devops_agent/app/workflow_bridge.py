@@ -15,6 +15,7 @@ from devops_agent.conversation.runtime.assembly import build_agentscope_runtime
 from devops_agent.conversation.runtime.supervisor import PipelineSpec
 from devops_agent.conversation.runtime.workflow_runner import WorkflowExecutor
 from devops_agent.workflow import WorkflowError, WorkflowService, gate_for_stage
+from devops_agent.workflow.evidence import EvidenceWriter, stage_payload
 from devops_agent.workflow.health import HealthService
 from devops_agent.workflow.states import (
     TERMINAL_STAGE_STATUSES,
@@ -53,6 +54,7 @@ def reaper_notice(workers: int) -> str:
 class WorkflowJournal:
     def __init__(self, service: WorkflowService) -> None:
         self._service = service
+        self._evidence = EvidenceWriter(service)
 
     def claim(self, run_id: str) -> RunSeed | None:
         try:
@@ -108,11 +110,34 @@ class WorkflowJournal:
         if not stage_transition_allowed(stage.status, target):
             return
         try:
-            self._service.transition_stage(
+            settled = self._service.transition_stage(
                 stage_id, target.value, output=outcome.text, error=outcome.error
             )
         except WorkflowError:
             logger.warning("阶段 %s 收尾失败", stage_id, exc_info=True)
+            return
+        self._write_evidence(stage, settled, outcome)
+
+    def _write_evidence(self, stage: Any, settled: Any, outcome: RunOutcome) -> None:
+        try:
+            self._evidence.record_stage(
+                settled.run_id,
+                settled.id,
+                kind="report",
+                payload=stage_payload(
+                    run_id=settled.run_id,
+                    stage_id=settled.id,
+                    name=settled.name,
+                    status=settled.status.value,
+                    agent_key=settled.agent_key,
+                    output=outcome.text,
+                    error=outcome.error,
+                    ended_at=settled.ended_at,
+                ),
+                summary=f"{settled.name} · {settled.status.value}",
+            )
+        except Exception:  # noqa: BLE001 - 证据写入失败不能改变运行结论，但必须留痕
+            logger.warning("阶段 %s 证据写入失败", settled.id, exc_info=True)
 
     def _stage_name(self, task_id: str) -> str:
         if not task_id:

@@ -278,3 +278,41 @@ def test_lifecycle_refuses_launcher_with_multiple_workers(
     asyncio.run(scenario())
     assert state.workflow_launcher is None
     assert "4" in state.workflow_refusal
+
+
+def test_succeeded_stage_leaves_evidence_artifact(
+    service: WorkflowService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    run_id = _run(service, input="写一句")
+    launcher = _launcher(service, FakeRuntime([{"type": "REPLY_END", "text": "done"}]))
+
+    _drive(launcher, run_id)
+
+    detail = service.run_detail(run_id)
+    artifacts = [row for row in detail["artifacts"] if isinstance(row, dict)]
+    assert len(artifacts) == 1
+    artifact = artifacts[0]
+    assert artifact["kind"] == "report"
+    assert artifact["sha256"]
+    assert artifact["path"].endswith(".json")
+    stored = Path(artifact["path"])
+    assert stored.is_file()
+    import hashlib
+
+    assert hashlib.sha256(stored.read_bytes()).hexdigest() == artifact["sha256"]
+
+
+def test_failed_stage_also_leaves_evidence(
+    service: WorkflowService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    run_id = _run(service)
+    launcher = _launcher(service, FakeRuntime([{"type": "RUN_ERROR", "error": "boom"}]))
+
+    _drive(launcher, run_id)
+
+    detail = service.run_detail(run_id)
+    artifacts = [row for row in detail["artifacts"] if isinstance(row, dict)]
+    assert len(artifacts) == 1
+    assert artifacts[0]["kind"] == "report"

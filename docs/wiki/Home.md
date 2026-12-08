@@ -40,8 +40,8 @@
   已由 `assembly._driver_for` 支持，但 HTTP 入口不传 `pipeline`；`workflow_runs`
   的 `pipeline` 列只是排队记录（执行器「由后续 PR 提供」）
 
-`execution/boundary.py` 的 `build_docker_workspace` 已由 `execution/manager.py`
-使用，不是未接线代码。
+`execution/boundary.py` 的 `build_docker_workspace` 已由 `execution/creation.py`
+（`SandboxManager` 的工作区工厂）使用，不是未接线代码。
 
 ## 关键约束速查
 

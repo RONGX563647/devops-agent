@@ -412,8 +412,8 @@ CREATE INDEX IF NOT EXISTS idx_workflow_deployments_run
 
 把 §4.1 的判定标准拆成可勾选项，全部勾上才算 MVP 达成：
 
-- [ ] **V-1 单 worker 边界明确**：多 worker 启动时离屏执行器被拒绝且给出可读原因（`app/lifecycle.py:172-177` 行为不变，有测试）。
-- [ ] **V-2 任务单闭环**：一条 `workflow_tasks` 记录带 `project_id`、优先级、来源，能从 `todo` 走到 `done`，非法迁移返回 409。
+- [x] **V-1 单 worker 边界明确**：多 worker 启动时离屏执行器被拒绝且给出可读原因（`tests/integration/test_workflow_runner.py:284` 断言 4 worker 时 `workflow_launcher is None` 且原因含 worker 数）。
+- [x] **V-2 任务单闭环**：一条 `workflow_tasks` 记录带 `project_id`、优先级、来源，能从 `todo` 走到 `done`，非法迁移返回 409（`tests/unit/test_workflow_store.py:22` 断言 `project_id` / `priority` / `source`，`:65` 走完全程，`:72` 断言 409）。
 - [x] **V-3 多阶段推进**：一个 run 至少产生 `需求 → 开发 → 测试 → 评审` 四个 `workflow_stages` 行，顺序与 `seq` 一致。
 - [x] **V-4 阶段审批生效**：阶段结束进入 `awaiting_approval`，run 为 `parked`；批准推进、拒绝停留并记录 `note`；重复请求幂等。
 - [x] **V-5 产物可校验**：每阶段至少一条 `workflow_artifacts`，带 `path` 与 `sha256`；缺最小字段的阶段不进入下游。
@@ -422,11 +422,16 @@ CREATE INDEX IF NOT EXISTS idx_workflow_deployments_run
 - [x] **V-8 生产门禁硬拦**：`env='prod'` 无 `gate='prod'` 的 `approved` 审批时不能进入 `deploying`；Agent 自批被拒（409）。
 - [x] **V-9 回滚点正确**：失败部署不覆盖上一张 `succeeded` 单的 `rollback_point`；回滚单可通过 `rollback_of` 反查目标。
 - [x] **V-10 探活闭环**：部署后按 `health_path` 探活，结果落 `evidence` 产物；失败时运维阶段产出诊断与建议，不执行生产动作。
-- [ ] **V-11 断连不中止**：客户端断开后 run 继续跑完（`tests/integration/test_workflow_runner.py:154` 的行为保持）。
-- [ ] **V-12 重启可复原**：进程重启把 `running/parked` 标 `interrupted`，`run_detail` 仍能取到全部阶段 / 产物 / 审批。
-- [ ] **V-13 表归属合规**：八张 workflow 表全部登记在 `config/architecture.yaml:tables.workflow`，`python scripts/check_architecture.py` 通过。
-- [ ] **V-14 门禁全绿**：`ruff`、`mypy`、`lint-imports`、文件行数 / 内聚 / 复杂度 / 注释棘轮、`python scripts/check_gate_plan.py` 全部通过，覆盖率不低于 80%。
+- [x] **V-11 断连不中止**：客户端断开后 run 继续跑完（`tests/integration/test_workflow_runner.py:155` 的 `test_client_disconnect_does_not_stop_run`：HTTP 返回 202 后关闭连接，run 仍 `running`，放行后落到 `succeeded`）。
+- [x] **V-12 重启可复原**：进程重启把 `running/parked` 标 `interrupted`，`run_detail` 仍能取到全部阶段 / 产物 / 审批（`tests/integration/test_workflow_runner.py:218` 的 `test_run_detail_survives_restart_reap`：reap 后 run 为 `interrupted`，阶段 / 产物 / 审批 id 全部可取）。
+- [x] **V-13 表归属合规**：八张 workflow 表全部登记在 `config/architecture.yaml:tables.workflow`，`python scripts/check_architecture.py` 通过（八张表齐备，棘轮 `ok`，`deep_imports=0`）。
+- [x] **V-14 门禁全绿**：`ruff`、`mypy`、`lint-imports`、文件行数 / 内聚 / 复杂度 / 注释棘轮、`python scripts/check_gate_plan.py` 全部通过，覆盖率不低于 80%（`local_gate.py full` 22/22 通过，全量 pytest 覆盖率 89.57%）。
 - [x] **V-15 前端接真数据**：`web/src/pages/delivery/**` 从 `/api/workflow/*` 读数据，`npm run lint` / `npm run typecheck` / `npm run test` 绿，页面无写死的示例项目。
 - [ ] **V-16 dogfooding 自举**：一条本仓库真实小任务走完 M1–M5 全链路，PR 号、合并提交、部署单 `commit_sha`、产物 `sha256` 四者互相可核对。
 
-其中 V-1 / V-2 / V-3 / V-4 / V-5 / V-6 / V-11 在 M1 结束时即可勾选，V-7 / V-8 / V-9 属 M3，V-10 属 M4，V-15 属 M5，V-16 属 M6。任何一个里程碑验收未过，不进入下一个。
+其中 V-1 / V-2 / V-3 / V-4 / V-5 / V-11 在 M1 结束时即可勾选，V-7 / V-8 / V-9 属 M3，V-10 属 M4，V-15 属 M5，V-16 属 M6。任何一个里程碑验收未过，不进入下一个。
+
+M1–M5 之后仍未勾选的两项，都需要真实执行而非补测：
+
+- **V-6**：现有 `tests/unit/test_gitops_tools.py` 已覆盖 `git_push` 拒推 `main`、PR base 校验（`:83` / `:120` / `:171`），但「开发阶段在真实 run 里产出分支 + PR，并把 `commit_sha` 写回部署单」这一段只有工具级证据，缺端到端链路，留到 M6 自举时用真实任务补齐。
+- **V-16**：dogfooding 自举本身是 M6 交付物，需一条本仓库真实小任务走完 M1–M5，四类编号互相可核对。

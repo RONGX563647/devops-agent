@@ -25,6 +25,7 @@ def test_create_and_list_tasks(service: WorkflowService) -> None:
     assert first.id.startswith("wft_")
     assert first.status is TaskStatus.TODO
     assert first.priority == "P1"
+    assert first.source == "manual"
     assert [task.title for task in service.list_tasks()] == ["补文档", "修复登录"]
     assert [task.id for task in service.list_tasks(project_id="p1")] == [first.id]
     assert [task.id for task in service.list_tasks(status="todo")] == [second.id, first.id]

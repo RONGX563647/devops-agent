@@ -8,16 +8,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { QUALITY_TONE } from '../../components/chartTone';
 
-export const TONE = {
-  good: '#15803d',
-  bad: '#b91c1c',
-  warn: '#b45309',
-  neutral: '#475569',
-  accent: '#3b82f6',
-  muted: '#94a3b8',
-  grid: '#e5e5e5',
-} as const;
+export const TONE = QUALITY_TONE;
 
 interface FigureProps {
   caption: string;

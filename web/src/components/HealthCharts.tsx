@@ -15,14 +15,8 @@ import {
   YAxis,
 } from 'recharts';
 import type { HealthBucket, HealthDimension } from '../types';
+import { CHART_TONE as TONE } from './chartTone';
 
-const TONE = {
-  good: '#15803d',
-  bad: '#b91c1c',
-  warn: '#b45309',
-  accent: '#3b82f6',
-  grid: '#e5e5e5',
-} as const;
 
 /** 按分数取色：>=80 好、>=60 中、其余坏。 */
 export function toneFor(value: number): string {

@@ -115,6 +115,8 @@ jobs:
         run: python scripts/check_architecture.py
       - name: cohesion ratchet
         run: python scripts/check_cohesion.py
+      - name: css theme gate
+        run: python scripts/check_css_theme.py
       - name: maintainability gate
         run: python scripts/check_maintainability.py
       - name: comment gate

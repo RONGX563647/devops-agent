@@ -14,6 +14,26 @@ from gate_plan import ROOT, Gate, load_plan, local_gates
 
 EXIT_NO_INTERPRETER = 3
 
+_GIT_LOCATION_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_PREFIX",
+)
+
+
+def _child_env(root: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION_VARS}
+    src = str(root / "src")
+    env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
 
 def _main_repo_venv() -> Path | None:
     for candidate in (ROOT.parent / ".venv", ROOT / ".venv"):
@@ -73,6 +93,7 @@ def staged_files(root: Path, pattern: str) -> list[str]:
         encoding="utf-8",
         errors="replace",
         cwd=root,
+        env=_child_env(root),
         check=False,
     )
     if result.returncode != 0:
@@ -85,12 +106,7 @@ def staged_files(root: Path, pattern: str) -> list[str]:
 
 def _run(gate: Gate, argv: list[str], root: Path) -> tuple[bool, str]:
     cwd = root / gate.cwd if gate.cwd else root
-    env = dict(os.environ)
-
-    src = str(root / "src")
-    env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
+    env = _child_env(root)
     try:
         result = subprocess.run(
             argv,

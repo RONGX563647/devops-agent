@@ -97,13 +97,22 @@ python scripts/local_gate.py fast    # 等价于 pre-commit
 **只在 CI 跑**（本地跑不划算，别在本地补）：`quality gates (config/gates.yaml)`
 （覆盖率 / 死代码，全量 pytest 带覆盖率约 35 秒）、`complexity gate (PR diff)`
 （PR 级判定，要 merge-base 历史）、`web test`、`web build`、`dependency scan`
-（要联网查公告库，pip-audit 解析依赖树要 40 秒）。
+（要联网查公告库；扫描器临时装在 `.audit-venv`）。
+
+CI 编排在 `.github/workflows/ci.yml`：`changes`（`dorny/paths-filter` 分类改动）→
+`policy`（总是跑：锁文件新鲜度、清单一致性、行尾、凭据）→ `lint` / `types` / `test` / `eval`
+（代码改动时）→ `dependencies`（依赖改动时）→ `frontend`（`web/**` 改动时）→
+`quality`（汇总全部 job，是分支保护的必需检查）。改 `ci.yml` 后 `check_gate_plan.py`
+会校验 step 名、`quality.needs` 覆盖与 AGENTS.md 三处一致。
+
+依赖安装统一走 `uv sync --frozen`（锁文件 `uv.lock` 入库），**改依赖必须用 `uv lock` 同步**。
 
 > 注 1：worktree 目录没有自己的 `.venv`，请用主仓库的 `E:/code/devops-agent/.venv` 绝对路径。
 >
 > 注 2（**重要陷阱**）：`pip install -e` 生成的 `.pth` 指向主仓库的 `src/`，所以在 worktree 里直接跑 pytest，
 > 覆盖率报告里显示的仍是 `E:/code/devops-agent/src/...`——即**测的是主仓库源码，不是 worktree 里的改动**。
-> 要让测试真正加载 worktree 的源码，在 worktree 内显式覆盖：
+> 要让测试真正加载 worktree 的源码，在 worktree 里自己 `uv sync`（editable 指向当前 checkout），
+> 或显式覆盖 `PYTHONPATH=src`：
 >
 > ```bash
 > PYTHONPATH=src E:/code/devops-agent/.venv/Scripts/python.exe -m pytest --cov=devops_agent --cov-report=term --cov-fail-under=80

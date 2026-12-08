@@ -231,11 +231,14 @@ PEP 758 无括号 except）只作提示；3.11 起可用的（`StrEnum` / `TaskG
 规则：基线里的放行，基线外的新增阻断；基线每条写明「为什么现在不能修」。
 
 两侧的坑：`pip-audit` 不带参数会扫整个环境，把 `pip`/`setuptools` 自身漏洞算进来
-（实测 15 条全是这两个），带 `.` 只扫项目声明的依赖（实测 0 条）；`npm audit` 在
-npmmirror 镜像上返回 `NOT_IMPLEMENTED`，所以显式指向 `registry.npmjs.org`。
+（实测 15 条全是这两个），所以脚本只喂它从 `uv.lock` 导出的依赖清单
+（`uv export --frozen --no-emit-project --no-hashes`）；`--no-deps` 关掉
+pip-audit 自己起临时环境重解析，`--disable-pip` 让扫描器可以装在精简的 `.audit-venv`。
+`npm audit` 在 npmmirror 镜像上返回 `NOT_IMPLEMENTED`，所以显式指向 `registry.npmjs.org`。
 
 **工具没跑成 ≠ 没有漏洞**：工具缺失 / 输出不可解析必须抛错而不是返回空列表，
-否则漏装 pip-audit 的机器会一直绿。`pip-audit` 找不到漏洞时也返回非零且输出为空 ——
+否则漏装 pip-audit 的机器会一直绿（`npm` 不在 PATH 时同理，脚本用 `shutil.which`
+显式报错）。`pip-audit` 找不到漏洞时也返回非零且输出为空 ——
 那是「通过」。stdout 与 stderr 必须分开：两者都会在 stderr 里写提示，拼在一起 JSON 就解析不了。
 `via` 里字符串是「指向另一个包」，真正的公告在那个包名下，只有带 `url` 的对象才是公告本身。
 

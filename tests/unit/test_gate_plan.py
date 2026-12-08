@@ -125,6 +125,22 @@ def test_install_steps_are_not_gate_steps() -> None:
         assert not gate_plan_check._is_gate_step(name, run), run
 
 
+def test_gate_children_get_no_git_location_vars(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "main.git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(tmp_path))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "index"))
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "keep-me")
+    env = local_gate._child_env(tmp_path)
+    assert "GIT_DIR" not in env
+    assert "GIT_WORK_TREE" not in env
+    assert "GIT_INDEX_FILE" not in env
+    assert env["GIT_AUTHOR_NAME"] == "keep-me"
+    assert env["PYTHONPATH"].startswith(str(tmp_path / "src"))
+    assert env["PYTHONUTF8"] == "1"
+
+
 def test_aggregation_requires_quality_job() -> None:
     problems = gate_plan_check._aggregation_problems({"jobs": {"lint": {"steps": []}}})
     assert any("quality" in item for item in problems)

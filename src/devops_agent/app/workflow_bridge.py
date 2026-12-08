@@ -13,16 +13,21 @@ from devops_agent.conversation.application.workflow_launch import (
 from devops_agent.conversation.runtime.assembly import build_agentscope_runtime
 from devops_agent.conversation.runtime.supervisor import PipelineSpec
 from devops_agent.conversation.runtime.workflow_runner import WorkflowExecutor
-from devops_agent.workflow import WorkflowError, WorkflowService
-from devops_agent.workflow.states import RunStatus, StageStatus
+from devops_agent.workflow import WorkflowError, WorkflowService, gate_for_stage
+from devops_agent.workflow.states import (
+    TERMINAL_STAGE_STATUSES,
+    RunStatus,
+    StageStatus,
+    stage_transition_allowed,
+)
 
 logger = logging.getLogger(__name__)
 
 _TERMINAL_RUNS = frozenset(
     {RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
 )
-_TERMINAL_STAGES = frozenset(
-    {StageStatus.SUCCEEDED, StageStatus.FAILED, StageStatus.SKIPPED, StageStatus.PARKED}
+_RUNNING_STAGES = frozenset(
+    {StageStatus.QUEUED, StageStatus.RUNNING, StageStatus.PARKED, StageStatus.AWAITING_APPROVAL}
 )
 _STAGE_BY_OUTCOME = {
     "succeeded": StageStatus.SUCCEEDED,
@@ -76,14 +81,26 @@ class WorkflowJournal:
             run_id, outcome.status.value, output=outcome.text, error=outcome.error
         )
 
+    def suspend(self, stage_id: str, text: str) -> bool:
+        try:
+            stage = self._service.get_stage(stage_id)
+        except WorkflowError:
+            return False
+        if gate_for_stage(stage.name) is None:
+            return False
+        self._service.approvals().open_stage(stage_id, output=text)
+        return True
+
     def _settle_stage(self, stage_id: str, outcome: RunOutcome) -> None:
         try:
             stage = self._service.get_stage(stage_id)
         except WorkflowError:
             return
-        if stage.status in _TERMINAL_STAGES:
+        if stage.status in TERMINAL_STAGE_STATUSES or stage.status not in _RUNNING_STAGES:
             return
         target = _STAGE_BY_OUTCOME.get(outcome.status.value, StageStatus.FAILED)
+        if not stage_transition_allowed(stage.status, target):
+            return
         try:
             self._service.transition_stage(
                 stage_id, target.value, output=outcome.text, error=outcome.error
@@ -114,7 +131,8 @@ def _runtime_builder(state: AppState) -> Callable[[PipelineSpec, str], Any]:
 
 
 def build_workflow_launcher(service: WorkflowService, state: AppState) -> WorkflowLauncher:
-    executor = WorkflowExecutor(WorkflowJournal(service), _runtime_builder(state))
+    journal = WorkflowJournal(service)
+    executor = WorkflowExecutor(journal, _runtime_builder(state), gates=journal)
     return WorkflowLauncher(executor)
 
 

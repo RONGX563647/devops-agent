@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from devops_agent.workflow.approval import gate_for_stage
 from devops_agent.workflow.states import (
     ApprovalGate,
     ApprovalState,
@@ -121,6 +122,10 @@ class StageRecord:
             ended_at=row["ended_at"],
         )
 
+    @property
+    def requires_approval(self) -> bool:
+        return gate_for_stage(self.name) is not None
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -161,6 +166,7 @@ class ApprovalRecord:
     gate: ApprovalGate
     state: ApprovalState
     requested_at: str
+    expires_at: str | None
     decided_at: str | None
     decided_by: str
     note: str
@@ -174,6 +180,7 @@ class ApprovalRecord:
             gate=ApprovalGate(row["gate"]),
             state=ApprovalState(row["state"]),
             requested_at=str(row["requested_at"]),
+            expires_at=None if row["expires_at"] is None else str(row["expires_at"]),
             decided_at=row["decided_at"],
             decided_by=str(row["decided_by"]),
             note=str(row["note"]),

@@ -27,6 +27,10 @@ class PipelineRuntime(Protocol):
     def stream(self, session_id: str, user_input: str) -> AsyncIterator[dict[str, Any]]: ...
 
 
+class GateKeeper(Protocol):
+    def suspend(self, stage_id: str, text: str) -> bool: ...
+
+
 RuntimeBuilder = Callable[[PipelineSpec, str], PipelineRuntime]
 
 
@@ -68,10 +72,12 @@ class WorkflowExecutor:
         journal: RunJournal,
         runtime_builder: RuntimeBuilder,
         *,
+        gates: GateKeeper | None = None,
         session_prefix: str = "workflow",
     ) -> None:
         self._journal = journal
         self._builder = runtime_builder
+        self._gates = gates
         self._session_prefix = session_prefix
 
     async def execute(self, run_id: str) -> RunOutcome:
@@ -87,6 +93,8 @@ class WorkflowExecutor:
         except Exception as exc:  # noqa: BLE001 - 离屏任务必须把异常落库，不能只留日志
             logger.exception("离屏运行 %s 出现未预期异常", run_id)
             outcome = RunOutcome(status=RunState.FAILED, error=f"{type(exc).__name__}: {exc}")
+        if seed is not None and self._successful(outcome) and self._suspend(seed, outcome.text):
+            outcome = RunOutcome(status=RunState.PARKED, text=outcome.text)
         self._settle(run_id, seed, outcome)
         return outcome
 
@@ -94,6 +102,19 @@ class WorkflowExecutor:
         runtime = self._builder(default_pipeline_spec(seed.pipeline), seed.agent_key)
         frames = [dict(frame) async for frame in runtime.stream(self._session(seed), seed.input)]
         return summarize_frames(frames)
+
+    @staticmethod
+    def _successful(outcome: RunOutcome) -> bool:
+        return outcome.status is RunState.SUCCEEDED
+
+    def _suspend(self, seed: RunSeed, text: str) -> bool:
+        if self._gates is None:
+            return False
+        try:
+            return self._gates.suspend(seed.stage_id, text)
+        except Exception:  # noqa: BLE001 - 挂起失败按未挂起处理，运行照常收尾
+            logger.warning("阶段 %s 挂起审批失败", seed.stage_id, exc_info=True)
+            return False
 
     def _session(self, seed: RunSeed) -> str:
         return f"{self._session_prefix}:{seed.run_id}"

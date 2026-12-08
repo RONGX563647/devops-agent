@@ -123,13 +123,35 @@ def update_run(
 
 
 def interrupt_runs(conn: sqlite3.Connection, *, ended_at: str, reason: str) -> int:
+    alive = [
+        str(row["id"])
+        for row in conn.execute(
+            "SELECT id FROM workflow_runs WHERE status IN ('running', 'parked')"
+        )
+    ]
+    if not alive:
+        return 0
+    marks = ", ".join("?" for _ in alive)
+    conn.execute(
+        f"""UPDATE workflow_stages
+            SET status = 'failed', ended_at = ?,
+                output = CASE WHEN output = '' THEN ? ELSE output END
+            WHERE status IN ('running', 'parked', 'awaiting_approval')
+              AND run_id IN ({marks})""",
+        (ended_at, reason, *alive),
+    )
+    conn.execute(
+        f"""UPDATE workflow_approvals SET state = 'expired', decided_at = ?
+            WHERE state = 'pending' AND run_id IN ({marks})""",
+        (ended_at, *alive),
+    )
     cursor = conn.execute(
-        """UPDATE workflow_runs
-           SET status = 'interrupted',
-               ended_at = ?,
-               error = CASE WHEN error = '' THEN ? ELSE error END
-           WHERE status IN ('running', 'parked')""",
-        (ended_at, reason),
+        f"""UPDATE workflow_runs
+            SET status = 'interrupted',
+                ended_at = ?,
+                error = CASE WHEN error = '' THEN ? ELSE error END
+            WHERE id IN ({marks})""",
+        (ended_at, reason, *alive),
     )
     return int(cursor.rowcount)
 
@@ -235,8 +257,8 @@ def insert_approval(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[st
     conn.execute(
         """INSERT INTO workflow_approvals
            (id, run_id, stage_id, gate, state, requested_at, decided_at,
-            decided_by, note)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            decided_by, note, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             record["id"],
             record["run_id"],
@@ -247,6 +269,7 @@ def insert_approval(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[st
             record["decided_at"],
             record["decided_by"],
             record["note"],
+            record.get("expires_at"),
         ),
     )
     return get_approval(conn, str(record["id"])) or {}
@@ -257,14 +280,55 @@ def get_approval(conn: sqlite3.Connection, approval_id: str) -> dict[str, Any] |
     return _workflow_row(row) if row is not None else None
 
 
-def list_approvals(conn: sqlite3.Connection, run_id: str) -> list[dict[str, Any]]:
-    return [
-        _workflow_row(row)
-        for row in conn.execute(
-            "SELECT * FROM workflow_approvals WHERE run_id = ? ORDER BY requested_at, id",
-            (run_id,),
+def list_approvals(
+    conn: sqlite3.Connection, run_id: str = "", *, state: str | None = None
+) -> list[dict[str, Any]]:
+    sql = "SELECT * FROM workflow_approvals"
+    clauses: list[str] = []
+    params: list[Any] = []
+    if run_id:
+        clauses.append("run_id = ?")
+        params.append(run_id)
+    if state:
+        clauses.append("state = ?")
+        params.append(state)
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY requested_at DESC, id"
+    return [_workflow_row(row) for row in conn.execute(sql, params)]
+
+
+def reap_expired_approvals(conn: sqlite3.Connection, *, now: str) -> int:
+    stale = conn.execute(
+        """SELECT id, run_id, stage_id FROM workflow_approvals
+           WHERE state = 'pending' AND expires_at IS NOT NULL AND expires_at <= ?""",
+        (now,),
+    ).fetchall()
+    if not stale:
+        return 0
+    conn.executemany(
+        "UPDATE workflow_approvals SET state = 'expired', decided_at = ? WHERE id = ?",
+        [(now, str(row["id"])) for row in stale],
+    )
+    for row in stale:
+        if not row["stage_id"]:
+            continue
+        closed = conn.execute(
+            """UPDATE workflow_stages
+               SET status = 'failed', ended_at = ?,
+                   output = CASE WHEN output = '' THEN '审批已过期' ELSE output END
+               WHERE id = ? AND status = 'awaiting_approval'""",
+            (now, str(row["stage_id"])),
         )
-    ]
+        if closed.rowcount:
+            conn.execute(
+                """UPDATE workflow_runs
+                   SET status = 'failed', ended_at = ?,
+                       error = CASE WHEN error = '' THEN '审批已过期' ELSE error END
+                   WHERE id = ? AND status = 'parked'""",
+                (now, str(row["run_id"])),
+            )
+    return len(stale)
 
 
 def decide_approval(
@@ -283,3 +347,130 @@ def decide_approval(
         (state, decided_at, decided_by, note, approval_id),
     )
     return cursor.rowcount > 0
+
+
+def open_stage_approval(
+    conn: sqlite3.Connection,
+    *,
+    stage_id: str,
+    approval: dict[str, Any],
+    output: str = "",
+) -> dict[str, Any]:
+    opened = conn.execute(
+        """UPDATE workflow_stages
+           SET status = 'awaiting_approval', ended_at = ?,
+               output = CASE WHEN ? = '' THEN output ELSE ? END
+           WHERE id = ? AND status IN ('running', 'parked')""",
+        (approval["requested_at"], output, output, stage_id),
+    )
+    if opened.rowcount == 0:
+        raise ValueError("workflow_stage_not_running")
+    conn.execute(
+        """UPDATE workflow_runs
+           SET status = 'parked', output = CASE WHEN ? = '' THEN output ELSE ? END
+           WHERE id = ? AND status = 'running'""",
+        (output, output, approval["run_id"]),
+    )
+    for stale_id, stale_stage in _pending_approvals(
+        conn, str(approval["run_id"]), str(approval["gate"])
+    ):
+        conn.execute(
+            """UPDATE workflow_approvals
+               SET state = 'rejected', decided_at = ?, decided_by = 'system', note = 'superseded'
+               WHERE id = ?""",
+            (approval["requested_at"], stale_id),
+        )
+        conn.execute(
+            """UPDATE workflow_stages
+               SET status = 'failed', ended_at = ?, output = '审批被新请求取代'
+               WHERE id = ? AND status = 'awaiting_approval'""",
+            (approval["requested_at"], stale_stage),
+        )
+    return insert_approval(conn, approval)
+
+
+def _pending_approvals(conn: sqlite3.Connection, run_id: str, gate: str) -> list[tuple[str, str]]:
+    return [
+        (str(row["id"]), str(row["stage_id"]))
+        for row in conn.execute(
+            """SELECT id, stage_id FROM workflow_approvals
+               WHERE run_id = ? AND gate = ? AND state = 'pending'""",
+            (run_id, gate),
+        )
+    ]
+
+
+def settle_stage_approval(
+    conn: sqlite3.Connection,
+    *,
+    stage_id: str,
+    approval: dict[str, Any],
+) -> dict[str, Any]:
+    decided = conn.execute(
+        """UPDATE workflow_approvals
+           SET state = ?, decided_at = ?, decided_by = ?, note = ?
+           WHERE id = ? AND state = 'pending'""",
+        (
+            approval["state"],
+            approval["decided_at"],
+            approval["decided_by"],
+            approval["note"],
+            approval["id"],
+        ),
+    )
+    if decided.rowcount == 0:
+        raise ValueError("workflow_approval_decided")
+    approved = approval["state"] == "approved"
+    reason = "" if approved else _reject_text(approval)
+    row = conn.execute(
+        """UPDATE workflow_stages
+           SET status = ?, ended_at = ?,
+               output = CASE WHEN ? = '' THEN output ELSE ? END
+           WHERE id = ? AND status = 'awaiting_approval'
+           RETURNING run_id""",
+        ("succeeded" if approved else "failed", approval["decided_at"], reason, reason, stage_id),
+    ).fetchone()
+    if row is not None:
+        _settle_awaiting_run(conn, str(row["run_id"]), stage_id, approved, approval)
+    return get_stage(conn, stage_id) or {}
+
+
+def _settle_awaiting_run(
+    conn: sqlite3.Connection,
+    run_id: str,
+    stage_id: str,
+    approved: bool,
+    approval: dict[str, Any],
+) -> None:
+    if not approved:
+        conn.execute(
+            """UPDATE workflow_runs
+               SET status = 'failed', ended_at = ?,
+                   error = CASE WHEN error = '' THEN ? ELSE error END
+               WHERE id = ? AND status = 'parked'""",
+            (approval["decided_at"], _reject_text(approval), run_id),
+        )
+        return
+    remaining = conn.execute(
+        """SELECT COUNT(*) AS n FROM workflow_stages
+           WHERE run_id = ? AND id <> ? AND status IN ('queued','running','parked')""",
+        (run_id, stage_id),
+    ).fetchone()
+    if remaining is not None and int(remaining["n"]) > 0:
+        conn.execute(
+            "UPDATE workflow_runs SET status = 'running' WHERE id = ? AND status = 'parked'",
+            (run_id,),
+        )
+        return
+    conn.execute(
+        """UPDATE workflow_runs
+           SET status = 'succeeded', ended_at = ?
+           WHERE id = ? AND status = 'parked'""",
+        (approval["decided_at"], run_id),
+    )
+
+
+def _reject_text(approval: dict[str, Any]) -> str:
+    text = f"审批被 {approval['decided_by']} 拒绝"
+    note = str(approval["note"] or "").strip()
+    return f"{text}：{note}" if note else text

@@ -80,6 +80,26 @@ def test_opensandbox_package_and_domain_states(monkeypatch: pytest.MonkeyPatch) 
     assert configured["osb_domain"]["fix"]
 
 
+@pytest.mark.parametrize("mode", ["local", "docker"])
+def test_opensandbox_endpoint_skipped_outside_opensandbox_mode(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())
+
+    def unexpected(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("非 OpenSandbox 模式不应探测服务端")
+
+    monkeypatch.setattr(doctor.httpx, "Client", unexpected)
+    policy = SandboxPolicy(
+        mode=mode,
+        opensandbox={"domain": "127.0.0.1:8080", "protocol": "http"},
+    )
+    checks = _by_id(run_checks(policy))
+    assert checks["osb_endpoint"]["status"] == "skip"
+    assert mode in checks["osb_endpoint"]["detail"]
+
+
 def test_opensandbox_endpoint_reports_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor.shutil, "which", lambda _name: None)
     monkeypatch.setattr(doctor.importlib.util, "find_spec", lambda _name: object())

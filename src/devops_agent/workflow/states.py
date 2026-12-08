@@ -53,6 +53,21 @@ class ApprovalState(StrEnum):
     EXPIRED = "expired"
 
 
+class DeployEnv(StrEnum):
+    TEST = "test"
+    STAGING = "staging"
+    PROD = "prod"
+
+
+class DeployStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    DEPLOYING = "deploying"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    ROLLED_BACK = "rolled_back"
+
+
 _TASK_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
     TaskStatus.TODO: frozenset({TaskStatus.DOING, TaskStatus.BLOCKED}),
     TaskStatus.DOING: frozenset({TaskStatus.REVIEW, TaskStatus.BLOCKED}),

@@ -7,6 +7,8 @@ from devops_agent.workflow.states import (
     ApprovalGate,
     ApprovalState,
     ArtifactKind,
+    DeployEnv,
+    DeployStatus,
     RunStatus,
     StageStatus,
     TaskStatus,
@@ -179,6 +181,42 @@ class ApprovalRecord:
             decided_at=row["decided_at"],
             decided_by=str(row["decided_by"]),
             note=str(row["note"]),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class DeployRecord:
+    id: str
+    run_id: str
+    env: DeployEnv
+    status: DeployStatus
+    commit: str
+    image: str
+    rollback_point: str
+    rollback_of: str
+    approval_id: str
+    reason: str
+    created_at: str
+    ended_at: str | None
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> DeployRecord:
+        return cls(
+            id=str(row["id"]),
+            run_id=str(row["run_id"]),
+            env=DeployEnv(row["env"]),
+            status=DeployStatus(row["status"]),
+            commit=str(row["commit_sha"]),
+            image=str(row["image"]),
+            rollback_point=str(row["rollback_point"]),
+            rollback_of=str(row["rollback_of"]),
+            approval_id=str(row["approval_id"]),
+            reason=str(row["reason"]),
+            created_at=str(row["created_at"]),
+            ended_at=None if row["ended_at"] is None else str(row["ended_at"]),
         )
 
     def to_dict(self) -> dict[str, Any]:
